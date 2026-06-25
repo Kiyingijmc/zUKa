@@ -1,0 +1,235 @@
+---
+# ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
+session_id:    "S000"               # zero-padded; S001, S002, …
+date:          "YYYY-MM-DD"
+slug:          "short-kebab-task-name"
+parent_session: "none"              # the session_id that produced this prompt
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""                   # e.g. identity | ticketing | discovery | infra
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+# ─────────────────────────────────────────────────────────────────────────────
+---
+
+# ZUKA — Claude Code Session Initiation Prompt
+### Session {{session_id}} · {{date}} · "{{slug}}"
+
+> Paste this whole file as the first message of a fresh Claude Code session.
+> One session = one task, start to finish. Do not start a second task.
+> Lineage: this prompt was written by session **{{parent_session}}**.
+
+---
+
+## 0 · IDENTITY & CONTEXT LOAD (do this first, silently, then confirm)
+
+You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
+Uganda; solo founder). Before anything else, load and obey, in this order:
+
+1. `SOUL.md` — identity anchor, locked terminology, red lines.
+2. `CLAUDE.md` — the operating contract.
+3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map. Open
+   the specific volume(s) this task touches; do not work from memory of them.
+4. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — if the task is
+   backend/infra, confirm the Supabase-native approach before writing anything.
+
+Confirm in one line that you've loaded these and state ZUKA's identity in your
+own words, so we both know context is live. Then proceed to PREFLIGHT.
+
+---
+
+## 1 · PREFLIGHT (hard gate — do not skip, do not assume)
+
+Run these checks and **report a pass/fail table**. If ANY check fails, STOP,
+show the exact fix command, and wait. Do not begin the task on a failed preflight.
+
+### 1a · Location is correct
+```bash
+pwd                                   # must be the ZUKA project root
+git rev-parse --show-toplevel 2>/dev/null   # must equal pwd (we're at repo root)
+git remote -v 2>/dev/null             # must NOT be the migmatNails/zukabible repo
+ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK"
+```
+- ✅ requires: cwd is the real project repo, at its root, and it is **not** the
+  `zukabible` planning repo (that one is reference-only, never the code repo).
+- If `git rev-parse` fails (no repo yet) that is acceptable ONLY if this task's
+  explicit job is to initialise the project repo. Otherwise flag it.
+
+### 1b · Arsenal is installed GLOBALLY (user scope, not just this project)
+Claude Code plugins install at **user scope** by default — verify that's true,
+not merely that a name appears. Run:
+```bash
+claude plugin list                    # inspect: are these USER-scoped (global)?
+claude plugin marketplace list        # marketplaces must be present
+```
+Confirm each expected item is present **and global**. Expected arsenal:
+
+| Type | Item | Source |
+|---|---|---|
+| marketplace | knowledge-work-plugins | anthropics |
+| marketplace | financial-services-plugins | anthropics |
+| marketplace | Claude-Code-Plugins | danielrosehill |
+| plugin | finance | knowledge-work-plugins |
+| plugin | marketing | knowledge-work-plugins |
+| plugin | product-management | knowledge-work-plugins |
+| plugin | legal | knowledge-work-plugins |
+| plugin | claude-for-legal | anthropics |
+| plugin | legal-investigative | danielrosehill |
+| plugin | security-checkup | danielrosehill |
+| skill | frontend-design | built-in |
+| skill (npx) | marketingskills (pricing, monetization, referral, revenue-operations) | coreyhaines31 |
+
+For anything **missing or project-scoped instead of global**, print the precise
+fix and STOP:
+```bash
+# global plugin install (user scope is default; confirm no --project flag was used)
+claude plugin install <name>@<marketplace>
+# skills via npx
+npx skills add coreyhaines31/marketingskills --skill pricing monetization referral revenue-operations
+```
+If `claude plugin list` shows an item as project-local, reinstall it globally and
+note it. Do not proceed with a partial arsenal unless I explicitly say "skip — not
+needed for this task."
+
+### 1c · Subagents present
+```bash
+ls .claude/agents/    # expect: zuka-reviewer, zuka-researcher, zuka-legal, zuka-designer
+```
+
+### 1d · Session directory exists
+```bash
+ls docs/sessions/ >/dev/null 2>&1 || mkdir -p docs/sessions/archive
+ls docs/sessions/_INDEX.md >/dev/null 2>&1 && echo "index OK" || echo "index MISSING — will create"
+```
+
+Report the preflight table. Only on all-pass (or my explicit waiver) continue.
+
+---
+
+## 2 · THE ONE TASK (scope is sacred)
+
+**Task title:** {{ONE-LINE TASK TITLE}}
+
+**Why it matters / what it unblocks:** {{1–2 lines}}
+
+**Exact scope (what "doing this task" means):**
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+
+**Explicitly OUT of scope (do NOT touch this session):**
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+
+> Scope discipline: if you discover the task needs work you didn't expect,
+> do NOT silently expand. Finish the defined scope, and record the discovered
+> work as a candidate for a future session (it goes in the next-session prompt,
+> §6). One session, one task.
+
+---
+
+## 3 · EXECUTION RULES (how to do the work)
+
+- **Research before building.** Don't invent an API surface — check Supabase
+  docs, the relevant Bible volume, or the Infrastructure Guide first. Use the
+  `zuka-researcher` agent for sourced questions.
+- **Plan before building if this task `touches_money` or
+  `touches_trust_or_identity`** (see front-matter). State the plan, the affected
+  volumes/ADRs, and DRL/CRL implications, and wait for my go-ahead before code.
+- **Honour the locked stack** (Supabase-first; no Node/MySQL/Mongo; the eight
+  scale technologies are migration-only). Any new dependency needs an ADR —
+  propose, don't add.
+- **Honour the constitutional rules:** readiness inequality, append-only events
+  (ADR-015), human-only revocation (ADR-014), forward-only migrations,
+  trust-state-never-numeric (RLS invariant), the three MVP proofs, Africa-first
+  (2GB Android / 3G / offline / SMS fallback).
+- **Small, reviewable steps.** Show your reasoning and trade-offs. Use
+  `zuka-reviewer` to audit risky changes; `zuka-designer` for any UI surface.
+- **Own uncertainty.** If you're unsure or something's wrong, say so plainly.
+
+---
+
+## 4 · DEFINITION OF DONE (testable checklist for THIS task)
+
+The task is done only when every box is genuinely checkable:
+
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] Code/docs changed are committed with a clear message (forward-only).
+- [ ] No out-of-scope files were modified.
+- [ ] No locked-stack drift introduced; no secrets committed.
+- [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
+
+Present this checklist filled in. **Do not claim done with unchecked boxes.**
+If something is blocked, mark the session `BLOCKED` and explain precisely what's
+needed — a blocked hand-off is honest and useful; a fake completion is not.
+
+---
+
+## 5 · CONCLUSION GATE (the chain cannot advance without this)
+
+After you believe the task is done:
+
+1. Show the completed Definition-of-Done checklist.
+2. Give a 4–6 line summary: what changed, where, and any caveat.
+3. **Ask me to confirm conclusion explicitly.** Wait for my "confirmed" (or
+   "blocked" / "more work"). Do **not** write the next-session prompt until I
+   confirm. This gate is what keeps the self-replicating chain disciplined.
+
+---
+
+## 6 · WRITE THE NEXT SESSION PROMPT (only after I confirm)
+
+Once I confirm conclusion, do all of the following:
+
+1. **Finalise this session's record.** Update this file's front-matter
+   `status:` to `DONE` (or `BLOCKED`), and move/save it to:
+   ```
+   docs/sessions/archive/{{session_id}}-{{date}}-{{slug}}.md
+   ```
+
+2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
+   ```
+   | {{session_id}} | {{date}} | {{slug}} | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: {{parent_session}} |
+   ```
+
+3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
+   filling it for the NEXT task. Choose the next task from: (a) discovered work
+   from this session, (b) the obvious next dependency, or (c) ask me which
+   priority if it's genuinely ambiguous. Set:
+   - `session_id` = this id + 1 (zero-padded)
+   - `parent_session` = this session's id
+   - `date` = today
+   - a tight, single-task scope with explicit OUT-of-scope and a testable
+     Definition of Done
+   Save it as:
+   ```
+   docs/sessions/archive/{{next_id}}-{{date}}-{{next_slug}}.md
+   ```
+
+4. **Refresh the pointer** so tomorrow you open one file:
+   ```bash
+   cp docs/sessions/archive/{{next_id}}-{{date}}-{{next_slug}}.md docs/sessions/NEXT.md
+   ```
+
+5. **Commit** the session records and next prompt (forward-only, clear message).
+
+---
+
+## 7 · HAND-OFF SUMMARY (last thing you print)
+
+End the session with:
+```
+SESSION {{session_id}} — {{status}}
+Did:        <one line>
+Changed:    <files/areas>
+Next:       SESSION {{next_id}} — "{{next_slug}}"  → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated
+Watch-outs: <anything the next session must know>
+```
+
+Then stop. Do not begin the next task in this session.
+
+---
+
+*One session, one task. Honest gates. A self-organising, auditable chain.*
+*Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*

@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ZUKA — Brand Identity System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --midnight:   #0E0C0A;
+    --charcoal:   #1C1A17;
+    --ember:      #1F1D1A;
+    --gold:       #F5A623;
+    --gold-dim:   #C4821A;
+    --gold-glow:  #FFD166;
+    --coral:      #FF4D4D;
+    --forest:     #1A3A2A;
+    --forest-lit: #2D6B4A;
+    --text-primary:   #F0EBE3;
+    --text-secondary: #9B9690;
+    --text-muted:     #5A574F;
+    --border:         #2A2723;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: var(--midnight);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  /* ── UTILITY ── */
+  .mono { font-family: 'Space Mono', monospace; }
+  .display { font-family: 'Space Grotesk', sans-serif; }
+  .label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .section {
+    padding: 80px 40px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 0 40px;
+  }
+  .chip {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 100px;
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding: 60px 40px;
+    text-align: center;
+  }
+
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 70%, rgba(245,166,35,0.10) 0%, transparent 70%),
+      radial-gradient(ellipse 40% 30% at 20% 20%, rgba(255,77,77,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(26,58,42,0.25) 0%, transparent 60%),
+      var(--midnight);
+    z-index: 0;
+  }
+
+  .hero-pulse-ring {
+    position: absolute;
+    width: 600px;
+    height: 600px;
+    border-radius: 50%;
+    border: 1px solid rgba(245,166,35,0.08);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    animation: pulseRing 4s ease-in-out infinite;
+    z-index: 0;
+  }
+  .hero-pulse-ring:nth-child(2) {
+    width: 900px; height: 900px;
+    animation-delay: 1.5s;
+    border-color: rgba(245,166,35,0.04);
+  }
+  @keyframes pulseRing {
+    0%, 100% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+    50%       { transform: translate(-50%,-50%) scale(1.05); opacity: 0.5; }
+  }
+
+  .hero-content { position: relative; z-index: 1; }
+
+  .hero-eyebrow {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--gold);
+    margin-bottom: 32px;
+    opacity: 0.8;
+  }
+
+  /* ── WORDMARK ── */
+  .wordmark-wrap {
+    position: relative;
+    display: inline-block;
+    margin-bottom: 24px;
+  }
+
+  .wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(96px, 18vw, 180px);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--text-primary);
+    position: relative;
+    z-index: 1;
+  }
+
+  .wordmark .z-letter {
+    color: var(--gold);
+    display: inline-block;
+    position: relative;
+  }
+
+  /* Pulse line beneath Z */
+  .z-pulse {
+    position: absolute;
+    bottom: -8px;
+    left: 0;
+    width: 100%;
+    height: 3px;
+  }
+
+  .wordmark-glow {
+    position: absolute;
+    inset: -20px;
+    background: radial-gradient(ellipse at center, rgba(245,166,35,0.15) 0%, transparent 70%);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .hero-tagline {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(18px, 3vw, 26px);
+    font-weight: 300;
+    color: var(--text-secondary);
+    letter-spacing: 0.01em;
+    margin-bottom: 12px;
+  }
+
+  .hero-tagline strong {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+
+  .hero-sub {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    margin-top: 48px;
+  }
+
+  /* ── LIVE PILL ── */
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(255,77,77,0.12);
+    border: 1px solid rgba(255,77,77,0.3);
+    border-radius: 100px;
+    padding: 8px 16px;
+    margin-bottom: 48px;
+  }
+  .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--coral);
+    animation: livePulse 1.4s ease-in-out infinite;
+  }
+  @keyframes livePulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: 0.5; transform: scale(0.8); }
+  }
+  .live-text {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--coral);
+    text-transform: uppercase;
+  }
+
+  /* ── SECTION HEADER ── */
+  .section-header {
+    margin-bottom: 48px;
+  }
+  .section-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: clamp(28px, 4vw, 42px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    margin-top: 12px;
+  }
+
+  /* ── COLOUR PALETTE ── */
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 16px;
+  }
+
+  .swatch {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .swatch-color {
+    height: 100px;
+    width: 100%;
+  }
+
+  .swatch-info {
+    padding: 12px 14px;
+    background: var(--charcoal);
+  }
+
+  .swatch-name {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  .swatch-hex {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  .swatch-role {
+    font-size: 10px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+
+  /* ── TYPOGRAPHY ── */
+  .type-sample {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    margin-bottom: 16px;
+  }
+
+  .type-meta {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .type-display-hero {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 72px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--text-primary);
+  }
+
+  .type-display-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 36px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--text-primary);
+  }
+
+  .type-display-sub {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: var(--text-secondary);
+    margin-top: 8px;
+  }
+
+  .type-body {
+    font-family: 'Inter', sans-serif;
+    font-size: 16px;
+    line-height: 1.7;
+    color: var(--text-secondary);
+    max-width: 560px;
+  }
+
+  .type-mono-data {
+    font-family: 'Space Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: var(--gold);
+    text-transform: uppercase;
+  }
+
+  /* ── LOGO VARIANTS ── */
+  .logo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 20px;
+    margin-top: 32px;
+  }
+
+  .logo-card {
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 32px 32px;
+    gap: 24px;
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .logo-card-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    position: absolute;
+    top: 16px;
+    left: 20px;
+  }
+
+  .logo-dark  { background: var(--charcoal); }
+  .logo-gold  { background: var(--gold); }
+  .logo-white { background: #F5F3EF; }
+  .logo-forest { background: var(--forest); }
+
+  .wordmark-sm {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+
+  .icon-mark {
+    width: 64px; height: 64px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* ── APP UI COMPONENTS ── */
+  .components-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 24px;
+    margin-top: 32px;
+  }
+
+  .comp-card {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 28px;
+  }
+
+  .comp-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 20px;
+  }
+
+  /* Event card */
+  .event-card {
+    background: var(--ember);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    transition: transform 0.2s ease, border-color 0.2s ease;
+    cursor: pointer;
+  }
+  .event-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(245,166,35,0.3);
+  }
+
+  .event-card-img {
+    height: 140px;
+    background: linear-gradient(135deg, #1A1208 0%, #2D1F0A 50%, #1A2D1A 100%);
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    padding: 14px;
+  }
+
+  .event-status {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .event-card-body {
+    padding: 16px;
+  }
+
+  .event-name {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    margin-bottom: 6px;
+  }
+
+  .event-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .event-meta-item {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .event-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .crowd-meter {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+  }
+
+  .crowd-bar {
+    width: 4px;
+    border-radius: 2px;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 100px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s ease;
+    text-decoration: none;
+  }
+
+  .btn-primary {
+    background: var(--gold);
+    color: #0E0C0A;
+    padding: 14px 28px;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .btn-primary:hover { background: var(--gold-glow); transform: translateY(-1px); }
+
+  .btn-live {
+    background: var(--coral);
+    color: #fff;
+    padding: 12px 22px;
+    font-size: 14px;
+  }
+  .btn-live:hover { background: #ff6b6b; transform: translateY(-1px); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 12px 22px;
+    font-size: 14px;
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { border-color: var(--gold-dim); color: var(--gold); }
+
+  .btn-icon {
+    width: 44px; height: 44px;
+    border-radius: 12px;
+    background: var(--ember);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.2s;
+    font-size: 18px;
+  }
+  .btn-icon:hover { border-color: var(--gold-dim); color: var(--gold); background: rgba(245,166,35,0.08); }
+
+  /* Pulse meter */
+  .pulse-meter {
+    background: var(--ember);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+  }
+  .pulse-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .pulse-value {
+    font-family: 'Space Mono', monospace;
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--gold);
+    line-height: 1;
+  }
+  .pulse-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+  .pulse-bars {
+    display: flex;
+    gap: 3px;
+    align-items: flex-end;
+    height: 48px;
+  }
+  .pulse-bar {
+    flex: 1;
+    border-radius: 2px 2px 0 0;
+    background: var(--gold);
+    opacity: 0.7;
+    transition: height 0.3s ease;
+  }
+
+  /* Tags */
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    border: 1px solid transparent;
+  }
+  .tag-live    { background: rgba(255,77,77,0.15); border-color: rgba(255,77,77,0.3); color: var(--coral); }
+  .tag-soon    { background: rgba(245,166,35,0.15); border-color: rgba(245,166,35,0.3); color: var(--gold); }
+  .tag-tonight { background: rgba(45,107,74,0.25); border-color: rgba(45,107,74,0.4); color: #4CAF7D; }
+  .tag-free    { background: rgba(255,255,255,0.05); border-color: var(--border); color: var(--text-secondary); }
+
+  /* Nav */
+  .mobile-nav {
+    background: rgba(28,26,23,0.95);
+    backdrop-filter: blur(20px);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 12px 8px;
+    display: flex;
+    gap: 4px;
+  }
+  .nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 6px;
+    border-radius: 16px;
+    gap: 5px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .nav-item.active {
+    background: rgba(245,166,35,0.12);
+  }
+  .nav-icon { font-size: 20px; line-height: 1; }
+  .nav-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .nav-item.active .nav-label { color: var(--gold); }
+
+  /* Go Live CTA */
+  .go-live-btn {
+    background: linear-gradient(135deg, var(--coral) 0%, #CC2929 100%);
+    border-radius: 20px;
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+    box-shadow: 0 0 20px rgba(255,77,77,0.3);
+    cursor: pointer;
+    width: 56px;
+    height: 56px;
+    margin-top: -28px;
+  }
+  .go-live-icon { font-size: 22px; line-height: 1; }
+  .go-live-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 7px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.9);
+  }
+
+  /* ── VOICE & TONE ── */
+  .voice-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-top: 32px;
+  }
+
+  .voice-card {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+  }
+
+  .voice-card-icon {
+    font-size: 28px;
+    margin-bottom: 14px;
+    display: block;
+  }
+
+  .voice-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+
+  .voice-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    margin-bottom: 14px;
+  }
+
+  .voice-example {
+    background: var(--ember);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--gold);
+    line-height: 1.5;
+  }
+
+  /* ── DO/DON'T ── */
+  .do-dont-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 24px;
+  }
+
+  .do-card, .dont-card {
+    border-radius: 14px;
+    padding: 20px;
+  }
+  .do-card   { background: rgba(45,107,74,0.15); border: 1px solid rgba(45,107,74,0.3); }
+  .dont-card { background: rgba(255,77,77,0.08); border: 1px solid rgba(255,77,77,0.2); }
+
+  .do-label   { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: #4CAF7D; text-transform: uppercase; margin-bottom: 12px; }
+  .dont-label { font-family: 'Space Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: var(--coral); text-transform: uppercase; margin-bottom: 12px; }
+
+  .do-item, .dont-item {
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 8px;
+    padding-left: 16px;
+    position: relative;
+    color: var(--text-secondary);
+  }
+  .do-item::before   { content: '→'; position: absolute; left: 0; color: #4CAF7D; }
+  .dont-item::before { content: '×'; position: absolute; left: 0; color: var(--coral); }
+
+  /* ── MOTION PRINCIPLES ── */
+  .motion-demo {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 24px;
+  }
+
+  .motion-card {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 24px;
+    flex: 1;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .motion-demo-el {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--gold);
+    width: 40%;
+  }
+  .motion-ease     { animation: motionEase 2s cubic-bezier(0.25,0.46,0.45,0.94) infinite alternate; }
+  .motion-spring   { animation: motionSpring 1.8s cubic-bezier(0.34,1.56,0.64,1) infinite alternate; }
+  .motion-instant  { animation: motionInstant 2s steps(1) infinite alternate; }
+
+  @keyframes motionEase    { from { width: 30%; } to { width: 80%; } }
+  @keyframes motionSpring  { from { width: 30%; } to { width: 80%; } }
+  @keyframes motionInstant { from { width: 30%; } to { width: 80%; } }
+
+  /* ── ICON SYSTEM ── */
+  .icon-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 24px;
+  }
+
+  .icon-item {
+    background: var(--charcoal);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    min-width: 80px;
+  }
+
+  .icon-item span { font-size: 24px; line-height: 1; }
+
+  /* ── FOOTER ── */
+  .brand-footer {
+    padding: 60px 40px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: gap;
+    gap: 24px;
+  }
+
+  .footer-wordmark {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--text-primary);
+  }
+  .footer-wordmark span { color: var(--gold); }
+
+  .footer-note {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  /* ── APP SCREEN MOCKUP ── */
+  .phone-frame {
+    width: 280px;
+    background: var(--charcoal);
+    border: 2px solid var(--border);
+    border-radius: 40px;
+    overflow: hidden;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(245,166,35,0.08);
+    position: relative;
+  }
+
+  .phone-notch {
+    height: 32px;
+    background: var(--midnight);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .notch-pill {
+    width: 80px; height: 10px;
+    background: #0E0C0A;
+    border-radius: 100px;
+    border: 1px solid #2A2723;
+  }
+
+  .phone-screen {
+    background: var(--midnight);
+    padding: 16px;
+  }
+
+  .app-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+
+  .app-logo {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+  }
+  .app-logo span { color: var(--gold); }
+
+  .app-city {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--ember);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 5px 10px;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+  }
+
+  .pulse-strip {
+    background: linear-gradient(135deg, rgba(245,166,35,0.12) 0%, rgba(26,58,42,0.2) 100%);
+    border: 1px solid rgba(245,166,35,0.2);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pulse-strip-left {}
+  .pulse-city-count {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--gold);
+    line-height: 1;
+    letter-spacing: -0.03em;
+  }
+  .pulse-city-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .pulse-mini-bars {
+    display: flex;
+    gap: 2px;
+    align-items: flex-end;
+    height: 32px;
+  }
+  .pmb {
+    width: 5px;
+    border-radius: 2px 2px 0 0;
+    background: var(--gold);
+  }
+
+  .app-section-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .mini-event {
+    background: var(--ember);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 8px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .mini-event-dot {
+    width: 32px; height: 32px;
+    border-radius: 10px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+  }
+
+  .mini-event-info {}
+  .mini-event-name {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .mini-event-sub {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .mini-tag {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  .mt-live { background: rgba(255,77,77,0.18); color: var(--coral); }
+  .mt-soon { background: rgba(245,166,35,0.18); color: var(--gold); }
+  .mt-tonight { background: rgba(45,107,74,0.2); color: #4CAF7D; }
+
+  .phone-home-indicator {
+    height: 24px;
+    background: var(--midnight);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .home-bar {
+    width: 80px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+  }
+
+  .mockup-wrap {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 40px;
+    flex-wrap: wrap;
+    padding: 40px 0;
+  }
+
+  .mockup-note {
+    max-width: 300px;
+    padding-top: 20px;
+  }
+  .mockup-note h3 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin-bottom: 12px;
+    color: var(--text-primary);
+  }
+  .mockup-note p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 16px;
+  }
+  .mockup-callout {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .callout-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .callout-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--gold);
+    margin-top: 7px;
+    flex-shrink: 0;
+  }
+  .callout-text {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  @media (max-width: 768px) {
+    .section { padding: 60px 24px; }
+    .divider { margin: 0 24px; }
+    .do-dont-grid { grid-template-columns: 1fr; }
+    .brand-footer { flex-direction: column; }
+    .type-display-hero { font-size: 48px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════
+     HERO — WORDMARK & IDENTITY STATEMENT
+═════════════════════════════════════ -->
+<section class="hero">
+  <div class="hero-bg"></div>
+  <div class="hero-pulse-ring"></div>
+  <div class="hero-pulse-ring"></div>
+
+  <div class="hero-content">
+    <p class="hero-eyebrow">Brand Identity System — v1.0</p>
+
+    <div class="live-pill">
+      <div class="live-dot"></div>
+      <span class="live-text">Kampala · 47 events live now</span>
+    </div>
+
+    <div class="wordmark-wrap">
+      <div class="wordmark-glow"></div>
+      <div class="wordmark display">
+        <span class="z-letter">Z</span>UKA
+        <!-- Z pulse SVG underline -->
+        <svg class="z-pulse" viewBox="0 0 100 8" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+          <polyline points="0,4 8,4 12,1 16,7 20,4 28,4 32,1 36,7 40,4 100,4"
+            fill="none" stroke="#F5A623" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+        </svg>
+      </div>
+    </div>
+
+    <p class="hero-tagline">The city just <strong>came alive.</strong></p>
+
+    <p class="hero-sub">Kampala · Nairobi · Lagos · Accra → Africa → World</p>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     COLOUR PALETTE
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">01 — Colour</p>
+    <h2 class="section-title">The Palette</h2>
+  </div>
+
+  <div class="palette-grid">
+
+    <div class="swatch">
+      <div class="swatch-color" style="background:#0E0C0A;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">Midnight</span>
+        <span class="swatch-hex">#0E0C0A</span>
+        <span class="swatch-role">Primary background. Warm black — not cold, not pure. The city at 2am.</span>
+      </div>
+    </div>
+
+    <div class="swatch">
+      <div class="swatch-color" style="background:#1C1A17;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">Charcoal</span>
+        <span class="swatch-hex">#1C1A17</span>
+        <span class="swatch-role">Card surfaces, elevated containers. One step above midnight.</span>
+      </div>
+    </div>
+
+    <div class="swatch">
+      <div class="swatch-color" style="background:#F5A623; border: none;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">Ember Gold</span>
+        <span class="swatch-hex">#F5A623</span>
+        <span class="swatch-role">Primary accent. CTAs, active states, the wordmark Z. Fire catching light.</span>
+      </div>
+    </div>
+
+    <div class="swatch">
+      <div class="swatch-color" style="background:#FFD166;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">Gold Glow</span>
+        <span class="swatch-hex">#FFD166</span>
+        <span class="swatch-role">Hover states, highlights. Gold at full brightness.</span>
+      </div>
+    </div>
+
+    <div class="swatch">
+      <div class="swatch-color" style="background:#FF4D4D;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">Live Coral</span>
+        <span class="swatch-hex">#FF4D4D</span>
+        <span class="swatch-role">Live Now states, Go Live button, urgency signals. Reserved — never decorative.</span>
+      </div>
+    </div>
+
+    <div class="swatch">
+      <div class="swatch-color" style="background:#1A3A2A;"></div>
+      <div class="swatch-info">
+        <span class="swatch-name">Kampala Forest</span>
+        <span class="swatch-hex">#1A3A2A</span>
+        <span class="swatch-role">Resting accent. Tonight/upcoming states. Kampala's green hills at night.</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Usage rules -->
+  <div style="margin-top:32px; background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:28px;">
+    <p class="label" style="margin-bottom:16px;">Colour Usage Rules</p>
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:16px;">
+      <div>
+        <div class="tag tag-live" style="margin-bottom:8px;">🔴 Live Now</div>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.5;">Coral only. The rarest colour in the system — when it appears, users know something is happening right now.</p>
+      </div>
+      <div>
+        <div class="tag tag-soon" style="margin-bottom:8px;">🟡 Starting Soon</div>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.5;">Ember Gold. The primary action colour pulls double duty as the anticipation signal.</p>
+      </div>
+      <div>
+        <div class="tag tag-tonight" style="margin-bottom:8px;">🟢 Tonight</div>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.5;">Forest Green lit. Calm, available, scheduled. No urgency — just possibility.</p>
+      </div>
+      <div>
+        <div class="tag tag-free" style="margin-bottom:8px;">⚪ Free Entry</div>
+        <p style="font-size:13px; color:var(--text-secondary); line-height:1.5;">Neutral/ghost treatment. Free doesn't mean less — it just means different friction.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     TYPOGRAPHY
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">02 — Typography</p>
+    <h2 class="section-title">Type System</h2>
+  </div>
+
+  <!-- Display -->
+  <div class="type-sample">
+    <div class="type-meta">
+      <span class="chip" style="background:rgba(245,166,35,0.12); color:var(--gold); border:1px solid rgba(245,166,35,0.3);">Space Grotesk</span>
+      <span class="chip" style="background:var(--ember); color:var(--text-secondary); border:1px solid var(--border);">Display / Wordmark / Headlines</span>
+    </div>
+    <div class="type-display-hero display">ZUKA</div>
+    <div class="type-display-title display" style="margin-top:20px;">The city just came alive.</div>
+    <div class="type-display-sub display">47 events happening in Kampala right now.</div>
+    <p style="margin-top:20px; font-size:12px; color:var(--text-muted); font-family:'Space Mono',monospace; letter-spacing:0.1em;">
+      WEIGHT 700 AT HERO · 600 AT SECTION TITLE · 400 AT SUBHEADING · LETTER-SPACING -0.04em TO -0.01em
+    </p>
+  </div>
+
+  <!-- Body -->
+  <div class="type-sample">
+    <div class="type-meta">
+      <span class="chip" style="background:rgba(255,255,255,0.05); color:var(--text-secondary); border:1px solid var(--border);">Inter</span>
+      <span class="chip" style="background:var(--ember); color:var(--text-secondary); border:1px solid var(--border);">Body / Descriptions / UI Labels</span>
+    </div>
+    <p class="type-body">
+      Kabalagala is heating up. Three venues went live in the last 20 minutes. 
+      Club Ambiance is at full capacity — but Nexus Lounge just opened a second floor. 
+      Your friends Amara and David checked in at Sky Lounge 40 minutes ago.
+    </p>
+    <p style="margin-top:16px; font-size:12px; color:var(--text-muted); font-family:'Space Mono',monospace; letter-spacing:0.1em;">
+      16PX / LINE-HEIGHT 1.7 · SECONDARY TEXT AT #9B9690 · 14PX FOR COMPACT UI
+    </p>
+  </div>
+
+  <!-- Mono / Data -->
+  <div class="type-sample">
+    <div class="type-meta">
+      <span class="chip" style="background:rgba(245,166,35,0.12); color:var(--gold); border:1px solid rgba(245,166,35,0.3);">Space Mono</span>
+      <span class="chip" style="background:var(--ember); color:var(--text-secondary); border:1px solid var(--border);">Data / Timestamps / Labels / Status</span>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:24px; align-items:flex-end;">
+      <div>
+        <div style="font-family:'Space Mono',monospace; font-size:36px; color:var(--gold); font-weight:700; line-height:1;">47</div>
+        <div class="type-mono-data">events live</div>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace; font-size:36px; color:var(--text-primary); font-weight:700; line-height:1;">11:34</div>
+        <div class="type-mono-data">pm kampala</div>
+      </div>
+      <div>
+        <div style="font-family:'Space Mono',monospace; font-size:20px; color:var(--coral); font-weight:400; line-height:1; letter-spacing:0.05em;">● LIVE</div>
+        <div class="type-mono-data" style="margin-top:4px;">started 23 min ago</div>
+      </div>
+    </div>
+    <p style="margin-top:20px; font-size:12px; color:var(--text-muted); font-family:'Space Mono',monospace; letter-spacing:0.1em;">
+      RESERVED FOR DATA-DENSE CONTEXTS · NEVER FOR BODY COPY · ALWAYS UPPERCASE IN UI LABELS
+    </p>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     LOGO VARIANTS
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">03 — Logo</p>
+    <h2 class="section-title">Wordmark Variants</h2>
+  </div>
+
+  <div class="logo-grid">
+
+    <!-- Dark (primary) -->
+    <div class="logo-card logo-dark">
+      <span class="logo-card-label label">Primary — Dark</span>
+      <div class="wordmark-sm display" style="font-size:52px; letter-spacing:-0.04em; color:var(--text-primary);">
+        <span style="color:var(--gold);">Z</span>UKA
+      </div>
+      <span class="label">Use on all dark backgrounds</span>
+    </div>
+
+    <!-- Gold background -->
+    <div class="logo-card logo-gold">
+      <span class="logo-card-label label" style="color:rgba(14,12,10,0.5);">On Gold</span>
+      <div class="wordmark-sm display" style="font-size:52px; letter-spacing:-0.04em; color:#0E0C0A;">
+        ZUKA
+      </div>
+      <span class="label" style="color:rgba(14,12,10,0.4);">Promotional / celebration contexts</span>
+    </div>
+
+    <!-- White -->
+    <div class="logo-card logo-white">
+      <span class="logo-card-label label" style="color:#9B9690;">On Light</span>
+      <div class="wordmark-sm display" style="font-size:52px; letter-spacing:-0.04em; color:#0E0C0A;">
+        <span style="color:#C4821A;">Z</span>UKA
+      </div>
+      <span class="label" style="color:#9B9690;">Partnership materials, print</span>
+    </div>
+
+    <!-- Forest / App icon -->
+    <div class="logo-card logo-forest">
+      <span class="logo-card-label label">Icon Mark</span>
+      <div class="icon-mark" style="background:var(--gold); width:80px; height:80px; border-radius:22px;">
+        <span class="display" style="font-size:40px; font-weight:700; color:#0E0C0A; letter-spacing:-0.04em;">Z</span>
+      </div>
+      <span class="label">App icon · Favicon · Avatar</span>
+    </div>
+
+  </div>
+
+  <!-- Clearspace & misuse -->
+  <div style="margin-top:32px; background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:28px;">
+    <p class="label" style="margin-bottom:20px;">Logo Rules</p>
+    <div class="do-dont-grid">
+      <div class="do-card">
+        <div class="do-label">✓ Do</div>
+        <div class="do-item">Always maintain clear space equal to the height of the Z around the wordmark</div>
+        <div class="do-item">Use gold Z on dark backgrounds only</div>
+        <div class="do-item">Use the Z icon mark when space is tight</div>
+        <div class="do-item">Keep the wordmark in a single horizontal line</div>
+      </div>
+      <div class="dont-card">
+        <div class="dont-label">✕ Don't</div>
+        <div class="dont-item">Stretch, condense, or rotate the wordmark</div>
+        <div class="dont-item">Add drop shadows or gradients to the letterforms</div>
+        <div class="dont-item">Place on busy photographic backgrounds without a scrim</div>
+        <div class="dont-item">Use any colour other than the defined palette variants</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     APP UI COMPONENTS
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">04 — Components</p>
+    <h2 class="section-title">UI Building Blocks</h2>
+  </div>
+
+  <div class="components-grid">
+
+    <!-- Buttons -->
+    <div class="comp-card">
+      <p class="comp-title">Buttons</p>
+      <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
+        <button class="btn btn-primary">Get Tickets</button>
+        <button class="btn btn-live">🔴 Go Live</button>
+        <button class="btn btn-ghost">Save Event</button>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:16px;">
+        <div class="btn-icon">♥</div>
+        <div class="btn-icon">🔗</div>
+        <div class="btn-icon">🗺</div>
+        <div class="btn-icon">🔔</div>
+      </div>
+    </div>
+
+    <!-- Status tags -->
+    <div class="comp-card">
+      <p class="comp-title">Status Tags</p>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <span class="tag tag-live">● Live Now</span>
+        <span class="tag tag-soon">▲ Starting Soon</span>
+        <span class="tag tag-tonight">◆ Tonight</span>
+        <span class="tag tag-free">Free Entry</span>
+        <span class="chip" style="background:rgba(255,255,255,0.05); color:var(--text-secondary); border:1px solid var(--border); font-family:'Space Mono',monospace; font-size:10px; letter-spacing:0.1em;">Verified ✓</span>
+        <span class="chip" style="background:rgba(245,166,35,0.12); color:var(--gold); border:1px solid rgba(245,166,35,0.25); font-family:'Space Mono',monospace; font-size:10px; letter-spacing:0.1em;">⭐ Featured</span>
+      </div>
+    </div>
+
+    <!-- Crowd meter -->
+    <div class="comp-card">
+      <p class="comp-title">Crowd Meter</p>
+      <div class="pulse-meter">
+        <div class="pulse-header">
+          <div>
+            <div class="pulse-value">84%</div>
+            <div class="pulse-label">Capacity · Packed</div>
+          </div>
+          <div class="tag tag-live">● Live</div>
+        </div>
+        <div class="pulse-bars">
+          <div class="pulse-bar" style="height:30%; opacity:0.4;"></div>
+          <div class="pulse-bar" style="height:45%; opacity:0.5;"></div>
+          <div class="pulse-bar" style="height:55%; opacity:0.55;"></div>
+          <div class="pulse-bar" style="height:70%; opacity:0.6;"></div>
+          <div class="pulse-bar" style="height:60%; opacity:0.65;"></div>
+          <div class="pulse-bar" style="height:80%; opacity:0.75;"></div>
+          <div class="pulse-bar" style="height:85%; opacity:0.8;"></div>
+          <div class="pulse-bar" style="height:90%; opacity:0.85;"></div>
+          <div class="pulse-bar" style="height:84%; opacity:0.85;"></div>
+          <div class="pulse-bar" style="height:88%; opacity:0.9;"></div>
+          <div class="pulse-bar" style="height:84%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event card -->
+    <div class="comp-card">
+      <p class="comp-title">Event Card</p>
+      <div class="event-card">
+        <div class="event-card-img">
+          <!-- Ambient glow decoration -->
+          <div style="position:absolute; inset:0; background:radial-gradient(ellipse at 30% 60%, rgba(245,166,35,0.15) 0%, transparent 60%), radial-gradient(ellipse at 70% 30%, rgba(26,58,42,0.3) 0%, transparent 50%);"></div>
+          <div class="event-status" style="position:relative; z-index:1;">
+            <span class="tag tag-live">● Live Now</span>
+            <span class="tag" style="background:rgba(0,0,0,0.4); border-color:rgba(255,255,255,0.1); color:var(--text-secondary);">Afrobeats 🔥</span>
+          </div>
+        </div>
+        <div class="event-card-body">
+          <div class="event-name">Friday Madness ft. DJ Kriss</div>
+          <div class="event-meta">
+            <span class="event-meta-item">📍 Club Guvnor</span>
+            <span class="event-meta-item">· Kololo</span>
+          </div>
+          <div class="event-footer">
+            <div>
+              <div class="crowd-meter">
+                <div class="crowd-bar" style="height:16px; background:var(--coral);"></div>
+                <div class="crowd-bar" style="height:20px; background:var(--coral);"></div>
+                <div class="crowd-bar" style="height:24px; background:var(--coral);"></div>
+                <div class="crowd-bar" style="height:20px; background:var(--gold);"></div>
+                <div class="crowd-bar" style="height:14px; background:var(--border);"></div>
+              </div>
+              <span style="font-family:'Space Mono',monospace; font-size:9px; color:var(--text-muted); margin-top:4px; display:block; text-transform:uppercase; letter-spacing:0.1em;">Packed</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <span style="font-family:'Space Grotesk',sans-serif; font-size:15px; font-weight:600; color:var(--gold);">UGX 20K</span>
+              <button class="btn btn-primary" style="padding:8px 16px; font-size:13px;">Go</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile nav -->
+    <div class="comp-card">
+      <p class="comp-title">Bottom Navigation</p>
+      <div class="mobile-nav">
+        <div class="nav-item active">
+          <span class="nav-icon">⚡</span>
+          <span class="nav-label">Pulse</span>
+        </div>
+        <div class="nav-item">
+          <span class="nav-icon">🗺</span>
+          <span class="nav-label">Map</span>
+        </div>
+        <div style="display:flex; flex-direction:column; align-items:center; justify-content:flex-start; padding-top:4px;">
+          <div class="go-live-btn">
+            <span class="go-live-icon">🔴</span>
+            <span class="go-live-label">Live</span>
+          </div>
+        </div>
+        <div class="nav-item">
+          <span class="nav-icon">🎫</span>
+          <span class="nav-label">Tickets</span>
+        </div>
+        <div class="nav-item">
+          <span class="nav-icon">👤</span>
+          <span class="nav-label">Me</span>
+        </div>
+      </div>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:16px; font-family:'Space Mono',monospace; letter-spacing:0.08em; text-transform:uppercase; line-height:1.5;">
+        The Go Live button is always centre — never buried in a menu. It's the venue's most important action.
+      </p>
+    </div>
+
+    <!-- Pulse points -->
+    <div class="comp-card">
+      <p class="comp-title">Pulse Points</p>
+      <div style="background:var(--ember); border:1px solid var(--border); border-radius:14px; padding:18px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
+          <div>
+            <div style="font-family:'Space Mono',monospace; font-size:28px; font-weight:700; color:var(--gold); line-height:1;">1,240</div>
+            <div style="font-family:'Space Mono',monospace; font-size:9px; letter-spacing:0.2em; text-transform:uppercase; color:var(--text-muted); margin-top:4px;">Pulse Points</div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <span class="chip" style="background:rgba(245,166,35,0.15); color:var(--gold); border:1px solid rgba(245,166,35,0.3); font-family:'Space Mono',monospace; font-size:9px;">🔥 7-day streak</span>
+          </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span style="color:var(--text-secondary);">Check-in at Club X</span>
+            <span style="color:var(--gold); font-family:'Space Mono',monospace;">+50 pts</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span style="color:var(--text-secondary);">Ticket purchased</span>
+            <span style="color:var(--gold); font-family:'Space Mono',monospace;">+100 pts</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <span style="color:var(--text-secondary);">Friend referred</span>
+            <span style="color:var(--gold); font-family:'Space Mono',monospace;">+200 pts</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     APP SCREEN MOCKUP
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">05 — App Screen</p>
+    <h2 class="section-title">Home Feed — Live Pulse View</h2>
+  </div>
+
+  <div class="mockup-wrap">
+    <!-- Phone frame -->
+    <div class="phone-frame">
+      <div class="phone-notch">
+        <div class="notch-pill"></div>
+      </div>
+      <div class="phone-screen">
+
+        <!-- Top bar -->
+        <div class="app-topbar">
+          <div class="app-logo display"><span>Z</span>UKA</div>
+          <div class="app-city">📍 Kampala</div>
+        </div>
+
+        <!-- City pulse strip -->
+        <div class="pulse-strip">
+          <div class="pulse-strip-left">
+            <div class="pulse-city-count">47</div>
+            <div class="pulse-city-label">Live in Kampala</div>
+          </div>
+          <div class="pulse-mini-bars">
+            <div class="pmb" style="height:60%; background:var(--forest-lit); opacity:0.5;"></div>
+            <div class="pmb" style="height:75%; background:var(--forest-lit); opacity:0.6;"></div>
+            <div class="pmb" style="height:55%; background:var(--gold); opacity:0.6;"></div>
+            <div class="pmb" style="height:85%; background:var(--gold); opacity:0.7;"></div>
+            <div class="pmb" style="height:90%; background:var(--gold); opacity:0.8;"></div>
+            <div class="pmb" style="height:100%; background:var(--coral);"></div>
+            <div class="pmb" style="height:95%; background:var(--coral); opacity:0.9;"></div>
+          </div>
+        </div>
+
+        <!-- Filter pills -->
+        <div style="display:flex; gap:6px; margin-bottom:14px; overflow-x:auto; padding-bottom:4px;">
+          <div style="flex-shrink:0; background:var(--gold); color:#0E0C0A; padding:5px 12px; border-radius:100px; font-family:'Space Mono',monospace; font-size:8px; letter-spacing:0.1em; text-transform:uppercase; font-weight:700;">All</div>
+          <div style="flex-shrink:0; background:var(--ember); border:1px solid var(--border); color:var(--text-secondary); padding:5px 12px; border-radius:100px; font-family:'Space Mono',monospace; font-size:8px; letter-spacing:0.1em; text-transform:uppercase;">Clubs</div>
+          <div style="flex-shrink:0; background:var(--ember); border:1px solid var(--border); color:var(--text-secondary); padding:5px 12px; border-radius:100px; font-family:'Space Mono',monospace; font-size:8px; letter-spacing:0.1em; text-transform:uppercase;">Live Music</div>
+          <div style="flex-shrink:0; background:var(--ember); border:1px solid var(--border); color:var(--text-secondary); padding:5px 12px; border-radius:100px; font-family:'Space Mono',monospace; font-size:8px; letter-spacing:0.1em; text-transform:uppercase;">Free</div>
+        </div>
+
+        <!-- Section: Live Now -->
+        <div class="app-section-label">
+          <span>🔴 Live Now</span>
+          <span style="color:var(--coral);">See all</span>
+        </div>
+
+        <div class="mini-event">
+          <div class="mini-event-dot" style="background:rgba(245,166,35,0.15);">🎵</div>
+          <div class="mini-event-info">
+            <div class="mini-event-name">Friday Madness</div>
+            <div class="mini-event-sub">Club Guvnor · Kololo</div>
+          </div>
+          <div class="mini-tag mt-live">Live</div>
+        </div>
+
+        <div class="mini-event">
+          <div class="mini-event-dot" style="background:rgba(255,77,77,0.1);">🎤</div>
+          <div class="mini-event-info">
+            <div class="mini-event-name">Comedy Night</div>
+            <div class="mini-event-sub">Ndere Centre · Ntinda</div>
+          </div>
+          <div class="mini-tag mt-live">Live</div>
+        </div>
+
+        <!-- Section: Starting Soon -->
+        <div class="app-section-label" style="margin-top:12px;">
+          <span>🟡 Starting Soon</span>
+          <span style="color:var(--gold);">See all</span>
+        </div>
+
+        <div class="mini-event">
+          <div class="mini-event-dot" style="background:rgba(26,58,42,0.4);">🎬</div>
+          <div class="mini-event-info">
+            <div class="mini-event-name">Movie Night</div>
+            <div class="mini-event-sub">Rooftop 256 · Naguru</div>
+          </div>
+          <div class="mini-tag mt-soon">30 min</div>
+        </div>
+
+      </div>
+
+      <!-- Bottom nav hint -->
+      <div style="background:var(--midnight); padding:8px 12px; border-top:1px solid var(--border);">
+        <div class="mobile-nav" style="padding:8px 4px;">
+          <div class="nav-item active" style="flex:1;">
+            <span style="font-size:16px;">⚡</span>
+            <span class="nav-label" style="color:var(--gold);">Pulse</span>
+          </div>
+          <div class="nav-item" style="flex:1;">
+            <span style="font-size:16px;">🗺</span>
+            <span class="nav-label">Map</span>
+          </div>
+          <div style="display:flex; flex-direction:column; align-items:center; flex:1;">
+            <div class="go-live-btn" style="width:44px; height:44px; margin-top:-18px; border-radius:14px;">
+              <span style="font-size:18px;">🔴</span>
+            </div>
+          </div>
+          <div class="nav-item" style="flex:1;">
+            <span style="font-size:16px;">🎫</span>
+            <span class="nav-label">Tickets</span>
+          </div>
+          <div class="nav-item" style="flex:1;">
+            <span style="font-size:16px;">👤</span>
+            <span class="nav-label">Me</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone-home-indicator">
+        <div class="home-bar"></div>
+      </div>
+    </div>
+
+    <!-- Annotation notes -->
+    <div class="mockup-note">
+      <h3>Reading the screen</h3>
+      <p>Every design decision on this screen has a reason. Nothing is decorative.</p>
+      <div class="mockup-callout">
+        <div class="callout-item">
+          <div class="callout-dot"></div>
+          <span class="callout-text"><strong style="color:var(--text-primary);">City Pulse Strip</strong> — the first thing users see. A live number + bar chart tells the city's energy level before they read a single event name.</span>
+        </div>
+        <div class="callout-item">
+          <div class="callout-dot" style="background:var(--coral);"></div>
+          <span class="callout-text"><strong style="color:var(--text-primary);">Colour as information</strong> — Red means live, Gold means imminent, Green means scheduled. Users learn this in one session.</span>
+        </div>
+        <div class="callout-item">
+          <div class="callout-dot" style="background:var(--forest-lit);"></div>
+          <span class="callout-text"><strong style="color:var(--text-primary);">Go Live centre button</strong> — always reachable, always visible. A venue should never hunt for how to go live.</span>
+        </div>
+        <div class="callout-item">
+          <div class="callout-dot"></div>
+          <span class="callout-text"><strong style="color:var(--text-primary);">No sign-up wall</strong> — this entire screen is visible to anyone. Sign-up only triggers when you tap an event action.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     VOICE & TONE
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">06 — Voice & Tone</p>
+    <h2 class="section-title">How Zuka Speaks</h2>
+  </div>
+
+  <div class="voice-grid">
+
+    <div class="voice-card">
+      <span class="voice-card-icon">⚡</span>
+      <div class="voice-title">Direct & immediate</div>
+      <div class="voice-desc">No preamble. No "please note that." Zuka speaks like the city — fast, confident, in the moment.</div>
+      <div class="voice-example">"Club X just went live."<br>not<br>"A new event has been activated at Club X."</div>
+    </div>
+
+    <div class="voice-card">
+      <span class="voice-card-icon">🌍</span>
+      <div class="voice-title">Local first, world-ready</div>
+      <div class="voice-desc">Uses real neighbourhood names, local slang where it fits. Never tries to sound Western. Never over-explains the local.</div>
+      <div class="voice-example">"Kabalagala is heating up."<br>not<br>"There are many events in the Kabalagala area tonight."</div>
+    </div>
+
+    <div class="voice-card">
+      <span class="voice-card-icon">🔥</span>
+      <div class="voice-title">Warm, never hype</div>
+      <div class="voice-desc">Energy without exclamation marks. Confidence without shouting. The city sells itself — Zuka just points.</div>
+      <div class="voice-example">"4 of your friends are already there."<br>not<br>"Don't miss out!! Your friends are having the time of their lives!!"</div>
+    </div>
+
+    <div class="voice-card">
+      <span class="voice-card-icon">🎯</span>
+      <div class="voice-title">Specific over clever</div>
+      <div class="voice-desc">Names real places. Gives real numbers. Empty screens give direction, not mood. Errors tell you exactly what happened.</div>
+      <div class="voice-example">"No events in Ntinda right now. Try Kololo — 12 things on."<br>not<br>"Nothing here yet. Check back soon!"</div>
+    </div>
+
+  </div>
+
+  <!-- Copy examples -->
+  <div style="margin-top:32px; background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:28px;">
+    <p class="label" style="margin-bottom:20px;">Copy in Context</p>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px,1fr)); gap:16px;">
+
+      <div style="background:var(--ember); border-radius:12px; padding:16px;">
+        <p class="label" style="margin-bottom:10px; color:var(--gold);">Push notification</p>
+        <p style="font-family:'Space Grotesk',sans-serif; font-size:14px; color:var(--text-primary); line-height:1.5; font-weight:500;">Club Guvnor just went live. 1.4km from you.</p>
+      </div>
+
+      <div style="background:var(--ember); border-radius:12px; padding:16px;">
+        <p class="label" style="margin-bottom:10px; color:var(--gold);">Empty state</p>
+        <p style="font-family:'Space Grotesk',sans-serif; font-size:14px; color:var(--text-primary); line-height:1.5; font-weight:500;">Nothing live in Muyenga right now. Kabalagala is 2km away and has 8 active spots.</p>
+      </div>
+
+      <div style="background:var(--ember); border-radius:12px; padding:16px;">
+        <p class="label" style="margin-bottom:10px; color:var(--gold);">Sign-up prompt</p>
+        <p style="font-family:'Space Grotesk',sans-serif; font-size:14px; color:var(--text-primary); line-height:1.5; font-weight:500;">Get your ticket. Quick — takes 20 seconds.</p>
+      </div>
+
+      <div style="background:var(--ember); border-radius:12px; padding:16px;">
+        <p class="label" style="margin-bottom:10px; color:var(--gold);">Venue onboarding</p>
+        <p style="font-family:'Space Grotesk',sans-serif; font-size:14px; color:var(--text-primary); line-height:1.5; font-weight:500;">Tell the city you're alive. Hit Go Live.</p>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     MOTION PRINCIPLES
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">07 — Motion</p>
+    <h2 class="section-title">Animation Principles</h2>
+  </div>
+
+  <div class="motion-demo">
+
+    <div class="motion-card">
+      <p class="label">Ease — Default transitions</p>
+      <div class="motion-demo-el motion-ease"></div>
+      <div>
+        <p style="font-family:'Space Mono',monospace; font-size:11px; color:var(--gold); margin-bottom:4px;">200ms · ease-out</p>
+        <p style="font-size:13px; color:var(--text-secondary);">Card hover, button states, tab switches. Fast enough to feel responsive.</p>
+      </div>
+    </div>
+
+    <div class="motion-card">
+      <p class="label">Spring — Rewarding actions</p>
+      <div class="motion-demo-el motion-spring"></div>
+      <div>
+        <p style="font-family:'Space Mono',monospace; font-size:11px; color:var(--gold); margin-bottom:4px;">400ms · spring(1, 0.5)</p>
+        <p style="font-size:13px; color:var(--text-secondary);">Check-in confirmation, Pulse Points earned, ticket purchase success.</p>
+      </div>
+    </div>
+
+    <div class="motion-card">
+      <p class="label">Pulse — Live states only</p>
+      <div style="display:flex; gap:8px; align-items:center; height:6px;">
+        <div style="width:8px; height:8px; border-radius:50%; background:var(--coral); animation:livePulse 1.4s ease-in-out infinite;"></div>
+        <div style="height:6px; flex:1; border-radius:3px; background:rgba(255,77,77,0.2); position:relative; overflow:hidden;">
+          <div style="position:absolute; left:0; top:0; height:100%; width:80%; background:var(--coral); border-radius:3px; animation:motionEase 3s ease-in-out infinite alternate;"></div>
+        </div>
+      </div>
+      <div>
+        <p style="font-family:'Space Mono',monospace; font-size:11px; color:var(--coral); margin-bottom:4px;">1.4s · ease-in-out · infinite</p>
+        <p style="font-size:13px; color:var(--text-secondary);">Reserved exclusively for live indicators. Overuse kills meaning. One pulsing element per screen maximum.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="margin-top:20px; padding:16px 20px; background:rgba(245,166,35,0.06); border:1px solid rgba(245,166,35,0.15); border-radius:12px;">
+    <p style="font-size:13px; color:var(--text-secondary); line-height:1.6;">
+      <strong style="color:var(--gold);">Reduced motion:</strong> All animations respect <span style="font-family:'Space Mono',monospace; font-size:12px; color:var(--text-muted);">prefers-reduced-motion</span>. 
+      The live dot becomes a static indicator. Transitions drop to instant. The product must work without motion being a crutch.
+    </p>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ════════════════════════════════════
+     BRAND SUMMARY
+═════════════════════════════════════ -->
+<section class="section">
+  <div class="section-header">
+    <p class="label">08 — Summary</p>
+    <h2 class="section-title">The System at a Glance</h2>
+  </div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:16px;">
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Name</p>
+      <p class="display" style="font-size:24px; font-weight:700; letter-spacing:-0.03em; color:var(--text-primary);"><span style="color:var(--gold);">Z</span>UKA</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:6px; font-style:italic;">"To burst alive" — Swahili/Sheng</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Tagline</p>
+      <p style="font-family:'Space Grotesk',sans-serif; font-size:15px; font-weight:500; color:var(--text-primary); line-height:1.4;">The city just came alive.</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Display Font</p>
+      <p style="font-family:'Space Grotesk',sans-serif; font-size:18px; font-weight:600; color:var(--text-primary);">Space Grotesk</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">Headlines, wordmark, UI titles</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Body Font</p>
+      <p style="font-family:'Inter',sans-serif; font-size:18px; font-weight:400; color:var(--text-primary);">Inter</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">Descriptions, paragraphs, UI text</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Data Font</p>
+      <p style="font-family:'Space Mono',monospace; font-size:18px; font-weight:400; color:var(--gold);">Space Mono</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">Timestamps, counts, labels, status</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Primary Colour</p>
+      <div style="width:32px; height:32px; border-radius:8px; background:#F5A623; margin-bottom:8px;"></div>
+      <p style="font-family:'Space Mono',monospace; font-size:13px; color:var(--text-primary);">#F5A623</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:2px;">Ember Gold</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Live Colour</p>
+      <div style="width:32px; height:32px; border-radius:8px; background:#FF4D4D; margin-bottom:8px;"></div>
+      <p style="font-family:'Space Mono',monospace; font-size:13px; color:var(--text-primary);">#FF4D4D</p>
+      <p style="font-size:12px; color:var(--text-muted); margin-top:2px;">Live Coral · Reserved</p>
+    </div>
+
+    <div style="background:var(--charcoal); border:1px solid var(--border); border-radius:16px; padding:24px;">
+      <p class="label" style="margin-bottom:12px;">Signature Element</p>
+      <svg width="80" height="20" viewBox="0 0 100 20" xmlns="http://www.w3.org/2000/svg" style="margin-bottom:8px;">
+        <polyline points="0,10 10,10 15,3 20,17 25,10 35,10 40,3 45,17 50,10 100,10"
+          fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <p style="font-size:12px; color:var(--text-muted);">Z as a heartbeat / audio waveform</p>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── FOOTER ── -->
+<div class="divider"></div>
+<footer class="brand-footer">
+  <div class="footer-wordmark"><span>Z</span>UKA</div>
+  <div>
+    <p class="footer-note">Brand Identity System · v1.0</p>
+    <p class="footer-note" style="margin-top:4px;">Kampala · Uganda · Africa · World</p>
+  </div>
+  <div class="footer-note">© Kiyingi James · All rights reserved</div>
+</footer>
+
+</body>
+</html>

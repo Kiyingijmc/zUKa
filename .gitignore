@@ -1,0 +1,46 @@
+# =============================================================================
+# ZUKA — .gitignore
+# Supabase-first · Flutter · WSL2/Ubuntu dev environment
+# =============================================================================
+
+# ── Secrets / credentials (NEVER commit) ─────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+supabase/.env
+
+# ── Claude Code local config ──────────────────────────────────────────────────
+*.local.md
+.claude/settings.local.json
+.claude/cache/
+
+# ── Installed skills (content directories — skills-lock.json IS committed) ───
+.agents/skills/
+.claude/skills/
+
+# ── Supabase local dev state ──────────────────────────────────────────────────
+# .supabase/ holds the local Docker dev environment state — not for VCS
+.supabase/
+
+# ── Flutter / Dart ────────────────────────────────────────────────────────────
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+*.g.dart
+*.freezed.dart
+
+# ── Binary archive snapshots (content is unpacked in docs/architecture/) ──────
+docs/archive/*.zip
+
+# ── OS / editor noise ─────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/settings.json
