@@ -3,7 +3,7 @@ session_id:    "S001"
 date:          "2026-06-25"
 slug:          "project-repo-init"
 parent_session: "seed"
-status:        "PLANNED"
+status:        "DONE"
 task_domain:   "infra"
 touches_money: false
 touches_trust_or_identity: false
@@ -77,7 +77,8 @@ If the arsenal was never installed, the fix is to run
 
 ### 1c · Subagents
 ```bash
-ls .claude/agents/   # zuka-reviewer, zuka-researcher, zuka-legal, zuka-designer
+ls .claude/agents/   # expect 9: reality-checker, researcher, backend, designer,
+                     # tester, security, reviewer, legal, growth
 ```
 
 ### 1d · Session directory

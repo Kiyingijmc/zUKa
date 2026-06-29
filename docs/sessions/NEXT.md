@@ -1,21 +1,21 @@
 ---
-session_id:    "S001"
+session_id:    "S002"
 date:          "2026-06-25"
-slug:          "project-repo-init"
-parent_session: "seed"
+slug:          "supabase-extensions-eventstore"
+parent_session: "S001"
 status:        "PLANNED"
 task_domain:   "infra"
 touches_money: false
 touches_trust_or_identity: false
-drl_impact:    "none"
+drl_impact:    "DRL-0"
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S001 · 2026-06-25 · "project-repo-init"
+### Session S002 · 2026-06-25 · "supabase-extensions-eventstore"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by **seed** (the first in the chain).
+> Lineage: this prompt was written by session **S001**.
 
 ---
 
@@ -27,149 +27,170 @@ Uganda; solo founder). Load and obey, in order:
 1. `SOUL.md` — identity anchor, locked terminology, red lines.
 2. `CLAUDE.md` — the operating contract.
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — the Supabase-
-   first capability map (this is an infra task, so this matters).
+4. `docs/architecture/bible-v4/20_Infrastructure_Connectors.md` — Vol 20 covers
+   the Supabase-first infrastructure; read the extensions section.
+5. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — the capability
+   map (this is an infra task, section 1 "Capability Map" is directly relevant).
 
-Confirm in one line that you've loaded these and state ZUKA's identity in your
-own words. Then proceed to PREFLIGHT.
+Confirm in one line that you've loaded these and state ZUKA's identity. Then
+proceed to PREFLIGHT.
 
 ---
 
-## 1 · PREFLIGHT (hard gate — report a pass/fail table; STOP on any fail)
+## 1 · PREFLIGHT (hard gate — report pass/fail table; STOP on any fail)
 
-### 1a · Location
+### 1a · Location and repo state
 ```bash
 pwd
-git rev-parse --show-toplevel 2>/dev/null || echo "no git repo yet"
-git remote -v 2>/dev/null
-ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK"
+git rev-parse --show-toplevel    # must be ~/zuka
+git remote -v                    # must NOT be migmatNails/zukabible
+ls SOUL.md CLAUDE.md supabase/config.toml >/dev/null 2>&1 && echo "structure OK"
+supabase --version               # must be present
 ```
-- Expected here: you ARE in `~/zuka`, the docs/SOUL/CLAUDE structure exists, but
-  **there may be no git repo yet** — initialising it is part of THIS task, so
-  "no git repo yet" is acceptable this once. Confirm the folder is `~/zuka` and
-  is NOT a clone of `migmatNails/zukabible`.
 
-### 1b · Arsenal installed GLOBALLY (user scope, not project)
+### 1b · Arsenal (spot-check globals)
 ```bash
-claude plugin list
-claude plugin marketplace list
+claude plugin list | grep -E "knowledge-work|finance|marketing|legal"
+ls .claude/agents/               # expect zuka-reviewer, zuka-researcher, zuka-legal, zuka-designer
 ```
-Verify each is present **and global**:
 
-| Type | Item | Source |
-|---|---|---|
-| marketplace | knowledge-work-plugins | anthropics |
-| marketplace | financial-services-plugins | anthropics |
-| marketplace | Claude-Code-Plugins | danielrosehill |
-| plugin | finance / marketing / product-management / legal | knowledge-work-plugins |
-| plugin | claude-for-legal | anthropics |
-| plugin | legal-investigative / security-checkup | danielrosehill |
-| skill | frontend-design | built-in |
-| skill (npx) | marketingskills (pricing, monetization, referral, revenue-operations) | coreyhaines31 |
-
-Missing or project-scoped → print the fix and STOP:
+### 1c · Docker + Supabase local
 ```bash
-claude plugin install <name>@<marketplace>
-npx skills add coreyhaines31/marketingskills --skill pricing monetization referral revenue-operations
+docker ps 2>/dev/null | head -5   # Docker must be running
+supabase status 2>/dev/null || echo "not started — run supabase start first"
 ```
-If the arsenal was never installed, the fix is to run
-`scripts/zuka_arsenal_install.sh` first — tell me, and stop.
 
-### 1c · Subagents
-```bash
-ls .claude/agents/   # zuka-reviewer, zuka-researcher, zuka-legal, zuka-designer
-```
+> **Watch-out from S001:** `supabase start` pulls ~1 GB of images on first
+> run. If Docker is running but containers aren't up yet, run
+> `supabase start` and wait for it to complete before proceeding.
+> All migration work in this session requires a running local stack.
 
 ### 1d · Session directory
 ```bash
-ls docs/sessions/_INDEX.md && ls docs/sessions/_TEMPLATE.md && echo "sessions OK"
+ls docs/sessions/_INDEX.md docs/sessions/_TEMPLATE.md && echo "sessions OK"
 ```
 
-Report the table. On all-pass (or my waiver), continue.
+Report the table. On all-pass (or my explicit waiver), continue.
 
 ---
 
 ## 2 · THE ONE TASK
 
-**Task title:** Initialise the real ZUKA project git repository and confirm the
-Supabase project skeleton is reachable.
+**Task title:** Enable the five core Supabase extensions via a forward-only
+migration and stand up the append-only Event Store table.
 
-**Why it matters / what it unblocks:** Every future session assumes a real repo
-with forward-only migrations and a reachable Supabase project. This establishes
-that foundation — and cleanly separates this code repo from the `zukabible`
-planning repo.
+**Why it matters / what it unblocks:** Every ZUKA backend capability depends on
+these extensions. `pgmq` gates async job processing; `pg_graphql` gates the API
+layer; `postgis` gates geo-discovery; `pg_cron` gates scheduled jobs;
+`pg_trgm` gates fuzzy-search. The append-only Event Store (ADR-015) is the
+foundation every domain writes to — it must exist before any canonical entity
+schemas are created. This session makes S003 (canonical entity schemas) possible.
 
 **Exact scope (testable deliverables):**
-- `git init` this `~/zuka` workspace (if not already a repo); first commit of the
-  existing docs/architecture/tooling tree with a clear message.
-- Add a project `.gitignore` (secrets, `.env`, `.claude/cache/`, build artifacts)
-  — confirm none already-committed secrets exist.
-- Create a `supabase/` project scaffold via the Supabase CLI
-  (`supabase init`) so migrations have a home. Do NOT create schema yet.
-- Add a one-paragraph note to the top-level `README.md` (or create one) stating
-  this repo is the project code repo, distinct from `migmatNails/zukabible`.
-- Confirm the Supabase CLI is installed and a project can be linked/started
-  locally (`supabase start` reachable) — or, if not installed, report the exact
-  install step and mark that sub-item BLOCKED rather than faking it.
+
+1. A single forward-only migration file `supabase/migrations/<timestamp>_enable_extensions.sql`
+   that enables all five extensions:
+   - `pgmq` — async queue (Supabase Queues)
+   - `pg_graphql` — native GraphQL API layer
+   - `postgis` — geo/spatial queries
+   - `pg_cron` — scheduled Postgres jobs
+   - `pg_trgm` — trigram fuzzy-search + GIN index support
+
+2. A second migration `supabase/migrations/<timestamp>_event_store.sql` that
+   creates the append-only `domain_events` table per ADR-015:
+   - Columns: `id` (UUID PK, gen_random_uuid()), `aggregate_type` (TEXT NOT NULL),
+     `aggregate_id` (UUID NOT NULL), `event_type` (TEXT NOT NULL),
+     `event_version` (INT NOT NULL DEFAULT 1), `payload` (JSONB NOT NULL DEFAULT '{}'),
+     `metadata` (JSONB NOT NULL DEFAULT '{}'), `occurred_at` (TIMESTAMPTZ NOT NULL
+     DEFAULT now()), `recorded_at` (TIMESTAMPTZ NOT NULL DEFAULT now()),
+     `recorded_by` (UUID) — foreign-keyed to auth.users later.
+   - Append-only enforcement: a trigger or rule that raises an exception on
+     UPDATE or DELETE — immutability is constitutional (ADR-015).
+   - Indexes: on `(aggregate_type, aggregate_id)`, on `occurred_at`.
+   - No RLS yet — that comes with the identity layer (S003+). Note this explicitly
+     in a comment in the migration.
+
+3. Both migrations apply cleanly via `supabase db reset` on the local stack.
+
+4. `supabase db diff` (after apply) shows no pending changes.
 
 **Explicitly OUT of scope this session:**
-- No database schema / canonical entities (that is S002).
-- No enabling of extensions yet.
+- No canonical entity schemas (Person, Gathering, Venue, Ticket) — that is S003.
+- No RLS policies on `domain_events` — that requires the identity layer.
 - No application code, no Flutter scaffold.
-- No remote push / GitHub repo creation unless I ask.
+- No Supabase project linking to a remote (cloud) project.
+- Do not enable extensions not listed above — each new dependency needs an ADR.
 
-**Relevant Bible volume(s) / ADRs:** Vol 20 (Infrastructure & Connectors);
-forward-only migration discipline; Supabase-first stack law (CLAUDE.md §3).
+**Relevant Bible volume(s) / ADRs:**
+- Vol 20 — Infrastructure & Connectors (extensions capability map)
+- ADR-015 — append-only Event Store; corrections append, never UPDATE/DELETE
+- ADR-016 — modular monolith; extract only on trigger
+- Infrastructure Technology Guide §1 (Capability Map), §4 (Async/Background),
+  §5 (Immutable Event Log), §9 (API Layer)
 
-> Scope discipline: schema is the very next session. If you're tempted to define
-> a table, stop — record it for S002 in the next-session prompt.
+> Scope discipline: canonical entity schemas (Person, Gathering, etc.) are
+> S003. If you find yourself writing a `persons` or `gatherings` table, stop —
+> record it as discovered work for S003.
 
 ---
 
 ## 3 · EXECUTION RULES
 
-Research before acting. Honour the Supabase-first stack (no Node/MySQL/Mongo).
-Forward-only migrations. No secrets committed. Small, reviewable steps with
-reasoning shown. Use `zuka-reviewer` to sanity-check the .gitignore and commit
-contents before committing. Own any uncertainty.
+- **Research before writing SQL.** Confirm the exact Supabase extension names
+  (`pgmq` vs `supabase_queue`, etc.) against Supabase docs before `CREATE
+  EXTENSION`. Use `zuka-researcher` if uncertain.
+- **Forward-only migrations only.** No `DROP`, no rollback — corrections append.
+  Migration filenames must be timestamped (`YYYYMMDDHHmmss_<slug>.sql`).
+- **Honour the locked stack.** These five extensions are the only new
+  dependencies; everything else is already Supabase-native.
+- **Honour ADR-015 (append-only).** The immutability trigger on `domain_events`
+  is constitutional — do not omit it, do not make it conditional.
+- **Use `zuka-reviewer`** to audit the migrations before applying.
+- **Use `zuka-tester`** to verify the append-only invariant actually holds
+  (i.e. attempt an UPDATE/DELETE and confirm it raises an exception).
+- **Own uncertainty.** If `supabase start` won't come up, or an extension
+  isn't available in your local Supabase version, say so plainly and mark the
+  sub-item BLOCKED rather than faking it.
 
 ---
 
 ## 4 · DEFINITION OF DONE
 
-- [ ] `~/zuka` is a git repo; `git rev-parse --show-toplevel` == the workspace root.
-- [ ] First commit exists with the docs/tooling tree; commit message is clear.
-- [ ] `.gitignore` present and correct; `git status` shows no secrets/.env staged.
-- [ ] `supabase/` scaffold exists (`supabase init` done); no schema created.
-- [ ] Supabase CLI reachable (`supabase --version`); local start verified OR the
-      blocker is precisely reported.
-- [ ] `README.md` states this is the code repo, separate from `zukabible`.
-- [ ] No out-of-scope files (no schema, no app code) introduced.
+- [ ] `supabase/migrations/<ts>_enable_extensions.sql` exists and enables all
+      five extensions with no errors.
+- [ ] `supabase/migrations/<ts>_event_store.sql` exists; `domain_events` table
+      created with all required columns, append-only trigger, and two indexes.
+- [ ] `supabase db reset` applies both migrations cleanly (zero errors).
+- [ ] `supabase db diff` shows no pending drift after apply.
+- [ ] Append-only invariant verified: `zuka-tester` confirms an attempted UPDATE
+      or DELETE on `domain_events` raises an exception.
+- [ ] No out-of-scope tables or schemas introduced.
+- [ ] Both migrations committed with a clear, forward-only message.
+- [ ] No locked-stack drift; no secrets committed.
 
-Present the filled checklist. Do not claim done with unchecked boxes; if the
-Supabase CLI isn't installed, mark the session BLOCKED with the exact fix.
+Present the checklist filled in. Do not claim done with unchecked boxes.
 
 ---
 
 ## 5 · CONCLUSION GATE
 
 Show the checklist, give a 4–6 line summary, and **ask me to confirm conclusion
-explicitly.** Wait for "confirmed" / "blocked" / "more work" before writing the
-next prompt.
+explicitly.** Wait for "confirmed" / "blocked" / "more work" before writing
+the next-session prompt.
 
 ---
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after I confirm)
 
 1. Set this file's `status:` to DONE (or BLOCKED); ensure it's saved at
-   `docs/sessions/archive/S001-2026-06-25-project-repo-init.md`.
-2. Append the S001 row to `docs/sessions/_INDEX.md` with the real outcome.
-3. Copy `docs/sessions/_TEMPLATE.md` → fill it for **S002**, whose task is:
-   *"Enable Supabase extensions (pgmq, pg_graphql, postgis, pg_cron, pg_trgm) via
-   a forward-only migration, and stand up the append-only Event Store table per
-   ADR-015"* — set `session_id: S002`, `parent_session: S001`, today's date,
-   a tight scope, and a testable Definition of Done.
-   Save as `docs/sessions/archive/S002-<date>-supabase-extensions-eventstore.md`.
+   `docs/sessions/archive/S002-2026-06-25-supabase-extensions-eventstore.md`.
+2. Append the S002 row to `docs/sessions/_INDEX.md`.
+3. Copy `docs/sessions/_TEMPLATE.md` → fill it for **S003**, whose task is:
+   *"Canonical schema v1 — Person, Gathering, Venue, and Ticket entities as
+   forward-only Supabase migrations, grounded in Vol 04 (Canonical Data Model)
+   and Vol 08 (Identity OS)"* — set `session_id: S003`, `parent_session: S002`,
+   today's date, a tight scope, and a testable Definition of Done.
+   Save as `docs/sessions/archive/S003-<date>-canonical-schema-v1.md`.
 4. `cp` that file to `docs/sessions/NEXT.md`.
 5. Commit the session records + next prompt (forward-only, clear message).
 
@@ -178,15 +199,15 @@ next prompt.
 ## 7 · HAND-OFF SUMMARY (print last, then stop)
 
 ```
-SESSION S001 — <status>
+SESSION S002 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S002 — "supabase-extensions-eventstore" → open docs/sessions/NEXT.md
+Next:       SESSION S003 — "canonical-schema-v1" → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything S002 must know>
+Watch-outs: <anything S003 must know>
 ```
 
-Then stop. Do not begin S002 in this session.
+Then stop. Do not begin S003 in this session.
 
 ---
 
