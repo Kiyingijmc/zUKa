@@ -43,7 +43,7 @@ Engineering, and the Experience Constitution).
 
 ## The Volume Structure
 
-ZukaBibleV4 is organised into **seven Parts** spanning **24 volumes**, each a separate
+ZukaBibleV4 is organised into **eight Parts** spanning **25 volumes**, each a separate
 file for manageability. Read the Parts in order; within a Part, read volumes as needed.
 
 ```
@@ -84,6 +84,9 @@ PART VI — THE PLATFORM LAYER
 PART VII — THE GOVERNANCE & EXPANSION LAYER
   Volume 23 — Legal, Compliance, Risk & Monetization
   Volume 24 — Global Scaling, Civilization Architecture & The Dormant Register
+
+PART VIII — BRAND & EXPRESSION
+  Volume 25 — The Brand & Identity System
 ```
 
 ---
@@ -300,6 +303,7 @@ THE THREE MVP PROOFS (testable pass/fail):
 | 22 | Testing, Chaos & Resilience | VI | BLACK XXV, Deep XXV |
 | 23 | Legal, Compliance & Monetization | VII | Vol XVIII, Vol XX, Vol XXVI, ZUKA.md §36 |
 | 24 | Scaling, Civilization & Dormant Register | VII | Vol XVII, Vol XXI, Vol XX |
+| 25 | The Brand & Identity System | VIII | Vol 01 Ch9, ZUKA.md §4, brand HTML |
 
 ---
 

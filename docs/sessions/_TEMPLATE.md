@@ -92,9 +92,28 @@ note it. Do not proceed with a partial arsenal unless I explicitly say "skip —
 needed for this task."
 
 ### 1c · Subagents present
+Subagents are **project-scoped** (they live in this repo's `.claude/agents/`),
+unlike the plugins above which are global. Confirm all nine are present:
 ```bash
-ls .claude/agents/    # expect: zuka-reviewer, zuka-researcher, zuka-legal, zuka-designer
+ls .claude/agents/
 ```
+| Agent | Role |
+|---|---|
+| zuka-reality-checker | scope gate — should we build this? (read-only) |
+| zuka-researcher | sourced research / bible expansion |
+| zuka-backend | Supabase-first backend build (schema, RLS, migrations, functions) |
+| zuka-designer | UX/UI specs → the living design doc |
+| zuka-tester | verification — pgTAP/Deno, proves the invariants (read-write tests) |
+| zuka-security | security audit — Crown Jewels, ranked (read-only) |
+| zuka-reviewer | architecture audit against ADRs (read-only) |
+| zuka-legal | Uganda/DPPA compliance flags |
+| zuka-growth | Kampala go-to-market + on-brand copy |
+
+If any are missing, they're in the project bundle under
+`4_Claude_Code_Tooling/` (or were generated separately) — copy them into
+`.claude/agents/` before proceeding. Don't run a task that needs an absent agent.
+Note: you rarely need more than 2–3 agents for one task; this is a toolbox, not
+a checklist.
 
 ### 1d · Session directory exists
 ```bash

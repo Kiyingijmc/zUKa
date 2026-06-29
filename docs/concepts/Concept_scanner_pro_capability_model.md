@@ -1,0 +1,159 @@
+# ZUKA — Concept Document
+# Scanner Pro: One Capability-Gated Scanner
+
+> **Type:** Feature Concept · **Tier:** 2 (buildable, MVP-adjacent)
+> **Status:** Proposed (pre-build) · **Authority:** Subordinate to ZukaBibleV4.
+> Reconciles V7's "Scanner Pro" with V4's scanner + scanner-session binding
+> (Vol 14) and the Vendor/Gate concepts. Feeds V4 via ADR.
+
+---
+
+## 1. The Idea in One Paragraph
+
+Every ZUKA account contains the same scanner. What changes is *what that scanner
+is allowed to do* at any moment — determined by the person's role, the gathering,
+the zone, the time window, and their granted permissions. A vendor's worker
+scanning for food pickups, a gate operator checking entry, an usher logging
+attendance: one scanner, different capabilities, each bound to its context. No
+separate scanner apps, no password sharing, capabilities that expire on their own.
+
+---
+
+## 2. Reconciliation with V4
+
+V4 already has the security spine; V7 adds the capability model on top.
+
+```
+ALREADY IN V4 (Vol 14):
+  - The scanner session bound to event_id + gate_id + time window (signed JWT)
+  - Contextual-blindness: a scanner can't probe outside its session scope
+  - Offline manifest, staff hierarchy (organiser→supervisor→gate operator),
+    SMS-PIN auth for gate operators without ZUKA accounts
+
+ADDED BY THIS CONCEPT (from V7):
+  - The CAPABILITY MODEL: one scanner, layered capabilities granted by context
+  - Temporary capability DELEGATION (a team leader hands a worker a scanner
+    capability for a time window, auto-expiring) — clean, no password sharing
+  - The capability set as a fusion signal feeding Context/Intent (jewel concept)
+```
+
+So this is **additive to V4's scanner**, not a replacement. V4 governs the
+security binding; this governs what the bound scanner may do.
+
+---
+
+## 3. The Capability Layers (reconciled)
+
+```
+LAYER 0 — EVERYONE (any ZUKA account):
+  scan a QR · open deep links · basic check-in · receive a delivery
+
+LAYER 1 — ROLE CAPABILITY (granted by the person's role at this gathering):
+  vendor · organiser · volunteer · security · usher · teacher · service provider
+
+LAYER 2 — GATHERING CAPABILITY (what this gathering type needs):
+  Wedding → gift verification, table allocation, VIP entrance
+  Church → attendance, department check-in, children check-in
+  Nightclub → age verification, VIP access, drink tokens
+  (Gathering-type capability packs — reconcile to GIE in the Dormant Register;
+   at MVP these are a simple per-type capability list, not an intelligence engine)
+
+LAYER 3 — TASK/ZONE CAPABILITY (the specific job, here, now):
+  "food pickups at Table Zone A, 12PM-5PM" — the tightest scope, time-bound.
+```
+
+A scanner's *effective* capability = the intersection of all layers, inside the
+V4 session binding. Default-deny: no capability unless granted.
+
+---
+
+## 4. Capability Delegation (the clean V7 idea worth keeping)
+
+```
+A team leader (vendor company, Vol vendor-concept) delegates a capability to a
+worker:
+  leader → assigns "food delivery, Zone A, 12PM-5PM" → worker's scanner
+  - No password shared; the worker uses their own ZUKA account.
+  - The capability auto-EXPIRES at the window end.
+  - Revocable instantly by the leader (and by the unified kill-switch).
+  - Every delegation is an append-only event (who granted what, to whom, when).
+
+This maps cleanly onto the Vendor Company/Team model (a company delegates to its
+team members) and the staff hierarchy already in Vol 14.
+```
+
+---
+
+## 5. Hard Constraints (V4 governs)
+
+```
+- The V4 scanner-session binding still wraps everything: a capability is useless
+  outside its event/gate/zone/time scope (contextual-blindness, Vol 14).
+- Revocation is human/authorised (ADR-014) — capabilities are granted and revoked
+  by people, never auto-escalated.
+- Least privilege: a scanner receives only the minimum to do its task (V7
+  Principle 12 + V4 security, they agree).
+- Offline: delegated capabilities work against the cached manifest within their
+  window, sync on reconnect (Vol 14 offline model).
+- Performance budget: scan→answer ≤ 400ms (Vol 14/16). Capability check is a
+  local lookup, not a round trip where avoidable.
+```
+
+---
+
+## 6. New Concepts This Introduces (for eventual ADR)
+
+```
+ENTITIES (proposed):
+  ScannerCapability    (holder_id, layer, capability, scope[event/gate/zone],
+                        valid_from, valid_to, granted_by). Default-deny.
+  CapabilityDelegation (from_id, to_id, capability, window, revoked_at).
+                        Append-only; auto-expires.
+
+EVENTS (append-only, ADR-015):
+  CapabilityGranted · CapabilityDelegated · CapabilityExpired · CapabilityRevoked
+
+REUSED: the V4 scanner session + binding + offline manifest (Vol 14), the staff
+hierarchy, the unified kill-switch, the Vendor Company/Team model.
+```
+
+---
+
+## 7. MVP Cut Lines
+
+```
+PHASE 1 — ROLE + SESSION (mostly already V4):
+  Role-based capabilities inside the existing V4 scanner session. Gate operators,
+  vendor check-in, basic delivery receipt. This is largely Vol 14 + a capability
+  lookup.
+
+PHASE 2 — DELEGATION:
+  Team-leader → worker time-boxed delegation with auto-expiry. Pairs with the
+  Vendor Marketplace's company/team model.
+
+PHASE 3 — GATHERING CAPABILITY PACKS:
+  Per-gathering-type capability sets (wedding/church/nightclub). Reconcile to the
+  GIE vision (Dormant Register) — at MVP a static list per type, not an engine.
+
+DORMANT: the full "infinite capabilities" intelligence, cross-gathering capability
+  reputation, automated capability suggestion.
+```
+
+---
+
+## 8. Open Questions
+
+```
+- Capability authoring: who defines the role×gathering capability matrix?
+  (Product, encoded as data.)
+- Overlap check with Vol 14: confirm this concept only ADDS the capability layer
+  and delegation; the binding/offline/hierarchy are already canonical.
+- Delegation + DPPA: a delegation records one person granting another a scope —
+  minimal PII, but confirm with zuka-legal.
+```
+
+---
+
+> **Scanner Pro: One Capability-Gated Scanner — Concept (Tier 2)**
+> One scanner, capabilities granted by context, delegated cleanly, expiring on
+> their own. Additive to V4's secure scanner — the "what may this scan do?" layer.

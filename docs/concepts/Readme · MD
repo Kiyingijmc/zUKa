@@ -1,0 +1,54 @@
+# ZUKA — Concept Documents
+
+Feature ideas, brainstorms, and design briefs live here — NOT in the Bible.
+This keeps ZukaBibleV4 stable and authoritative while ideas are explored freely.
+
+## The flow
+```
+Concept doc (here)   explore · brainstorm · design · phase · cut-line
+        │
+        ▼  (only if ratified for build, via the reality-checker + an ADR)
+ADR                  graduate the locked canonical entities
+        │
+        ▼
+Bible (Vol 04/14/…)  only the governed result enters the Bible
+```
+
+## Conventions
+- One file per concept: `CONCEPT_<Name>.md`
+- Each concept states its status (Proposed · Ratified · Building · Shipped · Parked),
+  reuses existing architecture where it can, lists the NEW entities it would add,
+  and draws explicit MVP cut lines / phases.
+- A concept does NOT amend the Bible. It proposes; the ADR process disposes.
+- Run a concept through `zuka-reality-checker` before committing to build.
+- SHARED ENTITIES: when two concepts use the same entity (e.g. `EventPoster`,
+  `AttendancePresence` shared by the Poster Acquisition Engine and the Vendor
+  Marketplace), it is defined in ONE owning concept and referenced by the other —
+  never redefined. The owning doc is noted in each concept's header.
+
+## Index
+
+### Event-experience concepts
+| Concept | Status | Summary |
+|---------|--------|---------|
+| In-Event Vendor Marketplace | Proposed | Attendance-gated, event-scoped vendor listings + ordering, activated by the entrance scan |
+| Table Delivery | Deferred | Order-to-seat fulfilment — blocked on Phase-2 ordering + a table/seat-location concept (see vendor marketplace Ch 11) |
+| Poster Acquisition Engine | Proposed | Printable QR poster: user check-in + non-user read-only web preview + attributed installs + organiser credit/status. Owns the shared poster/presence mechanic. |
+
+### Living gap tracker
+| Document | Purpose |
+|----------|---------|
+| Unspecced & Thin Features Register | Living document tracking every known feature gap — unspecced, thin, graduated, or dormant. Update this whenever a gap is found or resolved. |
+
+### V7 reconciliation set (mined from the "Architecture Bible V7" document)
+> Start with the index. Everything here is reconciled to V4 — V4 stays the
+> constitution; these feed it via ADR. See the index for the V7→V4 name-clash table.
+
+| Concept | Tier | Summary |
+|---------|------|---------|
+| V7 Reconciliation Index | Map | The master map: triage verdict, V7→V4 name-clash table, how the set feeds V4. **Read first.** |
+| Context Fusion & Intent Engine | 1 (jewel) | One QR, infinite experiences — fuse context → infer intent → show the right operations. Rule-based first, inferential at DRL 2+. |
+| Scanner Pro Capability Model | 2 | One capability-gated scanner; clean time-boxed delegation. Additive to V4's scanner (Vol 14). |
+| Smart Bucket Reconciliation | 2 | Resolves the V4↔V7 name clash: V4's entry mechanic is canonical; V7's "operational container" is a future extension of the same bucket. |
+| Zero-Recreation Docking | 2 (post-MVP) | Evidence-based onboarding — import evidence not trust; Supabase-first, DPPA-gated. Friction-killer for the 30-venue pre-launch. |
+| V7 Dormant Vision Register | 3 (parked) | Honestly parks ~18 big V7 OSes (Resource/POE/PPN/SIOS/GIE/OIOS/Federation/full Commerce + the 18-month roadmap) with V4 homes + activation triggers. |
