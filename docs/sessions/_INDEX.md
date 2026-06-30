@@ -25,6 +25,7 @@
 | S001 | 2026-06-25 | project-repo-init | DONE | infra | git init, first commit (102 files), .gitignore, supabase init scaffold, SOUL.md, 4 subagents | seed |
 | S002 | 2026-06-25 | supabase-extensions-eventstore | DONE | infra | enabled pgmq/pg_graphql/postgis/pg_cron/pg_trgm; domain_events table with ADR-015 append-only enforcement (UPDATE+DELETE+TRUNCATE blocked) | S001 |
 | S003 | 2026-06-30 | canonical-schema-v1 | DONE | infra | Person + Venue + Gathering + Ticket as forward-only migrations; 20/20 tests pass; zuka-reviewer PASS all 12 checks; DPPA consent fields live; domain_events.recorded_by FK backfilled | S002 |
+| S004 | 2026-06-30 | go-live-slice | DONE | ticketing | 5 SECURITY DEFINER RPCs (create/publish/go_live/discovery_feed/issue_ticket) + gathering RLS + security addendum (REVOKE ALL on person/ticket/venue/domain_events; domain_events RLS); all 3 MVP proofs pass | S003 |
 
 ---
 
