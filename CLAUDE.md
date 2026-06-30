@@ -184,6 +184,13 @@ payments→PACT · trust_os→PACT · offline_sync→SOLVE · event_discovery→
 new_feature→RACE · schema_change→SOLVE · sprint→DREAM · agent_authoring→RTF
 revenue→DREAM · design→CARE · research→RISE · legal→SOLVE · debug→PACT
 (full reference: docs/ZUKA_Prompt_Frameworks.md)
+### Watch out 
+- Local Supabase requires `supabase start --ignore-health-check` on this machine.
+  A WSL2 + Docker Desktop container health-check timing quirk causes Supabase CLI
+  to report several containers "unhealthy" (analytics, storage, studio, imgproxy,
+  pooler) even when they start successfully — confirmed via container logs showing
+  clean startup after the health check fires. This is NOT a real failure; do not
+  re-diagnose it. Use the ignore flag and verify with `supabase status` after.
 
 ### Hard Constraints (never override)
 - ZUKA Wallet: implementation frozen pending NPS Act 2020 clearance.

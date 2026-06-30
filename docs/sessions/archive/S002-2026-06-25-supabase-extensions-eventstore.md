@@ -3,7 +3,7 @@ session_id:    "S002"
 date:          "2026-06-25"
 slug:          "supabase-extensions-eventstore"
 parent_session: "S001"
-status:        "PLANNED"
+status:        "DONE"
 task_domain:   "infra"
 touches_money: false
 touches_trust_or_identity: false

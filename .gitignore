@@ -44,3 +44,4 @@ Thumbs.db
 *.swo
 .idea/
 .vscode/settings.json
+supabase-go

@@ -23,6 +23,7 @@
 | ID | Date | Slug | Status | Domain | Outcome (one line) | Parent |
 |----|------|------|--------|--------|--------------------|--------|
 | S001 | 2026-06-25 | project-repo-init | DONE | infra | git init, first commit (102 files), .gitignore, supabase init scaffold, SOUL.md, 4 subagents | seed |
+| S002 | 2026-06-25 | supabase-extensions-eventstore | DONE | infra | enabled pgmq/pg_graphql/postgis/pg_cron/pg_trgm; domain_events table with ADR-015 append-only enforcement (UPDATE+DELETE+TRUNCATE blocked) | S001 |
 
 ---
 
@@ -30,8 +31,8 @@
 > Discovered work and obvious next steps land here so no idea is lost. A session
 > promotes one of these into a real prompt at its conclusion gate.
 
-- [→ S002] Supabase extensions (pgmq, pg_graphql, postgis, pg_cron, pg_trgm) + append-only Event Store (ADR-015)
-- [ ] Canonical schema v1: Person, Gathering, Venue, Ticket (Bible Vol 04) as forward-only migrations
+- [✓ S002] Supabase extensions (pgmq, pg_graphql, postgis, pg_cron, pg_trgm) + append-only Event Store (ADR-015)
+- [→ S003] Canonical schema v1: Person, Gathering, Venue, Ticket (Bible Vol 04) as forward-only migrations
 - [ ] RLS trust-state invariant: trust_profile locked, human-readable view only (Vol 11/16)
 - [ ] Go Live vertical slice — the 60-second proof (Vol 13)
 - [ ] 3-tap checkout vertical slice — Flutterwave + MoMo (Vol 14)
