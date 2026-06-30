@@ -27,6 +27,7 @@
 | S003 | 2026-06-30 | canonical-schema-v1 | DONE | infra | Person + Venue + Gathering + Ticket as forward-only migrations; 20/20 tests pass; zuka-reviewer PASS all 12 checks; DPPA consent fields live; domain_events.recorded_by FK backfilled | S002 |
 | S004 | 2026-06-30 | go-live-slice | DONE | ticketing | 5 SECURITY DEFINER RPCs (create/publish/go_live/discovery_feed/issue_ticket) + gathering RLS + security addendum (REVOKE ALL on person/ticket/venue/domain_events; domain_events RLS); all 3 MVP proofs pass | S003 |
 | S005 | 2026-06-30 | rls-identity-layer | DONE | identity | RLS on person/ticket/venue; auth.uid() binding in 4 mutating RPCs; trust_profile table (6 dimensions, default-deny, seed RPC); 19/19 verification tests pass; security HIGH finding resolved (seed_trust_profile PUBLIC execute) | S004 |
+| S006 | 2026-06-30 | scanner-checkin | DONE | ticketing | scanner_session table (bcrypt PIN); create_scanner_session RPC (organiser-only, REVOKE PUBLIC+anon); check_in_ticket RPC (anon-callable via PIN, ISSUED→CHECKED_IN); TicketCheckedIn + AttendanceSeedRecord events; 12/12 tests pass; security PASS; MVP Proofs 1+2+3 end-to-end | S005 |
 
 ---
 

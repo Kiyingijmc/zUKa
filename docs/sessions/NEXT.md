@@ -1,21 +1,21 @@
 ---
-session_id:    "S006"
+session_id:    "S007"
 date:          "2026-06-30"
-slug:          "scanner-checkin"
-parent_session: "S005"
+slug:          "payments-flutterwave"
+parent_session: "S006"
 status:        "PLANNED"
 task_domain:   "ticketing"
-touches_money: false
-touches_trust_or_identity: true
+touches_money: true
+touches_trust_or_identity: false
 drl_impact:    "DRL-0"
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S006 · 2026-06-30 · "scanner-checkin"
+### Session S007 · 2026-06-30 · "payments-flutterwave"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S005**.
+> Lineage: this prompt was written by session **S006**.
 
 ---
 
@@ -27,20 +27,14 @@ Uganda; solo founder). Load and obey, in order:
 1. `SOUL.md` — identity anchor, locked terminology, red lines.
 2. `CLAUDE.md` — the operating contract.
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` — Vol 14 for the
-   Ticket lifecycle state machine (ISSUED → CHECKED_IN), Smart Bucket QR
-   session binding, and the closed-provenance doctrine.
-5. `docs/architecture/bible-v4/08_Identity_OS.md` — Vol 08 for gate operator
-   personas and identity levels.
-6. `docs/architecture/bible-v4/10_Memory_OS.md` — Vol 10 for the
-   AttendanceSeedRecord / Memory prompt that check-in feeds.
-7. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — confirm the
-   Supabase-native approach (Africa's Talking SMS via Edge Function; RPC for
-   state transitions) before writing anything.
+4. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` — Vol 14 Chs 2, 3, 11,
+   13 for ticket lifecycle (PAYMENT_PENDING → ISSUED), gathering tiers, and the
+   Flutterwave checkout flow (MTN MoMo / Airtel / Visa).
+5. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — confirm the
+   Supabase-native + Edge Function approach for the payment webhook.
 
-Read `docs/sessions/archive/S005-2026-06-30-rls-identity-layer.md` for the
-watch-outs section — three critical constraints S006 must know (auth.uid() JWT
-claim name, auth.users FK in tests, domain_events recorded_by NO ACTION FK).
+Read `docs/sessions/archive/S006-2026-06-30-scanner-checkin.md` for the
+watch-outs section (pgcrypto schema, PUBLIC privilege trap, search_path pattern).
 
 Confirm in one line that you've loaded these and state ZUKA's identity. Then
 proceed to PREFLIGHT.
@@ -62,30 +56,24 @@ supabase --version
 ```bash
 SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go supabase status 2>/dev/null || echo "not started"
 ```
-> **WSL2 watch-out (S002–S005):** `supabase start` requires
+> **WSL2 watch-out (S002–S006):** `supabase start` requires
 > `--ignore-health-check` and `SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go`.
 > Apply migrations via psql directly.
 
-Verify S005 is applied — all expected tables and functions:
+Verify S006 is applied:
 ```bash
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' ORDER BY relname;"
-# Expected: domain_events=t, gathering=t, person=t, ticket=t, trust_profile=t, venue=t
-
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
   -c "SELECT routine_name FROM information_schema.routines WHERE routine_schema='public' ORDER BY routine_name;"
-# Expected: create_gathering, discovery_feed, domain_events_append_only, go_live,
-#           issue_ticket, publish_gathering, seed_trust_profile, set_updated_at
+# Expected includes: check_in_ticket, create_scanner_session (S006 additions)
 
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT proacl FROM pg_proc WHERE proname='seed_trust_profile' AND pronamespace='public'::regnamespace;"
-# Expected: {postgres=X/postgres,service_role=X/postgres}
-# (anon and authenticated must NOT appear — S005 security fix)
+  -c "SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' ORDER BY relname;"
+# Expected includes: scanner_session (S006 addition)
 ```
 
 ### 1c · Session directory
 ```bash
-ls docs/sessions/_INDEX.md docs/sessions/archive/S005-2026-06-30-rls-identity-layer.md \
+ls docs/sessions/_INDEX.md docs/sessions/archive/S006-2026-06-30-scanner-checkin.md \
   && echo "sessions OK"
 ```
 
@@ -95,143 +83,141 @@ Report the table. On all-pass (or my explicit waiver), continue.
 
 ## 2 · THE ONE TASK
 
-**Task title:** Scanner + check-in flow — Smart Bucket QR session binding,
-ISSUED → CHECKED_IN RPC, gate operator PIN auth, and AttendanceSeedRecord.
+**Task title:** Payments integration — gathering_tier table, PAYMENT_PENDING state,
+Flutterwave webhook Edge Function, server-side price derivation.
 
 **Why it matters / what it unblocks:**
-The ticket exists (S004/S005) but cannot be redeemed. Without a check-in flow,
-the 60-second Go Live proof has no physical entry gate, the Memory OS has no
-attendance signal to seed from, and the trust pipeline has no behavioural event
-(attendance ≠ ticket purchase). This session closes the loop: scan QR → redeem
-ticket → emit AttendanceSeedRecord. It also introduces gate operator auth (PIN)
-so organisers can delegate scanning to staff without sharing their main account.
+`issue_ticket` currently issues directly to ISSUED with a caller-supplied price and
+no payment verification — a MEDIUM security finding flagged in S004 and S005.
+Without this session, ZUKA cannot collect real money for tickets. The 3-tap ticket
+proof exists but is functionally a demo (no payment gate). This session closes the
+money loop: a person initiates ticket purchase → system creates a PAYMENT_PENDING
+ticket → Flutterwave processes MoMo payment → webhook validates signature →
+ticket transitions to ISSUED. It also introduces server-side price derivation from
+a `gathering_tier` table (Vol 14 Ch2), removing the caller-supplied price
+vulnerability.
 
 **Exact scope (testable deliverables):**
 
-1. **`check_in_ticket` RPC** — `supabase/migrations/<ts>_fn_check_in_ticket.sql`
-   - Signature: `check_in_ticket(p_qr_token UUID, p_operator_pin TEXT) RETURNS TABLE (ticket_id UUID, person_id UUID, gathering_id UUID, checked_in_at TIMESTAMPTZ)`
-   - Validates `qr_token` matches a ticket in ISSUED state.
-   - Validates the `p_operator_pin` is a valid active gate-operator PIN for the
-     gathering (see item 2 below for the scanner_session table).
-   - Transitions ticket: `status = 'CHECKED_IN'`, sets `redeemed_at = now()`.
-   - Emits `TicketCheckedIn` DomainEvent (ADR-015, co-committed).
-   - Emits `AttendanceSeedRecord` DomainEvent containing
-     `{ ticket_id, person_id, gathering_id, checked_in_at, operator_session_id }`
-     — this is the seed signal for the Memory OS (Vol 10).
-   - SECURITY DEFINER, SET search_path = public.
-   - Callable by anon and authenticated (the scanner device may not be logged
-     in as the organiser — it authenticates via PIN only). Explicit REVOKE
-     pattern from S005 does NOT apply here; explicit GRANT to anon is correct.
-   - Rejects double check-in (ticket already CHECKED_IN → RAISE with
-     ERRCODE = 'unique_violation' or custom 'already_checked_in').
-   - Rejects expired QR token (if `expires_at` is set and in the past).
+> ⚠️ **PLAN-GATE REQUIRED before any code (SOUL.md red line 4 / NPS Act 2020):**
+> Because `touches_money: true`, you MUST present the complete plan — affected
+> volumes/ADRs, DRL/CRL implications, ZUKA's money posture, and a Flutterwave
+> API approach — and wait for explicit founder confirmation before writing any
+> SQL or code. Do not skip this gate.
 
-2. **`scanner_session` table** — `supabase/migrations/<ts>_scanner_session.sql`
+1. **`gathering_tier` table** — `supabase/migrations/<ts>_gathering_tier.sql`
    - Columns: `id UUID PK`, `gathering_id UUID FK→gathering(id)`,
-     `operator_person_id UUID FK→person(id)`, `pin_hash TEXT NOT NULL`,
+     `tier_name TEXT NOT NULL`, `price_ugx BIGINT NOT NULL CHECK (price_ugx >= 0)`,
+     `capacity INT`, `tickets_sold INT NOT NULL DEFAULT 0`,
      `is_active BOOLEAN NOT NULL DEFAULT true`,
-     `created_at TIMESTAMPTZ DEFAULT now()`, `expires_at TIMESTAMPTZ`.
-   - The PIN is a 6-digit code: plain-text PIN supplied by organiser; stored as
-     `crypt(pin, gen_salt('bf'))` (pgcrypto, already available in Supabase).
-   - `pin_hash` is NEVER returned to client roles. RLS enabled with default-deny;
-     REVOKE ALL from anon, authenticated (read path goes through the RPC only).
-   - Index on `(gathering_id, is_active)` for fast operator lookup.
-   - `create_scanner_session` RPC: takes `p_gathering_id UUID, p_pin TEXT` →
-     creates a scanner_session row for the calling organiser (derived via
-     `auth.uid()`); returns `session_id`. Emits `ScannerSessionCreated` event.
-     Validates p_pin is exactly 6 digits. Callable by `authenticated` only.
+     `created_at TIMESTAMPTZ DEFAULT now()`.
+   - RLS: authenticated (organiser of the gathering) can SELECT own tiers;
+     anon can SELECT active tiers for discoverable gatherings.
+   - No client INSERT/UPDATE/DELETE (all through SECURITY DEFINER RPCs).
 
-3. **RLS on `scanner_session`** — in the same or sibling migration:
-   - Authenticated organiser (auth.uid() matches `operator_person_id`) can SELECT
-     their own sessions (to see if active).
-   - Anon has no direct read access (reads nothing; auth is via the RPC PIN check).
-   - No client INSERT/UPDATE/DELETE (all mutations through SECURITY DEFINER RPCs).
+2. **`initiate_ticket_purchase` RPC** — `supabase/migrations/<ts>_fn_initiate_ticket_purchase.sql`
+   - Signature: `initiate_ticket_purchase(p_gathering_id UUID, p_tier_id UUID) RETURNS TABLE (ticket_id UUID, ticket_ref TEXT, amount_ugx BIGINT, flutterwave_payment_link TEXT)`
+   - Derives price server-side from `gathering_tier.price_ugx` (NOT caller-supplied).
+   - Creates ticket in `PAYMENT_PENDING` state.
+   - Emits `PaymentIntentCreated` domain event (Vol 14 Ch15).
+   - Calls Flutterwave payment initiation (Standard Checkout API) to get a payment link.
+   - Returns the payment link to the client (Flutter opens it in a WebView).
+   - Requires `authenticated` (buyer must be logged in).
+   - SECURITY DEFINER, SET search_path = public.
 
-4. **`attendance_seed_records` view or event extraction** — no new table needed:
-   The `AttendanceSeedRecord` event lives in `domain_events`
-   (`event_type = 'AttendanceSeedRecord'`). Confirm the payload shape is
-   correct and document it. No separate table in S006 (Vol 10 Memory OS
-   fully realised in a future session).
+3. **Flutterwave webhook Edge Function** — `supabase/functions/flutterwave-webhook/index.ts`
+   - Receives Flutterwave payment notification (POST).
+   - Validates the webhook signature (HMAC-SHA256 with the Flutterwave secret hash).
+   - On `charge.completed` with `status = successful`:
+     - Looks up the `PAYMENT_PENDING` ticket by `tx_ref` (stored in `ticket.attributes`).
+     - Transitions ticket: `PAYMENT_PENDING → ISSUED`, sets `issued_at = now()`.
+     - Emits `PaymentIntentVerified` domain event (Vol 14 Ch15).
+     - Emits `TicketPurchased` domain event (Vol 14 Ch15) — this was previously emitted
+       by `issue_ticket`; in this new flow it fires after payment confirmation.
+   - On failure: emits `PaymentIntentFailed` event; ticket remains PAYMENT_PENDING
+     (or transitions to FAILED after max retries — define the policy).
+   - Idempotent: second webhook for same tx_ref is a no-op (ticket already ISSUED).
 
-5. **Verification** — `supabase/tests/s006_scanner_checkin.sql`:
-   - ROLLBACK-wrapped suite (pattern from S005 — insert auth.users fixtures first).
-   - A scanner can check in a valid ISSUED ticket → CHECKED_IN; `TicketCheckedIn`
-     and `AttendanceSeedRecord` events appended.
-   - Double check-in on the same ticket → raises correct error.
-   - Expired QR token → raises correct error (if expires_at is in the past).
-   - Wrong PIN → raises `insufficient_privilege`.
-   - Valid PIN for wrong gathering → raises `insufficient_privilege`.
-   - `check_in_ticket` callable by anon (no JWT required).
-   - `create_scanner_session` by non-organiser (different auth.uid()) → raises error.
-   - discovery_feed() still works for anon (MVP Proof 2 non-regression).
-   - All three MVP proofs still pass end-to-end.
+4. **Deprecate old `issue_ticket` direct-to-ISSUED path** — `supabase/migrations/<ts>_fn_deprecate_issue_ticket.sql`
+   - Keep `issue_ticket` callable for backward-compat in tests but add a `RAISE WARNING`
+     or gate it behind a `p_bypass_payment BOOLEAN` flag (service_role only) for test use.
+   - Do NOT delete it — existing tests depend on it. Document the deprecation clearly.
+   - Alternatively: add a new `issue_ticket_comp` for `comp` and `staff` provenance origins
+     (which legitimately skip payment) and gate `issue_ticket` for authenticated+service_role.
+
+5. **Verification** — `supabase/tests/s007_payments_flutterwave.sql` (or Deno test for Edge Function):
+   - `initiate_ticket_purchase` creates PAYMENT_PENDING ticket with server-side price.
+   - Caller cannot supply price (no p_price_ugx parameter).
+   - Webhook transitions PAYMENT_PENDING → ISSUED.
+   - Double webhook (idempotency): second call for same tx_ref is a no-op.
+   - Invalid webhook signature → 401, no state change.
+   - All three MVP proofs non-regression.
 
 **Explicitly OUT of scope this session:**
-- No Flutter code, no mobile QR scanner.
-- No real Africa's Talking SMS integration (PIN delivery is out-of-band; just
-  the DB layer for PIN validation).
-- No Memory row creation (AttendanceSeedRecord is a DomainEvent seed only).
-- No persona table or persona-to-gathering mapping.
-- No Flutterwave / real payment gate.
-- No trust scoring from attendance (DRL-1+ work).
-- No QR image generation (qr_token UUID exists; rendering is Flutter-layer work).
-- Do not modify `issue_ticket`, `publish_gathering`, `go_live`, or `create_gathering`.
-- Do not add venue registration flows.
+- No payout to organiser (post-event settlement).
+- No refund flow.
+- No Pulse Points earning from ticket purchase.
+- No MoMo direct integration code beyond Flutterwave's abstraction.
+- No gathering_tier admin UI or RPC for creating tiers (admin-only for now; direct insert OK).
+- No Airtel Money specific flow (Flutterwave abstracts it).
+- Do not modify `check_in_ticket`, `create_scanner_session`, or `scanner_session`.
+- Do not modify `trust_profile`, `seed_trust_profile`, or any trust-related code.
+- No wallet code (wallet frozen per SOUL.md red line 4 / NPS Act 2020).
 
 **Relevant Bible volumes / ADRs:**
-- Vol 14 Ch3/4 — Ticket lifecycle (ISSUED → CHECKED_IN); Smart Bucket QR token
-- Vol 14 Ch10 — Gate operator auth pattern
-- Vol 10 Ch3 — Memory OS seed signals; AttendanceSeedRecord concept
-- Vol 08 Ch6 — Multi-persona architecture (gate operator as Persona)
+- Vol 14 Ch2 — Ticket classes & tiers; per-tier pricing
+- Vol 14 Ch3 — Ticket lifecycle: AVAILABLE → PAYMENT_PENDING → ISSUED
+- Vol 14 Ch10 Rule 2 — Payment verified before ticket issued
+- Vol 14 Ch11 — Payments & Checkout; MTN MoMo flow; 3-tap checkout
+- Vol 14 Ch15 — Domain events: PaymentIntentCreated, PaymentIntentVerified, TicketPurchased
 - ADR-015 — append-only Event Store
-- ADR-016 — Supabase-first; SECURITY DEFINER RPC pattern
-- SOUL.md red line 5 — Three MVP proofs are sacred
+- ADR-016 — Supabase-first; Edge Functions for webhook
+- SOUL.md red line 4 — ZUKA is NOT a payment aggregator; NPS Act 2020 compliance
 
-> Scope discipline: the check-in flow and scanner session are the atomic
-> minimum. Do not build attendance aggregation, trust scoring, or Memory rows.
-> The gate is: a valid QR token redeems a ticket and emits two events. Stop there.
+> **ZUKA money posture** (SOUL.md red line 4): Payments go through Flutterwave;
+> vendor order money is vendor-direct. ZUKA does not hold float. The ZUKA Wallet
+> is frozen pending NPS Act 2020 clearance and must NOT be touched this session.
 
 ---
 
 ## 3 · EXECUTION RULES
 
-- **Read Vol 14 before touching ticket state.** The Smart Bucket doctrine and
-  the ISSUED → CHECKED_IN guard are canonical; do not invent a different path.
-- **pgcrypto for PIN hashing.** pgcrypto extension is already enabled (S002).
-  Use `crypt(pin, gen_salt('bf'))` for storage, `crypt(input, stored_hash)` for
-  verification. Never store or log a plain PIN.
-- **Supabase default privilege trap (S005 lesson):** every new function in
-  `public` schema gets EXECUTE granted to anon/authenticated/service_role by
-  Supabase init. For privileged functions (`create_scanner_session`), add
-  `REVOKE EXECUTE ... FROM anon` after creation. For `check_in_ticket`, anon
-  access is intentional — leave it in place, but add a comment explaining why.
-- **auth.uid() JWT claim:** reads `request.jwt.claim.sub` on this stack (not
-  `request.jwt.claims`). Set accordingly in tests.
-- **auth.users FK in tests:** insert `auth.users` rows first before inserting
-  person rows (S005 lesson).
-- **Forward-only migrations only.** Timestamp filenames `YYYYMMDDHHmmss_<slug>.sql`.
-- **SECURITY DEFINER on all mutating RPCs.**
-- **Use `zuka-security`** before committing — especially the PIN hash storage
-  and the anon-callable check_in_ticket.
+- **Plan-gate is mandatory** (touches_money: true). Present full plan and wait for
+  confirmation before writing any migration or Edge Function code.
+- **Flutterwave API research first.** Read the Flutterwave Standard Checkout and
+  webhook docs before designing the Edge Function. Use `zuka-researcher` for sourced
+  questions about the Flutterwave Uganda API surface.
+- **Webhook signature validation is non-negotiable.** Never skip it — an unsigned
+  webhook endpoint is a privilege escalation vulnerability.
+- **S006 pgcrypto lesson:** any Edge Function or RPC using crypto must confirm where
+  the crypto functions live (`extensions` schema for pgcrypto in SQL).
+- **S005/S006 PUBLIC privilege trap:** all new SECURITY DEFINER functions need
+  `REVOKE EXECUTE FROM PUBLIC, anon` (not just FROM anon).
+- **auth.uid() JWT claim:** reads `request.jwt.claim.sub` on this stack.
+- **Forward-only migrations only.**
+- **Use `zuka-security`** before committing — especially webhook signature validation
+  and the payment-to-ticket transition.
 - **Use `zuka-reviewer`** to audit ADR compliance.
 - **Use `zuka-tester`** to write and run the verification script.
-- **Own uncertainty.** If Vol 14 Smart Bucket spec is ambiguous, say so and flag BLOCKED.
+- **Own uncertainty.** If the Flutterwave webhook payload or signature mechanism is
+  ambiguous, say so and flag BLOCKED rather than guessing.
 
 ---
 
 ## 4 · DEFINITION OF DONE
 
-- [ ] `<ts>_scanner_session.sql` — scanner_session table: pin_hash stored with bcrypt; REVOKE ALL on table; RLS default-deny; index on (gathering_id, is_active).
-- [ ] `<ts>_scanner_session.sql` — `create_scanner_session(p_gathering_id UUID, p_pin TEXT)` RPC: validates PIN is 6 digits; auth.uid() guard; `ScannerSessionCreated` event; REVOKE EXECUTE from anon; GRANT to authenticated.
-- [ ] `<ts>_fn_check_in_ticket.sql` — `check_in_ticket(p_qr_token UUID, p_operator_pin TEXT)` RPC: rejects double check-in; rejects expired token; rejects wrong/invalid PIN; transitions to CHECKED_IN; emits TicketCheckedIn + AttendanceSeedRecord events; GRANT to anon (explicit, with comment).
+- [ ] `<ts>_gathering_tier.sql` — table exists; RLS: organiser SELECT own, anon SELECT active for discoverable; no client mutations.
+- [ ] `<ts>_fn_initiate_ticket_purchase.sql` — RPC creates PAYMENT_PENDING ticket with server-side price; emits PaymentIntentCreated; REVOKE from PUBLIC+anon; GRANT to authenticated.
+- [ ] `supabase/functions/flutterwave-webhook/index.ts` — validates Flutterwave signature; transitions PAYMENT_PENDING→ISSUED on success; idempotent; emits PaymentIntentVerified + TicketPurchased.
+- [ ] `issue_ticket` direct-to-ISSUED path clearly deprecated or gated; existing tests still pass.
 - [ ] All migrations apply cleanly in order via psql.
-- [ ] Verification script: all assertions pass; zero pollution after ROLLBACK teardown.
-- [ ] `zuka-security` review: PASS on PIN storage (no plain PIN), anon-callable check_in posture, scanner_session non-exposure.
-- [ ] `zuka-reviewer` audit: PASS on all ADR checks.
-- [ ] Non-regression: all three MVP proofs still pass (discovery_feed + go_live + issue_ticket end-to-end).
-- [ ] No out-of-scope tables or flows introduced.
+- [ ] Verification: PAYMENT_PENDING→ISSUED transition verified; double-webhook idempotency proven; invalid signature rejected.
+- [ ] `zuka-security` review: PASS on webhook signature, PAYMENT_PENDING state transition, no wallet code.
+- [ ] `zuka-reviewer` audit: PASS on ADR checks; confirms NPS Act 2020 posture respected.
+- [ ] Non-regression: all three MVP proofs still pass.
+- [ ] No out-of-scope tables or flows introduced (no wallet, no payout, no refund).
 - [ ] All migrations committed with clear, forward-only messages.
-- [ ] No locked-stack drift; no secrets committed.
+- [ ] No secrets committed; Flutterwave secret hash in `.env` / Supabase secrets only.
 
 Present the checklist filled in. Do not claim done with unchecked boxes.
 
@@ -248,17 +234,17 @@ the next-session prompt.
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after I confirm)
 
 1. Set this file's `status:` to DONE (or BLOCKED); save at
-   `docs/sessions/archive/S006-2026-06-30-scanner-checkin.md`.
-2. Append the S006 row to `docs/sessions/_INDEX.md`.
-3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S007**, whose task is:
-   *"Payments integration — split `issue_ticket` into PAYMENT_PENDING → Flutterwave
-   webhook → ISSUED; server-side price derivation from a `gathering_tier` table;
-   MoMo mobile money collection via Flutterwave API; webhook Edge Function that
-   validates signature and transitions ticket state. Prove the payment-to-ticket
-   flow via RPC + Edge Function test."*
-   Set `session_id: S007`, `parent_session: S006`, today's date, tight scope,
-   testable DoD. Note: `touches_money: true` → extra plan-gate required before code.
-   Save as `docs/sessions/archive/S007-<date>-payments-flutterwave.md`.
+   `docs/sessions/archive/S007-2026-06-30-payments-flutterwave.md`.
+2. Append the S007 row to `docs/sessions/_INDEX.md`.
+3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S008**, whose task is:
+   *"Gathering tier admin + discovery enhancements — `create_tier` RPC so
+   organisers can set up ticket pricing, update `discovery_feed` to return tier
+   pricing alongside gathering data, and add PostGIS proximity sort to the feed.
+   Prove via verification tests that discovery returns tier data and geo-sorted
+   results. This unblocks the 3-tap checkout UI needing price data and the
+   City Pulse map needing proximity."*
+   Set `session_id: S008`, `parent_session: S007`, today's date, tight scope.
+   Save as `docs/sessions/archive/S008-<date>-discovery-tiers-geo.md`.
 4. `cp` that file to `docs/sessions/NEXT.md`.
 5. Commit the session records + next prompt (forward-only, clear message).
 
@@ -267,15 +253,15 @@ the next-session prompt.
 ## 7 · HAND-OFF SUMMARY (print last, then stop)
 
 ```
-SESSION S006 — <status>
+SESSION S007 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S007 — "payments-flutterwave" → open docs/sessions/NEXT.md
+Next:       SESSION S008 — "discovery-tiers-geo" → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything S007 must know>
+Watch-outs: <anything S008 must know>
 ```
 
-Then stop. Do not begin S007 in this session.
+Then stop. Do not begin S008 in this session.
 
 ---
 
