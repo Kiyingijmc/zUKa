@@ -3,7 +3,7 @@ session_id:    "S003"
 date:          "2026-06-30"
 slug:          "canonical-schema-v1"
 parent_session: "S002"
-status:        "PLANNED"
+status:        "DONE"
 task_domain:   "infra"
 touches_money: false
 touches_trust_or_identity: true

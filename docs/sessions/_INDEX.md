@@ -24,6 +24,7 @@
 |----|------|------|--------|--------|--------------------|--------|
 | S001 | 2026-06-25 | project-repo-init | DONE | infra | git init, first commit (102 files), .gitignore, supabase init scaffold, SOUL.md, 4 subagents | seed |
 | S002 | 2026-06-25 | supabase-extensions-eventstore | DONE | infra | enabled pgmq/pg_graphql/postgis/pg_cron/pg_trgm; domain_events table with ADR-015 append-only enforcement (UPDATE+DELETE+TRUNCATE blocked) | S001 |
+| S003 | 2026-06-30 | canonical-schema-v1 | DONE | infra | Person + Venue + Gathering + Ticket as forward-only migrations; 20/20 tests pass; zuka-reviewer PASS all 12 checks; DPPA consent fields live; domain_events.recorded_by FK backfilled | S002 |
 
 ---
 
@@ -32,9 +33,12 @@
 > promotes one of these into a real prompt at its conclusion gate.
 
 - [✓ S002] Supabase extensions (pgmq, pg_graphql, postgis, pg_cron, pg_trgm) + append-only Event Store (ADR-015)
-- [→ S003] Canonical schema v1: Person, Gathering, Venue, Ticket (Bible Vol 04) as forward-only migrations
-- [ ] RLS trust-state invariant: trust_profile locked, human-readable view only (Vol 11/16)
-- [ ] Go Live vertical slice — the 60-second proof (Vol 13)
-- [ ] 3-tap checkout vertical slice — Flutterwave + MoMo (Vol 14)
-- [ ] Zero-login discovery feed — FTS + PostGIS (Vol 15)
-- [ ] DPPA 2019 consent fields in schema from day one (Vol 23)
+- [✓ S003] Canonical schema v1: Person, Gathering, Venue, Ticket (Bible Vol 04) as forward-only migrations
+- [→ S004] Go Live vertical slice — organiser creates a Gathering, it becomes discoverable, guest buys a ticket via MoMo (3-tap checkout); proves the three MVP proofs end-to-end
+- [ ] RLS policies — trust-state invariant, person role, anon role (Vol 11/16; requires identity layer live)
+- [ ] Trust OS schema seed — trust_profile table, six dimensions, pyramid levels (Vol 11; DRL-1 after data flows)
+- [ ] Zero-login discovery feed — FTS + PostGIS proximity queries (Vol 15)
+- [ ] Persona table — FK from gathering.organiser_id and person relationship (Vol 08 Ch6)
+- [ ] Gathering tier table — per-tier pricing for ticket.tier_id (Vol 14 Ch2)
+- [ ] Memory table — for ticket.memory_id post-check-in (Vol 10)
+- [ ] Discovered: supabase db reset / db diff CLI not usable on this WSL2 machine (Docker health-check timing); migrations must be applied via psql directly
