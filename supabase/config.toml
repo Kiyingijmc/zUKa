@@ -378,6 +378,16 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# S007 (payments-flutterwave): buyer-facing, requires a valid Supabase JWT.
+[functions.initiate-flutterwave-payment]
+verify_jwt = true
+
+# S007 (payments-flutterwave): Flutterwave calls this directly — no Supabase
+# JWT. Authenticity is enforced inside the function via the `verif-hash`
+# signature check plus a server-to-server verify call, not verify_jwt.
+[functions.flutterwave-webhook]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

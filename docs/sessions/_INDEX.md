@@ -28,6 +28,7 @@
 | S004 | 2026-06-30 | go-live-slice | DONE | ticketing | 5 SECURITY DEFINER RPCs (create/publish/go_live/discovery_feed/issue_ticket) + gathering RLS + security addendum (REVOKE ALL on person/ticket/venue/domain_events; domain_events RLS); all 3 MVP proofs pass | S003 |
 | S005 | 2026-06-30 | rls-identity-layer | DONE | identity | RLS on person/ticket/venue; auth.uid() binding in 4 mutating RPCs; trust_profile table (6 dimensions, default-deny, seed RPC); 19/19 verification tests pass; security HIGH finding resolved (seed_trust_profile PUBLIC execute) | S004 |
 | S006 | 2026-06-30 | scanner-checkin | DONE | ticketing | scanner_session table (bcrypt PIN); create_scanner_session RPC (organiser-only, REVOKE PUBLIC+anon); check_in_ticket RPC (anon-callable via PIN, ISSUED→CHECKED_IN); TicketCheckedIn + AttendanceSeedRecord events; 12/12 tests pass; security PASS; MVP Proofs 1+2+3 end-to-end | S005 |
+| S007 | 2026-06-30 | payments-flutterwave | DONE | ticketing | gathering_tier table; initiate_ticket_purchase (server-side price) + confirm_ticket_payment (webhook-only, idempotent) RPCs; flutterwave-webhook + initiate-flutterwave-payment Edge Functions (Flutterwave v3, verif-hash signature + defense-in-depth verify call); issue_ticket direct-issue path closed; 22/22 tests pass; security 1 HIGH+4 MED+3 LOW all fixed (rollback-eats-audit-event bug, PII-in-logs, silent-ack-on-parse-failure); MVP Proofs 1+2+3 end-to-end via real payment flow | S006 |
 
 ---
 
@@ -42,6 +43,10 @@
 - [ ] Trust OS schema seed — trust_profile table, six dimensions, pyramid levels (Vol 11; DRL-1 after data flows)
 - [ ] Zero-login discovery feed — FTS + PostGIS proximity queries (Vol 15)
 - [ ] Persona table — FK from gathering.organiser_id and person relationship (Vol 08 Ch6)
-- [ ] Gathering tier table — per-tier pricing for ticket.tier_id (Vol 14 Ch2)
+- [✓ S007] Gathering tier table — per-tier pricing; payment flow (initiate/confirm RPCs + Flutterwave webhook)
+- [ ] pg_cron sweep — expire abandoned PAYMENT_PENDING tickets, release gathering_tier capacity (S007 watch-out)
+- [ ] Rate-limiting on ticket-purchase initiation (S007 zuka-security finding, deferred)
+- [ ] Verify Flutterwave webhook field names against a real sandbox event before production traffic (S007 watch-out; needs sandbox account)
+- [ ] ADR-021 formal registration — Flutterwave v3 pinning + RPC/Edge-Function split (draft in S007 archive; founder to assign correct number)
 - [ ] Memory table — for ticket.memory_id post-check-in (Vol 10)
 - [ ] Discovered: supabase db reset / db diff CLI not usable on this WSL2 machine (Docker health-check timing); migrations must be applied via psql directly

@@ -490,6 +490,18 @@ BEGIN
          'E2E Proof S006', now() + interval '6 hours', 'DRAFT', false,
          'physical', 'concert');
     RAISE NOTICE '[SETUP][12] Fresh DRAFT gathering created for end-to-end proof';
+
+    -- S007 UPDATE: MVP Proof 3's issuance step now goes through the real
+    -- payment flow (initiate_ticket_purchase → confirm_ticket_payment), so
+    -- this fixture needs a gathering_tier row to purchase against. See the
+    -- 12c rewrite below — the old direct issue_ticket(...) call this test
+    -- used is gone (S007 20260630180003_fn_deprecate_issue_ticket.sql closes
+    -- the direct-to-ISSUED path for authenticated callers, which is the
+    -- MEDIUM finding S007 exists to fix).
+    INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
+    VALUES ('aaaabbbb-1111-1111-1111-000000000000',
+            'aaaabbbb-0000-0000-0000-000000000000',
+            'Standard', 15000, 10, true);
 END $$;
 
 -- Publish (MVP Proof 1 step 1)
@@ -527,28 +539,56 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 -- Issue ticket (MVP Proof 3 — 3-tap ticket)
+-- S007 UPDATE: the old direct issue_ticket(...) call is gone (deprecated for
+-- authenticated callers — Vol 14 Ch10 Rule 2, S007). MVP Proof 3 now proves
+-- the real chain: initiate_ticket_purchase (buyer, PAYMENT_PENDING) →
+-- confirm_ticket_payment (simulates the Flutterwave webhook, run as the
+-- postgres superuser standing in for the webhook Edge Function's service_role
+-- connection — see S007 test suite for the RPC's own dedicated coverage).
 RESET ROLE;
 SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 SET LOCAL ROLE authenticated;
 DO $$
-DECLARE v_tid UUID; v_ref TEXT; v_qr UUID;
+DECLARE v_tid UUID; v_ref TEXT; v_amt BIGINT; v_txref TEXT;
 BEGIN
-    SELECT ticket_id, ticket_ref, qr_token
-      INTO v_tid, v_ref, v_qr
-      FROM public.issue_ticket(
+    SELECT ticket_id, ticket_ref, amount_ugx, tx_ref
+      INTO v_tid, v_ref, v_amt, v_txref
+      FROM public.initiate_ticket_purchase(
           'aaaabbbb-0000-0000-0000-000000000000',
-          'standard', 0::bigint, 'purchase'
+          'aaaabbbb-1111-1111-1111-000000000000'
       );
-    IF v_tid IS NOT NULL AND v_qr IS NOT NULL THEN
-        RAISE NOTICE '[PASS][12c] issue_ticket succeeded → ref=% (MVP Proof 3 ✓)', v_ref;
-        -- Store qr for the final check-in step via a transaction-local config value
-        -- (avoids temp table permission issues when switching to anon role).
-        PERFORM set_config('s006_test.e2e_qr', v_qr::text, true);
+    IF v_tid IS NOT NULL AND v_txref IS NOT NULL THEN
+        RAISE NOTICE '[PASS][12c] initiate_ticket_purchase succeeded → ref=% amount=% (MVP Proof 3 step 1 ✓)', v_ref, v_amt;
+        PERFORM set_config('s006_test.e2e_ticket_id', v_tid::text, true);
+        PERFORM set_config('s006_test.e2e_tx_ref', v_txref, true);
     ELSE
-        RAISE NOTICE '[FAIL][12c] issue_ticket returned NULL ticket_id or qr_token';
+        RAISE NOTICE '[FAIL][12c] initiate_ticket_purchase returned NULL ticket_id or tx_ref';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12c] issue_ticket raised % (%)', SQLSTATE, SQLERRM;
+    RAISE NOTICE '[FAIL][12c] initiate_ticket_purchase raised % (%)', SQLSTATE, SQLERRM;
+END $$;
+
+-- Simulate the Flutterwave webhook confirming payment (postgres superuser
+-- stands in for the webhook Edge Function's service_role connection).
+RESET ROLE;
+DO $$
+DECLARE v_tid UUID; v_status TEXT; v_qr UUID;
+BEGIN
+    SELECT ticket_id, status
+      INTO v_tid, v_status
+      FROM public.confirm_ticket_payment(
+          current_setting('s006_test.e2e_tx_ref'),
+          'flw-e2e-test-id', 'successful', 15000, 'UGX'
+      );
+    IF v_status = 'ISSUED' THEN
+        SELECT qr_token INTO v_qr FROM public.ticket WHERE id = v_tid;
+        RAISE NOTICE '[PASS][12c2] confirm_ticket_payment → ISSUED (MVP Proof 3 step 2 ✓)';
+        PERFORM set_config('s006_test.e2e_qr', v_qr::text, true);
+    ELSE
+        RAISE NOTICE '[FAIL][12c2] confirm_ticket_payment returned status=%', v_status;
+    END IF;
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '[FAIL][12c2] confirm_ticket_payment raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- Create scanner session for the e2e gathering and check in the ticket.
