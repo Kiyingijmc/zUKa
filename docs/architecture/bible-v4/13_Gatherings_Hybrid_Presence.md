@@ -189,7 +189,8 @@ Multi-day, multi-stage events. Features:
 ```
 GatheringCreated · GatheringUpdated · GatheringPublished · GatheringWentLive ·
 GatheringEnded · GatheringCancelled · RSVPSubmitted · CheckInRecorded ·
-TraditionDetected · TraditionStrengthened · TraditionLapsed · TraditionRevived
+TraditionDetected · TraditionStrengthened · TraditionLapsed · TraditionRevived ·
+AttendanceSeedRecord
 ```
 
 ---

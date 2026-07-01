@@ -230,7 +230,8 @@ venue pays Zuka).
 TicketPurchased · TicketCheckedIn · TicketTransferInitiated ·
 TicketTransferCompleted · TicketGiftPending · TicketGiftAccepted ·
 TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
-PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated
+PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
+GatheringTierCreated
 ```
 
 ---

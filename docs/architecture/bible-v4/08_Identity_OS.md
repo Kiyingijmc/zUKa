@@ -187,7 +187,7 @@ Experience translation rule:
 PersonCreated · PersonVerified · PersonUpdated · PersonMemorialised ·
 PersonDeleted · PersonaMergeRequested · PhoneVerificationInitiated ·
 PhoneVerificationCompleted · BadgeAwarded · BadgeRevoked (human only, ADR-014) ·
-TrustGranted · TrustLost · VerificationApproved
+TrustGranted · TrustLost · VerificationApproved · TrustProfileSeeded
 ```
 
 ---
