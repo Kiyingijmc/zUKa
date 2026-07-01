@@ -1,23 +1,23 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S008"
-date:          "2026-07-01"
-slug:          "discovery-tiers-geo"
-parent_session: "S007"
+session_id:    "S009"
+date:          "2026-07-02"
+slug:          "payment-expiry-sweep"
+parent_session: "S008"
 status:        "PLANNED"
 task_domain:   "ticketing"
-touches_money: false
+touches_money: true
 touches_trust_or_identity: false
-drl_impact:    "DRL-0"
+drl_impact:    "none"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S008 · 2026-07-01 · "discovery-tiers-geo"
+### Session S009 · 2026-07-02 · "payment-expiry-sweep"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S007**.
+> Lineage: this prompt was written by session **S008**.
 
 ---
 
@@ -29,23 +29,22 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
 1. `SOUL.md` — identity anchor, locked terminology, red lines.
 2. `CLAUDE.md` — the operating contract.
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` — Ch2 (tiers), Ch15
-   (domain events) for the tier-creation and pricing model.
-5. `docs/architecture/bible-v4/15_*` (Discovery volume — check the master
-   index for the exact filename) for the discovery feed's FTS/geo model.
-6. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — confirm the
-   PostGIS proximity-query approach before writing anything.
+4. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` — Ch3 (ticket lifecycle
+   state machine), Ch15 (domain events) for the expiry/refund-adjacent event shape.
+5. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — confirm the
+   `pg_cron` scheduling pattern (already enabled, S002) before writing anything.
 
-Read `docs/sessions/archive/S007-2026-06-30-payments-flutterwave.md` for the
-watch-outs — especially the `current_user`-inside-`SECURITY DEFINER` trap, the
-domain-event-rollback trap, the anon column-level-grant fix on `gathering`,
-and the deferred `ticket_type` crosswalk on `gathering_tier`.
+Read `docs/sessions/archive/S007-2026-06-30-payments-flutterwave.md` (the
+`gathering_tier`/`initiate_ticket_purchase`/`confirm_ticket_payment` design and
+the capacity-reservation model) and
+`docs/sessions/archive/S008-2026-07-01-discovery-tiers-geo.md` (the
+`create_tier` 8-tier-cap counting logic, and the PL/pgSQL/PostGIS lessons) for
+the watch-outs this session inherits.
 
-**Before any code, check whether ADR-021 (drafted in the S007 archive — Flutterwave
-v3 pinning + Edge Function split) has been formally registered in
-`docs/architecture/canonical-volumes/ZUKA_Architecture_Decision_Record_Registry.md`
-yet.** If not, that's the founder's own pending action item, not something to chase
-or block on — just note it's still pending in this session's preflight report.
+**This task `touches_money: true`** — per CLAUDE.md, state your plan (affected
+tables/RPCs, the exact expiry semantics, and what happens to a ticket + its
+reserved capacity slot on sweep) and wait for the founder's go-ahead before
+writing any migration.
 
 Confirm in one line that you've loaded these and state ZUKA's identity in your
 own words, so we both know context is live. Then proceed to PREFLIGHT.
@@ -67,26 +66,29 @@ supabase --version
 ```bash
 SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go supabase status 2>/dev/null || echo "not started"
 ```
-> **WSL2 watch-out (S002–S007):** `supabase start` requires
+> **WSL2 watch-out (S002–S008):** `supabase start` requires
 > `--ignore-health-check` and `SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go`.
 > `supabase status` does NOT take `--ignore-health-check` (only `start` does).
 > Apply migrations via psql directly — `supabase db push`/`diff` are not
-> reliably usable on this machine.
+> reliably usable on this machine. **S008 watch-out:** the local DB has been
+> observed both freshly-migrated (empty) and fully-migrated depending on Docker
+> container state — always verify the actual routine/table list below rather
+> than assuming either state.
 
-Verify S007 is applied:
+Verify S008 is applied:
 ```bash
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
   -c "SELECT routine_name FROM information_schema.routines WHERE routine_schema='public' ORDER BY routine_name;"
-# Expected includes: initiate_ticket_purchase, confirm_ticket_payment (S007 additions)
+# Expected includes: create_tier, discovery_feed_nearby (S008 additions)
 
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' ORDER BY relname;"
-# Expected includes: gathering_tier (S007 addition)
+  -c "\d public.gathering_tier"
+# Expected: tickets_sold column present (S007), no ticket_type column (deliberately deferred)
 ```
 
 ### 1c · Session directory
 ```bash
-ls docs/sessions/_INDEX.md docs/sessions/archive/S007-2026-06-30-payments-flutterwave.md \
+ls docs/sessions/_INDEX.md docs/sessions/archive/S008-2026-07-01-discovery-tiers-geo.md \
   && echo "sessions OK"
 ```
 
@@ -96,122 +98,153 @@ Report the preflight table. Only on all-pass (or founder's explicit waiver) cont
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Gathering tier admin + discovery enhancements — `create_tier` RPC
-so organisers can set up ticket pricing, update `discovery_feed` to return tier
-pricing alongside gathering data, and add PostGIS proximity sort to the feed.
+**Task title:** `pg_cron` expiry sweep for abandoned `PAYMENT_PENDING` tickets —
+release reserved `gathering_tier` capacity and emit a durable expiry event.
 
-**Why it matters / what it unblocks:** S007 built the payment flow against
-`gathering_tier`, but the only way to create a tier right now is a direct admin
-SQL insert — there is no organiser-facing RPC. The 3-tap checkout UI needs tier
-pricing surfaced through discovery, and the City Pulse map needs proximity-sorted
-results. This session unblocks both the organiser dashboard's pricing setup and
-the frontend's ability to show real prices and distance before a buyer taps
-"Get Tickets."
+**Why it matters / what it unblocks:** `initiate_ticket_purchase` (S007)
+reserves a `gathering_tier.tickets_sold` capacity slot the moment a buyer
+starts checkout, before payment is confirmed. If the buyer abandons checkout
+and no Flutterwave webhook ever arrives (no `failed` event, no `charge.completed`),
+that slot is reserved forever — a real capacity leak flagged as a known gap in
+both S007 and S008's archives, deferred twice already. This session closes it.
 
 **Exact scope (what "doing this task" means):**
-1. **`create_tier` RPC** — `supabase/migrations/<ts>_fn_create_tier.sql`
-   - Signature: `create_tier(p_gathering_id UUID, p_tier_name TEXT, p_price_ugx BIGINT, p_capacity INT) RETURNS UUID`
-   - Auth-bound (organiser of the gathering only, same auth.uid()→person pattern
-     as `publish_gathering`/`go_live`/`initiate_ticket_purchase`).
-   - `SECURITY DEFINER`, `SET search_path = public`, `REVOKE EXECUTE FROM PUBLIC, anon`.
-   - Consider (not mandatory — judge on the day): should this add a `ticket_type`
-     column to `gathering_tier` now, closing the S007-flagged tier_name→ticket_type
-     heuristic gap? If so, that's a schema migration too — keep it in scope only
-     if it's a clean, small addition; otherwise flag it forward again rather than
-     let this session's scope balloon.
-2. **`discovery_feed` update** — extend the existing SECURITY DEFINER function to
-   return tier pricing (e.g. min price, or an array of active tiers) alongside
-   each gathering row. Check the current `discovery_feed` migration
-   (`20260630140004_fn_discovery_feed.sql`) for its column set before changing
-   its return shape — this is a signature change, same `DROP FUNCTION IF EXISTS`
-   discipline as S005's `fn_rpc_auth_bind.sql` used.
-3. **PostGIS proximity sort** — add an optional `p_lat DOUBLE PRECISION, p_lng
-   DOUBLE PRECISION` parameter to `discovery_feed` (or a new
-   `discovery_feed_nearby` function — judge which is the smaller diff) that sorts
-   discoverable gatherings by distance from the caller's coordinates using
-   PostGIS (already enabled — S002). `venue` table location columns: check
-   `20260630130001_venue.sql` for what geo columns already exist; you may need to
-   add a `geography(Point, 4326)` column if none exists yet.
-4. **Verification** — `supabase/tests/s008_discovery_tiers_geo.sql`:
-   - `create_tier` succeeds for the organiser, fails for a non-organiser.
-   - `create_tier` correctly REVOKEd from PUBLIC/anon.
-   - `discovery_feed` returns tier pricing for a gathering with active tiers.
-   - Proximity sort returns nearer venues first for at least 2 gatherings at
-     known distances.
-   - All three MVP proofs non-regression (reuse the S006/S007 pattern).
+1. **Expiry RPC** — `supabase/migrations/<ts>_fn_expire_pending_tickets.sql`
+   - A `SECURITY DEFINER` function (e.g. `expire_pending_tickets(p_ttl_minutes INT DEFAULT 30)`)
+     that finds `ticket` rows in `PAYMENT_PENDING` older than the TTL, transitions
+     each to a terminal `EXPIRED` status (decide: reuse `FAILED`, or add a new
+     `EXPIRED` value to the ticket status CHECK constraint — your call, document
+     the reasoning), releases the corresponding `gathering_tier.tickets_sold`
+     slot (mirror the release logic in `confirm_ticket_payment`'s failure branch
+     from S007 for consistency), and emits a `PaymentIntentExpired` domain event
+     per affected ticket (advisory in Vol 14 Ch15's registry, same non-blocking
+     pattern as S005–S008's additions).
+   - This function is **not** the caller-facing surface — it's meant to run on
+     a schedule. Decide the right posture: `SECURITY DEFINER`, no anon/authenticated
+     grant at all (only `service_role`/the cron job itself should call it) —
+     apply the S005/S006/S007/S008 auto-grant-revoke lesson here too.
+2. **`pg_cron` schedule** — schedule the sweep (e.g. every 5 minutes) using
+   `pg_cron` (already enabled, S002, in the `pg_catalog` schema per Supabase's
+   recommended convention — check `20260630120000_enable_extensions.sql` for
+   the exact enablement details before scheduling).
+3. **Idempotency / concurrency safety** — the sweep must be safe to run
+   concurrently with `confirm_ticket_payment` for the same ticket (a webhook
+   arriving in the same window the sweep fires). Row-lock appropriately; decide
+   what happens if both race (the payment-confirmation path should win if it
+   gets there first — a ticket that *did* get paid must never be expired).
+4. **Verification** — `supabase/tests/s009_payment_expiry_sweep.sql`:
+   - A `PAYMENT_PENDING` ticket older than the TTL is expired; its
+     `gathering_tier.tickets_sold` slot is released (count decrements).
+   - A `PAYMENT_PENDING` ticket younger than the TTL is left untouched.
+   - An already-`ISSUED` or already-`FAILED` ticket is untouched (sweep only
+     touches genuinely stuck `PAYMENT_PENDING` rows).
+   - `PaymentIntentExpired` is actually persisted (query it back, not assumed).
+   - Race scenario: simulate a `confirm_ticket_payment` call landing on a ticket
+     just as/before the sweep would have expired it — the payment confirmation
+     wins, the ticket ends up `ISSUED`, not expired.
+   - Grant check: no anon/authenticated EXECUTE on the sweep function.
+   - All three MVP proofs non-regression (reuse the S006/S007/S008 pattern).
+
+**Also within this session, if time and scope discipline allow (per the
+founder's S008 close-out instruction — do this *in addition to*, not instead
+of, the sweep above; if it threatens to balloon scope, stop and flag it forward
+instead):**
+- Run `EXPLAIN ANALYZE` on `discovery_feed()` and `discovery_feed_nearby()`
+  against a **realistic seeded volume** (≥1000 `gathering` rows, a spread of
+  `venue` locations, a mix of statuses) to get a first real read on the ≤3s-on-3G
+  budget (CLAUDE.md Africa-first / ADR-021-adjacent). This is a **correctness
+  requirement, not a target** — S008 shipped this path entirely unverified at
+  scale, tested only against small hand-seeded fixtures in a rolled-back
+  transaction. You do not need to fix any problems found — report the query
+  plan, the actual timing, and whether the GIST index on `venue.geo` is being
+  used as expected. If it reveals a real problem, flag it for a dedicated
+  follow-up session rather than trying to fix it under this session's scope.
 
 **Explicitly OUT of scope this session:**
-- No changes to `initiate_ticket_purchase` / `confirm_ticket_payment` (S007,
-  closed and reviewed — do not reopen unless a genuine bug is found, and if so
-  flag it rather than silently patching).
-- No `pg_cron` expiry sweep (separate scheduled-jobs session, per S007 watch-out).
-- No rate-limiting / velocity controls (S007 watch-out, deferred).
+- No changes to `initiate_ticket_purchase`'s reservation logic itself (S007,
+  closed) beyond what the sweep needs to read/release consistently with it.
+- No rate-limiting / velocity controls (S007 watch-out, still deferred).
 - No live Flutterwave sandbox verification (S007 watch-out — needs a sandbox
   account, not this session's job).
-- No frontend/Flutter code — this is backend-only, same as all prior sessions.
-- No changes to `gathering_tier`'s RLS policies unless directly required by
-  `create_tier`'s own access pattern.
+- No `ticket_type` crosswalk column on `gathering_tier` (S007/S008 gap,
+  still deferred — needs a session explicitly scoped to touch
+  `initiate_ticket_purchase`'s derivation logic).
+- No frontend/Flutter code — backend-only, same as all prior sessions.
+- If the optional `EXPLAIN ANALYZE` pass above surfaces a real performance
+  problem, do NOT attempt to fix the query/indexing under this session's
+  scope — record it as a new, dedicated future session instead.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ch2 (tiers); the Discovery volume
-(check master index for exact chapter — proximity/FTS model); ADR-016
-(Supabase-first — PostGIS is already the locked geo approach, no new dependency
-needed here).
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ch3 (ticket lifecycle state
+machine — where does `EXPIRED` fit); Vol 14 Ch15 (domain events); ADR-014
+(revocation is human — confirm an automated expiry-of-an-unpaid-reservation is
+not the same category as revoking a valid ticket; document why this doesn't
+violate that red line); ADR-015 (append-only Event Store); ADR-016
+(Supabase-first, `pg_cron` is the locked scheduling mechanism).
 
 > Scope discipline: if you discover the task needs work you didn't expect, do
-> NOT silently expand. Finish the defined scope, and record the discovered work
-> as a candidate for a future session (it goes in the next-session prompt, §6).
-> One session, one task.
+> NOT silently expand. Finish the defined scope, and record the discovered
+> work as a candidate for a future session (it goes in the next-session prompt,
+> §6). One session, one task.
 
 ---
 
 ## 3 · EXECUTION RULES (how to do the work)
 
-- **Research before building.** Confirm PostGIS's `ST_Distance`/`ST_DWithin`
-  usage pattern against the Supabase/PostGIS docs before writing the proximity
-  query — don't invent the API surface. Use `zuka-researcher` for sourced
-  questions if the geo query semantics are unclear.
-- This task does not `touch_money` or `touch_trust_or_identity` — no mandatory
-  plan-gate, but still explain your approach before large schema changes
-  (adding a geography column, changing `discovery_feed`'s return shape) and
-  give the founder a chance to redirect before you write migrations.
-- **Honour the locked stack** (Supabase-first; PostGIS already enabled, no new
-  dependency). Any new dependency needs an ADR — propose, don't add.
-- **Honour the constitutional rules:** readiness inequality (DRL-0 — no
-  predictions/ranking beyond simple distance sort), append-only events
-  (ADR-015 — `create_tier` should still emit a domain event, e.g.
-  `GatheringTierCreated`, even though it's not in Vol 14 Ch15's registry yet —
-  flag as advisory, same non-blocking pattern as S005/S006/S007), forward-only
-  migrations, the three MVP proofs, Africa-first (PostGIS queries must stay
-  cheap enough for a 2GB-RAM Android on 3G — don't return unbounded result sets).
-- **S005/S006/S007 lesson:** any new `SECURITY DEFINER` function needs
-  `REVOKE EXECUTE FROM PUBLIC, anon` explicitly (Supabase auto-grants EXECUTE).
+- **Research before building.** Confirm `pg_cron`'s scheduling syntax and the
+  Supabase-recommended job-management pattern before writing the schedule —
+  don't invent the API surface. Use `zuka-researcher` for sourced questions.
+- **This task `touches_money: true` — plan-gate is mandatory.** State the plan
+  (exact ticket-status semantics, race-safety approach, TTL default) and wait
+  for the founder's go-ahead before writing any migration.
+- **Honour the locked stack** (Supabase-first; `pg_cron` already enabled, no
+  new dependency). Any new dependency needs an ADR — propose, don't add.
+- **Honour the constitutional rules:** append-only events (ADR-015 —
+  `PaymentIntentExpired` emitted per affected ticket, advisory in the registry
+  same as S005–S008), human-only revocation (ADR-014 — confirm and document
+  why an unpaid-reservation expiry isn't a "revocation" in the ADR-014 sense),
+  forward-only migrations, the three MVP proofs.
+- **S005/S006/S007/S008 lesson:** any new `SECURITY DEFINER` function needs an
+  explicit grant decision — for this sweep function specifically, that likely
+  means REVOKE from PUBLIC/anon/**authenticated** too (only the cron job /
+  service_role should ever call it directly).
 - **S007 lesson:** inside `SECURITY DEFINER`, `current_user` is the function
-  owner, never the caller — use `auth.uid()` for identity and
-  `current_setting('request.jwt.claim.role', true)` if a role check is ever
-  needed.
+  owner, never the caller — use `auth.uid()` for identity where relevant, or
+  `current_setting('request.jwt.claim.role', true)` for a role check.
 - **S007 lesson:** never `INSERT` a domain event and then `RAISE EXCEPTION` in
-  the same transaction — the event is rolled back with it. If a failure path
-  needs a durable event, don't raise; signal via the return value instead.
-- **Small, reviewable steps.** Use `zuka-reviewer` to audit the `discovery_feed`
-  signature change against ADR compliance; `zuka-tester` to write and run the
-  verification script.
-- **Own uncertainty.** If the PostGIS distance-query approach or the
-  `discovery_feed` return-shape change is ambiguous, say so and ask rather than
-  guessing.
+  the same transaction — the event is rolled back with it. This sweep function
+  likely has no RAISE-worthy failure path at all (it's a batch job, not a
+  request-response RPC) — but if you add one, apply this lesson.
+- **S008 lesson:** if this function's `RETURNS TABLE` (if it has one) includes
+  a column name that also gets used inside a `CASE`/expression in the function
+  body, qualify it through a wrapping subquery — a bare reference can be
+  ambiguous against the implicit PL/pgSQL OUT-parameter of the same name.
+- **Small, reviewable steps.** Use `zuka-reviewer` to audit the expiry
+  semantics against ADR-014/ADR-015; `zuka-security` given this touches money
+  (capacity release + a financial-state transition); `zuka-tester` to write
+  and run the verification script, including the race scenario.
+- **Own uncertainty.** If the `EXPIRED` vs. reuse-`FAILED` status decision, or
+  the race-safety approach, is ambiguous, say so and ask rather than guessing.
 
 ---
 
 ## 4 · DEFINITION OF DONE (testable checklist for THIS task)
 
-- [ ] `create_tier` RPC — organiser-only, server-validated, REVOKEd from PUBLIC/anon.
-- [ ] `discovery_feed` (or a new function) returns tier pricing alongside gathering data.
-- [ ] Proximity sort works — nearer venues rank first for a known-distance test pair.
-- [ ] Verification suite passes (`s008_discovery_tiers_geo.sql`).
+- [ ] Expiry sweep function — releases capacity, transitions status, emits
+      `PaymentIntentExpired`, correctly REVOKEd (no anon/authenticated EXECUTE).
+- [ ] `pg_cron` schedule registered and confirmed running (or, if not
+      confirmable in this environment, the schedule statement is committed and
+      the manual-invocation path is proven instead — document which).
+- [ ] Race safety proven — a payment confirmation landing concurrently with
+      the sweep always results in `ISSUED`, never `EXPIRED`.
+- [ ] Verification suite passes (`s009_payment_expiry_sweep.sql`).
 - [ ] All three MVP proofs still pass (non-regression).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files modified (S007's payment RPCs untouched unless a real bug is found and flagged).
+- [ ] No out-of-scope files modified (S007/S008 RPCs untouched unless a real
+      bug is found and flagged).
 - [ ] No locked-stack drift introduced; no secrets committed.
 - [ ] Relevant Bible volume still accurate (or a discrepancy is logged as advisory).
+- [ ] (If attempted) `discovery_feed`/`discovery_feed_nearby` `EXPLAIN ANALYZE`
+      results against realistic volume reported, whether or not a problem was found.
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
 
@@ -230,14 +263,14 @@ After you believe the task is done:
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after founder confirms)
 
-1. Set this file's `status:` to `DONE` (or `BLOCKED`); save at
-   `docs/sessions/archive/S008-2026-07-01-discovery-tiers-geo.md`.
-2. Append the S008 row to `docs/sessions/_INDEX.md`.
-3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S009**, choosing the next
-   task from discovered work (candidates: `pg_cron` expiry sweep for abandoned
-   `PAYMENT_PENDING` tickets; ADR-021 formal registration follow-through;
-   rate-limiting on purchase initiation; or ask the founder which priority if
-   genuinely ambiguous).
+1. Set this file's `status:` to `DONE` (or `BLOCKED`); it's already saved at
+   `docs/sessions/archive/S009-2026-07-02-payment-expiry-sweep.md`.
+2. Append the S009 row to `docs/sessions/_INDEX.md`.
+3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S010**, choosing the next
+   task from discovered work (candidates: the discovery-feed performance
+   follow-up if S009 didn't fully resolve it; rate-limiting on purchase
+   initiation; ADR-021 formal registration follow-through; `ticket_type`
+   crosswalk column; or ask the founder which priority if genuinely ambiguous).
 4. `cp` that file to `docs/sessions/NEXT.md`.
 5. Commit the session records + next prompt (forward-only, clear message).
 
@@ -246,15 +279,15 @@ After you believe the task is done:
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S008 — <status>
+SESSION S009 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S009 — "<slug>" → open docs/sessions/NEXT.md
+Next:       SESSION S010 — "<slug>" → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything S009 must know>
+Watch-outs: <anything S010 must know>
 ```
 
-Then stop. Do not begin S009 in this session.
+Then stop. Do not begin S010 in this session.
 
 ---
 
