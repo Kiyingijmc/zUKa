@@ -1,9 +1,9 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S009"
+session_id:    "S010"
 date:          "2026-07-02"
-slug:          "payment-expiry-sweep"
-parent_session: "S008"
+slug:          "rate-limiting-purchase-initiation"
+parent_session: "S009"
 status:        "PLANNED"
 task_domain:   "ticketing"
 touches_money: true
@@ -13,11 +13,11 @@ drl_impact:    "none"
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S009 · 2026-07-02 · "payment-expiry-sweep"
+### Session S010 · 2026-07-02 · "rate-limiting-purchase-initiation"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S008**.
+> Lineage: this prompt was written by session **S009**.
 
 ---
 
@@ -29,22 +29,37 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
 1. `SOUL.md` — identity anchor, locked terminology, red lines.
 2. `CLAUDE.md` — the operating contract.
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` — Ch3 (ticket lifecycle
-   state machine), Ch15 (domain events) for the expiry/refund-adjacent event shape.
-5. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — confirm the
-   `pg_cron` scheduling pattern (already enabled, S002) before writing anything.
+4. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` — Ch10 (the Five
+   Commerce Integrity Rules), Ch15 (domain events — you will edit this
+   chapter's registry as part of this session's scope, see §2).
+5. `docs/architecture/bible-v4/11_Trust_OS_AntiFraud.md` — skim for any
+   existing velocity/anti-abuse pattern language before inventing your own;
+   this task is adjacent to but NOT part of Trust OS (no trust_profile
+   writes, no DRL/CRL implications — confirm this reading doesn't change
+   that before you start).
+6. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — §3 (Speed &
+   Caching) explicitly names the intended pattern: "Rate-limit counters &
+   velocity windows: Postgres rows + a pg_cron sweep... Sorted-set-style
+   velocity windows... are expressible as windowed SQL over the append-only
+   event table." Confirm this Supabase-native approach before writing
+   anything — do NOT reach for Redis/Cloudflare edge rules as the primary
+   mechanism (Cloudflare rate limiting is dashboard/infra config, not a code
+   change this session can make or verify; if you believe it's still worth a
+   defense-in-depth mention, flag it as a non-blocking advisory, not part of
+   this session's deliverable).
 
 Read `docs/sessions/archive/S007-2026-06-30-payments-flutterwave.md` (the
-`gathering_tier`/`initiate_ticket_purchase`/`confirm_ticket_payment` design and
-the capacity-reservation model) and
-`docs/sessions/archive/S008-2026-07-01-discovery-tiers-geo.md` (the
-`create_tier` 8-tier-cap counting logic, and the PL/pgSQL/PostGIS lessons) for
-the watch-outs this session inherits.
+original zuka-security finding this session closes: "No rate-limiting on
+purchase-initiation... Infra-level, not built this session") and
+`docs/sessions/archive/S009-2026-07-02-payment-expiry-sweep.md` (the sweep
+this task's velocity window must coexist with — a buyer who gets
+rate-limited is not the same as a buyer whose reservation expired; don't
+conflate the two mechanisms or their events).
 
-**This task `touches_money: true`** — per CLAUDE.md, state your plan (affected
-tables/RPCs, the exact expiry semantics, and what happens to a ticket + its
-reserved capacity slot on sweep) and wait for the founder's go-ahead before
-writing any migration.
+**This task `touches_money: true`** — per CLAUDE.md, state your plan (exact
+rate-limit key, threshold, window, and how it interacts with
+`initiate_ticket_purchase`'s existing capacity-reservation logic) and wait
+for the founder's go-ahead before writing any migration.
 
 Confirm in one line that you've loaded these and state ZUKA's identity in your
 own words, so we both know context is live. Then proceed to PREFLIGHT.
@@ -66,29 +81,26 @@ supabase --version
 ```bash
 SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go supabase status 2>/dev/null || echo "not started"
 ```
-> **WSL2 watch-out (S002–S008):** `supabase start` requires
+> **WSL2 watch-out (S002–S009):** `supabase start` requires
 > `--ignore-health-check` and `SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go`.
 > `supabase status` does NOT take `--ignore-health-check` (only `start` does).
 > Apply migrations via psql directly — `supabase db push`/`diff` are not
-> reliably usable on this machine. **S008 watch-out:** the local DB has been
-> observed both freshly-migrated (empty) and fully-migrated depending on Docker
-> container state — always verify the actual routine/table list below rather
-> than assuming either state.
+> reliably usable on this machine.
 
-Verify S008 is applied:
+Verify S009 is applied:
 ```bash
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
   -c "SELECT routine_name FROM information_schema.routines WHERE routine_schema='public' ORDER BY routine_name;"
-# Expected includes: create_tier, discovery_feed_nearby (S008 additions)
+# Expected includes: expire_pending_tickets (S009 addition)
 
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "\d public.gathering_tier"
-# Expected: tickets_sold column present (S007), no ticket_type column (deliberately deferred)
+  -c "SELECT jobid, jobname, schedule, active FROM cron.job;"
+# Expected: expire-pending-tickets, */5 * * * *, active=true
 ```
 
 ### 1c · Session directory
 ```bash
-ls docs/sessions/_INDEX.md docs/sessions/archive/S008-2026-07-01-discovery-tiers-geo.md \
+ls docs/sessions/_INDEX.md docs/sessions/archive/S009-2026-07-02-payment-expiry-sweep.md \
   && echo "sessions OK"
 ```
 
@@ -98,153 +110,167 @@ Report the preflight table. Only on all-pass (or founder's explicit waiver) cont
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `pg_cron` expiry sweep for abandoned `PAYMENT_PENDING` tickets —
-release reserved `gathering_tier` capacity and emit a durable expiry event.
+**Task title:** Rate-limiting / velocity controls on `initiate_ticket_purchase`
+and the `initiate-flutterwave-payment` Edge Function, PLUS a small same-commit
+Vol 14 Ch15 registry fold-in.
 
-**Why it matters / what it unblocks:** `initiate_ticket_purchase` (S007)
-reserves a `gathering_tier.tickets_sold` capacity slot the moment a buyer
-starts checkout, before payment is confirmed. If the buyer abandons checkout
-and no Flutterwave webhook ever arrives (no `failed` event, no `charge.completed`),
-that slot is reserved forever — a real capacity leak flagged as a known gap in
-both S007 and S008's archives, deferred twice already. This session closes it.
+**Why it matters / what it unblocks:** Flagged by `zuka-security` in S007 as a
+MEDIUM finding and deferred through both S007 and S008. Founder's own
+prioritization (2026-07-02): of the open backlog items, this is "the only
+candidate with a real security consequence that gets worse with time — do it
+now before the app exists and traffic is real." Without it, a single
+authenticated Person can flood `initiate_ticket_purchase` calls against a
+popular tier, exhausting `gathering_tier.tickets_sold` capacity against real
+buyers (a reservation-flood denial-of-inventory attack) — a real abuse
+surface once any real user traffic exists, not a theoretical one.
 
 **Exact scope (what "doing this task" means):**
-1. **Expiry RPC** — `supabase/migrations/<ts>_fn_expire_pending_tickets.sql`
-   - A `SECURITY DEFINER` function (e.g. `expire_pending_tickets(p_ttl_minutes INT DEFAULT 30)`)
-     that finds `ticket` rows in `PAYMENT_PENDING` older than the TTL, transitions
-     each to a terminal `EXPIRED` status (decide: reuse `FAILED`, or add a new
-     `EXPIRED` value to the ticket status CHECK constraint — your call, document
-     the reasoning), releases the corresponding `gathering_tier.tickets_sold`
-     slot (mirror the release logic in `confirm_ticket_payment`'s failure branch
-     from S007 for consistency), and emits a `PaymentIntentExpired` domain event
-     per affected ticket (advisory in Vol 14 Ch15's registry, same non-blocking
-     pattern as S005–S008's additions).
-   - This function is **not** the caller-facing surface — it's meant to run on
-     a schedule. Decide the right posture: `SECURITY DEFINER`, no anon/authenticated
-     grant at all (only `service_role`/the cron job itself should call it) —
-     apply the S005/S006/S007/S008 auto-grant-revoke lesson here too.
-2. **`pg_cron` schedule** — schedule the sweep (e.g. every 5 minutes) using
-   `pg_cron` (already enabled, S002, in the `pg_catalog` schema per Supabase's
-   recommended convention — check `20260630120000_enable_extensions.sql` for
-   the exact enablement details before scheduling).
-3. **Idempotency / concurrency safety** — the sweep must be safe to run
-   concurrently with `confirm_ticket_payment` for the same ticket (a webhook
-   arriving in the same window the sweep fires). Row-lock appropriately; decide
-   what happens if both race (the payment-confirmation path should win if it
-   gets there first — a ticket that *did* get paid must never be expired).
-4. **Verification** — `supabase/tests/s009_payment_expiry_sweep.sql`:
-   - A `PAYMENT_PENDING` ticket older than the TTL is expired; its
-     `gathering_tier.tickets_sold` slot is released (count decrements).
-   - A `PAYMENT_PENDING` ticket younger than the TTL is left untouched.
-   - An already-`ISSUED` or already-`FAILED` ticket is untouched (sweep only
-     touches genuinely stuck `PAYMENT_PENDING` rows).
-   - `PaymentIntentExpired` is actually persisted (query it back, not assumed).
-   - Race scenario: simulate a `confirm_ticket_payment` call landing on a ticket
-     just as/before the sweep would have expired it — the payment confirmation
-     wins, the ticket ends up `ISSUED`, not expired.
-   - Grant check: no anon/authenticated EXECUTE on the sweep function.
-   - All three MVP proofs non-regression (reuse the S006/S007/S008 pattern).
-
-**Also within this session, if time and scope discipline allow (per the
-founder's S008 close-out instruction — do this *in addition to*, not instead
-of, the sweep above; if it threatens to balloon scope, stop and flag it forward
-instead):**
-- Run `EXPLAIN ANALYZE` on `discovery_feed()` and `discovery_feed_nearby()`
-  against a **realistic seeded volume** (≥1000 `gathering` rows, a spread of
-  `venue` locations, a mix of statuses) to get a first real read on the ≤3s-on-3G
-  budget (CLAUDE.md Africa-first / ADR-021-adjacent). This is a **correctness
-  requirement, not a target** — S008 shipped this path entirely unverified at
-  scale, tested only against small hand-seeded fixtures in a rolled-back
-  transaction. You do not need to fix any problems found — report the query
-  plan, the actual timing, and whether the GIST index on `venue.geo` is being
-  used as expected. If it reveals a real problem, flag it for a dedicated
-  follow-up session rather than trying to fix it under this session's scope.
+1. **Velocity check design decision (plan-gate this explicitly):** the
+   Infrastructure Guide's own suggested pattern is "windowed SQL over the
+   append-only event table" — i.e. count recent `PaymentIntentCreated` events
+   for the calling Person within a rolling window, inside
+   `initiate_ticket_purchase` itself (or a small helper function it calls),
+   and reject over-threshold callers with a clear, distinct error
+   (`ERRCODE`) the buyer-facing client can render sensibly (not a generic
+   500). Decide and state: the key (per-Person via `auth.uid()`-bound
+   `person_id` — matches every other RPC's auth pattern in this codebase),
+   the window (e.g. N minutes), and the threshold (e.g. N calls per window).
+   Do not invent these numbers silently — propose them, they're a business
+   decision as much as a technical one.
+2. **Apply the check to `initiate_ticket_purchase`** (`SECURITY DEFINER`,
+   already `auth.uid()`-bound per S007) — the primary abuse surface, and the
+   one place a Postgres-native windowed-SQL check can run atomically with the
+   existing capacity-reservation logic in the same transaction.
+3. **Consider the `initiate-flutterwave-payment` Edge Function** (S007) —
+   it's already scoped to the caller's own ticket, narrowing its abuse
+   surface relative to `initiate_ticket_purchase`, but S007's original
+   finding named it explicitly. Decide whether it needs its own check or
+   whether gating `initiate_ticket_purchase` alone is sufficient (since a
+   ticket must exist via that RPC before this Edge Function has anything to
+   act on) — document the reasoning either way, don't silently skip it.
+4. **Same-commit fold-in (founder-directed, do NOT split into its own
+   session):** register `PaymentIntentFailed` (S007 — aggregate_type
+   `Ticket`, same family as `PaymentIntentCreated`/`PaymentIntentVerified`/
+   `PaymentIntentExpired`, all already registered) and `ScannerSessionCreated`
+   (S006 — authority Vol 14 Ch6, same volume) in Vol 14 Ch15's Master Event
+   Registry list. Same pattern as commit `d6f4cc8`. This is a ~2-line docs
+   diff — do it in the same commit as this session's migration, not a
+   separate follow-up.
+5. **Verification** — new test file `supabase/tests/s010_rate_limiting.sql`:
+   - Nth call within the window from the same Person is rejected with the
+     distinct rate-limit error/ERRCODE (not a generic exception).
+   - Calls under the threshold succeed normally (no false-positive blocking
+     of a legitimate low-volume buyer).
+   - The limit resets once the window elapses (or is provably per-window, not
+     a permanent lockout) — this may require manipulating recorded event
+     timestamps the same way S009 backdated `ticket.created_at`, since a real
+     wall-clock wait inside a test is not acceptable.
+   - Different Persons are counted independently (Person A being rate-limited
+     does not block Person B).
+   - `PaymentIntentFailed` and `ScannerSessionCreated` actually appear in Vol
+     14 Ch15's registry list after this session (a grep/read-back check, not
+     assumed).
+   - All prior suites (S006/S007/S008/S009) non-regression.
 
 **Explicitly OUT of scope this session:**
-- No changes to `initiate_ticket_purchase`'s reservation logic itself (S007,
-  closed) beyond what the sweep needs to read/release consistently with it.
-- No rate-limiting / velocity controls (S007 watch-out, still deferred).
-- No live Flutterwave sandbox verification (S007 watch-out — needs a sandbox
-  account, not this session's job).
-- No `ticket_type` crosswalk column on `gathering_tier` (S007/S008 gap,
-  still deferred — needs a session explicitly scoped to touch
-  `initiate_ticket_purchase`'s derivation logic).
-- No frontend/Flutter code — backend-only, same as all prior sessions.
-- If the optional `EXPLAIN ANALYZE` pass above surfaces a real performance
-  problem, do NOT attempt to fix the query/indexing under this session's
-  scope — record it as a new, dedicated future session instead.
+- Cloudflare edge-level rate limiting / dashboard config — infra-only, not a
+  DB code change; mention as non-blocking advisory only if relevant.
+- `ticket_type` crosswalk column on `gathering_tier` — founder-deferred
+  2026-07-02 to the vendor marketplace build ("wait until the vendor build
+  touches `initiate_ticket_purchase` anyway, at which point it's a natural
+  same-session fix"). Per `docs/concepts/DESIGN_Vendor_Marketplace.md` §7,
+  that's Session D (`register_vendor_credential()` wraps
+  `initiate_ticket_purchase()`), not necessarily S011 itself if S011 turns
+  out to be the earlier Prerequisite/Session A. Do not build it here.
+- Any vendor-marketplace implementation work (that's S011's job — see §6 for
+  the confirmed design doc and its Implementation Sequence).
+- Verifying Flutterwave webhook field names against a live sandbox (S007
+  watch-out, still blocked on sandbox account access).
+- ADR-021 formal registration (founder's own pending action item).
+- The residual "late webhook after sweep already expired the ticket" case
+  from S009:
+  > Late Flutterwave webhook arriving after expire_pending_tickets() has
+  > already transitioned a ticket to EXPIRED hits confirm_ticket_payment's
+  > fail-loud exception — correct per dead-defensive doctrine; resolution
+  > requires human review of domain_events (ADR-014). Do not automate in
+  > S010.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ch3 (ticket lifecycle state
-machine — where does `EXPIRED` fit); Vol 14 Ch15 (domain events); ADR-014
-(revocation is human — confirm an automated expiry-of-an-unpaid-reservation is
-not the same category as revoking a valid ticket; document why this doesn't
-violate that red line); ADR-015 (append-only Event Store); ADR-016
-(Supabase-first, `pg_cron` is the locked scheduling mechanism).
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ch10 (Commerce Integrity Rules),
+Ch15 (domain events — you are editing this chapter); Vol 11 (Trust OS/
+AntiFraud — read for context, this task does not write to `trust_profile`);
+ADR-015 (append-only Event Store — any velocity check reading
+`domain_events` is a read-only consumer, never mutates history); ADR-016
+(Supabase-first — Postgres-native windowed SQL, not Redis/Cloudflare, is the
+locked-stack-compliant approach per the Infrastructure Guide).
 
 > Scope discipline: if you discover the task needs work you didn't expect, do
 > NOT silently expand. Finish the defined scope, and record the discovered
-> work as a candidate for a future session (it goes in the next-session prompt,
-> §6). One session, one task.
+> work as a candidate for a future session (it goes in the next-session
+> prompt, §6). One session, one task.
 
 ---
 
 ## 3 · EXECUTION RULES (how to do the work)
 
-- **Research before building.** Confirm `pg_cron`'s scheduling syntax and the
-  Supabase-recommended job-management pattern before writing the schedule —
-  don't invent the API surface. Use `zuka-researcher` for sourced questions.
-- **This task `touches_money: true` — plan-gate is mandatory.** State the plan
-  (exact ticket-status semantics, race-safety approach, TTL default) and wait
-  for the founder's go-ahead before writing any migration.
-- **Honour the locked stack** (Supabase-first; `pg_cron` already enabled, no
-  new dependency). Any new dependency needs an ADR — propose, don't add.
-- **Honour the constitutional rules:** append-only events (ADR-015 —
-  `PaymentIntentExpired` emitted per affected ticket, advisory in the registry
-  same as S005–S008), human-only revocation (ADR-014 — confirm and document
-  why an unpaid-reservation expiry isn't a "revocation" in the ADR-014 sense),
-  forward-only migrations, the three MVP proofs.
-- **S005/S006/S007/S008 lesson:** any new `SECURITY DEFINER` function needs an
-  explicit grant decision — for this sweep function specifically, that likely
-  means REVOKE from PUBLIC/anon/**authenticated** too (only the cron job /
-  service_role should ever call it directly).
+- **Research before building.** Confirm the windowed-SQL-over-`domain_events`
+  pattern is actually efficient at the relevant index before committing to it
+  — check whether `domain_events` has an index that makes "count events for
+  this person in the last N minutes" cheap, or whether a dedicated counter
+  table (as the Infrastructure Guide also mentions: "Postgres rows + a
+  pg_cron sweep") is the better-indexed choice. Don't assume; check.
+- **This task `touches_money: true` — plan-gate is mandatory.** State the
+  plan (key, window, threshold, which surface(s) get the check) and wait for
+  the founder's go-ahead before writing any migration.
+- **Honour the locked stack** (Supabase-first; no new dependency — this is
+  explicitly a case where the Infrastructure Guide already tells you the
+  Supabase-native answer). Any new dependency needs an ADR — propose, don't
+  add.
+- **Honour the constitutional rules:** append-only events (ADR-015 — a
+  velocity check reads `domain_events`, never writes a correction to an
+  existing row), forward-only migrations, the three MVP proofs.
+- **S005/S006/S007/S008/S009 lesson:** any new `SECURITY DEFINER` function or
+  modification needs an explicit grant decision re-confirmed, not assumed
+  unchanged.
 - **S007 lesson:** inside `SECURITY DEFINER`, `current_user` is the function
-  owner, never the caller — use `auth.uid()` for identity where relevant, or
-  `current_setting('request.jwt.claim.role', true)` for a role check.
-- **S007 lesson:** never `INSERT` a domain event and then `RAISE EXCEPTION` in
-  the same transaction — the event is rolled back with it. This sweep function
-  likely has no RAISE-worthy failure path at all (it's a batch job, not a
-  request-response RPC) — but if you add one, apply this lesson.
-- **S008 lesson:** if this function's `RETURNS TABLE` (if it has one) includes
-  a column name that also gets used inside a `CASE`/expression in the function
-  body, qualify it through a wrapping subquery — a bare reference can be
-  ambiguous against the implicit PL/pgSQL OUT-parameter of the same name.
-- **Small, reviewable steps.** Use `zuka-reviewer` to audit the expiry
-  semantics against ADR-014/ADR-015; `zuka-security` given this touches money
-  (capacity release + a financial-state transition); `zuka-tester` to write
-  and run the verification script, including the race scenario.
-- **Own uncertainty.** If the `EXPIRED` vs. reuse-`FAILED` status decision, or
-  the race-safety approach, is ambiguous, say so and ask rather than guessing.
+  owner, never the caller — use `auth.uid()` for identity.
+- **S008 lesson:** if you introduce a `RETURNS TABLE` whose column name is
+  also referenced inside a `CASE`/expression in the function body, qualify it
+  through a wrapping subquery — a bare reference can be ambiguous against the
+  implicit PL/pgSQL OUT-parameter of the same name.
+- **S009 note (process, not technical):** S009 shipped without invoking
+  `zuka-reviewer`/`zuka-security`/`zuka-tester`, despite the routing table and
+  NEXT.md both naming them for money-touching ticketing work. This session
+  touches money again (a rejection surface on the purchase path) — actually
+  use those subagents this time, don't repeat the gap. `zuka-security`
+  specifically, since this is literally closing a `zuka-security` finding.
+- **Small, reviewable steps.** Use `zuka-reviewer` to audit the rate-limit
+  design against ADR-015/ADR-016; `zuka-security` given this is a security
+  finding closure; `zuka-tester` to write and run the verification script.
+- **Own uncertainty.** If the threshold/window numbers are ambiguous, say so
+  and propose reasonable defaults rather than guessing silently.
 
 ---
 
 ## 4 · DEFINITION OF DONE (testable checklist for THIS task)
 
-- [ ] Expiry sweep function — releases capacity, transitions status, emits
-      `PaymentIntentExpired`, correctly REVOKEd (no anon/authenticated EXECUTE).
-- [ ] `pg_cron` schedule registered and confirmed running (or, if not
-      confirmable in this environment, the schedule statement is committed and
-      the manual-invocation path is proven instead — document which).
-- [ ] Race safety proven — a payment confirmation landing concurrently with
-      the sweep always results in `ISSUED`, never `EXPIRED`.
-- [ ] Verification suite passes (`s009_payment_expiry_sweep.sql`).
-- [ ] All three MVP proofs still pass (non-regression).
+- [ ] Velocity check implemented on `initiate_ticket_purchase` (and on the
+      Edge Function, or a documented reasoning for why not), key/window/
+      threshold stated and founder-approved before the migration was written.
+- [ ] Rejection is a distinct, client-renderable error — not a generic
+      exception indistinguishable from other failures.
+- [ ] Verification suite passes (`s010_rate_limiting.sql`): over-threshold
+      rejected, under-threshold succeeds, window-reset provable, per-Person
+      independence proven.
+- [ ] `PaymentIntentFailed` + `ScannerSessionCreated` present in Vol 14 Ch15's
+      Master Event Registry, same commit as the migration (read back, not
+      assumed).
+- [ ] All prior suites (S006/S007/S008/S009) still pass (non-regression).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files modified (S007/S008 RPCs untouched unless a real
-      bug is found and flagged).
+- [ ] No out-of-scope files modified (`ticket_type` crosswalk, vendor
+      marketplace, Cloudflare config all untouched).
 - [ ] No locked-stack drift introduced; no secrets committed.
-- [ ] Relevant Bible volume still accurate (or a discrepancy is logged as advisory).
-- [ ] (If attempted) `discovery_feed`/`discovery_feed_nearby` `EXPLAIN ANALYZE`
-      results against realistic volume reported, whether or not a problem was found.
+- [ ] `zuka-security` review actually run this time (see §3 process note) —
+      verdict recorded, not skipped.
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
 
@@ -264,13 +290,43 @@ After you believe the task is done:
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after founder confirms)
 
 1. Set this file's `status:` to `DONE` (or `BLOCKED`); it's already saved at
-   `docs/sessions/archive/S009-2026-07-02-payment-expiry-sweep.md`.
-2. Append the S009 row to `docs/sessions/_INDEX.md`.
-3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S010**, choosing the next
-   task from discovered work (candidates: the discovery-feed performance
-   follow-up if S009 didn't fully resolve it; rate-limiting on purchase
-   initiation; ADR-021 formal registration follow-through; `ticket_type`
-   crosswalk column; or ask the founder which priority if genuinely ambiguous).
+   `docs/sessions/archive/S010-2026-07-02-rate-limiting-purchase-initiation.md`.
+2. Append the S010 row to `docs/sessions/_INDEX.md`.
+3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S011**: vendor marketplace
+   (founder-designated 2026-07-02). **Correction to an earlier draft of this
+   prompt:** this domain is NOT undesigned — a confirmed design document
+   already exists at `docs/concepts/DESIGN_Vendor_Marketplace.md` (v1.0,
+   2026-07-01, "Status: CONFIRMED — founder decisions locked... ready for
+   writing-plans"), predating even S008. Read it in full before scoping S011.
+   Its own §7 "Implementation Sequence" lays out the build order precisely:
+   ```
+   PREREQUISITE (not vendor-scoped, blocking): gathering.ends_at → NOT NULL
+     + grace-window field(s) (Ch 3C) — can run standalone or as Session A's
+     first migration.
+   SESSION A — vendor_company, vendor_team, vendor_team_member tables + RLS.
+     No dependency on the ticket/scan path yet — the natural, smallest first
+     vendor session.
+   SESSION B — ticket.ticket_type/provenance_origin CHECK updates + extend
+     check_in_ticket() with the vendor branch (depends on A, and ideally C).
+   SESSION C — commission_debt_ledger + settle_commission_debt() (depends on
+     A; should land before or alongside B since B reads fee_cleared).
+   SESSION D — vendor_category/vendor_credential_fee/vendor_terms_* +
+     register_vendor_credential() (depends on A only; parallel to B/C).
+   SESSION E — menu_template/vendor_menu_item (depends on A only; parallel
+     to B/C/D).
+   SESSION F — vendor_feed() + vendor_status_toggle() (depends on B, D, E).
+   ```
+   S011 should be the Prerequisite + Session A (smallest coherent first
+   step, matches this chain's one-session-one-task discipline) — but the
+   design doc itself leaves open whether the prerequisite runs standalone or
+   folded into Session A's first migration; that grain-size call is the
+   founder's, not something to assume. Also note: the design doc records
+   founder decision 3 — exact commission rates are "to be decided separately
+   with zuka-growth before the build session" — confirm that's resolved (or
+   confirm it doesn't block Session A specifically, since A stores no rate
+   data) before treating S011 as unblocked. Do not re-run a design/brainstorm
+   pass — the design is already confirmed; re-litigating it would be
+   redundant, not diligent.
 4. `cp` that file to `docs/sessions/NEXT.md`.
 5. Commit the session records + next prompt (forward-only, clear message).
 
@@ -279,15 +335,15 @@ After you believe the task is done:
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S009 — <status>
+SESSION S010 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S010 — "<slug>" → open docs/sessions/NEXT.md
+Next:       SESSION S011 — "<slug>" → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything S010 must know>
+Watch-outs: <anything S011 must know>
 ```
 
-Then stop. Do not begin S010 in this session.
+Then stop. Do not begin S011 in this session.
 
 ---
 

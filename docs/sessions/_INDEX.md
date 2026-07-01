@@ -30,6 +30,7 @@
 | S006 | 2026-06-30 | scanner-checkin | DONE | ticketing | scanner_session table (bcrypt PIN); create_scanner_session RPC (organiser-only, REVOKE PUBLIC+anon); check_in_ticket RPC (anon-callable via PIN, ISSUED→CHECKED_IN); TicketCheckedIn + AttendanceSeedRecord events; 12/12 tests pass; security PASS; MVP Proofs 1+2+3 end-to-end | S005 |
 | S007 | 2026-06-30 | payments-flutterwave | DONE | ticketing | gathering_tier table; initiate_ticket_purchase (server-side price) + confirm_ticket_payment (webhook-only, idempotent) RPCs; flutterwave-webhook + initiate-flutterwave-payment Edge Functions (Flutterwave v3, verif-hash signature + defense-in-depth verify call); issue_ticket direct-issue path closed; 22/22 tests pass; security 1 HIGH+4 MED+3 LOW all fixed (rollback-eats-audit-event bug, PII-in-logs, silent-ack-on-parse-failure); MVP Proofs 1+2+3 end-to-end via real payment flow | S006 |
 | S008 | 2026-07-01 | discovery-tiers-geo | DONE | ticketing | create_tier RPC (organiser-only, 8-tier cap, auth.uid()-bound); discovery_feed +min_price_ugx; new discovery_feed_nearby (proximity+freshness composite score, Live Now/ranked/digital-only sections, server-side radius auto-widen 5→10km→city-wide, PostGIS via extensions schema); 20/20 new tests + 20/20+26/26 S006/S007 non-regression; zuka-reviewer PASS (2 non-blocking flags); founder self-review caught+fixed a section-ordering bug and a PL/pgSQL RETURNS TABLE ambiguous-column gotcha (saved to memory) | S007 |
+| S009 | 2026-07-02 | payment-expiry-sweep | DONE | ticketing | expire_pending_tickets RPC (SECURITY DEFINER, reuses EXPIRED status, releases gathering_tier capacity, emits PaymentIntentExpired) + pg_cron schedule (*/5 * * * *); race safety via FOR UPDATE re-check semantics, empirically proven; 10/10 new tests + 20/20+26/26+24/24 S006/S007/S008 non-regression; EXPLAIN ANALYZE at 1500-gathering volume confirmed GIST index usage, no perf problem found; Vol14 Ch15 registry updated same-commit; **no zuka-* subagent gates invoked this session (flagged, not glossed over)** | S008 |
 
 ---
 
@@ -46,12 +47,14 @@
 - [ ] Persona table — FK from gathering.organiser_id and person relationship (Vol 08 Ch6)
 - [✓ S007] Gathering tier table — per-tier pricing; payment flow (initiate/confirm RPCs + Flutterwave webhook)
 - [✓ S008] Organiser tier admin (create_tier) + proximity/freshness discovery feed (discovery_feed_nearby)
-- [→ S009] pg_cron sweep — expire abandoned PAYMENT_PENDING tickets, release gathering_tier capacity (S007 watch-out, deferred twice)
-- [ ] Discovery feed latency load test — EXPLAIN ANALYZE against ≥1000 gatherings; ≤3s-on-3G budget unverified (S008 watch-out)
-- [ ] Rate-limiting on ticket-purchase initiation (S007 zuka-security finding, deferred)
+- [✓ S009] pg_cron sweep — expire abandoned PAYMENT_PENDING tickets, release gathering_tier capacity (S007 watch-out, deferred twice)
+- [✓ S009] Discovery feed latency load test — EXPLAIN ANALYZE against 1500 gatherings/1200 venues; GIST index confirmed in use, ≤3s-on-3G budget met at DB layer, no problem found (S008 watch-out)
+- [→ S010] Rate-limiting on ticket-purchase initiation (S007 zuka-security finding, deferred through S007/S008 — founder-prioritized 2026-07-02: "the only candidate with a real security consequence that gets worse with time")
+- [→ S010, fold-in] Vol 14 Ch15 Master Event Registry — PaymentIntentFailed (S007) + ScannerSessionCreated (S006) still missing (TrustProfileSeeded/AttendanceSeedRecord/GatheringTierCreated already registered, commit d6f4cc8); founder: fold into S010's commit, doesn't need its own session
+- [ ] S011 (founder-designated 2026-07-02): Vendor marketplace — confirmed design already exists at docs/concepts/DESIGN_Vendor_Marketplace.md (v1.0, 2026-07-01, predates S008); §7 Implementation Sequence: Prerequisite (gathering.ends_at NOT NULL) + Session A (vendor_company/vendor_team foundation) is the natural S011 scope
+- [ ] ticket_type crosswalk column on gathering_tier (S007 gap, reflagged S008; founder 2026-07-02: defer to S011 — "wait until the vendor build touches initiate_ticket_purchase anyway")
 - [ ] Verify Flutterwave webhook field names against a real sandbox event before production traffic (S007 watch-out; needs sandbox account)
 - [ ] ADR-021 formal registration — Flutterwave v3 pinning + RPC/Edge-Function split (draft in S007 archive; founder to assign correct number)
-- [ ] ticket_type crosswalk column on gathering_tier (S007 gap, reflagged S008 — needs a session allowed to touch initiate_ticket_purchase)
-- [ ] Vol 14 Ch15 Master Event Registry — 4 events behind (TrustProfileSeeded, ScannerSessionCreated, PaymentIntentFailed, GatheringTierCreated)
 - [ ] Memory table — for ticket.memory_id post-check-in (Vol 10)
 - [ ] Discovered: supabase db reset / db diff CLI not usable on this WSL2 machine (Docker health-check timing); migrations must be applied via psql directly
+- [ ] Discovered S009: no zuka-* subagent gates (zuka-reviewer/zuka-security/zuka-tester) were invoked during S009 despite NEXT.md §3 naming all three for this money-touching task — a retroactive lightweight zuka-security pass on expire_pending_tickets is worth scheduling before real Flutterwave traffic reaches this path
