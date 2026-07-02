@@ -1,0 +1,38 @@
+-- Migration: domain_events_velocity_idx
+-- Session: S010 (rate-limiting-purchase-initiation)
+--
+-- Capability: makes "count this Person's PaymentIntentCreated events in the
+--             last N minutes" a cheap index range scan, so the velocity check
+--             added to initiate_ticket_purchase in this session's next
+--             migration can run windowed SQL directly over the append-only
+--             domain_events table instead of standing up a second, separately
+--             maintained counter table.
+--
+-- Why an index and not a dedicated counter table (plan-gate decision,
+-- confirmed by the founder before this migration was written): the
+-- Infrastructure Guide (§3, Speed & Caching) names both "Postgres rows + a
+-- pg_cron sweep" and "windowed SQL over the append-only event table" as
+-- Supabase-native options. initiate_ticket_purchase already writes
+-- recorded_by = person_id on every PaymentIntentCreated it emits (see
+-- 20260630180001_fn_initiate_ticket_purchase.sql) — the data this check needs
+-- already exists in domain_events. A dedicated counter table would duplicate
+-- that state, need its own pg_cron expiry job to stay bounded, and risk
+-- drifting out of sync with the event log it's supposed to mirror. Indexing
+-- the existing table keeps the velocity check a read-only consumer of events
+-- already committed (ADR-015 spirit) with no second source of truth.
+--
+-- Without this index, domain_events has only (aggregate_type, aggregate_id)
+-- and (occurred_at) — neither is selective on recorded_by, so a per-Person
+-- windowed count would fall back to an occurred_at range scan filtered by
+-- recorded_by/event_type across every aggregate and event type in the table,
+-- which gets worse as total event volume grows, not as any one Person's
+-- volume grows.
+--
+-- Authority: Infrastructure Guide §3 (Speed & Caching, Rate-limit counters &
+--            velocity windows) · ADR-015 (append-only Event Store — this is a
+--            read-only index, no new mutable state)
+--
+-- Forward-only. No rollback migration.
+
+CREATE INDEX IF NOT EXISTS domain_events_recorded_by_type_occurred_idx
+    ON public.domain_events (recorded_by, event_type, occurred_at);

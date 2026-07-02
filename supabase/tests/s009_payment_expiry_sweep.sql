@@ -59,14 +59,23 @@ BEGIN;
 
 INSERT INTO auth.users (id) VALUES
     ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0009'),
-    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0009');
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0009'),
+    ('cccccccc-cccc-cccc-cccc-cccccccc0009');
 
 INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
 VALUES
     ('11111111-1111-1111-1111-111111110009',
      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0009', 'Organiser S009', '+256700000301', true),
     ('22222222-2222-2222-2222-222222220009',
-     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0009', 'Buyer S009', '+256700000302', true);
+     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0009', 'Buyer S009', '+256700000302', true),
+    -- S010 patch: dedicated e2e buyer for section [10]. The [1]-[7] fixtures
+    -- above already spend the original Buyer's S010 rate-limit budget (5
+    -- initiate_ticket_purchase calls in setup), so section [10]'s own
+    -- purchase call needs a Person that hasn't touched that budget — same
+    -- pattern S007 used when it patched s006's suite for its own schema
+    -- change (see S007 session record).
+    ('33333333-cccc-cccc-cccc-cccccccc0009',
+     'cccccccc-cccc-cccc-cccc-cccccccc0009', 'E2E Buyer S009', '+256700000303', true);
 
 INSERT INTO public.venue (id, name, slug, is_active, geo)
 VALUES
@@ -394,8 +403,13 @@ EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE '[FAIL][10a] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
+-- S010 patch: use the dedicated e2e buyer (cccccccc...0009), not the original
+-- Buyer (bbbbbbbb...0009) — the latter already spent its 5-call/10-minute
+-- rate-limit budget in this suite's own [1]-[7] setup (t1-t5), so a 6th call
+-- from that same Person here would be correctly rejected by S010's velocity
+-- check, not a real regression.
 RESET ROLE;
-SET LOCAL "request.jwt.claim.sub" TO 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0009';
+SET LOCAL "request.jwt.claim.sub" TO 'cccccccc-cccc-cccc-cccc-cccccccc0009';
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_tid UUID; v_txref TEXT;

@@ -231,7 +231,8 @@ TicketPurchased · TicketCheckedIn · TicketTransferInitiated ·
 TicketTransferCompleted · TicketGiftPending · TicketGiftAccepted ·
 TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
 PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
-GatheringTierCreated · PaymentIntentExpired
+GatheringTierCreated · PaymentIntentExpired · PaymentIntentFailed ·
+ScannerSessionCreated
 ```
 
 ---
