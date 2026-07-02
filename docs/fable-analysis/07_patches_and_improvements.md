@@ -9,24 +9,22 @@
 ### C1: Offline Scanner Mode
 **Finding:** No offline capability exists. Scanner fails on connectivity loss.
 **File:** check_in_ticket (20260630170001_fn_check_in_ticket.sql)
-**Bible Reference:** Vol 14 Ch8
+**Bible Reference:** Vol 14 Ch6-8
 
-**Recommended Fix:**
-New RPC and supporting infrastructure:
+**Deep Analysis:** See [08_scanner_pro_deep_analysis.md](08_scanner_pro_deep_analysis.md) for complete specification including:
+- Bloom filter implementation (~2KB for 1000 attendees, 0.1% false positive)
+- PostgreSQL-native bit array implementation (no extensions)
+- 4-phase implementation roadmap
+- Offline queue sync protocol
+- Gate binding architecture
+- Staff hierarchy model
+
+**Recommended Fix:** Full offline scanner infrastructure:
 ```sql
--- New table: scanner_manifest (pre-event download)
-CREATE TABLE scanner_manifest (
-    id UUID PRIMARY KEY,
-    gathering_id UUID NOT NULL REFERENCES gathering(id),
-    ticket_hashes JSONB NOT NULL,  -- SHA-256 hashes of valid qr_tokens
-    capacity_snapshot INT,
-    created_at TIMESTAMPTZ DEFAULT now()
-);
-
--- New RPC: download_scanner_manifest(gathering_id, scanner_session_id)
--- Returns: Bloom filter or hash set for offline validation
-
--- Client-side: queue offline scans, sync on reconnect
+-- scanner_manifest table: Bloom filter + hash storage
+-- generate_scanner_manifest(gathering_id, scanner_session_id) RPC
+-- sync_offline_scans(offline_queue JSONB) RPC
+-- Client-side: SQLite queue, background sync, degraded UI
 ```
 
 **Estimated Cost:** 1 full session (S012-offline-scanner)

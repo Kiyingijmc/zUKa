@@ -17,6 +17,7 @@
 | 05 | [Logic Audit](05_logic_audit.md) | Gathering/ticket lifecycle, DRL gates, DPPA compliance |
 | 06 | [Maturity Roadmap](06_maturity_roadmap.md) | Phase 1-4 capability map with triggers |
 | 07 | [Patches and Improvements](07_patches_and_improvements.md) | Prioritized fix list with SQL and session assignments |
+| 08 | [Scanner Pro Deep Analysis](08_scanner_pro_deep_analysis.md) | Offline capability — Bloom filter, sync, gate binding, staff hierarchy |
 
 ---
 
@@ -38,6 +39,22 @@
 2. **gathering.ends_at NOT NULL** — Migration with backfill. Blocks vendor marketplace Session A.
 
 3. **Webhook Field Verification** — Test against real Flutterwave sandbox before production traffic.
+
+---
+
+## Critical: Offline Scanner Before First Real Event
+
+**Finding O1-O2 (CRITICAL):** Scanner Pro / offline capability is completely absent.
+See [08_scanner_pro_deep_analysis.md](08_scanner_pro_deep_analysis.md) for full specification.
+
+Kampala reality: MTN/Airtel congestion, venue WiFi overload, power outages.
+Without offline mode, the first network hiccup = attendees cannot enter.
+
+**Required before production:**
+- scanner_manifest table (Bloom filter storage)
+- generate_scanner_manifest() RPC
+- sync_offline_scans() RPC
+- Flutter offline mode implementation
 
 ---
 
