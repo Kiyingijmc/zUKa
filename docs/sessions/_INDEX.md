@@ -68,3 +68,20 @@
 - [ ] Vendor Session B (credential + activation, extends check_in_ticket()) — resequenced after S012, not superseded; depends on S011 (done) + Session C ordering per DESIGN_Vendor_Marketplace.md §7
 - [ ] Discovered S011 (zuka-reviewer, fixed in-session): create_gathering() never supplied ends_at — would have broken on any call after the ends_at NOT NULL migration landed; fixed via p_ends_at param, but flag for zuka-reality-checker before any Go-Live path ships, per reviewer's own recommendation
 - [ ] ADR-022 (SECURITY DEFINER helper for circular RLS recursion) — written S011; any future multi-party entity (Vol 08/09 territory) should consult it before writing cross-referential RLS from scratch
+
+---
+
+## Review Sessions (R-series)
+
+A parallel chain of **master-engineering review passes** that audit a build
+session's prompt, results, and output. Runs on Opus 4.8 (primary) or Fable 5.
+Template: `_REVIEW_TEMPLATE.md`. Reports land in `../session-reviews/`. Reviews
+flag and propose — they never ship the target's feature or edit the constitution.
+
+| R# | Date | Target | Status | Verdict | Report |
+|----|------|--------|--------|---------|--------|
+| — | — | — | (none run yet) | — | — |
+
+> To run one: copy `_REVIEW_TEMPLATE.md`, replace `[S0--]` with the target
+> session id, `/model` → Opus 4.8, paste. If context grows large mid-review it
+> self-checkpoints to `_REVIEW_RESUME.md` for a lossless continue.
