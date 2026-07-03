@@ -82,6 +82,9 @@ flag and propose — they never ship the target's feature or edit the constituti
 |----|------|--------|--------|---------|--------|
 | R001 | 2026-07-03 | S001 | DONE | PASS (concerns: gate-integrity + auditability) | [S001_review.md](../session-reviews/S001_review.md) |
 | R002 | 2026-07-03 | S002 | DONE | PASS (concerns: untested invariant + DPPA/append-only) | [S002_review.md](../session-reviews/S002_review.md) |
+| R003 | 2026-07-03 | S003 | DONE | PASS (strongest so far; concerns: ticket_ref entropy + untested foundation) | [S003_review.md](../session-reviews/S003_review.md) |
+
+> **R003 headline** — S003 canonical schema is exemplary (every column Bible-cited, deferred work recorded), verified vs `686ab1d`. F1 (MED): `ticket_ref` default has only 32-bit entropy → unique-violation insert failures ~65k tickets, widen it. F2 (MED, escalated): the whole foundation (S002 event store + S003 entities) has NO committed tests despite claimed "20/20" — commit s002/s003 tests. F3 (LOW): drop 2 redundant indexes (venue.slug, ticket.qr_token). F4 reinforces ADR-025 (recorded_by RESTRICT ⇒ erasure = redaction). Debt: S004…S011, then S012.
 
 > **R002 headline** — S002 append-only Event Store is exemplary (3 triggers incl. TRUNCATE, verified vs `2462c44`). Top fix: commit a re-runnable test for the ADR-015 invariant (F1) — it was live-verified once but nothing guards it. Authored `CONCEPT_EventStore_PII_Erasure.md` for the append-only ⋂ DPPA-erasure tension (F2) → candidate **ADR-025**. Debt remaining oldest-first: S003…S011, then S012.
 
