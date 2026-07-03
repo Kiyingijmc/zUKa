@@ -80,7 +80,9 @@ flag and propose — they never ship the target's feature or edit the constituti
 
 | R# | Date | Target | Status | Verdict | Report |
 |----|------|--------|--------|---------|--------|
-| — | — | — | (none run yet) | — | — |
+| R001 | 2026-07-03 | S001 | DONE | PASS (concerns: gate-integrity + auditability) | [S001_review.md](../session-reviews/S001_review.md) |
+
+> **R001 headline** — S001 delivered its scope cleanly (verified vs `31b1036`+`62e7ef0`); concerns are process, not correctness. Top fix: persist filled DoD checklist + hand-off into archived sessions (F2). Candidate **ADR-024** — ratify/remove governed dev-tooling (gstack/Superpowers/agency-agents/Ruflo) adopted un-ADR'd in `2c22cee` (F5). Debt remaining oldest-first: S002…S011, then S012.
 
 > To run one: copy `_REVIEW_TEMPLATE.md`, replace `[S0--]` with the target
 > session id, `/model` → Opus 4.8, paste. If context grows large mid-review it
