@@ -35,6 +35,11 @@ Bible (Vol 04/14/…)  only the governed result enters the Bible
 | Table Delivery | Deferred | Order-to-seat fulfilment — blocked on Phase-2 ordering + a table/seat-location concept (see vendor marketplace Ch 11) |
 | Poster Acquisition Engine | Proposed | Printable QR poster: user check-in + non-user read-only web preview + attributed installs + organiser credit/status. Owns the shared poster/presence mechanic. |
 
+### Infrastructure & compliance concepts
+| Concept | Status | Summary |
+|---------|--------|---------|
+| Event-Store PII Erasure | Proposed | Reconciles ADR-015 append-only immutability with DPPA-2019 right-to-erasure: keep raw PII **out** of `domain_events` payloads (by-reference default; crypto-shred/pseudonym deferred). Surfaced by R002/S002. Candidate ADR-025. |
+
 ### Living gap tracker
 | Document | Purpose |
 |----------|---------|

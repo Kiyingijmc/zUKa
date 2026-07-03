@@ -81,6 +81,9 @@ flag and propose — they never ship the target's feature or edit the constituti
 | R# | Date | Target | Status | Verdict | Report |
 |----|------|--------|--------|---------|--------|
 | R001 | 2026-07-03 | S001 | DONE | PASS (concerns: gate-integrity + auditability) | [S001_review.md](../session-reviews/S001_review.md) |
+| R002 | 2026-07-03 | S002 | DONE | PASS (concerns: untested invariant + DPPA/append-only) | [S002_review.md](../session-reviews/S002_review.md) |
+
+> **R002 headline** — S002 append-only Event Store is exemplary (3 triggers incl. TRUNCATE, verified vs `2462c44`). Top fix: commit a re-runnable test for the ADR-015 invariant (F1) — it was live-verified once but nothing guards it. Authored `CONCEPT_EventStore_PII_Erasure.md` for the append-only ⋂ DPPA-erasure tension (F2) → candidate **ADR-025**. Debt remaining oldest-first: S003…S011, then S012.
 
 > **R001 headline** — S001 delivered its scope cleanly (verified vs `31b1036`+`62e7ef0`); concerns are process, not correctness. Top fix: persist filled DoD checklist + hand-off into archived sessions (F2). Candidate **ADR-024** — ratify/remove governed dev-tooling (gstack/Superpowers/agency-agents/Ruflo) adopted un-ADR'd in `2c22cee` (F5). Debt remaining oldest-first: S002…S011, then S012.
 
