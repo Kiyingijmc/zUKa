@@ -1,11 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S011"
-date:          "2026-07-02"
-slug:          "vendor-marketplace-foundation"
-parent_session: "S010"
+session_id:    "S012"
+date:          "2026-07-03"
+slug:          "offline-scanner-foundation"
+parent_session: "S011"
 status:        "PLANNED"
-task_domain:   "ticketing"
+task_domain:   "offline_sync"
 touches_money: false
 touches_trust_or_identity: false
 drl_impact:    "none"
@@ -13,30 +13,54 @@ drl_impact:    "none"
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S011 · 2026-07-02 · "vendor-marketplace-foundation"
+### Session S012 · 2026-07-03 · "offline-scanner-foundation"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S010**, updated by **Fable Five** analysis (2026-07-02).
+> Lineage: this prompt was written by session **S011**, per a founder redirect
+> away from vendor Session B (2026-07-03) — Scanner Pro / offline capability
+> was identified as a CRITICAL operational blocker (Kampala connectivity
+> reality) ahead of continuing the vendor marketplace sequence.
 
 ---
 
-## ⚠️ FABLE FIVE ANALYSIS — READ FIRST
+## ⚠️ SCANNER PRO ANALYSIS — READ FIRST
 
 **CRITICAL:** Before writing any code this session, read:
-- `docs/fable-analysis/07_patches_and_improvements.md` — prioritized fix list
-- `docs/fable-analysis/02_qr_code_deep_analysis.md` — QR security findings
+- `docs/fable-analysis/08_scanner_pro_deep_analysis.md` — the full
+  specification for this session, already designed. **Do not re-run the
+  design pass** — this document reconciled the Bible spec (Vol 14 Ch 6-8)
+  against the actual current schema (`scanner_session`, `check_in_ticket`)
+  and produced a phased roadmap. This session builds Phase 1 only (§4/§10).
+- `docs/fable-analysis/02_qr_code_deep_analysis.md` — QR security findings;
+  this session's Prerequisite (QR rotation) comes from here.
+- `docs/fable-analysis/07_patches_and_improvements.md` Finding C2 — the
+  exact SQL for the QR rotation fix.
 
-The Fable Five analysis (Claude Opus 4.5, 2026-07-02) identified findings that
-affect this session:
-
-| Finding | Severity | Impact on S011 |
-|---------|----------|----------------|
-| C2: QR token never rotates | **HIGH** | Include in Session B, not this session (check_in_ticket is Session B's scope) |
-| C3: gathering.ends_at NOT NULL | **MEDIUM** | **This session's Prerequisite** — already planned |
-| H3: Late webhook after expiry | MEDIUM | Document for Session B/C consideration |
+| Finding | Severity | Impact on S012 |
+|---------|----------|-----------------|
+| O1: No offline manifest | **CRITICAL** | Main scope — `scanner_manifest` + Bloom filter |
+| O2: No offline scan queue | **CRITICAL** | Main scope — `offline_scan_log` + `sync_offline_scans()` |
+| C2: QR token never rotates | **HIGH** | **This session's Prerequisite** (doc 08 §10: "the manifest must contain post-rotation tokens, not stale ones") |
+| O3/O4: Gate/time binding | MEDIUM | Explicitly OUT of scope — Phase 3 (a future S013) |
+| O5/O8: Staff hierarchy + override | MEDIUM | Explicitly OUT of scope — Phase 3 |
+| O6: Heartbeat | LOW | Explicitly OUT of scope — Phase 3 |
+| O7: PIN vs JWT | LOW | Explicitly OUT of scope — Phase 4, PIN is fine for MVP |
 
 **These findings have Bible-level authority.** Any deviation requires an ADR.
+
+**Why QR rotation is folded in here, not left deferred:** S011's own Fable
+Five annotation scoped QR rotation to "vendor Session B" (because Session B
+is the session that next touches `check_in_ticket()`). The founder's
+redirect means S012 — not vendor Session B — is now the next session to
+touch `check_in_ticket()` (for the offline check-in extension) and
+`confirm_ticket_payment()` is the other half of the rotation pair. Doc 08
+§10 independently names QR rotation as *this* session's prerequisite for an
+unrelated reason: a Bloom filter manifest generated from stale (pre-scan)
+`qr_token` values would validate screenshotted/leaked tokens offline just as
+well as live ones, defeating the rotation fix's whole purpose. Both reasons
+point the same direction — do the rotation first, then build the manifest
+from post-rotation tokens.
 
 ---
 
@@ -45,32 +69,28 @@ affect this session:
 You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Before anything else, load and obey, in this order:
 
-1. `SOUL.md` — identity anchor, locked terminology, red lines.
-2. `CLAUDE.md` — the operating contract.
+1. `SOUL.md` — identity anchor, locked terminology, red lines (Africa-first:
+   2GB-RAM Android on 3G, offline + SMS fallback are first-class — this
+   session **is** that red line, not just subject to it).
+2. `CLAUDE.md` — the operating contract. Note the `offline_sync` domain
+   routing: `careful` gate, `zuka-backend.md` leads.
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. **`docs/fable-analysis/07_patches_and_improvements.md`** — Fable Five's
-   prioritized patch list. **Read this before any code.** It identifies
-   C3 (gathering.ends_at NOT NULL) as this session's prerequisite and scopes
-   the QR rotation fix (C2) to Session B.
-5. `docs/fable-analysis/README.md` — summary of all 7 analysis documents.
-6. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **the specification for
-   this session, in full.** Version 1.0, 2026-07-01, "Status: CONFIRMED —
-   founder decisions locked... ready for writing-plans." This is design
-   space that has already been through its own confirmation pass — **do not
-   re-run a design/brainstorm session on it.** Read it end to end, not just
-   §5/§7 — §0 (Schema Reconciliation) and §1 (Entity Design) are load-bearing
-   for what you're about to build. Read `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md`
-   Ch 3C (Event Duration) and Ch 3G (VendorCompany/VendorTeam) too — the
-   design doc cites these rather than repeating them in full.
-7. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` Ch1 (Ticket
-   Provenance Doctrine) — the design doc's Vendor Credential model (§1)
-   explicitly reuses this, not a new entity; read it so you understand what
-   you are and are not touching this session (you are NOT touching the
-   `ticket` table or `ticket_type`/`provenance_origin` CHECK constraints —
-   that's vendor Session B, not this session).
-8. `docs/architecture/bible-v4/04_Canonical_Data_Model.md` Ch2 — the
-   Organisation Tier-1 entity precedent `VendorCompany` specializes from
-   (design doc §1 cites this).
+4. **`docs/fable-analysis/08_scanner_pro_deep_analysis.md`** — the
+   specification for this session, in full. Already designed and phased;
+   do not re-derive it. Read §2 (current implementation gap analysis) and
+   §7 (Bloom filter technical spec) closely — they contain the actual SQL
+   shapes this session builds from.
+5. `docs/fable-analysis/02_qr_code_deep_analysis.md` and
+   `docs/fable-analysis/07_patches_and_improvements.md` Finding C2 — the
+   Prerequisite's exact spec.
+6. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` Ch 4 (QR Token
+   Architecture), Ch 6 (Scanner Session Binding), Ch 7 (Matching Engine),
+   Ch 8 (Offline Capability) — read these, not just the Fable Five summary
+   of them; the analysis cites them but doesn't reproduce them in full.
+7. `docs/architecture/ADR-022.md` — if this session's RLS design for the
+   two new tables (`scanner_manifest`, `offline_scan_log`) turns out to
+   need cross-table visibility checks, consult this before writing a
+   naive mutually-recursive policy.
 
 Confirm in one line that you've loaded these and state ZUKA's identity in
 your own words, so we both know context is live. Then proceed to PREFLIGHT.
@@ -86,46 +106,46 @@ git rev-parse --show-toplevel    # must be ~/zuka
 git remote -v                    # must NOT be migmatNails/zukabible
 ls SOUL.md CLAUDE.md supabase/config.toml >/dev/null 2>&1 && echo "structure OK"
 supabase --version
+git log --oneline -5             # confirm S011's three commits are the tip
 ```
 
 ### 1b · Local Supabase stack
 ```bash
 SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go supabase status 2>/dev/null || echo "not started"
 ```
-> **WSL2 watch-out (S002–S010):** `supabase start` requires
+> **WSL2 watch-out (S002–S011):** `supabase start` requires
 > `--ignore-health-check` and `SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go`.
-> `supabase status` does NOT take `--ignore-health-check` (only `start` does).
 > Apply migrations via psql directly — `supabase db push`/`diff` are not
 > reliably usable on this machine.
 
-Verify S010 is applied:
+### 1c · Verify S011 is applied
 ```bash
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "\d domain_events" | grep domain_events_recorded_by_type_occurred_idx
-# Expected: the S010 velocity index exists
+  -c "\d gathering" | grep grace_window_minutes
+# Expected: grace_window_minutes column present
 
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT proargtypes::regtype[] FROM pg_proc WHERE proname='initiate_ticket_purchase';"
-# Sanity-check only — this session must NOT modify initiate_ticket_purchase.
+  -c "SELECT proname FROM pg_proc WHERE proname IN ('get_vendor_company','create_vendor_company','create_vendor_team');"
+# Expected: all three present
+
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+  -c "SELECT proargtypes::regtype[] FROM pg_proc WHERE proname='create_gathering';"
+# Sanity-check: should show 7 args now (p_ends_at added in S011's fix), not 6
 ```
 
-### 1c · Session directory
+### 1d · Current QR/scanner schema (read before writing the Prerequisite)
 ```bash
-ls docs/sessions/_INDEX.md docs/sessions/archive/S010-2026-07-02-rate-limiting-purchase-initiation.md \
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "\d ticket" | grep qr_token
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "\d scanner_session"
+```
+Confirm `ticket.qr_token` is `UUID` (not yet the 256-bit TEXT upgrade — that's
+Fable Five Finding M1, MEDIUM, explicitly out of scope this session too).
+
+### 1e · Session directory
+```bash
+ls docs/sessions/_INDEX.md docs/sessions/archive/S011-2026-07-02-vendor-marketplace-foundation.md \
   && echo "sessions OK"
 ```
-
-### 1d · Pre-existing data check (a real finding from S010, not hypothetical)
-```bash
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT id, title, ends_at, status FROM gathering WHERE ends_at IS NULL;"
-```
-As of S010's close there was **one committed row** (`Afrobeats Night`, DRAFT,
-`ends_at` NULL) sitting outside any test transaction. The Prerequisite
-migration (§2 below) cannot blindly `SET NOT NULL` — decide a real handling
-strategy (backfill from `starts_at` + a default duration? require organiser
-action? something else?) and state it before writing the migration. Don't
-assume the table is empty.
 
 Report the preflight table. Only on all-pass (or founder's explicit waiver) continue.
 
@@ -133,122 +153,91 @@ Report the preflight table. Only on all-pass (or founder's explicit waiver) cont
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Vendor Marketplace, Route A — Prerequisite (`gathering.ends_at`
-hardening) + Session A (`vendor_company` / `vendor_team` / `vendor_team_member`
-foundation), per `docs/concepts/DESIGN_Vendor_Marketplace.md` §7's
-Implementation Sequence.
+**Task title:** Offline Scanner Mode, Phase 1 — QR Token Rotation
+(Prerequisite) + Offline Manifest/Sync Foundation (Main scope), per
+`docs/fable-analysis/08_scanner_pro_deep_analysis.md` §4 Phase 1 / §10.
 
-**Why it matters / what it unblocks:** Founder-designated 2026-07-02: "vendor
-marketplace Route A... start directly from the Implementation Sequence in
-§7" of the confirmed design doc. §7 breaks Route A into six sessions
-(Prerequisite+A through F); this is the first, smallest coherent step — every
-downstream vendor session (B: credential+activation, C: commission lock, D:
-organiser setup, E: menu assets, F: discovery+console) depends on this
-foundation existing first. This session builds **only** the Prerequisite and
-Session A, matching this project's one-session-one-task discipline (S009
-proposed this exact grain size as S011's scope; the founder's instruction to
-"start directly from §7" confirms following the sequence as designed, not a
-mandate to build all of Route A in one session).
+**Why it matters / what it unblocks:** Kampala venues regularly lose
+connectivity at peak hours (MTN/Airtel congestion, WiFi overload, power
+outages affecting cell towers — doc 08 §5). Without offline capability, the
+first network hiccup at the first real event means attendees cannot enter.
+This is rated CRITICAL (operational), not a nice-to-have, and the founder
+explicitly prioritized it ahead of continuing the vendor marketplace
+sequence (2026-07-03).
 
 **Exact scope (what "doing this task" means):**
 
-1. **PREREQUISITE (design doc §7 item 0, Ch 3C):** `gathering.ends_at` →
-   `NOT NULL`, plus a grace-window field. The design doc itself left the
-   grace-window length as an open item ("confirm the grace-window length...")
-   — propose a default (Ch 3C suggests "e.g. 2h" as an example, not a
-   ratified number) and state it as a business-tunable default, not a
-   hardcoded assumption; this does not need a founder plan-gate round-trip
-   (this task is `touches_money: false`) but should still be stated plainly,
-   not silently picked. Handle the one pre-existing NULL row found in
-   preflight 1d with a real, stated strategy. This is a general
-   gathering-lifecycle hardening, not vendor-specific — it just happens to be
-   a hard blocker for every downstream vendor session (Ch 3C: "the boundary
-   the whole live-system relies on, not just vendors").
-   - Do NOT build the dynamic-disabling/auto-close *behavior* itself
-     (features winding down at `scheduled_end + grace`, organiser "we're
-     done"/"extend" overrides) — the design doc scopes that as runtime logic
-     for later vendor sessions to consume, not something the schema-only
-     Prerequisite must implement. This session adds the *field(s)*; a later
-     session wires the enforcement.
+1. **PREREQUISITE — QR Token Rotation (Finding C2, HIGH):**
+   - In `confirm_ticket_payment()`: add `qr_token = gen_random_uuid()` to
+     the `ISSUED` transition `UPDATE` statement (rotates on payment
+     confirmation — the token a fresh screenshot would leak becomes
+     invalid the moment the real ticket is used).
+   - In `check_in_ticket()`: add `qr_token = NULL` to the `CHECKED_IN`
+     transition `UPDATE` statement (Vol 14 Ch4: a checked-in ticket has no
+     live token to clone).
+   - This is a deliberate, in-scope touch of both functions — unlike S011,
+     which was explicitly forbidden from touching them. State the
+     `version` bump and event-payload implications of the edit; do not
+     silently change unrelated behavior in either function.
+   - One migration.
 
-2. **SESSION A (design doc §7 item 1, §1, §5):** three new tables + RLS:
+2. **MAIN SCOPE — Offline Foundation (Findings O1+O2, CRITICAL), per doc 08
+   §4 Phase 1 table:**
    ```
-   vendor_company   id, name, logo_url, momo_number, owner_person_id,
-                    reputation, fee_cleared BOOLEAN (derived cache — the
-                    design doc notes this is cache/derived; Session C wires
-                    the actual derivation logic — for THIS session, decide
-                    whether it should default to false/true and state why)
-   vendor_team      id, vendor_company_id, label
-   vendor_team_member   vendor_team_id, person_id  (join table)
+   scanner_manifest table       Bloom filter storage, capacity snapshot,
+                                 valid_until (doc 08 §3A)
+   generate_scanner_manifest()  Build the Bloom filter from ISSUED tickets
+                                 for a gathering (doc 08 §7 has the exact
+                                 bit-array math and a reference plpgsql
+                                 implementation — read it, don't reinvent
+                                 the hashing scheme)
+   download_scanner_manifest()  RETURNS the manifest for client caching
+                                 (doc 08 §3B)
+   offline_scan_log table       Audit trail for offline scans, sync status
+                                 (doc 08 §3C)
+   sync_offline_scans()         Reconciles queued offline scans on
+                                 reconnect; returns per-scan CONFIRMED /
+                                 ALREADY_IN / DUPLICATE / INVALID_STATE /
+                                 TOKEN_NOT_FOUND (doc 08 §8 has the exact
+                                 enum and conflict-resolution table)
    ```
-   No dependency on the ticket/scan path (§7 explicit: "No dependency on
-   anything vendor-specific in the ticket/scan path yet"). RLS: model after
-   the existing Tier-1 entity pattern (`venue`/`person` — read
-   `20260630160003_rls_venue.sql` and `20260630160001_rls_person.sql` before
-   inventing a new shape). Decide and state who can read/write a
-   `vendor_company` and its teams (the owner? team members? public
-   discovery?) — the design doc doesn't fully specify RLS, only the entity
-   shape; this is a real decision this session must make and justify against
-   Vol 08 (Identity OS) and the RLS conventions already in this codebase.
+   Capacity-overrun policy (doc 08 §3D): offline admission that exceeds
+   the cached capacity snapshot is **tolerated, not blocked** — this is an
+   explicit Bible trade-off ("tolerated over false denials"), not a bug to
+   fix. `sync_offline_scans()` reconciles the true count on sync; it does
+   not retroactively revoke admissions (ADR-014: revocation is human).
 
-3. **RPCs, Session A scope only:** `create_vendor_company()`,
-   `create_vendor_team()` (named explicitly in the design doc §5's RPC list).
-   Decide whether a team-member add/remove RPC is needed now or can wait
-   (the design doc doesn't name one explicitly for Session A) — state the
-   reasoning either way.
-
-4. **Domain events:** the design doc's Ch7 event list includes
-   `VendorCompanyLocked`/`VendorCompanyUnlocked`, but those describe the
-   `fee_cleared` commission-lock mechanism, which is Session C's job, not
-   this session's. Do not emit events this session doesn't actually
-   implement the logic for. If Session A's own RPCs (creating a company/team)
-   warrant a domain event, decide and state which — check whether the design
-   doc's list names one for plain creation (it may not; Tier-1 entity
-   creation elsewhere in this codebase, e.g. `venue`, currently has no
-   dedicated domain event either — confirm that precedent before inventing
-   one here).
+3. **Tests proving the Bloom filter math is correct** (doc 08 §7's size
+   table: n=1000, p=0.001 → ~1,797 bytes, k≈10 hash functions) — not just
+   that the function runs, but that the actual false-positive-rate math
+   holds for at least one concrete n/p pair.
 
 **Explicitly OUT of scope this session:**
-- Session B: `ticket.ticket_type`/`provenance_origin` CHECK constraint
-  updates, `check_in_ticket()` vendor branch. Do NOT touch the `ticket` table
-  or `initiate_ticket_purchase` this session.
-- Session C: `commission_debt_ledger`, `settle_commission_debt()`, the real
-  `fee_cleared` derivation trigger/logic (Session A may store the column,
-  per item 2 above, but does not derive it).
-- Session D: `vendor_category`, `vendor_credential_fee`,
-  `vendor_terms_template`/`vendor_terms_acceptance`,
-  `register_vendor_credential()`. **This is also where the `ticket_type`
-  crosswalk column on `gathering_tier` belongs** (S007 gap, reflagged S008,
-  founder-deferred "to the vendor build" — S010's record corrected an
-  earlier assumption that this was S011's job; it is Session D's, since only
-  Session D touches `initiate_ticket_purchase`). Do not pull it into this
-  session.
-- Session E: `menu_template`, `vendor_menu_item`, save/import RPCs.
-- Session F: `vendor_feed()`, `vendor_status_toggle()`.
-- Route B (poster-based activation) — external dependency on the Poster
-  Acquisition Engine concept, its own independent timeline, not touched.
-- Exact commission rate structure (design doc §6 founder decision 3) — still
-  pending `zuka-growth` input. Confirmed by that decision's own text not to
-  block Session A specifically ("the schema... stores rates as data... so
-  the numbers can be supplied later without a schema change") — Session A
-  stores no rate data at all, so this is a non-issue for this session, not
-  something to re-litigate.
-- Any UI/design work (that's `zuka-designer`'s lane, a separate session if
-  needed).
+- **Flutter/client implementation** (doc 08 Phase 2) — connectivity
+  detection, local Bloom filter validation in Dart, encrypted SQLite queue,
+  offline UI states. This is backend-only; the client consumes what this
+  session produces in a separate Flutter session.
+- **Phase 3** (gate_id/time binding on `scanner_session`, `operator_role`
+  + `supervisor_override()`, heartbeat) — doc 08 explicitly phases this
+  after Phase 1; a future S013 (or later), not this session.
+- **Phase 4** (JWT session tokens, RS256) — doc 08 explicitly says PIN is
+  acceptable for MVP; JWT is a scale-stage migration target.
+- **QR entropy upgrade** (Fable Five Finding M1 — UUID → 256-bit TEXT) —
+  MEDIUM, pre-scale, not this session.
+- **Vendor Session B** (`ticket.ticket_type`/`provenance_origin` CHECK
+  updates, `check_in_ticket()` vendor branch) — resequenced after S012 by
+  the founder's redirect, not cancelled. Do NOT pull vendor-domain changes
+  into this session; the QR rotation touch to `check_in_ticket()` in item 1
+  above is unrelated to the vendor branch and must not be conflated with it.
+- Any UI/design work (`zuka-designer`'s lane, a separate session).
 
-**Relevant Bible volume(s) / ADRs:** `docs/concepts/DESIGN_Vendor_Marketplace.md`
-(the specification) · `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md`
-Ch 3C/3G (cited detail) · Vol 04 Ch2 (Organisation Tier-1 precedent) · Vol 08
-(Identity OS — a company must outlive a change to the Person who registered
-it, per the design doc's own reasoning) · Vol 14 Ch1 (Ticket Provenance
-Doctrine — NOT touched this session, but the reason the Vendor Credential
-model reuses `ticket` rather than inventing a new entity) · ADR-016
-(Supabase-first, modular monolith — new Tier-1 tables, no new dependency).
-
-**Fable Five analysis (Bible-level authority):**
-- `docs/fable-analysis/07_patches_and_improvements.md` — prioritized fixes
-- `docs/fable-analysis/05_logic_audit.md` §5A — gathering lifecycle gaps
-- `docs/fable-analysis/01_ground_truth_inventory.md` — current schema truth
+**Relevant Bible volume(s) / ADRs:** `docs/architecture/bible-v4/14_Ticketing_Commerce.md`
+Ch 4/6/7/8 · `docs/fable-analysis/08_scanner_pro_deep_analysis.md` (the
+specification) · `docs/fable-analysis/02_qr_code_deep_analysis.md` and
+`07_patches_and_improvements.md` Finding C2 (Prerequisite) · ADR-014
+(human-only revocation — governs capacity-overrun handling) · ADR-015
+(append-only events) · ADR-016 (Supabase-first, modular monolith) ·
+ADR-022 (if cross-table RLS recursion comes up for the two new tables).
 
 > Scope discipline: if you discover the task needs work you didn't expect, do
 > NOT silently expand. Finish the defined scope, and record the discovered
@@ -259,75 +248,92 @@ model reuses `ticket` rather than inventing a new entity) · ADR-016
 
 ## 3 · EXECUTION RULES (how to do the work)
 
-- **Do NOT re-run a design/brainstorm pass.** The design is CONFIRMED
-  (2026-07-01) and founder-designated for this session unchanged 2026-07-02.
-  Re-litigating it is not diligence, it's scope creep. Where the design doc
-  is silent (e.g. exact RLS policy shape, whether a team-member RPC is
-  needed now), make the call, state your reasoning, and move — that's normal
-  implementation judgment, not a re-open of the design.
-- **Research before building.** Read the actual current schema (`\d
-  gathering`, `\d venue`, `\d person`, existing RLS migrations) before
-  writing new migrations — S010's own preflight found a live data
-  discrepancy (a NULL `ends_at` row) the design doc's authors didn't know
-  about when they wrote §0's "Schema Reconciliation." Don't assume the
-  design doc's model of the schema is still 100% current without checking.
-- **Honour the locked stack** (Supabase-first; no new dependency). Any new
-  dependency needs an ADR — propose, don't add.
+- **Research before building.** Read the actual current schema (`\d ticket`,
+  `\d scanner_session`, the live `confirm_ticket_payment()` and
+  `check_in_ticket()` function bodies via `\sf`) before writing migrations —
+  do not assume doc 08's description of "current state" is still 100%
+  accurate without checking (it was written 2026-07-02, one day before S011
+  landed the `ends_at` prerequisite — unrelated to scanner, but confirms the
+  general discipline of re-verifying).
+- **Honour the locked stack** (Supabase-first; the Bloom filter is pure
+  Postgres `BIT VARYING` + `hashtext()`, no new dependency — doc 08 §7
+  already designed it this way; do not reach for a Postgres extension or
+  external library without an ADR).
 - **Honour the constitutional rules:** forward-only migrations, RLS as the
-  access-control mechanism (not just app-layer checks), the three MVP
-  proofs (this session shouldn't touch them, but don't regress them either —
-  run the S006-S010 non-regression suites at the end).
-- **S005/S006/S007/S008/S009/S010 lesson:** any new `SECURITY DEFINER`
-  function needs an explicit grant decision stated, not assumed — Supabase
-  auto-grants EXECUTE to PUBLIC/anon on every new public-schema function;
-  `REVOKE`/`GRANT` explicitly.
+  access-control mechanism, the three MVP proofs (don't regress them —
+  re-run the S006-S011 non-regression suites at the end, including S011's
+  own suite which now exercises `create_gathering()`'s `p_ends_at` param
+  and `get_vendor_company()` — both must stay green), Africa-first
+  (this session's entire purpose).
+- **S005/S006 lesson:** any new `SECURITY DEFINER` function needs an
+  explicit grant decision stated, not assumed — `REVOKE`/`GRANT` explicitly,
+  verify via `has_function_privilege`.
 - **S007 lesson:** inside `SECURITY DEFINER`, `current_user` is the function
-  owner, never the caller — use `auth.uid()` for identity.
-- **S008 lesson:** if a `RETURNS TABLE` column name is also referenced inside
-  a `CASE`/expression in the function body, qualify it through a wrapping
-  subquery.
-- **S009/S010 lesson (process):** actually invoke the named subagents. This
-  is a new-entity + new-RLS session — use `zuka-reviewer` (architecture
-  audit against ADR-016 and the Tier-1 entity pattern) and `zuka-security`
-  (RLS coverage on a new entity that references `person` — worth a real
-  audit even though `touches_trust_or_identity: false`, since `owner_person_id`
-  and team membership are identity-adjacent). `zuka-tester` to write and run
-  the verification script.
-- **Small, reviewable steps.** This session has two genuinely separable
-  pieces (the Prerequisite, and Session A's three tables) — consider
-  separate migrations even though they ship in the same session, for a
-  cleaner forward-only history.
-- **Own uncertainty.** If the grace-window default, the RLS shape, or the
-  team-member-RPC question feels ambiguous, say so and state your reasoning
-  for the call you make, rather than silently picking one.
+  owner, never the caller — use `auth.uid()` for identity where the caller's
+  identity matters (note: `check_in_ticket()` is anon-callable via PIN, not
+  `auth.uid()`-bound — don't introduce an auth requirement that breaks the
+  contextual-blind scanner posture, Vol 14 Ch 6).
+- **S008 lesson:** if a `RETURNS TABLE` column name is also referenced
+  inside a `CASE`/expression in the function body, qualify it through a
+  wrapping subquery.
+- **S011 lesson:** before adding a `NOT NULL` or otherwise tightening an
+  existing column/function signature, grep for every existing caller (RPCs,
+  other migrations, test fixtures) — S011 shipped a schema change that
+  silently broke `create_gathering()` until `zuka-reviewer` caught it.
+  `qr_token` going from a live UUID to `NULL` on check-in is exactly this
+  kind of change — grep for every place that reads `ticket.qr_token` (the
+  scanner path, any future manifest-regeneration path) before assuming
+  nothing downstream depends on it staying non-null post-check-in.
+- **S011 lesson (RLS):** if `scanner_manifest` or `offline_scan_log`'s RLS
+  ends up needing to check visibility through another RLS-enabled table
+  (e.g. "can this scanner session's operator see this manifest"), consult
+  ADR-022 before writing the policy — don't rediscover the recursion error.
+- **Actually invoke the named subagents.** This session touches the QR
+  security surface (Crown Jewel, per `zuka-security`'s own Crown Jewel
+  priority ranking) and introduces two new tables — use `zuka-backend`
+  (leads, per the `offline_sync` domain routing), `zuka-security` (QR
+  rotation + manifest data exposure — a Bloom filter is a compact encoding
+  of every valid ticket for an event; treat it as sensitive, not public),
+  `zuka-reviewer` (architecture audit), and `zuka-tester` (Bloom filter math
+  correctness, sync conflict-resolution correctness).
+- **Own uncertainty.** If the Bloom filter parameters, the manifest's RLS
+  shape, or the sync conflict-resolution edge cases feel ambiguous, say so
+  and state your reasoning for the call you make.
 
 ---
 
 ## 4 · DEFINITION OF DONE (testable checklist for THIS task)
 
-- [ ] `gathering.ends_at` is `NOT NULL`; a grace-window field exists with a
-      stated default; the pre-existing NULL row (or any found at run-time) is
-      handled by a stated, real strategy — not just discovered and ignored.
-- [ ] `vendor_company`, `vendor_team`, `vendor_team_member` tables exist with
-      RLS policies whose access model is explicitly stated and justified
-      (not copy-pasted without reasoning).
-- [ ] `create_vendor_company()` and `create_vendor_team()` RPCs exist,
-      `SECURITY DEFINER` + `auth.uid()`-bound, explicit grant decision
-      stated and verified via `has_function_privilege`.
-- [ ] No `ticket`, `initiate_ticket_purchase`, or `gathering_tier` changes
-      (that's Session B/D's job — verify with a diff/grep, not assumed).
-- [ ] Verification suite (new test file, `supabase/tests/s011_*.sql`) proves:
-      table shapes, RLS access model (who can/cannot read or write a
-      `vendor_company`/`vendor_team`/`vendor_team_member`), the `ends_at`
-      NOT NULL constraint actually rejects a NULL insert, grant checks on
-      the new RPCs.
-- [ ] All prior suites (S006-S010) still pass — non-regression.
-- [ ] `zuka-reviewer` and `zuka-security` reviews actually run — verdicts
-      recorded, not skipped (S009/S010 process lesson).
+- [ ] `confirm_ticket_payment()` rotates `qr_token` to a fresh value on the
+      `ISSUED` transition; `check_in_ticket()` sets `qr_token = NULL` on the
+      `CHECKED_IN` transition — both verified by a live before/after test,
+      not just by reading the diff.
+- [ ] `scanner_manifest` table exists; `generate_scanner_manifest()`
+      produces a Bloom filter whose size/false-positive-rate matches doc
+      08 §7's math for at least one concrete n/p case, proven by test, not
+      assumed from the formula alone.
+- [ ] `download_scanner_manifest()` returns the manifest in a shape a
+      client could actually cache and use (bloom filter bytes + k + hash
+      set + capacity + validity window).
+- [ ] `offline_scan_log` table exists; `sync_offline_scans()` correctly
+      resolves all five conflict cases from doc 08 §8 (CONFIRMED,
+      ALREADY_IN, DUPLICATE, INVALID_STATE, TOKEN_NOT_FOUND) — each proven
+      by a dedicated test case, not just the happy path.
+- [ ] Capacity-overrun-tolerated behavior is proven: an offline admission
+      that would exceed the cached snapshot succeeds, not fails, and is
+      surfaced (not silently dropped) for organiser visibility.
+- [ ] Verification suite (`supabase/tests/s012_*.sql`) proves all of the
+      above; RAISE EXCEPTION on failure (hard-fail), matching the S010+
+      convention.
+- [ ] All prior suites (S006-S011) still pass — non-regression, including
+      S011's own suite (which now depends on `create_gathering()`'s
+      `p_ends_at` param and `get_vendor_company()`'s column-masking).
+- [ ] `zuka-backend`, `zuka-security`, `zuka-reviewer`, `zuka-tester`
+      reviews actually run — verdicts recorded, not skipped.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files modified (Session B-F's tables/RPCs, `ticket`
-      table, `initiate_ticket_purchase`, `ticket_type` crosswalk column, all
-      untouched).
+- [ ] No out-of-scope files modified (Phase 3/4 scanner fields, vendor
+      Session B's `ticket_type`/`provenance_origin` CHECK, any Flutter
+      code — verified with a diff/grep, not assumed).
 - [ ] No locked-stack drift introduced; no secrets committed.
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
@@ -348,23 +354,14 @@ After you believe the task is done:
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after founder confirms)
 
 1. Set this file's `status:` to `DONE` (or `BLOCKED`); it's already saved at
-   `docs/sessions/archive/S011-2026-07-02-vendor-marketplace-foundation.md`.
-2. Append the S011 row to `docs/sessions/_INDEX.md`.
-3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S012**: the natural next
-   step is vendor Session B (credential + activation) or Session C
-   (commission lock) per the design doc §7 — §7 notes Session C "should land
-   before or alongside Session B, since Session B's `check_in_ticket()`
-   extension reads `fee_cleared`." Decide which comes first (or propose
-   folding both into one session, if their combined size still respects
-   one-session-one-task) based on what S011 actually shipped — don't assume,
-   check the design doc's dependency notes against what exists after this
-   session.
-   
-   **Fable Five findings for S012:** Session B MUST include the QR rotation
-   fix (Finding C2, HIGH) since it extends `check_in_ticket()` — add
-   `qr_token = NULL` to the CHECKED_IN transition. Also consider including
-   the rotation on payment confirmation (`confirm_ticket_payment`) if S012
-   touches that function, or defer to a dedicated security session.
+   `docs/sessions/archive/S012-2026-07-03-offline-scanner-foundation.md`.
+2. Append the S012 row to `docs/sessions/_INDEX.md`.
+3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S013**: the natural next
+   step is either doc 08's Phase 3 (gate/role/heartbeat enhancements) or
+   resuming vendor Session B — check with the founder which priority holds,
+   don't assume. Doc 08 §9 has its own priority ordering (Phase 3 items are
+   "before multi-gate events," not immediately CRITICAL) if a default is
+   needed.
 4. `cp` that file to `docs/sessions/NEXT.md`.
 5. Commit the session records + next prompt (forward-only, clear message).
 
@@ -373,16 +370,16 @@ After you believe the task is done:
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S011 — <status>
+SESSION S012 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S012 — "<slug>" → open docs/sessions/NEXT.md
+Next:       SESSION S013 — "<slug>" → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything S012 must know>
-Fable refs: docs/fable-analysis/07_patches_and_improvements.md (QR rotation is S012's job)
+Watch-outs: <anything S013 must know>
+Fable refs: docs/fable-analysis/08_scanner_pro_deep_analysis.md (Phase 1 built this session; Phase 3/4 remain)
 ```
 
-Then stop. Do not begin S012 in this session.
+Then stop. Do not begin S013 in this session.
 
 ---
 

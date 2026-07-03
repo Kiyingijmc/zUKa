@@ -4,7 +4,7 @@ session_id:    "S011"
 date:          "2026-07-02"
 slug:          "vendor-marketplace-foundation"
 parent_session: "S010"
-status:        "PLANNED"
+status:        "DONE"
 task_domain:   "ticketing"
 touches_money: false
 touches_trust_or_identity: false
@@ -17,7 +17,26 @@ drl_impact:    "none"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S010**.
+> Lineage: this prompt was written by session **S010**, updated by **Fable Five** analysis (2026-07-02).
+
+---
+
+## ⚠️ FABLE FIVE ANALYSIS — READ FIRST
+
+**CRITICAL:** Before writing any code this session, read:
+- `docs/fable-analysis/07_patches_and_improvements.md` — prioritized fix list
+- `docs/fable-analysis/02_qr_code_deep_analysis.md` — QR security findings
+
+The Fable Five analysis (Claude Opus 4.5, 2026-07-02) identified findings that
+affect this session:
+
+| Finding | Severity | Impact on S011 |
+|---------|----------|----------------|
+| C2: QR token never rotates | **HIGH** | Include in Session B, not this session (check_in_ticket is Session B's scope) |
+| C3: gathering.ends_at NOT NULL | **MEDIUM** | **This session's Prerequisite** — already planned |
+| H3: Late webhook after expiry | MEDIUM | Document for Session B/C consideration |
+
+**These findings have Bible-level authority.** Any deviation requires an ADR.
 
 ---
 
@@ -29,7 +48,12 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
 1. `SOUL.md` — identity anchor, locked terminology, red lines.
 2. `CLAUDE.md` — the operating contract.
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **the specification for
+4. **`docs/fable-analysis/07_patches_and_improvements.md`** — Fable Five's
+   prioritized patch list. **Read this before any code.** It identifies
+   C3 (gathering.ends_at NOT NULL) as this session's prerequisite and scopes
+   the QR rotation fix (C2) to Session B.
+5. `docs/fable-analysis/README.md` — summary of all 7 analysis documents.
+6. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **the specification for
    this session, in full.** Version 1.0, 2026-07-01, "Status: CONFIRMED —
    founder decisions locked... ready for writing-plans." This is design
    space that has already been through its own confirmation pass — **do not
@@ -38,13 +62,13 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
    for what you're about to build. Read `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md`
    Ch 3C (Event Duration) and Ch 3G (VendorCompany/VendorTeam) too — the
    design doc cites these rather than repeating them in full.
-5. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` Ch1 (Ticket
+7. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` Ch1 (Ticket
    Provenance Doctrine) — the design doc's Vendor Credential model (§1)
    explicitly reuses this, not a new entity; read it so you understand what
    you are and are not touching this session (you are NOT touching the
    `ticket` table or `ticket_type`/`provenance_origin` CHECK constraints —
    that's vendor Session B, not this session).
-6. `docs/architecture/bible-v4/04_Canonical_Data_Model.md` Ch2 — the
+8. `docs/architecture/bible-v4/04_Canonical_Data_Model.md` Ch2 — the
    Organisation Tier-1 entity precedent `VendorCompany` specializes from
    (design doc §1 cites this).
 
@@ -221,6 +245,11 @@ Doctrine — NOT touched this session, but the reason the Vendor Credential
 model reuses `ticket` rather than inventing a new entity) · ADR-016
 (Supabase-first, modular monolith — new Tier-1 tables, no new dependency).
 
+**Fable Five analysis (Bible-level authority):**
+- `docs/fable-analysis/07_patches_and_improvements.md` — prioritized fixes
+- `docs/fable-analysis/05_logic_audit.md` §5A — gathering lifecycle gaps
+- `docs/fable-analysis/01_ground_truth_inventory.md` — current schema truth
+
 > Scope discipline: if you discover the task needs work you didn't expect, do
 > NOT silently expand. Finish the defined scope, and record the discovered
 > work as a candidate for a future session (it goes in the next-session
@@ -330,6 +359,12 @@ After you believe the task is done:
    one-session-one-task) based on what S011 actually shipped — don't assume,
    check the design doc's dependency notes against what exists after this
    session.
+   
+   **Fable Five findings for S012:** Session B MUST include the QR rotation
+   fix (Finding C2, HIGH) since it extends `check_in_ticket()` — add
+   `qr_token = NULL` to the CHECKED_IN transition. Also consider including
+   the rotation on payment confirmation (`confirm_ticket_payment`) if S012
+   touches that function, or defer to a dedicated security session.
 4. `cp` that file to `docs/sessions/NEXT.md`.
 5. Commit the session records + next prompt (forward-only, clear message).
 
@@ -344,9 +379,59 @@ Changed:    <files/areas>
 Next:       SESSION S012 — "<slug>" → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
 Watch-outs: <anything S012 must know>
+Fable refs: docs/fable-analysis/07_patches_and_improvements.md (QR rotation is S012's job)
 ```
 
 Then stop. Do not begin S012 in this session.
+
+---
+
+## SESSION OUTCOME (appended post-completion, 2026-07-03)
+
+**Status: DONE, founder-confirmed.**
+
+Shipped exactly the stated scope — Prerequisite (`gathering.ends_at NOT NULL`
++ `grace_window_minutes`) + Session A (`vendor_company`/`vendor_team`/
+`vendor_team_member` + RLS + `create_vendor_company()`/`create_vendor_team()`)
+— plus two fixes surfaced by `zuka-reviewer` and `zuka-security` review that
+this session's own prerequisite/schema work caused, and which constitutional
+rules required fixing in-session rather than deferring:
+
+1. **`zuka-reviewer` finding:** the `ends_at NOT NULL` migration broke
+   `create_gathering()` (never supplied `ends_at`) — a real regression to
+   MVP Proof 1 (60-second Go Live), verified live. Fixed:
+   `20260702120004_fn_create_gathering_ends_at.sql` adds a required
+   `p_ends_at` param + duration guard.
+2. **`zuka-security` finding [MED] x2:** the original vendor_company RLS
+   granted the full row (including `owner_person_id` and `momo_number`) to
+   *any* team member, not just the owner. A `security_invoker` view was
+   tried and rejected (Postgres requires the invoker to hold direct column
+   privileges even for masked columns — documented in ADR-022). Fixed with
+   `get_vendor_company()`, a curated-read function following this
+   codebase's own `discovery_feed()` precedent:
+   `20260702120005_vendor_company_column_scoping.sql`.
+
+Also fixed: a genuine 3-way circular RLS policy recursion between the three
+new tables (found by this session's own test suite, not by review) — see
+**ADR-022** (`docs/architecture/ADR-022.md`) for the general pattern.
+
+QR token rotation (Finding C2) stayed correctly deferred, per this file's
+own Fable Five annotation — it did NOT land in S011.
+
+**S012 redirect (founder decision, 2026-07-03):** rather than proceeding to
+vendor Session B next, the founder redirected S012 to **offline scanner
+mode** (`docs/fable-analysis/08_scanner_pro_deep_analysis.md`, Finding
+O1+O2, CRITICAL — Kampala connectivity reality is an operational blocker
+ahead of any real event). Doc 08 §10 itself names QR rotation (C2) as a
+prerequisite for S012 (so the offline manifest embeds post-rotation
+tokens) — S012 carries that prerequisite forward as its own first step,
+matching this session's own prerequisite-then-main-scope structure. Vendor
+Session B remains the step after S012, not superseded, just resequenced.
+
+Non-regression: S006-S011 all pass (S006-S010 fixtures patched for the new
+`ends_at` requirement, re-run clean after both fixes landed).
+
+Commits: `bcfc8cf` (feature), `ea4cc5c` (doc cleanup), `28b7b78` (ADR-022).
 
 ---
 
