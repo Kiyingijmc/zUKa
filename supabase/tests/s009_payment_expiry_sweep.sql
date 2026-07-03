@@ -83,11 +83,11 @@ VALUES
      ST_SetSRID(ST_MakePoint(32.5825, 0.3476), 4326)::geography);
 
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
 VALUES
     ('44444444-0009-0000-0000-000000000001'::uuid,
      '33333333-3333-3333-3333-333333330009'::uuid, '11111111-1111-1111-1111-111111110009',
-     'Sweep Test S009', now() + interval '2 hours', 'LIVE', true, 'physical', 'concert');
+     'Sweep Test S009', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'LIVE', true, 'physical', 'concert');
 
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
 VALUES
@@ -380,11 +380,11 @@ RESET ROLE;
 DO $$
 BEGIN
     INSERT INTO public.gathering
-        (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+        (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
     VALUES
         ('44444444-0009-0000-0000-000000000002'::uuid,
          '33333333-3333-3333-3333-333333330009'::uuid, '11111111-1111-1111-1111-111111110009',
-         'E2E Proof S009', now() + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
+         'E2E Proof S009', now() + interval '4 hours', now() + interval '4 hours' + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
     RAISE NOTICE '[SETUP][10] fresh DRAFT gathering for e2e proof';
 END $$;
 

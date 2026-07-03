@@ -83,14 +83,14 @@ INSERT INTO public.venue (id, name, slug, is_active)
 VALUES ('33333333-3333-3333-3333-333333330007', 'Venue S007', 'venue-s007', true);
 
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
 VALUES
     ('44444444-4444-4444-4444-444444440007',
      '33333333-3333-3333-3333-333333330007', '11111111-1111-1111-1111-111111110007',
-     'Live Discoverable S007', now() + interval '2 hours', 'LIVE', true, 'physical', 'concert'),
+     'Live Discoverable S007', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'LIVE', true, 'physical', 'concert'),
     ('55555555-5555-5555-5555-555555550007',
      '33333333-3333-3333-3333-333333330007', '11111111-1111-1111-1111-111111110007',
-     'Live Hidden S007', now() + interval '2 hours', 'LIVE', false, 'physical', 'concert');
+     'Live Hidden S007', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'LIVE', false, 'physical', 'concert');
 
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, tickets_sold, is_active)
 VALUES
@@ -571,12 +571,12 @@ RESET ROLE;
 DO $$
 BEGIN
     INSERT INTO public.gathering
-        (id, venue_id, organiser_id, title, starts_at, status, is_discoverable,
+        (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
          gathering_medium, gathering_type)
     VALUES
         ('aaaa0007-0000-0000-0000-000000000000',
          '33333333-3333-3333-3333-333333330007', '11111111-1111-1111-1111-111111110007',
-         'S007 E2E Proof', now() + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
+         'S007 E2E Proof', now() + interval '4 hours', now() + interval '4 hours' + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
     INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
     VALUES ('bbbb0007-0000-0000-0000-000000000000',
             'aaaa0007-0000-0000-0000-000000000000', 'Standard', 20000, 10, true);

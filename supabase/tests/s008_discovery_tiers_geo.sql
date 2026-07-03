@@ -97,38 +97,38 @@ VALUES
 --   g_cancelled : CANCELLED, KLA venue (test 5 create_tier)
 --   g_captest   : DRAFT, KLA venue (test 7, 8-tier cap)
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
 VALUES
     ('44444444-0000-0000-0000-000000000001'::uuid,
      '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Priced S008', now() + interval '2 hours', 'PUBLISHED', true, 'physical', 'concert'),
+     'Priced S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert'),
     ('44444444-0000-0000-0000-000000000002'::uuid,
      '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-     'No Tiers S008', now() + interval '3 hours', 'PUBLISHED', true, 'physical', 'concert'),
+     'No Tiers S008', now() + interval '3 hours', now() + interval '3 hours' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert'),
     ('44444444-0000-0000-0000-000000000003'::uuid,
      '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Live Venue S008', now() + interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+     'Live Venue S008', now() + interval '1 hour', now() + interval '1 hour' + interval '4 hours', 'LIVE', true, 'physical', 'concert'),
     ('44444444-0000-0000-0000-000000000004'::uuid,
      NULL, '11111111-1111-1111-1111-111111110008',
-     'Live Digital S008', now() + interval '1 hour', 'LIVE', true, 'digital', 'livestream'),
+     'Live Digital S008', now() + interval '1 hour', now() + interval '1 hour' + interval '4 hours', 'LIVE', true, 'digital', 'livestream'),
     ('44444444-0000-0000-0000-000000000005'::uuid,
      NULL, '11111111-1111-1111-1111-111111110008',
-     'Digital Only S008', now() + interval '5 hours', 'PUBLISHED', true, 'digital', 'livestream'),
+     'Digital Only S008', now() + interval '5 hours', now() + interval '5 hours' + interval '4 hours', 'PUBLISHED', true, 'digital', 'livestream'),
     ('44444444-0000-0000-0000-000000000006'::uuid,
      '33333333-3333-3333-3333-333333330002'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Near S008', now() + interval '2 hours', 'PUBLISHED', true, 'physical', 'concert'),
+     'Near S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert'),
     ('44444444-0000-0000-0000-000000000007'::uuid,
      '33333333-3333-3333-3333-333333330003'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Far S008', now() + interval '2 hours', 'PUBLISHED', true, 'physical', 'concert'),
+     'Far S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert'),
     ('44444444-0000-0000-0000-000000000008'::uuid,
      '33333333-3333-3333-3333-333333330004'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Widen S008', now() + interval '2 hours', 'PUBLISHED', true, 'physical', 'concert'),
+     'Widen S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert'),
     ('44444444-0000-0000-0000-000000000009'::uuid,
      '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Cancelled S008', now() + interval '2 hours', 'CANCELLED', false, 'physical', 'concert'),
+     'Cancelled S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'CANCELLED', false, 'physical', 'concert'),
     ('44444444-0000-0000-0000-00000000000a'::uuid,
      '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-     'Cap Test S008', now() + interval '2 hours', 'DRAFT', false, 'physical', 'concert');
+     'Cap Test S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
 
 -- Tiers for g_price: active 15000, active 12000, inactive 5000 (cheaper but must be excluded)
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
@@ -387,11 +387,11 @@ RESET ROLE;
 DO $$
 BEGIN
     INSERT INTO public.gathering
-        (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+        (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
     VALUES
         ('44444444-0000-0000-0000-00000000000b'::uuid,
          '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-         'Zero Tier S008', now() + interval '6 hours', 'PUBLISHED', true, 'physical', 'concert');
+         'Zero Tier S008', now() + interval '6 hours', now() + interval '6 hours' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert');
 END $$;
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub', NULL, true);
@@ -597,11 +597,11 @@ RESET ROLE;
 DO $$
 BEGIN
     INSERT INTO public.gathering
-        (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+        (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
     VALUES
         ('44444444-0000-0000-0000-00000000000c'::uuid,
          '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
-         'E2E Proof S008', now() + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
+         'E2E Proof S008', now() + interval '4 hours', now() + interval '4 hours' + interval '4 hours', 'DRAFT', false, 'physical', 'concert');
     RAISE NOTICE '[SETUP][19] fresh DRAFT gathering for e2e proof';
 END $$;
 

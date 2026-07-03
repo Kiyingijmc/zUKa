@@ -73,20 +73,20 @@ INSERT INTO public.venue (id, name, slug, is_active)
 VALUES ('33333333-3333-3333-3333-333333333333', 'Nakivubo Stadium S006', 'nakivubo-s006', true);
 
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
 VALUES
     ('44444444-4444-4444-4444-444444444444',
      '33333333-3333-3333-3333-333333333333',
      '11111111-1111-1111-1111-111111111111',
-     'Night Out Kampala S006', now() + interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+     'Night Out Kampala S006', now() + interval '1 hour', now() + interval '1 hour' + interval '4 hours', 'LIVE', true, 'physical', 'concert'),
     ('55555555-5555-5555-5555-555555555555',
      '33333333-3333-3333-3333-333333333333',
      '22222222-2222-2222-2222-222222222222',
-     'Side Event S006', now() + interval '2 hours', 'LIVE', true, 'physical', 'conference'),
+     'Side Event S006', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'LIVE', true, 'physical', 'conference'),
     ('66666666-6666-6666-6666-666666666666',
      '33333333-3333-3333-3333-333333333333',
      '11111111-1111-1111-1111-111111111111',
-     'Published Gathering S006', now() + interval '3 days', 'PUBLISHED', true, 'physical', 'concert');
+     'Published Gathering S006', now() + interval '3 days', now() + interval '3 days' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert');
 
 -- Tickets use explicit qr_token UUIDs so tests can call check_in_ticket without
 -- RETURNING plumbing across DO block boundaries.
@@ -481,13 +481,13 @@ RESET ROLE;
 DO $$
 BEGIN
     INSERT INTO public.gathering
-        (id, venue_id, organiser_id, title, starts_at, status, is_discoverable,
+        (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
          gathering_medium, gathering_type)
     VALUES
         ('aaaabbbb-0000-0000-0000-000000000000',
          '33333333-3333-3333-3333-333333333333',
          '11111111-1111-1111-1111-111111111111',
-         'E2E Proof S006', now() + interval '6 hours', 'DRAFT', false,
+         'E2E Proof S006', now() + interval '6 hours', now() + interval '6 hours' + interval '4 hours', 'DRAFT', false,
          'physical', 'concert');
     RAISE NOTICE '[SETUP][12] Fresh DRAFT gathering created for end-to-end proof';
 
