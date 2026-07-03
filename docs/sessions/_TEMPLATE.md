@@ -178,6 +178,38 @@ The task is done only when every box is genuinely checkable:
 - [ ] No locked-stack drift introduced; no secrets committed.
 - [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
 
+### 4a · Standing DoD — the surface guards (check every line this task's domain triggers)
+
+> Synthesised from the R001–R011 review chain (lens G). These are **conditional**:
+> apply the ones the task actually touches — but if it touches one and the box is
+> unchecked, the session is **not done**. A skipped guard here is exactly the class
+> of gap those reviews kept finding.
+
+- [ ] **Gates ran.** The `CLAUDE.md` routing-table gates for this task's domain
+      actually ran — **name each agent + its verdict** — or I explicitly waived each
+      by name. (No silent skip: an unreviewed money/trust session is the R009 failure.)
+- [ ] **Tests enforce, not narrate.** Every verification claim is backed by a
+      **committed, re-runnable test that hard-fails (`RAISE EXCEPTION`)** on a
+      regression — never a one-time manual pass, never `RAISE NOTICE`. If I fixed a
+      systemic test weakness, I **back-ported it** to the existing foundational tests
+      or logged the back-port as explicit debt (don't leave the oldest tests behind).
+- [ ] **Privileged functions are locked.** Every **new `SECURITY DEFINER` function
+      `REVOKE EXECUTE … FROM PUBLIC`** (Postgres grants EXECUTE to PUBLIC by default),
+      names `PUBLIC` in the REVOKE, binds identity to `auth.uid()` (not `current_user`),
+      and ships a test proving `anon`/unauthorised callers are **denied**.
+- [ ] **Anon surface is bounded & defended.** Any function or read reachable by `anon`
+      states its threat model and ships an **abuse control** (rate-limit / lockout) or
+      an explicit justified deferral **with a test exercising the abuse case**; every
+      anon-reachable read **caps its result set** (row cap + section caps) — cap stated.
+- [ ] **Money settles cleanly (if `touches_money`).** State **where the funds settle**
+      and confirm it keeps ZUKA **out of NPS-Act aggregator status** (vendor money
+      vendor-direct). For any **TTL/timeout on a payment**, state the TTL and justify it
+      against the provider's real confirmation+retry window (MoMo is not instant).
+- [ ] **No raw PII in the immutable store.** No raw personal data written to
+      `domain_events.payload/metadata` — the event store is append-only and cannot
+      honour DPPA erasure by deletion; carry PII **by reference** (see
+      `docs/concepts/CONCEPT_EventStore_PII_Erasure.md`).
+
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
 If something is blocked, mark the session `BLOCKED` and explain precisely what's
 needed — a blocked hand-off is honest and useful; a fake completion is not.
@@ -201,10 +233,14 @@ After you believe the task is done:
 Once I confirm conclusion, do all of the following:
 
 1. **Finalise this session's record.** Update this file's front-matter
-   `status:` to `DONE` (or `BLOCKED`), and move/save it to:
+   `status:` to `DONE` (or `BLOCKED`), **append the filled-in §4 Definition-of-Done
+   checklist (including §4a) and the §7 hand-off block into this file**, and
+   move/save it to:
    ```
    docs/sessions/archive/{{session_id}}-{{date}}-{{slug}}.md
    ```
+   The **archive file** — not this chat — is the durable record a future review
+   reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```

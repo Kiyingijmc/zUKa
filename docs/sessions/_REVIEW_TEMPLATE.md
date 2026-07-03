@@ -107,6 +107,11 @@ Compute **review debt** = DONE sessions with no completed review, ordered oldest
 State the full debt queue and the locked target before continuing. From here on,
 `[S0--]` means the **locked** target.
 
+> **Chain state (as of 2026-07-03, verify — don't trust):** R001–R011 reviewed
+> every DONE build session **S001–S011 in order**; review debt was **CLEAR**. The
+> next head is **S012** (`offline-scanner-foundation`) once it reaches DONE (→ R012).
+> Re-run the grep above rather than trusting this note — it is a pointer, not truth.
+
 ### 1b · Ground truth for the locked target
 
 ```bash
@@ -208,7 +213,12 @@ authored or still stubs)? Was a fit-for-purpose prompt framework used? Then go
 further: name tools/agents/skills that were **available and would have helped
 but went unused**, ones **misapplied or redundant**, and ones **missing that
 should exist**. Output concrete, adoptable optimizations — this is how the whole
-toolchain gets sharper session over session.
+toolchain gets sharper session over session. Three `zuka-security`/`zuka-legal`
+**blind spots the R001–R011 chain exposed** — cross-check each explicitly:
+function-`EXECUTE` grant hygiene (S004), anon-endpoint abuse posture (S006), and
+the `zuka-legal` money-routing/settlement lens that never ran on payments (S007).
+When gates *did* run they caught real bugs (S010 is the reference case); the one
+session that skipped them (S009) shipped an unreviewed money-timing bug.
 
 **I · Reality & Africa-first.** Three MVP proofs preserved (60-second Go Live ·
 zero-login discovery · 3-tap ticket)? Works on 2GB-RAM Android over 3G? Offline
@@ -241,6 +251,20 @@ inside the report.
   4. `RETURNS TABLE` output columns are implicit OUT-params → bare refs inside
      `CASE`/expressions can be ambiguous; qualify via a wrapping subquery.
   5. Forward-only migrations — a "rollback" migration is itself a violation.
+  6. **NOTICE-only tests** — assertions that `RAISE NOTICE '[FAIL]'` instead of
+     `RAISE EXCEPTION` pass vacuously; the run exits 0 on a real regression. A
+     "proven" claim resting on one is overstated (R005-F1 → R010-F1, chain-wide).
+  7. **Unbounded `anon` reads** — a discovery/feed function reachable by `anon`
+     with no row cap / section cap is a cheap DoS + scrape surface (R004/R008).
+  8. **Payment TTL < provider window** — any sweep/timeout that expires a
+     `PAYMENT_PENDING` row on a TTL shorter than the real MoMo confirm + webhook
+     retry window (~90 min) can expire a *paid* ticket (R009-F2). Check the arg.
+  9. **Settlement / aggregator posture** — for money code, trace **where funds
+     settle**: routing ticket money through a ZUKA-controlled account risks NPS-Act
+     aggregator status (vendor money must be vendor-direct) (R007-F1 → ADR-026).
+- The build template's **§4a Standing DoD** (`docs/sessions/_TEMPLATE.md`) encodes
+  the guards for traps 1 + 6–9; check the target against it, and flag any §4a box
+  that a `DONE` target left unmet.
 - **Build on prior analysis.** Where `docs/fable-analysis/` already ruled on
   something, cite it and update — do not re-litigate from zero.
 - **Two-pass on anything touching money/trust/identity/QR/event-store:** first
