@@ -5,6 +5,14 @@
 > **Status:** Proposed (pre-build) · **Authority:** Subordinate to ZukaBibleV4.
 > Reconciles V7's "Scanner Pro" with V4's scanner + scanner-session binding
 > (Vol 14) and the Vendor/Gate concepts. Feeds V4 via ADR.
+>
+> **Implementation reality (Fable Five, 2026-07-02):** the V4 spine this concept
+> builds on — the offline manifest, `gate_id`/time binding, JWT session token,
+> and staff hierarchy — is **specced in Vol 14 but not yet built**. See
+> `docs/fable-analysis/08_scanner_pro_deep_analysis.md` (findings O1-O8): offline
+> capability is rated **CRITICAL** and must ship (proposed S012) before this
+> capability layer sits on top of it. "Already in V4" below means *canonical in
+> the Bible*, not *present in the schema* — read §2 with that distinction.
 
 ---
 

@@ -266,7 +266,12 @@ every change must reconcile with.
 **In active development:**
 - The mobile app (Flutter) — the face of everything above
 - The vendor marketplace foundation
-- Offline-capable scanning
+
+**Fully specified, next on the critical path (build before the first live event):**
+- Offline-capable scanning — the gate keeps admitting guests through network
+  loss, validating against an on-device manifest and syncing when the signal
+  returns. Independent analysis (2026-07-02) rates this a launch prerequisite
+  for Kampala's network reality; the design is complete, the code is next.
 
 **Designed and waiting for their moment:**
 - Smart Bucket one-QR entry · City Pulse · Memories · Trust activation ·
