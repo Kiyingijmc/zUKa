@@ -4,7 +4,7 @@ session_id:    "S012"
 date:          "2026-07-03"
 slug:          "offline-scanner-foundation"
 parent_session: "S011"
-status:        "PLANNED"
+status:        "DONE"
 task_domain:   "offline_sync"
 touches_money: false
 touches_trust_or_identity: false
@@ -385,3 +385,100 @@ Then stop. Do not begin S013 in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+---
+
+## SESSION RESULT — FOUNDER WAIVER (recorded 2026-07-03, per §4a)
+
+> This block is the honest record of a **deliberate, founder-approved deferral**.
+> It is not a silent skip. It exists so R013's review, and S013's build, inherit
+> the gap with full context.
+
+### Waiver W-S012-1 — Unmetered PIN brute-force on anon manifest endpoints
+
+- **Finding lineage:** **R006-F1** (anon-endpoint abuse posture, first surfaced
+  reviewing S006's PIN-gated `check_in_ticket`) → re-raised and **widened** by
+  the S012 `zuka-security` review as **[MED]** → **escalated to S013.**
+- **What it is:** `download_scanner_manifest()` and `sync_offline_scans()` are
+  `anon`-callable and gated only by a 6-digit operator PIN (10^6 space). A wrong
+  PIN just `RAISE EXCEPTION insufficient_privilege` — **no attempt is metered,
+  logged, or locked out.** An attacker who learns a `scanner_session_id` (a UUID,
+  not a secret) can brute the PIN. On success `download` returns the whole
+  `ticket_hashes[]` authority set (a manifest harvest — one-way SHA-256, does not
+  reverse to tokens, but is a bulk index of every valid ticket), and `sync`
+  becomes a bulk write-reconcile surface. S012 **widened** the pre-existing S006
+  surface from one-ticket-at-a-time (`check_in_ticket`) to a bulk read + bulk
+  write.
+- **Why it is NOT a bypass:** with a *correct* PIN, RLS + `REVOKE ALL` mean the
+  manifest is reachable *only* via the PIN RPC — `anon` holds no table grant
+  (proven by test [15c]). The gap is that the PIN itself is brute-forceable
+  because nothing rate-limits the attempt; bcrypt slows but does not stop an
+  unmetered online guess against a weak 6-digit secret.
+- **Why deferred (founder waiver):** the fix is a cross-cutting velocity/lockout
+  control (reuse the **S010 windowed-COUNT-on-`domain_events`** pattern, keyed on
+  `scanner_session_id`, + the intended **Cloudflare edge rate-limit** on
+  `/scan`,`/download`,`/sync` per CLAUDE.md §5). It is the *same* control the
+  pre-existing `check_in_ticket` needs, so it belongs in one dedicated pass
+  (S013), not bolted onto S012's offline foundation. `zuka-security` verdict was
+  **PASS-WITH-NOTES: safe to ship the migrations as written; 0 Critical, 0 High.**
+- **§4a satisfied by:** an explicit justified deferral **WITH a test exercising
+  the abuse case** — `s012` assertion **[17]** proves 12 consecutive wrong PINs
+  are accepted with no lockout and a correct PIN still works. **S013 must FLIP
+  [17]** to expect a lockout error after N attempts once the control lands.
+- **Routing:** S013 — offline scanner Phase 3 candidate set, **priority item**.
+  Do before any real-event load (gate revenue integrity — Crown Jewel:
+  Opportunity Graph).
+
+### Deferred LOWs (zuka-security, routed to S013)
+- **W-S012-2 [LOW]:** `offline_scan_log.qr_token` stores the raw scanned token in
+  cleartext (organiser-RLS-protected). Consider storing `fp(token)` to match the
+  `redeemed_token_fp` discipline used everywhere else in S012.
+- **W-S012-3 [LOW]:** `sync_offline_scans` trusts client-supplied `scanned_at`
+  (writes it to `redeemed_at` / the `AttendanceSeedRecord` seed). Clamp to a sane
+  window around the gathering / `generated_at` and flag out-of-window scans for a
+  human (ADR-014), so the Participation Ledger record cannot be back-dated.
+
+### Review-agent verdicts (all four ran; folded into the DoD)
+- `zuka-security` — **PASS-WITH-NOTES** (0 Crit / 0 High; W-S012-1 [MED] + two [LOW]s above).
+- `zuka-backend` — **PASS-WITH-NOTES**. Found **N1 (HIGH)** + four notes. **N1–N4 FIXED
+  in-session and re-verified** (see below). N5 deferred.
+- `zuka-reviewer` (architecture) — **PASS-WITH-NOTES**. **No ADR deviations** beyond the
+  known list. Two process notes (one folded into W-S012-2 below; status reconciled at §6).
+- `zuka-tester` — **PASS-WITH-NOTES**. Test-adequacy confirmed for all in-scope claims;
+  6 coverage gaps — **4 closed in-session** (tests [18]–[22]), 2 deferred.
+
+### R012 backend findings — disposition
+- **N1 (HIGH) — FIXED.** `sync_offline_scans` looked tickets up by `qr_token`
+  globally; a live token from another gathering could be admitted/burned and
+  attendance mis-attributed. Now both the live-token and fp lookups are bound to
+  `gathering_id = v_gathering` (contextual-blind, Vol 14 Ch 6); cross-gathering →
+  `TOKEN_NOT_FOUND`. Proven by test **[18]**.
+- **N2 (MED) — FIXED.** Offline sync now rejects an expired token (parity with
+  online `check_in_ticket`) → `INVALID_STATE` (reason `expired`).
+- **N3 (MED) — FIXED.** A single malformed `scanned_at` no longer aborts the whole
+  batch (guarded cast → `v_now`), matching the token path's graceful degradation.
+- **N4 (LOW) — FIXED.** fp now computed from canonical `v_uuid::text` (ADR-023 §3),
+  so an uppercase-cased token hashes identically to the stored lowercase form.
+- **N5 (LOW) — DEFERRED → S013 (W-S012-4).** `valid_until` (manifest) and session
+  `expires_at` are not enforced server-side on `download`/`sync`; enforcement is
+  client-side for the foundation. Add server-side manifest-expiry enforcement +
+  a test in S013 (also covers tester gap 5).
+
+### Additional deferrals recorded
+- **W-S012-4 [LOW]** — server-side manifest/session validity-window enforcement (N5 above).
+- **Tester gap 6 [LOW]** — assert `scanner_manifest.admitted_count` reconciliation
+  read-back after sync (dashboard advisory). S013.
+- **Reviewer coupling note** — if **W-S012-2** is actioned by storing `fp(token)` in
+  `offline_scan_log.qr_token`, the DUPLICATE-detection `EXISTS` query in
+  `sync_offline_scans` must change in lockstep (it matches on that column). Do both
+  together in S013 or DUPLICATE detection silently breaks.
+
+### Post-fix verification (re-run after N1–N4)
+- `s012` suite: **21 hard-fail asserts + 1 waived abuse case — PASS** (exit 0), incl.
+  [18] N1 fix, [19] malformed, [20] event trail, [21] cross-batch replay, [22] NULL-cap.
+- `s006` scanner non-regression re-run: **PASS** (0 FAIL / 20 PASS). S007–S011 unaffected
+  (migration-1 functions unchanged since their last green run; sync is not on their path).
+
+*Waivers are how an honest chain carries known debt forward on purpose. The city
+just came alive.*

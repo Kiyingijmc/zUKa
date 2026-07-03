@@ -253,9 +253,14 @@ BEGIN
 END $$;
 
 -- =====================================================================
--- [3] check_in_ticket double check-in → raises 23505 (unique_violation)
+-- [3] check_in_ticket double check-in → the replayed token no longer resolves
 -- =====================================================================
-
+-- UPDATED for S012/C2 + ADR-023: check_in_ticket now NULLs qr_token on the
+-- CHECKED_IN transition (Vol 14 Ch 4 — "Permanently nulled after check-in").
+-- So a replay of the SAME token after check-in can no longer find the ticket
+-- and raises no_data_found (P0002) — a STRONGER anti-replay guarantee than the
+-- prior status-based unique_violation. The CHECKED_IN status guard (23505)
+-- remains as defense-in-depth for any path still holding a live token.
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub', NULL, true);
 SET LOCAL ROLE anon;
@@ -265,12 +270,14 @@ BEGIN
         'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
         '123456'
     );
-    RAISE NOTICE '[FAIL][3] double check-in SUCCEEDED (should have raised 23505)';
+    RAISE NOTICE '[FAIL][3] double check-in SUCCEEDED (should have been blocked)';
 EXCEPTION
+    WHEN no_data_found THEN
+        RAISE NOTICE '[PASS][3] double check-in blocked — nulled token no longer resolves (P0002)';
     WHEN unique_violation THEN
-        RAISE NOTICE '[PASS][3] double check-in raised unique_violation (23505) as expected';
+        RAISE NOTICE '[PASS][3] double check-in blocked — CHECKED_IN status guard (23505)';
     WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][3] double check-in raised % (%) — expected 23505/unique_violation',
+        RAISE NOTICE '[FAIL][3] double check-in raised % (%) — expected no_data_found or 23505',
             SQLSTATE, SQLERRM;
 END $$;
 
