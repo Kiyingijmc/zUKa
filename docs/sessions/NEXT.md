@@ -1,66 +1,23 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S012"
-date:          "2026-07-03"
-slug:          "offline-scanner-foundation"
-parent_session: "S011"
-status:        "PLANNED"
-task_domain:   "offline_sync"
-touches_money: false
-touches_trust_or_identity: false
-drl_impact:    "none"
+session_id:    "S013"
+date:          "2026-07-04"
+slug:          "offline-scanner-security-hardening"
+parent_session: "S012"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "smart_bucket_qr"    # primary; also offline_sync + ticketing (check-in surface)
+touches_money: false                # check-in/identity surface, not payment settlement
+touches_trust_or_identity: true     # QR token + operator PIN = identity / anti-fraud core → plan-gate
+drl_impact:    "none"               # hardening only; no new intelligence, no DRL change
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S012 · 2026-07-03 · "offline-scanner-foundation"
+### Session S013 · 2026-07-04 · "offline-scanner-security-hardening"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S011**, per a founder redirect
-> away from vendor Session B (2026-07-03) — Scanner Pro / offline capability
-> was identified as a CRITICAL operational blocker (Kampala connectivity
-> reality) ahead of continuing the vendor marketplace sequence.
-
----
-
-## ⚠️ SCANNER PRO ANALYSIS — READ FIRST
-
-**CRITICAL:** Before writing any code this session, read:
-- `docs/fable-analysis/08_scanner_pro_deep_analysis.md` — the full
-  specification for this session, already designed. **Do not re-run the
-  design pass** — this document reconciled the Bible spec (Vol 14 Ch 6-8)
-  against the actual current schema (`scanner_session`, `check_in_ticket`)
-  and produced a phased roadmap. This session builds Phase 1 only (§4/§10).
-- `docs/fable-analysis/02_qr_code_deep_analysis.md` — QR security findings;
-  this session's Prerequisite (QR rotation) comes from here.
-- `docs/fable-analysis/07_patches_and_improvements.md` Finding C2 — the
-  exact SQL for the QR rotation fix.
-
-| Finding | Severity | Impact on S012 |
-|---------|----------|-----------------|
-| O1: No offline manifest | **CRITICAL** | Main scope — `scanner_manifest` + Bloom filter |
-| O2: No offline scan queue | **CRITICAL** | Main scope — `offline_scan_log` + `sync_offline_scans()` |
-| C2: QR token never rotates | **HIGH** | **This session's Prerequisite** (doc 08 §10: "the manifest must contain post-rotation tokens, not stale ones") |
-| O3/O4: Gate/time binding | MEDIUM | Explicitly OUT of scope — Phase 3 (a future S013) |
-| O5/O8: Staff hierarchy + override | MEDIUM | Explicitly OUT of scope — Phase 3 |
-| O6: Heartbeat | LOW | Explicitly OUT of scope — Phase 3 |
-| O7: PIN vs JWT | LOW | Explicitly OUT of scope — Phase 4, PIN is fine for MVP |
-
-**These findings have Bible-level authority.** Any deviation requires an ADR.
-
-**Why QR rotation is folded in here, not left deferred:** S011's own Fable
-Five annotation scoped QR rotation to "vendor Session B" (because Session B
-is the session that next touches `check_in_ticket()`). The founder's
-redirect means S012 — not vendor Session B — is now the next session to
-touch `check_in_ticket()` (for the offline check-in extension) and
-`confirm_ticket_payment()` is the other half of the rotation pair. Doc 08
-§10 independently names QR rotation as *this* session's prerequisite for an
-unrelated reason: a Bloom filter manifest generated from stale (pre-scan)
-`qr_token` values would validate screenshotted/leaked tokens offline just as
-well as live ones, defeating the rotation fix's whole purpose. Both reasons
-point the same direction — do the rotation first, then build the manifest
-from post-rotation tokens.
+> Lineage: this prompt was written by session **S012** (via review **R012**).
 
 ---
 
@@ -69,317 +26,222 @@ from post-rotation tokens.
 You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Before anything else, load and obey, in this order:
 
-1. `SOUL.md` — identity anchor, locked terminology, red lines (Africa-first:
-   2GB-RAM Android on 3G, offline + SMS fallback are first-class — this
-   session **is** that red line, not just subject to it).
-2. `CLAUDE.md` — the operating contract. Note the `offline_sync` domain
-   routing: `careful` gate, `zuka-backend.md` leads.
-3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map.
-4. **`docs/fable-analysis/08_scanner_pro_deep_analysis.md`** — the
-   specification for this session, in full. Already designed and phased;
-   do not re-derive it. Read §2 (current implementation gap analysis) and
-   §7 (Bloom filter technical spec) closely — they contain the actual SQL
-   shapes this session builds from.
-5. `docs/fable-analysis/02_qr_code_deep_analysis.md` and
-   `docs/fable-analysis/07_patches_and_improvements.md` Finding C2 — the
-   Prerequisite's exact spec.
-6. `docs/architecture/bible-v4/14_Ticketing_Commerce.md` Ch 4 (QR Token
-   Architecture), Ch 6 (Scanner Session Binding), Ch 7 (Matching Engine),
-   Ch 8 (Offline Capability) — read these, not just the Fable Five summary
-   of them; the analysis cites them but doesn't reproduce them in full.
-7. `docs/architecture/ADR-022.md` — if this session's RLS design for the
-   two new tables (`scanner_manifest`, `offline_scan_log`) turns out to
-   need cross-table visibility checks, consult this before writing a
-   naive mutually-recursive policy.
+1. `SOUL.md` — identity anchor, locked terminology, red lines.
+2. `CLAUDE.md` — the operating contract (locked stack, routing table, prompt
+   security, WSL2 watch-out).
+3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — then open
+   **Vol 14 Ch 4** (QR Token Architecture), **Ch 6** (contextual-blind scanning),
+   **Ch 8** (Offline Capability / Scanner Pro). Do not work from memory of them.
+4. `docs/architecture/ADR-023.md` — the **frozen** SHA-256 offline hashing
+   contract. This session MUST NOT break it (see §3).
+5. `docs/session-reviews/S012_review.md` — the review that scoped this session.
+   Findings F1/F2/F3 and waivers W-S012-1/-2/-3 are your work list.
 
-Confirm in one line that you've loaded these and state ZUKA's identity in
-your own words, so we both know context is live. Then proceed to PREFLIGHT.
+Confirm in one line that you've loaded these and state ZUKA's identity in your
+own words. Then proceed to PREFLIGHT.
 
 ---
 
 ## 1 · PREFLIGHT (hard gate — do not skip, do not assume)
 
-### 1a · Location and repo state
+Run the standard preflight and **report a pass/fail table** (location is the real
+project repo at its root, NOT `migmatNails/zukabible`; arsenal global; the nine
+`.claude/agents/` present; `docs/sessions/_INDEX.md` present). If ANY check fails,
+STOP, show the exact fix, and wait.
+
+Then establish **task-specific ground truth** before touching anything:
 ```bash
-pwd
-git rev-parse --show-toplevel    # must be ~/zuka
-git remote -v                    # must NOT be migmatNails/zukabible
-ls SOUL.md CLAUDE.md supabase/config.toml >/dev/null 2>&1 && echo "structure OK"
-supabase --version
-git log --oneline -5             # confirm S011's three commits are the tip
+# The three PIN-gated RPCs this session hardens + their current grants:
+grep -nE 'FUNCTION public\.(check_in_ticket|download_scanner_manifest|sync_offline_scans)|REVOKE|GRANT|crypt\(' \
+  supabase/migrations/20260703100002_fn_scanner_manifest.sql \
+  supabase/migrations/20260703100000_qr_token_rotation.sql
+# The S010 velocity pattern you will generalise (the reference implementation):
+grep -nE 'advisory_xact_lock|windowed|COUNT|occurred_at|ZK429' \
+  supabase/migrations/20260702110001_fn_initiate_ticket_purchase_rate_limit.sql
+# Current assertion style of the test you must convert (expect 0 EXCEPTION today):
+grep -c 'RAISE EXCEPTION' supabase/tests/s006_scanner_checkin.sql
 ```
-
-### 1b · Local Supabase stack
-```bash
-SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go supabase status 2>/dev/null || echo "not started"
-```
-> **WSL2 watch-out (S002–S011):** `supabase start` requires
-> `--ignore-health-check` and `SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go`.
-> Apply migrations via psql directly — `supabase db push`/`diff` are not
-> reliably usable on this machine.
-
-### 1c · Verify S011 is applied
-```bash
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "\d gathering" | grep grace_window_minutes
-# Expected: grace_window_minutes column present
-
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT proname FROM pg_proc WHERE proname IN ('get_vendor_company','create_vendor_company','create_vendor_team');"
-# Expected: all three present
-
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
-  -c "SELECT proargtypes::regtype[] FROM pg_proc WHERE proname='create_gathering';"
-# Sanity-check: should show 7 args now (p_ends_at added in S011's fix), not 6
-```
-
-### 1d · Current QR/scanner schema (read before writing the Prerequisite)
-```bash
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "\d ticket" | grep qr_token
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "\d scanner_session"
-```
-Confirm `ticket.qr_token` is `UUID` (not yet the 256-bit TEXT upgrade — that's
-Fable Five Finding M1, MEDIUM, explicitly out of scope this session too).
-
-### 1e · Session directory
-```bash
-ls docs/sessions/_INDEX.md docs/sessions/archive/S011-2026-07-02-vendor-marketplace-foundation.md \
-  && echo "sessions OK"
-```
-
-Report the preflight table. Only on all-pass (or founder's explicit waiver) continue.
+Report the preflight table + a one-paragraph ground-truth summary. Only on
+all-pass (or my explicit waiver) continue.
 
 ---
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Offline Scanner Mode, Phase 1 — QR Token Rotation
-(Prerequisite) + Offline Manifest/Sync Foundation (Main scope), per
-`docs/fable-analysis/08_scanner_pro_deep_analysis.md` §4 Phase 1 / §10.
+**Task title:** Harden the offline-scanner + PIN check-in surface — velocity/lockout,
+scan-time clamp, offline-log fingerprint, and pay its test-debt.
 
-**Why it matters / what it unblocks:** Kampala venues regularly lose
-connectivity at peak hours (MTN/Airtel congestion, WiFi overload, power
-outages affecting cell towers — doc 08 §5). Without offline capability, the
-first network hiccup at the first real event means attendees cannot enter.
-This is rated CRITICAL (operational), not a nice-to-have, and the founder
-explicitly prioritized it ahead of continuing the vendor marketplace
-sequence (2026-07-03).
+**Why it matters / what it unblocks:** The offline scanner is a **Crown Jewel**, and
+S012 left its PIN surface brute-forceable — now guarding not just check-in but the
+full `ticket_hashes[]` authority via `download_scanner_manifest` (R012-F2, the escalated
+R006-F1). This is the #1 open security item on HEAD. Closing it unblocks running real
+Kampala events on the offline scanner without a live brute-force gap.
 
-**Exact scope (what "doing this task" means):**
+**Exact scope (what "doing this task" means) — FOUR fixes on ONE surface:**
 
-1. **PREREQUISITE — QR Token Rotation (Finding C2, HIGH):**
-   - In `confirm_ticket_payment()`: add `qr_token = gen_random_uuid()` to
-     the `ISSUED` transition `UPDATE` statement (rotates on payment
-     confirmation — the token a fresh screenshot would leak becomes
-     invalid the moment the real ticket is used).
-   - In `check_in_ticket()`: add `qr_token = NULL` to the `CHECKED_IN`
-     transition `UPDATE` statement (Vol 14 Ch4: a checked-in ticket has no
-     live token to clone).
-   - This is a deliberate, in-scope touch of both functions — unlike S011,
-     which was explicitly forbidden from touching them. State the
-     `version` bump and event-payload implications of the edit; do not
-     silently change unrelated behavior in either function.
-   - One migration.
+1. **PIN velocity/lockout as a shared primitive (W-S012-1 / R006-F1 / R012-F2).**
+   Generalise S010's `pg_advisory_xact_lock` + windowed-COUNT pattern into a single
+   PIN-attempt throttle, and apply it to all three PIN-gated RPCs:
+   `check_in_ticket`, `download_scanner_manifest`, `sync_offline_scans`. After N
+   failed PIN attempts in a rolling window (choose + justify N/window against real
+   scanner-operator behaviour), further attempts are rejected with a distinct
+   SQLSTATE until the window clears.
+   - **Constitutional care (ADR-014):** this is a **time-boxed attempt throttle**,
+     NOT revocation. It must **auto-clear** — never permanently disable a scanner
+     session (that would be a human-only revocation). State this explicitly.
+   - **Flip the waived abuse-case test [17]** in `s012_...` from waived to a
+     hard-fail assertion proving a wrong-PIN burst is locked out.
 
-2. **MAIN SCOPE — Offline Foundation (Findings O1+O2, CRITICAL), per doc 08
-   §4 Phase 1 table:**
-   ```
-   scanner_manifest table       Bloom filter storage, capacity snapshot,
-                                 valid_until (doc 08 §3A)
-   generate_scanner_manifest()  Build the Bloom filter from ISSUED tickets
-                                 for a gathering (doc 08 §7 has the exact
-                                 bit-array math and a reference plpgsql
-                                 implementation — read it, don't reinvent
-                                 the hashing scheme)
-   download_scanner_manifest()  RETURNS the manifest for client caching
-                                 (doc 08 §3B)
-   offline_scan_log table       Audit trail for offline scans, sync status
-                                 (doc 08 §3C)
-   sync_offline_scans()         Reconciles queued offline scans on
-                                 reconnect; returns per-scan CONFIRMED /
-                                 ALREADY_IN / DUPLICATE / INVALID_STATE /
-                                 TOKEN_NOT_FOUND (doc 08 §8 has the exact
-                                 enum and conflict-resolution table)
-   ```
-   Capacity-overrun policy (doc 08 §3D): offline admission that exceeds
-   the cached capacity snapshot is **tolerated, not blocked** — this is an
-   explicit Bible trade-off ("tolerated over false denials"), not a bug to
-   fix. `sync_offline_scans()` reconciles the true count on sync; it does
-   not retroactively revoke admissions (ADR-014: revocation is human).
+2. **Clamp `scanned_at` (F1 / W-S012-3).** In `sync_offline_scans`, bound the
+   client-supplied `scanned_at` to **`[gathering.starts_at, now()]`** and use the
+   **clamped** value for the **expiry-admission decision** (currently
+   `fn_scanner_manifest.sql:325`) as well as `redeemed_at` and the
+   `AttendanceSeedRecord` timestamp. A back-dated `scanned_at` must NOT admit an
+   expired token.
 
-3. **Tests proving the Bloom filter math is correct** (doc 08 §7's size
-   table: n=1000, p=0.001 → ~1,797 bytes, k≈10 hash functions) — not just
-   that the function runs, but that the actual false-positive-rate math
-   holds for at least one concrete n/p pair.
+3. **Back-port `s006` to hard-fail (F3).** Convert the core assertions of
+   `s006_scanner_checkin.sql` — token nulled on check-in, `redeemed_token_fp`
+   written, replay of a nulled token rejected — from `RAISE NOTICE` to
+   `RAISE EXCEPTION` so a regression fails CI. Prefer a shared `_assert` include if
+   you introduce one.
 
-**Explicitly OUT of scope this session:**
-- **Flutter/client implementation** (doc 08 Phase 2) — connectivity
-  detection, local Bloom filter validation in Dart, encrypted SQLite queue,
-  offline UI states. This is backend-only; the client consumes what this
-  session produces in a separate Flutter session.
-- **Phase 3** (gate_id/time binding on `scanner_session`, `operator_role`
-  + `supervisor_override()`, heartbeat) — doc 08 explicitly phases this
-  after Phase 1; a future S013 (or later), not this session.
-- **Phase 4** (JWT session tokens, RS256) — doc 08 explicitly says PIN is
-  acceptable for MVP; JWT is a scale-stage migration target.
-- **QR entropy upgrade** (Fable Five Finding M1 — UUID → 256-bit TEXT) —
-  MEDIUM, pre-scale, not this session.
-- **Vendor Session B** (`ticket.ticket_type`/`provenance_origin` CHECK
-  updates, `check_in_ticket()` vendor branch) — resequenced after S012 by
-  the founder's redirect, not cancelled. Do NOT pull vendor-domain changes
-  into this session; the QR rotation touch to `check_in_ticket()` in item 1
-  above is unrelated to the vendor branch and must not be conflated with it.
-- Any UI/design work (`zuka-designer`'s lane, a separate session).
+4. **Store the fingerprint, not the raw token, in `offline_scan_log` (W-S012-2).**
+   Replace the raw `qr_token` at rest with its ADR-023 fp (or add an `fp` column and
+   stop persisting the raw token), and change the DUPLICATE-vs-ALREADY_IN
+   disambiguation (`fn_scanner_manifest.sql:405-407`) to match on the fp — so a
+   re-scan in different UUID casing resolves to DUPLICATE, and no raw token sits at
+   rest.
 
-**Relevant Bible volume(s) / ADRs:** `docs/architecture/bible-v4/14_Ticketing_Commerce.md`
-Ch 4/6/7/8 · `docs/fable-analysis/08_scanner_pro_deep_analysis.md` (the
-specification) · `docs/fable-analysis/02_qr_code_deep_analysis.md` and
-`07_patches_and_improvements.md` Finding C2 (Prerequisite) · ADR-014
-(human-only revocation — governs capacity-overrun handling) · ADR-015
-(append-only events) · ADR-016 (Supabase-first, modular monolith) ·
-ADR-022 (if cross-table RLS recursion comes up for the two new tables).
+**Explicitly OUT of scope (do NOT touch this session):**
+- **Offline Phase 3** — `gate_id`/time binding, `operator_role`, `supervisor_override()`,
+  heartbeat (doc 08 §9: "before multi-gate events" — not yet; dormant-ahead-of-gate).
+- **Offline Phase 4** — per-scanner JWT.
+- **Vendor Session B** — credential/activation extending `check_in_ticket` for vendors.
+- **`tx_ref` index (R007-F2)** and **anon discovery-feed caps (R004-F4/R008-F1)** —
+  real, but different surfaces (payments / discovery). Separate consolidation.
+- **ADR-026 / ticket settlement** — its own counsel track; does not gate this session.
+- **Any Flutter/client work.**
 
-> Scope discipline: if you discover the task needs work you didn't expect, do
-> NOT silently expand. Finish the defined scope, and record the discovered
-> work as a candidate for a future session (it goes in the next-session
-> prompt, §6). One session, one task.
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ch 4/6/8; **ADR-023** (frozen hash —
+do not break); **ADR-014** (revocation is human — throttle ≠ revoke); **ADR-015**
+(append-only — any lockout signal appends, never mutates); the **S010** velocity
+pattern (`20260702110001_fn_initiate_ticket_purchase_rate_limit.sql`).
+
+> Scope discipline: four fixes, ONE surface (scanner + PIN check-in). If you find
+> more, record it for a future session (§6) — do not expand. One session, one task.
 
 ---
 
 ## 3 · EXECUTION RULES (how to do the work)
 
-- **Research before building.** Read the actual current schema (`\d ticket`,
-  `\d scanner_session`, the live `confirm_ticket_payment()` and
-  `check_in_ticket()` function bodies via `\sf`) before writing migrations —
-  do not assume doc 08's description of "current state" is still 100%
-  accurate without checking (it was written 2026-07-02, one day before S011
-  landed the `ends_at` prerequisite — unrelated to scanner, but confirms the
-  general discipline of re-verifying).
-- **Honour the locked stack** (Supabase-first; the Bloom filter is pure
-  Postgres `BIT VARYING` + `hashtext()`, no new dependency — doc 08 §7
-  already designed it this way; do not reach for a Postgres extension or
-  external library without an ADR).
-- **Honour the constitutional rules:** forward-only migrations, RLS as the
-  access-control mechanism, the three MVP proofs (don't regress them —
-  re-run the S006-S011 non-regression suites at the end, including S011's
-  own suite which now exercises `create_gathering()`'s `p_ends_at` param
-  and `get_vendor_company()` — both must stay green), Africa-first
-  (this session's entire purpose).
-- **S005/S006 lesson:** any new `SECURITY DEFINER` function needs an
-  explicit grant decision stated, not assumed — `REVOKE`/`GRANT` explicitly,
-  verify via `has_function_privilege`.
-- **S007 lesson:** inside `SECURITY DEFINER`, `current_user` is the function
-  owner, never the caller — use `auth.uid()` for identity where the caller's
-  identity matters (note: `check_in_ticket()` is anon-callable via PIN, not
-  `auth.uid()`-bound — don't introduce an auth requirement that breaks the
-  contextual-blind scanner posture, Vol 14 Ch 6).
-- **S008 lesson:** if a `RETURNS TABLE` column name is also referenced
-  inside a `CASE`/expression in the function body, qualify it through a
-  wrapping subquery.
-- **S011 lesson:** before adding a `NOT NULL` or otherwise tightening an
-  existing column/function signature, grep for every existing caller (RPCs,
-  other migrations, test fixtures) — S011 shipped a schema change that
-  silently broke `create_gathering()` until `zuka-reviewer` caught it.
-  `qr_token` going from a live UUID to `NULL` on check-in is exactly this
-  kind of change — grep for every place that reads `ticket.qr_token` (the
-  scanner path, any future manifest-regeneration path) before assuming
-  nothing downstream depends on it staying non-null post-check-in.
-- **S011 lesson (RLS):** if `scanner_manifest` or `offline_scan_log`'s RLS
-  ends up needing to check visibility through another RLS-enabled table
-  (e.g. "can this scanner session's operator see this manifest"), consult
-  ADR-022 before writing the policy — don't rediscover the recursion error.
-- **Actually invoke the named subagents.** This session touches the QR
-  security surface (Crown Jewel, per `zuka-security`'s own Crown Jewel
-  priority ranking) and introduces two new tables — use `zuka-backend`
-  (leads, per the `offline_sync` domain routing), `zuka-security` (QR
-  rotation + manifest data exposure — a Bloom filter is a compact encoding
-  of every valid ticket for an event; treat it as sensitive, not public),
-  `zuka-reviewer` (architecture audit), and `zuka-tester` (Bloom filter math
-  correctness, sync conflict-resolution correctness).
-- **Own uncertainty.** If the Bloom filter parameters, the manifest's RLS
-  shape, or the sync conflict-resolution edge cases feel ambiguous, say so
-  and state your reasoning for the call you make.
+- **Plan before building — this task `touches_trust_or_identity`.** State the plan
+  (the throttle design + N/window choice, the clamp, the fp migration, the s006
+  conversion), the affected volumes/ADRs, and confirm **ADR-023 is preserved** and
+  **ADR-014 is honoured** (throttle auto-clears). Wait for my go-ahead before code.
+- **Do NOT break the frozen ADR-023 hash.** The fp must remain
+  `encode(digest(<canonical lowercase uuid text>, 'sha256'), 'hex')`, identical in
+  `generate` / `check_in_ticket` / `sync`. Add a regression check that the three
+  agree. A deployed offline scanner disagreeing on one bit is broken in the field.
+- **Forward-only migrations.** `offline_scan_log` is a new S012 table with no
+  production data, but still migrate forward (alter/replace), never rollback.
+- **Honour the locked stack** (pure Postgres + pgcrypto; no new dependency). Any new
+  dependency needs an ADR — propose, don't add.
+- **Small, reviewable steps.** Show reasoning and trade-offs.
+- **Own uncertainty.** If unsure or something's wrong, say so plainly.
 
 ---
 
 ## 4 · DEFINITION OF DONE (testable checklist for THIS task)
 
-- [ ] `confirm_ticket_payment()` rotates `qr_token` to a fresh value on the
-      `ISSUED` transition; `check_in_ticket()` sets `qr_token = NULL` on the
-      `CHECKED_IN` transition — both verified by a live before/after test,
-      not just by reading the diff.
-- [ ] `scanner_manifest` table exists; `generate_scanner_manifest()`
-      produces a Bloom filter whose size/false-positive-rate matches doc
-      08 §7's math for at least one concrete n/p case, proven by test, not
-      assumed from the formula alone.
-- [ ] `download_scanner_manifest()` returns the manifest in a shape a
-      client could actually cache and use (bloom filter bytes + k + hash
-      set + capacity + validity window).
-- [ ] `offline_scan_log` table exists; `sync_offline_scans()` correctly
-      resolves all five conflict cases from doc 08 §8 (CONFIRMED,
-      ALREADY_IN, DUPLICATE, INVALID_STATE, TOKEN_NOT_FOUND) — each proven
-      by a dedicated test case, not just the happy path.
-- [ ] Capacity-overrun-tolerated behavior is proven: an offline admission
-      that would exceed the cached snapshot succeeds, not fails, and is
-      surfaced (not silently dropped) for organiser visibility.
-- [ ] Verification suite (`supabase/tests/s012_*.sql`) proves all of the
-      above; RAISE EXCEPTION on failure (hard-fail), matching the S010+
-      convention.
-- [ ] All prior suites (S006-S011) still pass — non-regression, including
-      S011's own suite (which now depends on `create_gathering()`'s
-      `p_ends_at` param and `get_vendor_company()`'s column-masking).
-- [ ] `zuka-backend`, `zuka-security`, `zuka-reviewer`, `zuka-tester`
-      reviews actually run — verdicts recorded, not skipped.
+The task is done only when every box is genuinely checkable:
+
+- [ ] **PIN throttle live on all three RPCs** — a wrong-PIN burst against
+      `check_in_ticket`, `download_scanner_manifest`, and `sync_offline_scans` is
+      rejected after N/window with a distinct SQLSTATE, then auto-clears (ADR-014:
+      no permanent disable). Proven by the **flipped hard-fail test [17]**.
+- [ ] **`scanned_at` clamped** to `[gathering.starts_at, now()]` in `sync`, applied
+      to the expiry check + `redeemed_at` + seed; a back-dated `scanned_at` cannot
+      admit an expired token (hard-fail test).
+- [ ] **`s006` hard-fails** — token-null, fp-write, and replay-reject assertions are
+      `RAISE EXCEPTION`; `grep -c 'RAISE EXCEPTION' s006 > 0` and a seeded regression
+      makes the suite exit non-zero.
+- [ ] **`offline_scan_log` stores the fp, not the raw token**; DUPLICATE/ALREADY_IN
+      disambiguation matches on fp; a casing-variant re-scan → DUPLICATE (hard-fail test).
+- [ ] **ADR-023 preserved** — the three call sites still produce identical fps; a
+      regression check asserts it.
+- [ ] Full **S006–S012 non-regression** green.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files modified (Phase 3/4 scanner fields, vendor
-      Session B's `ticket_type`/`provenance_origin` CHECK, any Flutter
-      code — verified with a diff/grep, not assumed).
+- [ ] No out-of-scope files were modified (no Phase 3/4, no vendor, no payments/discovery surface).
 - [ ] No locked-stack drift introduced; no secrets committed.
+- [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
+
+### 4a · Standing DoD — the surface guards (check every line this task's domain triggers)
+
+> Synthesised from the R001–R011 review chain (lens G). Apply the ones this task
+> touches — but if it touches one and the box is unchecked, the session is **not done**.
+
+- [ ] **Gates ran.** The routing-table gates for this domain ran — **name each +
+      verdict**: `zuka-security` (leads — smart_bucket_qr guard), `zuka-backend`
+      (offline_sync/check-in build), `zuka-tester` (verification). Or I explicitly
+      waived each by name. (No silent skip — the R009 failure.)
+- [ ] **Tests enforce, not narrate.** Every verification is a committed test that
+      hard-fails (`RAISE EXCEPTION`); the s006 back-port (scope item 3) pays exactly
+      this debt for the modified function.
+- [ ] **Privileged functions locked.** The three RPCs keep `REVOKE EXECUTE … FROM
+      PUBLIC` + explicit grant; a test proves the throttle rejects a brute-force
+      caller. (`generate_scanner_manifest` stays organiser-only.)
+- [ ] **Anon surface defended (closes the S012 §4a deferral).** The PIN throttle IS
+      the abuse control that W-S012-1 deferred; the abuse-case test [17] now proves it.
+- [ ] **Money settles cleanly** — N/A (`touches_money=false`).
+- [ ] **No raw PII in the immutable store** — any lockout/attempt signal carries no
+      PII; the scanned token is stored by-fingerprint (scope item 4), not raw.
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
+If blocked, mark the session `BLOCKED` and explain precisely what's needed.
 
 ---
 
 ## 5 · CONCLUSION GATE (the chain cannot advance without this)
 
 After you believe the task is done:
-1. Show the completed Definition-of-Done checklist.
-2. Give a 4–6 line summary: what changed, where, and any caveat.
-3. **Ask the founder to confirm conclusion explicitly.** Wait for "confirmed"
-   (or "blocked" / "more work"). Do not write the next-session prompt until
-   confirmed.
+1. Show the completed §4 + §4a checklist.
+2. Give a 4–6 line summary: what changed, where, any caveat.
+3. **Ask me to confirm conclusion explicitly.** Wait for my "confirmed" (or
+   "blocked" / "more work"). Do **not** write the next-session prompt until I confirm.
 
 ---
 
-## 6 · WRITE THE NEXT SESSION PROMPT (only after founder confirms)
+## 6 · WRITE THE NEXT SESSION PROMPT (only after I confirm)
 
-1. Set this file's `status:` to `DONE` (or `BLOCKED`); it's already saved at
-   `docs/sessions/archive/S012-2026-07-03-offline-scanner-foundation.md`.
-2. Append the S012 row to `docs/sessions/_INDEX.md`.
-3. Copy `docs/sessions/_TEMPLATE.md` → fill for **S013**: the natural next
-   step is either doc 08's Phase 3 (gate/role/heartbeat enhancements) or
-   resuming vendor Session B — check with the founder which priority holds,
-   don't assume. Doc 08 §9 has its own priority ordering (Phase 3 items are
-   "before multi-gate events," not immediately CRITICAL) if a default is
-   needed.
-4. `cp` that file to `docs/sessions/NEXT.md`.
-5. Commit the session records + next prompt (forward-only, clear message).
+Once I confirm conclusion:
+1. **Finalise this session's record.** Set this file's `status:` to `DONE` (or
+   `BLOCKED`), **append the filled §4/§4a checklist and the §7 hand-off into this
+   file**, and save it to `docs/sessions/archive/S013-2026-07-04-offline-scanner-security-hardening.md`.
+   The archive, not the chat, is the durable record a future review reads (R001-F2).
+2. **Append to `docs/sessions/_INDEX.md`** — one build-session row.
+3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
+   filling it for the next task. Candidates now queued: **Vendor Session B**,
+   **Offline Phase 3** (once multi-gate events are near), the **payments/discovery
+   consolidation** (`tx_ref` index + anon-feed caps), or whatever this session
+   discovers. Ask me which priority if genuinely ambiguous. Set `session_id`=S014,
+   `parent_session`=S013, `date`=today; tight single-task scope + testable DoD.
+4. **Refresh the pointer:** `cp` the new archive file to `docs/sessions/NEXT.md`.
+5. **Commit** the session records and next prompt (forward-only, clear message).
 
 ---
 
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S012 — <status>
+SESSION S013 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S013 — "<slug>" → open docs/sessions/NEXT.md
+Next:       SESSION S014 — "<slug>"  → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything S013 must know>
-Fable refs: docs/fable-analysis/08_scanner_pro_deep_analysis.md (Phase 1 built this session; Phase 3/4 remain)
+Watch-outs: <anything the next session must know>
 ```
 
-Then stop. Do not begin S013 in this session.
+Then stop. Do not begin the next task in this session.
 
 ---
 
