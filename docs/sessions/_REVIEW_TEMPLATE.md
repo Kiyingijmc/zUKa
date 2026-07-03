@@ -10,7 +10,7 @@ touches_money: false                # a review reads; it does not ship money cod
 touches_trust_or_identity: false    # a review reads; flags, never mutates trust/identity
 drl_impact:    "none"               # a review proposes; DRL changes need a build session + ADR
 model:         "opus-4-8"           # PRIMARY: claude-opus-4-8 · ALT: claude-fable-5
-review_target: "[S0--]"             # ← FILL THIS IN. The session id being audited.
+review_target: "[S0--]"             # ← a session id to audit, OR "auto" = oldest un-reviewed (§1 debt gate)
 resume_of:     "none"               # set to this file's own prior R-id when resuming
 # ─────────────────────────────────────────────────────────────────────────────
 ---
@@ -19,7 +19,11 @@ resume_of:     "none"               # set to this file's own prior R-id when res
 ### Review **R{{session_id}}** · {{date}} · target = **[S0--]**
 
 > **HOW TO USE**
-> 1. Copy this file, replace every `[S0--]` with the session id to audit (e.g. `S009`).
+> 1. Copy this file, replace every `[S0--]` with the session id to audit (e.g.
+>    `S009`) — or leave it as `auto` and let the §1 **review-debt gate** pick the
+>    oldest un-reviewed session. Either way the chain never skips a gap: if you
+>    name a recent session while an earlier one is still un-reviewed, it reviews
+>    the earlier one first.
 > 2. Run on **Opus 4.8** (`/model` → Opus 4.8) — primary. **Fable 5**
 >    (`claude-fable-5`) is the sanctioned alternative for a second, independent
 >    opinion. Do not run this review on a smaller model.
@@ -66,11 +70,44 @@ Authority is not a licence to override the constitution. Load and obey, in order
 - The `RESUME STATE` block at the bottom of THIS file (if `resume_of` ≠ none).
 
 Confirm in one line that context is live, state ZUKA's identity in your own
-words, name the target session and its claimed scope, then go to PREFLIGHT.
+words, name the **provisional** target and its claimed scope (the §1 debt gate
+may retarget it to an older un-reviewed session), then go to PREFLIGHT.
 
 ---
 
 ## 1 · PREFLIGHT (establish ground truth — a review built on assumption is worthless)
+
+### 1a · Review-debt gate — no gaps left behind (do this BEFORE locking the target)
+
+The R-series must audit the S-chain **in order**. A missed earlier session is
+review debt and gets paid down first. Reconcile coverage:
+
+```bash
+# All DONE build sessions, oldest→newest (the sessions that OWE a review):
+grep -E '^\| S[0-9]+ .* DONE ' docs/sessions/_INDEX.md | grep -oE 'S[0-9]+' | sort -u
+# Sessions that ALREADY have a completed review:
+ls docs/session-reviews/S*_review.md 2>/dev/null | grep -oE 'S[0-9]+' | sort -u
+# (cross-check against the R-series ledger rows in docs/sessions/_INDEX.md too)
+```
+
+Compute **review debt** = DONE sessions with no completed review, ordered oldest
+→ newest. Then set the target:
+
+- If `review_target` is `auto` → target = the **head of the debt queue** (oldest
+  un-reviewed).
+- If `review_target` names a specific session but **older un-reviewed sessions
+  exist**, **retarget to the oldest un-reviewed one**, and say so plainly:
+  *"S0xx requested, but S0yy is un-reviewed and older — reviewing S0yy first;
+  debt queue: [S0yy, …]."* Record the originally-requested id in `RESUME STATE`.
+- Only honour the named-but-later target if the founder **explicitly** waives the
+  gate ("skip the gap, review S0xx now") — record the waiver in the report.
+- A partial/`CHECKPOINTED` review counts as **not done** — it stays at the head
+  of the queue until its report reaches `DONE`.
+
+State the full debt queue and the locked target before continuing. From here on,
+`[S0--]` means the **locked** target.
+
+### 1b · Ground truth for the locked target
 
 ```bash
 pwd && git rev-parse --show-toplevel        # must be ~/zuka
@@ -231,6 +268,9 @@ Write everything to `docs/session-reviews/[S0--]_review.md`:
       split into *harden-now* vs *innovate-when-ready*.
 - [ ] **ADRs this implies** — numbered proposals for anything constitutional.
 - [ ] **Coverage statement** — confirm every lens A–J was run (or justify N/A).
+- [ ] **Review-debt reconciliation** — confirm this target was the oldest
+      un-reviewed session (or record the founder's explicit gate waiver), and
+      list any remaining debt (oldest-first) for the next review to pick up.
 - [ ] `RESUME STATE` (§7) filled if the review is not finished in one sitting.
 
 Present the filled checklist. Do not claim done with unchecked boxes.
@@ -287,6 +327,7 @@ Findings:   <#CRIT / #HIGH / #MED / #LOW>  → docs/session-reviews/[S0--]_revie
 Prompt:     <hardened | ok as-is>
 Tooling:    <top optimization in one line>
 Next build: <candidate session id + slug, or "none">
+Debt:       <remaining un-reviewed sessions, oldest-first — or "none, caught up">
 Resume:     <none | docs/sessions/_REVIEW_RESUME.md if checkpointed>
 ```
 Then stop. Do not begin the build work you recommended.
@@ -298,7 +339,9 @@ Then stop. Do not begin the build work you recommended.
 ```yaml
 resume_state:
   review_id:        ""            # this review's R-id
-  target:           "[S0--]"
+  target:           "[S0--]"      # the LOCKED target (post-§1 debt gate)
+  requested_target: ""            # what was originally asked, if the debt gate retargeted
+  review_queue:     []            # remaining debt AFTER this target, oldest→newest
   report_path:      "docs/session-reviews/[S0--]_review.md"
   phase:            "not-started" # not-started | preflight | auditing | drafting | concluding
   lenses_done:      []            # e.g. [A, B, C] — which of §3 A–J are complete
