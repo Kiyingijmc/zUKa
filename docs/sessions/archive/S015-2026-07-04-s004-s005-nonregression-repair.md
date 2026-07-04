@@ -4,7 +4,7 @@ session_id:    "S015"
 date:          "2026-07-04"
 slug:          "s004-s005-nonregression-repair"
 parent_session: "S014"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "testing"           # test-suite integrity; no product/schema change
 touches_money: false
 touches_trust_or_identity: false   # test-fixture repair only — but s005 IS the trust
@@ -245,3 +245,119 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+---
+
+# S015 — RESULTS (appended at conclusion, 2026-07-04)
+
+## What actually drifted (wider than the prompt anticipated)
+
+The prompt framed the drift as "7-arg `create_gathering` + `ends_at`". Preflight
+ground-truth showed it was broader: **S005's auth-binding (`20260630160004`) had
+rebound all four mutating RPCs**, and `s004` — never touched since it was written
+pre-auth-binding — was incompatible on every RPC call, not just arg counts:
+
+- `create_gathering` — 6-arg → **7-arg** (`p_ends_at` inserted; impersonation-guarded).
+- `publish_gathering` / `go_live` — 2-arg → **1-arg** (actor derived from `auth.uid()`,
+  no organiser param).
+- `issue_ticket` — became the **deprecated `service_role` bypass path** (5-arg,
+  `p_bypass_payment`, owner left NULL; deprecated by `20260630180003`).
+- `s005` — exactly the anticipated two fixes: `ends_at` on the direct `gathering`
+  INSERT, and the 7-arg `create_gathering` at [17]. Every other call already matched.
+
+## How each suite was realigned + hardened
+
+- **s005** (edited in place): `+ends_at` on both rows of the direct INSERT; `+p_ends_at`
+  on `create_gathering` [17]; every `RAISE NOTICE '[FAIL]…'` → `RAISE EXCEPTION`. The
+  trust-non-exposure blocks [12]/[13]/[14] are **byte-identical in logic** (only the
+  failure mechanism changed). `WHEN OTHERS` removed from impersonation blocks
+  [15]/[16]/[17] (so a wrong rejection code hard-fails); venue-deny [11] uses a
+  `v_denied` flag so a success can't be masked by a catch-all. **21 `RAISE EXCEPTION`.**
+- **s004** (rewritten to the house convention): one `BEGIN … ROLLBACK`; an authenticated
+  organiser identity (JWT sub) + a second **intruder** identity for the 7.2 non-organiser
+  ownership test; 7-arg create / 1-arg publish+go_live / `service_role`-bypass issue;
+  every assertion inline hard-fail; all three MVP proofs + the state/ownership guards
+  preserved. **26 `RAISE EXCEPTION`.**
+
+## Proof of teeth (anti-vacuous)
+
+- s004: flip [4.1] go_live expectation → **exit 3**.
+- s005: flip live-path [1] → **exit 3**; **trust-exposure simulation** (inject
+  `GRANT SELECT` + a permissive RLS policy on `trust_profile`) → block [13] aborts
+  ("authenticated saw 1 trust_profile rows") → **exit 3**. Throwaway copies discarded;
+  committed files untouched.
+- Full **S004–S014 sweep**: all 11 suites exit 0. Asterisk gone.
+
+## Product bug discovered
+
+**None.** No RPC/RLS/migration/table defect surfaced during the repair. Zero product
+code touched (`git diff --stat` = the two test files only).
+
+## §4 · DEFINITION OF DONE
+
+- [x] **`s004` runs clean and passes** — 7-arg create + auth-bound RPCs; all assertions
+      + 3 MVP proofs green, exit 0.
+- [x] **`s005` runs clean and passes** — `ends_at` + 7-arg supplied; trust-non-exposure
+      preserved and now hard-fail; exit 0.
+- [x] **Both are hard-fail** — `grep -c 'RAISE EXCEPTION'`: s004=26, s005=21 (was 0/0);
+      broken assertion → non-zero exit, demonstrated + reverted.
+- [x] **Full S004–S014 non-regression green** — all exit 0; asterisk removed.
+- [x] **No product code touched** — git shows only the two test files; any product bug
+      would be reported, none found.
+- [x] Forward-only, committed with a clear message (no AI trailer).
+- [x] No locked-stack drift; no secrets. Bible Vol 11 / Vol 04 still accurate.
+
+## §4a · Standing DoD
+
+- [x] **Gates ran** — `zuka-tester`: **PASS** (faithful conversion, no masking, proofs +
+      guards exercised for the right reasons; 4 no-action notes). `zuka-security`: **PASS**
+      (trust invariant's proof strengthened, not softened; independently confirmed
+      `reliability NOT NULL DEFAULT 0` makes [14] catch column exposure).
+- [x] **Tests enforce, not narrate** — the load-bearing half: both suites `RAISE
+      EXCEPTION` on regression, proven non-zero-exit.
+- [x] **Trust-state non-exposure preserved** — [12]/[13]/[14] intact and now enforcing;
+      no raw dimension became client-readable (R005-F1 closed with teeth).
+- [x] **Anon surface / Money / PII** — N/A (test-only; no new surface, funds, events).
+
+## Honest residuals (correctly scoped out)
+
+1. **s008 / s009 remain green-but-NOTICE-only** — the last of the chain-wide
+   R005-F1 → R010-F1 NOTICE-only debt. Out of scope this session (s004/s005 only);
+   promoted to the **S016** candidate.
+2. **s006 residual NOTICE-only asserts** — partial back-port (6 exceptions) from S013;
+   still the codebase-wide convention item, not this task.
+3. **R015 owed** — a light R-series review of this test-only, product-untouched
+   hardening.
+
+**Founder method note (consistent):** conclusion confirmed by source review (working
+tree = two test files; hard-fail counts; byte-identical trust SELECTs). Founder did not
+execute the 11 suites locally (WSL2 DB); the anti-vacuous proof is the deliberate
+break → exit 3 → revert, which is the substance.
+
+---
+
+## §7 · HAND-OFF
+
+```
+SESSION S015 — DONE
+Did:        Repaired + hardened the two oldest verification suites. Realigned s004
+            (full rewrite to the auth-bound RPC surface: authenticated organiser +
+            intruder identities, 7-arg create / 1-arg publish+go_live / service_role
+            bypass issue) and s005 (ends_at + 7-arg create_gathering) to the live
+            schema, and converted BOTH from NOTICE-only to hard-fail. Full S004–S014
+            sweep now green; R005-F1 (trust-non-exposure NOTICE-only) closed with teeth.
+Changed:    supabase/tests/s004_go_live_slice_verify.sql (rewritten, 26 RAISE EXCEPTION)
+            supabase/tests/s005_rls_verification.sql      (realigned+hardened, 21)
+            (no product code — test-only)
+Next:       SESSION S016 — "s008-s009-hardfail-backport"  → open docs/sessions/NEXT.md
+            (founder may redirect before running to: Vendor Session B [unblocked],
+             the tx_ref payments index [R007-F2], or the Cloudflare edge rate-limit
+             on /rpc/discovery_feed* [S014 discovery]; feed-build once the design lands)
+Audit:      docs/sessions/_INDEX.md updated (S015 row + backlog tick + R015 owed)
+Watch-outs: s004's cleanup posture changed from persistent-sentinels+DELETE to
+            BEGIN..ROLLBACK — its fixtures no longer persist (an old committed
+            'zzz-s004-test-venue' venue row remains from the pre-rewrite revision;
+            harmless, new suite uses 'zzz-s004-verify-venue'). s008/s009 are the last
+            NOTICE-only suites; s006 still has residual NOTICE-only asserts. R015 owed.
+```

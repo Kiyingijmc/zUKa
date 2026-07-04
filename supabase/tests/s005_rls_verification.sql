@@ -66,17 +66,21 @@ VALUES
     ('33333333-3333-3333-3333-333333333333', 'Test Venue',     'test-venue-s005',     true),
     ('44444444-4444-4444-4444-444444444444', 'Inactive Venue', 'inactive-venue-s005', false);
 
+-- ends_at is NOT NULL since S011 (20260702120001) — supplied here so this
+-- direct INSERT stays aligned with the live schema.
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
 VALUES
     ('55555555-5555-5555-5555-555555555555',
      '33333333-3333-3333-3333-333333333333',
      '11111111-1111-1111-1111-111111111111',
-     'Draft Gathering S005', now() + interval '7 days', 'DRAFT', false, 'physical', 'concert'),
+     'Draft Gathering S005', now() + interval '7 days', now() + interval '7 days' + interval '4 hours',
+     'DRAFT', false, 'physical', 'concert'),
     ('66666666-6666-6666-6666-666666666666',
      '33333333-3333-3333-3333-333333333333',
      '11111111-1111-1111-1111-111111111111',
-     'Published Gathering S005', now() + interval '3 days', 'PUBLISHED', true, 'physical', 'concert');
+     'Published Gathering S005', now() + interval '3 days', now() + interval '3 days' + interval '4 hours',
+     'PUBLISHED', true, 'physical', 'concert');
 
 INSERT INTO public.ticket
     (id, gathering_id, owner_id, original_purchaser_id, ticket_type, status, provenance_origin, price_ugx)
@@ -109,7 +113,7 @@ BEGIN
     IF v_person = 2 AND v_venue = 2 AND v_gath = 2 AND v_ticket = 1 AND v_trust = 1 THEN
         RAISE NOTICE '[SETUP] OK — 2 persons, 2 venues, 2 gatherings, 1 ticket, 1 trust_profile';
     ELSE
-        RAISE NOTICE '[SETUP][FAIL] person=% venue=% gathering=% ticket=% trust=%',
+        RAISE EXCEPTION '[SETUP][FAIL] person=% venue=% gathering=% ticket=% trust=%',
             v_person, v_venue, v_gath, v_ticket, v_trust;
     END IF;
 END $$;
@@ -130,7 +134,7 @@ BEGIN
     IF v_count = 1 THEN
         RAISE NOTICE '[PASS] authenticated person_a can SELECT own row';
     ELSE
-        RAISE NOTICE '[FAIL] authenticated person_a own row: expected 1, got %', v_count;
+        RAISE EXCEPTION '[FAIL] authenticated person_a own row: expected 1, got %', v_count;
     END IF;
 END $$;
 
@@ -146,7 +150,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] authenticated person_a sees 0 rows for person_b (RLS hides)';
     ELSE
-        RAISE NOTICE '[FAIL] authenticated person_a saw person_b: expected 0, got %', v_count;
+        RAISE EXCEPTION '[FAIL] authenticated person_a saw person_b: expected 0, got %', v_count;
     END IF;
 END $$;
 
@@ -161,7 +165,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] anon sees 0 rows from person (RLS default-deny)';
     ELSE
-        RAISE NOTICE '[FAIL] anon saw % person rows', v_count;
+        RAISE EXCEPTION '[FAIL] anon saw % person rows', v_count;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS] anon denied on person (REVOKE ALL — no grant, non-exposure)';
@@ -180,10 +184,8 @@ BEGIN
     IF v_count = 1 THEN
         RAISE NOTICE '[PASS] authenticated person_a updated display_name on own row';
     ELSE
-        RAISE NOTICE '[FAIL] person_a own UPDATE affected % rows (expected 1)', v_count;
+        RAISE EXCEPTION '[FAIL] person_a own UPDATE affected % rows (expected 1)', v_count;
     END IF;
-EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL] person_a own UPDATE raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- [5] authenticated person_a UPDATE on person_b's row affects 0 rows
@@ -199,7 +201,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] authenticated person_a UPDATE on person_b affected 0 rows (RLS blocks)';
     ELSE
-        RAISE NOTICE '[FAIL] person_a UPDATE on person_b affected % rows (expected 0)', v_count;
+        RAISE EXCEPTION '[FAIL] person_a UPDATE on person_b affected % rows (expected 0)', v_count;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS] authenticated person_a UPDATE on person_b denied (RLS/grant blocks)';
@@ -221,7 +223,7 @@ BEGIN
     IF v_count = 1 THEN
         RAISE NOTICE '[PASS] authenticated person_a can SELECT own ticket';
     ELSE
-        RAISE NOTICE '[FAIL] person_a own ticket: expected 1, got %', v_count;
+        RAISE EXCEPTION '[FAIL] person_a own ticket: expected 1, got %', v_count;
     END IF;
 END $$;
 
@@ -236,7 +238,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] authenticated person_b sees 0 tickets (owns none)';
     ELSE
-        RAISE NOTICE '[FAIL] person_b saw % tickets (expected 0)', v_count;
+        RAISE EXCEPTION '[FAIL] person_b saw % tickets (expected 0)', v_count;
     END IF;
 END $$;
 
@@ -256,7 +258,7 @@ BEGIN
     IF v_count = 1 THEN
         RAISE NOTICE '[PASS] anon sees active venue (is_active=true)';
     ELSE
-        RAISE NOTICE '[FAIL] anon active venue: expected 1, got %', v_count;
+        RAISE EXCEPTION '[FAIL] anon active venue: expected 1, got %', v_count;
     END IF;
 END $$;
 
@@ -272,7 +274,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] anon does NOT see inactive venue (is_active=false)';
     ELSE
-        RAISE NOTICE '[FAIL] anon saw inactive venue: expected 0, got %', v_count;
+        RAISE EXCEPTION '[FAIL] anon saw inactive venue: expected 0, got %', v_count;
     END IF;
 END $$;
 
@@ -288,7 +290,7 @@ BEGIN
     IF v_count = 1 THEN
         RAISE NOTICE '[PASS] authenticated sees active venue';
     ELSE
-        RAISE NOTICE '[FAIL] authenticated active venue: expected 1, got %', v_count;
+        RAISE EXCEPTION '[FAIL] authenticated active venue: expected 1, got %', v_count;
     END IF;
 END $$;
 
@@ -297,15 +299,19 @@ RESET ROLE;
 SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 SET LOCAL ROLE authenticated;
 DO $$
+DECLARE v_denied BOOLEAN := false;
 BEGIN
-    INSERT INTO public.venue (name, slug, is_active)
-        VALUES ('Rogue Venue', 'rogue-venue-s005', true);
-    RAISE NOTICE '[FAIL] authenticated INSERT on venue SUCCEEDED (should be denied)';
-EXCEPTION
-    WHEN insufficient_privilege THEN
-        RAISE NOTICE '[PASS] authenticated cannot INSERT venue (permission denied)';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[PASS] authenticated cannot INSERT venue (blocked: % %)', SQLSTATE, SQLERRM;
+    BEGIN
+        INSERT INTO public.venue (name, slug, is_active)
+            VALUES ('Rogue Venue', 'rogue-venue-s005', true);
+    EXCEPTION WHEN OTHERS THEN
+        v_denied := true;   -- any block (RLS policy or missing grant) is a valid denial
+    END;
+    IF v_denied THEN
+        RAISE NOTICE '[PASS] authenticated cannot INSERT venue (denied)';
+    ELSE
+        RAISE EXCEPTION '[FAIL] authenticated INSERT on venue SUCCEEDED (should be denied)';
+    END IF;
 END $$;
 
 -- =====================================================================
@@ -323,7 +329,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] anon sees 0 trust_profile rows (default-deny RLS)';
     ELSE
-        RAISE NOTICE '[FAIL] anon saw % trust_profile rows', v_count;
+        RAISE EXCEPTION '[FAIL] anon saw % trust_profile rows', v_count;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS] anon denied on trust_profile (REVOKE ALL — non-exposure enforced)';
@@ -340,7 +346,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS] authenticated sees 0 trust_profile rows (default-deny RLS)';
     ELSE
-        RAISE NOTICE '[FAIL] authenticated saw % trust_profile rows', v_count;
+        RAISE EXCEPTION '[FAIL] authenticated saw % trust_profile rows', v_count;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS] authenticated denied on trust_profile (REVOKE ALL — non-exposure enforced)';
@@ -357,7 +363,7 @@ BEGIN
     IF v_val IS NULL THEN
         RAISE NOTICE '[PASS] authenticated SELECT reliability returned no row (non-exposure)';
     ELSE
-        RAISE NOTICE '[FAIL] authenticated READ raw trust dimension reliability=% (INVARIANT BREACH)', v_val;
+        RAISE EXCEPTION '[FAIL] authenticated READ raw trust dimension reliability=% (INVARIANT BREACH)', v_val;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS] authenticated denied reading reliability (no column grant — non-exposure)';
@@ -374,15 +380,18 @@ SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     PERFORM public.publish_gathering('55555555-5555-5555-5555-555555555555');
-    RAISE NOTICE '[FAIL] publish_gathering by non-organiser SUCCEEDED (impersonation not blocked)';
+    RAISE EXCEPTION '[FAIL] publish_gathering by non-organiser SUCCEEDED (impersonation not blocked)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS] publish_gathering by person_b on person_a gathering raised insufficient_privilege';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL] publish_gathering raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates -> hard-fail (wrong rejection mechanism is a regression)
 END $$;
 
 -- [16] issue_ticket with no auth (anon, no jwt sub) -> insufficient_privilege
+-- NOTE: since S007 REVOKE'd the deprecated issue_ticket from anon/authenticated,
+-- the rejection now comes from grant-denial (anon lacks EXECUTE -> 42501) rather
+-- than the in-body auth.uid() IS NULL guard. Same errcode, same intent, arguably
+-- stronger: anon can't even enter the function body.
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub', NULL, true);
 SET LOCAL ROLE anon;
@@ -390,12 +399,11 @@ DO $$
 BEGIN
     PERFORM * FROM public.issue_ticket(
         '66666666-6666-6666-6666-666666666666', 'standard', 0::bigint, 'purchase');
-    RAISE NOTICE '[FAIL] issue_ticket with no auth SUCCEEDED (should be denied)';
+    RAISE EXCEPTION '[FAIL] issue_ticket with no auth SUCCEEDED (should be denied)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS] issue_ticket with no auth raised insufficient_privilege';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL] issue_ticket raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates -> hard-fail (wrong rejection mechanism is a regression)
 END $$;
 
 -- [17] create_gathering as person_b with p_organiser_id = person_a -> insufficient_privilege
@@ -409,14 +417,14 @@ BEGIN
         '33333333-3333-3333-3333-333333333333',
         'Impersonated Gathering',
         now() + interval '5 days',
+        now() + interval '5 days' + interval '4 hours',   -- p_ends_at (7-arg signature since S011)
         'concert',
         'physical');
-    RAISE NOTICE '[FAIL] create_gathering impersonation SUCCEEDED (should be denied)';
+    RAISE EXCEPTION '[FAIL] create_gathering impersonation SUCCEEDED (should be denied)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS] create_gathering by person_b as person_a raised insufficient_privilege';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL] create_gathering raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates -> hard-fail (wrong rejection mechanism is a regression)
 END $$;
 
 -- =====================================================================
@@ -434,10 +442,10 @@ BEGIN
     IF v_count >= 1 THEN
         RAISE NOTICE '[PASS] discovery_feed() returns % row(s) for anon role', v_count;
     ELSE
-        RAISE NOTICE '[FAIL] discovery_feed() returned % rows for anon (expected >= 1)', v_count;
+        RAISE EXCEPTION '[FAIL] discovery_feed() returned % rows for anon (expected >= 1)', v_count;
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL] discovery_feed() raised for anon: % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL] discovery_feed() raised for anon: % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- [19] discovery_feed() returns results without auth context (no jwt sub)
@@ -453,7 +461,7 @@ BEGIN
     IF v_uid IS NULL AND v_count = 1 THEN
         RAISE NOTICE '[PASS] discovery_feed() serves PUBLISHED gathering with NO auth (auth.uid() is NULL)';
     ELSE
-        RAISE NOTICE '[FAIL] discovery_feed() no-auth: auth.uid()=% published-visible=%', v_uid, v_count;
+        RAISE EXCEPTION '[FAIL] discovery_feed() no-auth: auth.uid()=% published-visible=%', v_uid, v_count;
     END IF;
 END $$;
 
