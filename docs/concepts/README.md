@@ -34,6 +34,7 @@ Bible (Vol 04/14/…)  only the governed result enters the Bible
 | In-Event Vendor Marketplace | Proposed | Attendance-gated, event-scoped vendor listings + ordering, activated by the entrance scan |
 | Table Delivery | Deferred | Order-to-seat fulfilment — blocked on Phase-2 ordering + a table/seat-location concept (see vendor marketplace Ch 11) |
 | Poster Acquisition Engine | Proposed | Printable QR poster: user check-in + non-user read-only web preview + attributed installs + organiser credit/status. Owns the shared poster/presence mechanic. |
+| Venue Knowledge Graph | Proposed — **Parked** | Canonical multi-source venue graph + owner claiming, reframed from a "Place OS / Volume XXXVI" proposal. Two layers: a live Discovery Layer (Google/OSM never persisted) + an owned Participation Graph (steward + first-party data only). Extends `venue` (Vol 04 Ch2); **references Signal Gatherings** for the provenance/claim-graduation model. Editor vs Steward-Commerce claim split; dedup gated on a labelled corpus; intelligence DRL-gated. From the 2026-07-05 nine-agent brainstorm. |
 
 ### Infrastructure & compliance concepts
 | Concept | Status | Summary |
