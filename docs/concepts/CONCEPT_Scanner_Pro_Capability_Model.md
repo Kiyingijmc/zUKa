@@ -162,6 +162,49 @@ DORMANT: the full "infinite capabilities" intelligence, cross-gathering capabili
 
 ---
 
+## 9. PIN-attempt throttle — key blast-radius & the Phase-3 per-gate key
+
+> **Status:** Building (the shared throttle shipped in S013). **Provenance:**
+> review **R013** auditing session **S013** (`offline-scanner-security-hardening`),
+> 2026-07-04; evidence `20260704100002_pin_hardening_functions.sql:184`,
+> `20260704100000_pin_throttle_primitive.sql`. Subordinate to ZukaBibleV4 (Vol 14
+> Ch 6/8); a proposal, not law — graduates via `zuka-reality-checker` + ADR.
+
+S013 added a shared PIN-attempt throttle (S010 advisory-lock + windowed-COUNT
+pattern) to the three PIN-gated anon RPCs. A throttle "with teeth" must block PIN
+*evaluation* during a lockout window (otherwise a lucky correct guess inside the
+window still succeeds), so the legitimate operator's correct PIN is denied while
+locked. That is inherent — the design variable that matters is the **throttle
+key's blast radius**: *when this key locks, who else is denied?*
+
+```
+RPC                         throttle key   blast radius when locked        anon-triggerable?
+download_scanner_manifest   session_id     one scanner device/session      NO  (session_id = 122-bit UUID, never exposed to anon)
+sync_offline_scans          session_id     one scanner device/session      NO  (same)
+check_in_ticket             gathering_id   the WHOLE gathering, all gates   YES (gathering_id is public; needs one live ISSUED token)
+```
+
+The session-keyed RPCs are correctly scoped. `check_in_ticket` cannot resolve a
+session before the PIN, so it keys on the public `gathering_id` — meaning any
+holder of one live ISSUED token can lock the whole gathering's **online** check-in
+into rolling windows (R013-F1). Severity is capped because **offline manifest
+scanning does not call `check_in_ticket`** — a pre-downloaded scanner keeps
+admitting offline (the designed Africa-first resilience) — and the lock
+auto-clears.
+
+**Design guidance for this capability layer:**
+- Prefer the **narrowest key the call can resolve**; state each key's blast radius
+  explicitly when adding a throttle.
+- For online check-in at MVP: keep the shared throttle but set a **high N** and
+  document the brute-force math (the 6-digit PIN sits behind a live 122-bit token).
+- **Phase-3 improvement:** when Offline Phase 3 introduces `gate_id`/operator
+  binding, re-key the check-in throttle on `(gathering_id, gate_id)` (or the
+  resolved operator session) so the door-DoS blast radius collapses to one device.
+  The narrower key becomes available exactly when that phase lands — this is the
+  throttle's natural Phase-3 follow-up, not a new mechanic.
+
+---
+
 > **Scanner Pro: One Capability-Gated Scanner — Concept (Tier 2)**
 > One scanner, capabilities granted by context, delegated cleanly, expiring on
 > their own. Additive to V4's secure scanner — the "what may this scan do?" layer.
