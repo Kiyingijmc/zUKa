@@ -121,6 +121,21 @@ ls docs/sessions/ >/dev/null 2>&1 || mkdir -p docs/sessions/archive
 ls docs/sessions/_INDEX.md >/dev/null 2>&1 && echo "index OK" || echo "index MISSING — will create"
 ```
 
+### 1e · Database reachable (ONLY if this task runs SQL / touches the DB)
+A task that runs a suite or applies a migration must first prove the local
+Postgres is **up and reachable** — otherwise a connection failure looks identical
+to a suite/migration failure and you can waste a cycle "fixing" green code. Probe
+first, and gate every psql run on it (R017-F2):
+```bash
+# WSL2: use psql directly (the supabase CLI shim may be broken on this machine).
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c 'SELECT 1' \
+  >/dev/null 2>&1 && echo "DB reachable" \
+  || { echo "DB DOWN/unreachable — start local PG before any suite/migration; a non-zero exit below is the DB, NOT your code"; exit 1; }
+```
+- A **non-zero exit from a suite/migration on an unreachable DB is a DB problem,
+  not a test/code regression** — never diagnose it as the latter. Skip this
+  subsection only for tasks that touch no SQL at all (e.g. pure docs/repo-init).
+
 Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ---
@@ -193,6 +208,11 @@ The task is done only when every box is genuinely checkable:
       regression — never a one-time manual pass, never `RAISE NOTICE`. If I fixed a
       systemic test weakness, I **back-ported it** to the existing foundational tests
       or logged the back-port as explicit debt (don't leave the oldest tests behind).
+      > Chain-sweep note (R017-F1): the committed suite **files** are `s004`–`s0NN`,
+      > **one per feature session, not per S-number** — repair/hardening sessions
+      > (e.g. S015–S017) modify existing suites and add **no new file**. So a
+      > "full S004–S0NN non-regression sweep" means running those N suite files, not
+      > hunting for one file per session id; state the file count, not the S-range.
 - [ ] **Privileged functions are locked.** Every **new `SECURITY DEFINER` function
       `REVOKE EXECUTE … FROM PUBLIC`** (Postgres grants EXECUTE to PUBLIC by default),
       names `PUBLIC` in the REVOKE, binds identity to `auth.uid()` (not `current_user`),
