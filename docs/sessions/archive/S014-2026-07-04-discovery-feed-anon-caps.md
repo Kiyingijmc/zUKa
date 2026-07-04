@@ -4,7 +4,7 @@ session_id:    "S014"
 date:          "2026-07-04"
 slug:          "discovery-feed-anon-caps"
 parent_session: "S013"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "discovery"          # anon read surface (event_discovery)
 touches_money: false
 touches_trust_or_identity: false    # public discovery data only; no trust/identity path
@@ -220,3 +220,102 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+
+## ✅ COMPLETION RECORD (appended at conclusion gate — founder confirmed 2026-07-04)
+
+**Delivered:** one forward-only migration + a 12-assertion hard-fail suite that
+bound the two zero-login anon discovery RPCs against DoS / full-catalogue scrape.
+
+**Files:**
+- `supabase/migrations/20260704110000_discovery_feed_anon_caps.sql` (new)
+- `supabase/tests/s014_discovery_feed_anon_caps.sql` (new)
+
+**Caps chosen (defended):**
+- `p_limit_n` clamped to **[1, 50]** in BOTH `discovery_feed` and
+  `discovery_feed_nearby` via `GREATEST(1, LEAST(COALESCE(p_limit_n, 20), 50))`.
+  Default first screen stays 20 (2.5× headroom for scroll); ≤50 rows ≈ ~20KB JSON,
+  inside the ≤3s-on-3G / 2GB-Android budget; 50 is 2.5× above Vol-15's ">=20
+  concurrent discoverable" scale trigger. The `COALESCE` closes the explicit-`NULL`
+  → `LIMIT NULL` → whole-table hole the plain `INT DEFAULT 20` missed.
+- `discovery_feed_nearby.live_now` and `.digital_only` each get a fixed
+  **LIMIT 50** (were previously UNBOUNDED); `ranked` clamped like the row cap.
+- `p_offset_n` floored at 0 (kills the negative-offset SQL error).
+- Grant footer tightened: `REVOKE ALL … FROM PUBLIC` + `GRANT EXECUTE … TO anon,
+  authenticated` (auto-grant trap); anon+authenticated+service_role retain EXECUTE.
+
+### §4 · Definition of Done — filled
+
+- [x] **`p_limit_n` clamped** to justified max (50) in both feeds; huge→50,
+      zero/negative→1, explicit-NULL→20 — hard-fail tests [1][2][3][6][11].
+- [x] **Every `discovery_feed_nearby` section bounded** — live_now ≤50 [7],
+      ranked ≤50 [6], digital_only ≤50 [8]; caps stated; proven vs 60 seeded rows each.
+- [x] **Zero-login discovery non-regression** — default anon call returns the 20-row
+      first screen; below-cap 30 honoured; nearby geo call bounded+non-empty — [5][9][10].
+- [x] **Full S006–S013 non-regression green + new S014 (12/12)** — S006-S013 all pass
+      (S008 exercises discovery directly). *(S004/S005 fail on pre-existing schema drift —
+      `create_gathering` re-signature + `gathering.ends_at` NOT NULL, both from S011 —
+      unrelated to S014 and outside the stated window; logged as the S015 candidate.)*
+- [x] **Forward-only migration** — one new `CREATE OR REPLACE` file; shipped migrations untouched.
+- [x] **No out-of-scope files modified** — only the new migration + new test.
+- [x] **No locked-stack drift; no secrets; ADR-021 check-in NO-CACHE untouched** —
+      pure Postgres/PostGIS; Rule 1 discovery path only.
+- [x] **Vol 15 still accurate** — no row-limit posture stated there; no discrepancy.
+
+### §4a · Standing surface guards
+
+- [x] **Gates ran** — `zuka-backend`: **PASS** (CREATE OR REPLACE safe; nearby body
+      preserved except the 3 intended deltas; inner ORDER-BY ambiguity cleared — bare
+      alias resolves to output column, proven by the clean run). `zuka-security`:
+      **PASS** (every anon return path bounded; COALESCE closes the LIMIT NULL hole; no
+      Critical/High; LOW residuals below). `zuka-tester`: **PASS** (all DoD claims
+      hard-fail-enforced, non-vacuous vs 60/180-row seeds, clean ROLLBACK).
+- [x] **Tests enforce, not narrate** — every cap is a committed `RAISE EXCEPTION`;
+      an uncapped function returns 60/180 and visibly fails.
+- [x] **Anon surface bounded & defended** — THE task: row cap 50 + per-section caps 50
+      on both zero-login feeds; caps stated and payload-budget-defended.
+- [x] **Privileged functions locked** — REVOKE PUBLIC + explicit GRANT; PUBLIC grant
+      removed; anon+authenticated+service_role retain EXECUTE (test [12]).
+- [x] **Money settles cleanly** — N/A. **No raw PII in immutable store** — N/A
+      (read-only; no events emitted; ADR-015 untouched).
+
+**Gate-driven additions folded in-session:** tests [11] (nearby NULL/0/negative clamp
+parity — the one spot a copy-paste divergence could hide) and [12] (service_role grant
+retained after REVOKE PUBLIC) — both flagged by security+tester, now green.
+
+### Honest residuals (real, correctly deferred — NOT blockers)
+
+1. **Offset-based deep-pagination scrape** — the per-call caps bound payload/DoS but an
+   attacker can still walk the catalogue via sequential `p_offset_n`. The complement is a
+   Cloudflare per-IP/Person rate limit on `/rpc/discovery_feed*` (edge/infra, out of DB
+   scope; ADR-021 is still PROPOSED / pre-production). The per-call cap is a real win —
+   just not full scrape protection on its own. → backlog.
+2. **S004/S005 non-regression still red** — pre-existing S011 `ends_at`/`create_gathering`
+   drift, unchanged by S014, so "non-regression green" keeps its asterisk. → **S015 candidate.**
+
+**Founder method note (same as S013):** source-of-truth verification (migration + tests
+are the truth). Founder did not run the suite against a live DB and cannot independently
+confirm the subagent gates fired — but the security-relevant properties (every anon return
+path bounded; grants) are directly test-proven, which is the substance.
+
+---
+
+## 7 · HAND-OFF
+
+```
+SESSION S014 — DONE
+Did:        Bounded both zero-login anon discovery RPCs — p_limit_n clamped to [1,50]
+            (COALESCE closes the NULL→whole-table hole) + fixed LIMIT 50 on the
+            previously-unbounded live_now/digital_only sections; grant footer tightened.
+Changed:    supabase/migrations/20260704110000_discovery_feed_anon_caps.sql (new)
+            supabase/tests/s014_discovery_feed_anon_caps.sql (new, 12 hard asserts)
+Next:       SESSION S015 — "s004-s005-nonregression-repair"  → open docs/sessions/NEXT.md
+            (founder may redirect before running to: Vendor Session B [unblocked],
+             or the tx_ref payments index [R007-F2])
+Audit:      docs/sessions/_INDEX.md updated
+Watch-outs: Per-call caps ≠ scrape protection — the offset/deep-pagination vector still
+            needs a Cloudflare edge rate-limit on /rpc/discovery_feed* (out of scope here).
+            Caps are uniform 50; if real payloads push the 3G budget, tightening the
+            section caps is a trivial forward migration. R014 (review of S014) owed.
+```
