@@ -107,9 +107,13 @@ Compute **review debt** = DONE sessions with no completed review, ordered oldest
 State the full debt queue and the locked target before continuing. From here on,
 `[S0--]` means the **locked** target.
 
-> **Chain state (as of 2026-07-03, verify — don't trust):** R001–R011 reviewed
-> every DONE build session **S001–S011 in order**; review debt was **CLEAR**. The
-> next head is **S012** (`offline-scanner-foundation`) once it reaches DONE (→ R012).
+> **Chain state (as of 2026-07-04, verify — don't trust):** R001–R012 reviewed
+> every DONE build session **S001–S012 in order**; review debt is **CLEAR**. The
+> next head is **S013** (`offline-scanner-security-hardening`, in progress) once it
+> reaches DONE (→ R013). Standing open items for the next review to carry (from
+> R011's cross-cutting summary + R012): R006-F1/R012-F2 PIN brute-force (→ being
+> closed in S013), R007-F1 ticket settlement (ADR-026, PROPOSED/uncommitted), the
+> foundational NOTICE-only tests (s005/6/8/9), and R012-F1 scanned_at clamp (→ S013).
 > Re-run the grep above rather than trusting this note — it is a pointer, not truth.
 
 ### 1b · Ground truth for the locked target
