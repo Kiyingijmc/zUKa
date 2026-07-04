@@ -151,7 +151,7 @@ BEGIN
     IF v_persons = 2 AND v_gatherings = 3 AND v_tickets = 4 THEN
         RAISE NOTICE '[SETUP] OK — 2 persons, 3 gatherings, 4 tickets';
     ELSE
-        RAISE NOTICE '[SETUP][FAIL] persons=% gatherings=% tickets=%',
+        RAISE EXCEPTION '[SETUP][FAIL] persons=% gatherings=% tickets=%',
             v_persons, v_gatherings, v_tickets;
     END IF;
 END $$;
@@ -174,7 +174,7 @@ BEGIN
     IF v_session_id IS NOT NULL THEN
         RAISE NOTICE '[PASS][1] create_scanner_session returned session_id %', v_session_id;
     ELSE
-        RAISE NOTICE '[FAIL][1] create_scanner_session returned NULL';
+        RAISE EXCEPTION '[FAIL][1] create_scanner_session returned NULL';
     END IF;
 END $$;
 
@@ -195,7 +195,7 @@ BEGIN
     IF v_sessions = 1 AND v_events = 1 THEN
         RAISE NOTICE '[PASS][1b] scanner_session row exists; ScannerSessionCreated event appended';
     ELSE
-        RAISE NOTICE '[FAIL][1b] sessions=% events=% (expected 1 each)', v_sessions, v_events;
+        RAISE EXCEPTION '[FAIL][1b] sessions=% events=% (expected 1 each)', v_sessions, v_events;
     END IF;
 END $$;
 
@@ -227,7 +227,7 @@ BEGIN
     THEN
         RAISE NOTICE '[PASS][2] check_in_ticket returned correct ticket_id/person_id/gathering_id';
     ELSE
-        RAISE NOTICE '[FAIL][2] check_in_ticket returned ticket=% person=% gathering=%',
+        RAISE EXCEPTION '[FAIL][2] check_in_ticket returned ticket=% person=% gathering=%',
             v_ticket_id, v_person_id, v_gathering_id;
     END IF;
 END $$;
@@ -248,7 +248,7 @@ BEGIN
     IF v_status = 'CHECKED_IN' AND v_checkedin_events = 1 AND v_seed_events = 1 THEN
         RAISE NOTICE '[PASS][2b] ticket status=CHECKED_IN; TicketCheckedIn=1; AttendanceSeedRecord=1';
     ELSE
-        RAISE NOTICE '[FAIL][2b] status=% TicketCheckedIn=% AttendanceSeedRecord=%',
+        RAISE EXCEPTION '[FAIL][2b] status=% TicketCheckedIn=% AttendanceSeedRecord=%',
             v_status, v_checkedin_events, v_seed_events;
     END IF;
 END $$;
@@ -316,12 +316,13 @@ BEGIN
         'ffffffff-ffff-ffff-ffff-ffffffffffff',
         '123456'
     );
-    RAISE NOTICE '[FAIL][4] expired QR check-in SUCCEEDED (should have raised check_violation)';
+    RAISE EXCEPTION '[FAIL][4] expired QR check-in SUCCEEDED (should have raised check_violation)';
 EXCEPTION
     WHEN check_violation THEN
         RAISE NOTICE '[PASS][4] expired QR token raised check_violation as expected';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][4] expired QR raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- check_violation, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -378,7 +379,7 @@ BEGIN
     IF v_sb IS NOT NULL THEN
         RAISE NOTICE '[SETUP][6] scanner_session for gathering_b created: %', v_sb;
     ELSE
-        RAISE NOTICE '[SETUP][6][FAIL] create_scanner_session for gathering_b returned NULL';
+        RAISE EXCEPTION '[SETUP][6][FAIL] create_scanner_session for gathering_b returned NULL';
     END IF;
 END $$;
 
@@ -419,7 +420,7 @@ BEGIN
     IF v_uid IS NULL AND v_ticket_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc' THEN
         RAISE NOTICE '[PASS][7] check_in_ticket callable by anon with no JWT (auth.uid()=NULL ✓)';
     ELSE
-        RAISE NOTICE '[FAIL][7] auth.uid()=% ticket_id=%', v_uid, v_ticket_id;
+        RAISE EXCEPTION '[FAIL][7] auth.uid()=% ticket_id=%', v_uid, v_ticket_id;
     END IF;
 END $$;
 
@@ -438,12 +439,13 @@ BEGIN
         '44444444-4444-4444-4444-444444444444',  -- gathering_a (organiser=person_a)
         '111111'
     );
-    RAISE NOTICE '[FAIL][8] non-organiser create_scanner_session SUCCEEDED (impersonation not blocked)';
+    RAISE EXCEPTION '[FAIL][8] non-organiser create_scanner_session SUCCEEDED (impersonation not blocked)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][8] non-organiser create_scanner_session raised insufficient_privilege';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][8] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -460,7 +462,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS][9] anon sees 0 rows from scanner_session (REVOKE ALL + default-deny RLS)';
     ELSE
-        RAISE NOTICE '[FAIL][9] anon saw % scanner_session rows (expected 0)', v_count;
+        RAISE EXCEPTION '[FAIL][9] anon saw % scanner_session rows (expected 0)', v_count;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS][9] anon denied on scanner_session (REVOKE ALL — non-exposure enforced)';
@@ -482,7 +484,7 @@ BEGIN
     IF v_count = 0 THEN
         RAISE NOTICE '[PASS][10] authenticated non-owner sees 0 scanner_session rows (RLS / REVOKE)';
     ELSE
-        RAISE NOTICE '[FAIL][10] authenticated non-owner saw % rows (expected 0)', v_count;
+        RAISE EXCEPTION '[FAIL][10] authenticated non-owner saw % rows (expected 0)', v_count;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS][10] authenticated non-owner denied on scanner_session (REVOKE ALL)';
@@ -502,10 +504,10 @@ BEGIN
     IF v_count >= 1 THEN
         RAISE NOTICE '[PASS][11] discovery_feed() returns % row(s) for anon (MVP Proof 2 ✓)', v_count;
     ELSE
-        RAISE NOTICE '[FAIL][11] discovery_feed() returned % rows for anon (expected >= 1)', v_count;
+        RAISE EXCEPTION '[FAIL][11] discovery_feed() returned % rows for anon (expected >= 1)', v_count;
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][11] discovery_feed() raised for anon: % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][11] discovery_feed() raised for anon: % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
@@ -554,10 +556,10 @@ BEGIN
     IF v_gid IS NOT NULL THEN
         RAISE NOTICE '[PASS][12a] publish_gathering succeeded → %', v_gid;
     ELSE
-        RAISE NOTICE '[FAIL][12a] publish_gathering returned NULL';
+        RAISE EXCEPTION '[FAIL][12a] publish_gathering returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12a] publish_gathering raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][12a] publish_gathering raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- Go Live (MVP Proof 1 — 60-second Go Live)
@@ -571,10 +573,10 @@ BEGIN
     IF v_gid IS NOT NULL THEN
         RAISE NOTICE '[PASS][12b] go_live succeeded → status=LIVE (MVP Proof 1 ✓)';
     ELSE
-        RAISE NOTICE '[FAIL][12b] go_live returned NULL';
+        RAISE EXCEPTION '[FAIL][12b] go_live returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12b] go_live raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][12b] go_live raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- Issue ticket (MVP Proof 3 — 3-tap ticket)
@@ -601,10 +603,10 @@ BEGIN
         PERFORM set_config('s006_test.e2e_ticket_id', v_tid::text, true);
         PERFORM set_config('s006_test.e2e_tx_ref', v_txref, true);
     ELSE
-        RAISE NOTICE '[FAIL][12c] initiate_ticket_purchase returned NULL ticket_id or tx_ref';
+        RAISE EXCEPTION '[FAIL][12c] initiate_ticket_purchase returned NULL ticket_id or tx_ref';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12c] initiate_ticket_purchase raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][12c] initiate_ticket_purchase raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- Simulate the Flutterwave webhook confirming payment (postgres superuser
@@ -624,10 +626,10 @@ BEGIN
         RAISE NOTICE '[PASS][12c2] confirm_ticket_payment → ISSUED (MVP Proof 3 step 2 ✓)';
         PERFORM set_config('s006_test.e2e_qr', v_qr::text, true);
     ELSE
-        RAISE NOTICE '[FAIL][12c2] confirm_ticket_payment returned status=%', v_status;
+        RAISE EXCEPTION '[FAIL][12c2] confirm_ticket_payment returned status=%', v_status;
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12c2] confirm_ticket_payment raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][12c2] confirm_ticket_payment raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- Create scanner session for the e2e gathering and check in the ticket.
@@ -641,10 +643,10 @@ BEGIN
     IF v_sid IS NOT NULL THEN
         RAISE NOTICE '[PASS][12d] create_scanner_session for e2e gathering succeeded';
     ELSE
-        RAISE NOTICE '[FAIL][12d] create_scanner_session for e2e returned NULL';
+        RAISE EXCEPTION '[FAIL][12d] create_scanner_session for e2e returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12d] create_scanner_session raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][12d] create_scanner_session raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 RESET ROLE;
@@ -660,10 +662,10 @@ BEGIN
         RAISE NOTICE '[PASS][12e] check_in_ticket succeeded for e2e ticket → full loop ✓';
         RAISE NOTICE '[PASS][12]  MVP Proofs 1+2+3 non-regression: all pass end-to-end';
     ELSE
-        RAISE NOTICE '[FAIL][12e] check_in_ticket returned NULL for e2e ticket';
+        RAISE EXCEPTION '[FAIL][12e] check_in_ticket returned NULL for e2e ticket';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][12e] e2e check_in_ticket raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][12e] e2e check_in_ticket raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================

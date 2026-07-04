@@ -111,7 +111,7 @@ BEGIN
     IF v_persons = 2 AND v_gatherings = 2 AND v_tiers = 4 THEN
         RAISE NOTICE '[SETUP] OK — 2 persons, 2 gatherings, 4 tiers';
     ELSE
-        RAISE NOTICE '[SETUP][FAIL] persons=% gatherings=% tiers=%', v_persons, v_gatherings, v_tiers;
+        RAISE EXCEPTION '[SETUP][FAIL] persons=% gatherings=% tiers=%', v_persons, v_gatherings, v_tiers;
     END IF;
 END $$;
 
@@ -125,7 +125,7 @@ BEGIN
     SELECT pg_get_function_arguments(oid) INTO v_args
       FROM pg_proc WHERE proname = 'initiate_ticket_purchase';
     IF v_args ILIKE '%price%' THEN
-        RAISE NOTICE '[FAIL][1] initiate_ticket_purchase signature contains a price parameter: %', v_args;
+        RAISE EXCEPTION '[FAIL][1] initiate_ticket_purchase signature contains a price parameter: %', v_args;
     ELSE
         RAISE NOTICE '[PASS][1] initiate_ticket_purchase has no caller-supplied price parameter (args: %)', v_args;
     END IF;
@@ -152,7 +152,7 @@ BEGIN
         PERFORM set_config('s007_test.ticket_a', v_tid::text, true);
         PERFORM set_config('s007_test.txref_a', v_txref, true);
     ELSE
-        RAISE NOTICE '[FAIL][2] unexpected result ticket=% amount=% tx_ref=%', v_tid, v_amt, v_txref;
+        RAISE EXCEPTION '[FAIL][2] unexpected result ticket=% amount=% tx_ref=%', v_tid, v_amt, v_txref;
     END IF;
 END $$;
 
@@ -170,7 +170,7 @@ BEGIN
     IF v_status = 'PAYMENT_PENDING' AND v_events = 1 AND v_sold = 1 THEN
         RAISE NOTICE '[PASS][3-4] status=PAYMENT_PENDING; PaymentIntentCreated=1; tier tickets_sold=1 (reserved)';
     ELSE
-        RAISE NOTICE '[FAIL][3-4] status=% events=% tickets_sold=%', v_status, v_events, v_sold;
+        RAISE EXCEPTION '[FAIL][3-4] status=% events=% tickets_sold=%', v_status, v_events, v_sold;
     END IF;
 END $$;
 
@@ -186,12 +186,13 @@ BEGIN
         '44444444-4444-4444-4444-444444440007',
         '88888888-8888-8888-8888-888888880007'
     );
-    RAISE NOTICE '[FAIL][5] sold-out tier purchase SUCCEEDED (should raise check_violation)';
+    RAISE EXCEPTION '[FAIL][5] sold-out tier purchase SUCCEEDED (should raise check_violation)';
 EXCEPTION
     WHEN check_violation THEN
         RAISE NOTICE '[PASS][5] sold-out tier raised check_violation as expected';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][5] raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- check_violation, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -206,12 +207,13 @@ BEGIN
         '44444444-4444-4444-4444-444444440007',
         '77777777-7777-7777-7777-777777770007'
     );
-    RAISE NOTICE '[FAIL][6] inactive tier purchase SUCCEEDED (should raise check_violation)';
+    RAISE EXCEPTION '[FAIL][6] inactive tier purchase SUCCEEDED (should raise check_violation)';
 EXCEPTION
     WHEN check_violation THEN
         RAISE NOTICE '[PASS][6] inactive tier raised check_violation as expected';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][6] raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- check_violation, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -226,12 +228,13 @@ BEGIN
         '44444444-4444-4444-4444-444444440007',
         '66666666-6666-6666-6666-666666660007'
     );
-    RAISE NOTICE '[FAIL][7] anon initiate_ticket_purchase SUCCEEDED (should be denied)';
+    RAISE EXCEPTION '[FAIL][7] anon initiate_ticket_purchase SUCCEEDED (should be denied)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][7] anon denied on initiate_ticket_purchase (insufficient_privilege)';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][7] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -250,7 +253,7 @@ BEGIN
     IF v_status = 'ISSUED' AND v_already = false THEN
         RAISE NOTICE '[PASS][8] confirm_ticket_payment(successful) → ISSUED';
     ELSE
-        RAISE NOTICE '[FAIL][8] status=% already_processed=%', v_status, v_already;
+        RAISE EXCEPTION '[FAIL][8] status=% already_processed=%', v_status, v_already;
     END IF;
 END $$;
 
@@ -267,7 +270,7 @@ BEGIN
     IF v_verified = 1 AND v_purchased = 1 THEN
         RAISE NOTICE '[PASS][8b] PaymentIntentVerified=1; TicketPurchased=1';
     ELSE
-        RAISE NOTICE '[FAIL][8b] PaymentIntentVerified=% TicketPurchased=%', v_verified, v_purchased;
+        RAISE EXCEPTION '[FAIL][8b] PaymentIntentVerified=% TicketPurchased=%', v_verified, v_purchased;
     END IF;
 END $$;
 
@@ -288,7 +291,7 @@ BEGIN
     IF v_status = 'ISSUED' AND v_already = true AND v_verified_count = 1 THEN
         RAISE NOTICE '[PASS][9] double webhook delivery is a no-op (already_processed=true; no duplicate event)';
     ELSE
-        RAISE NOTICE '[FAIL][9] status=% already_processed=% verified_event_count=% (expected 1, no duplicate)',
+        RAISE EXCEPTION '[FAIL][9] status=% already_processed=% verified_event_count=% (expected 1, no duplicate)',
             v_status, v_already, v_verified_count;
     END IF;
 END $$;
@@ -335,7 +338,7 @@ BEGIN
         RAISE NOTICE '[PASS][10] failed payment → FAILED; slot released (sold %→%); PaymentIntentFailed=1',
             v_sold_before, v_sold_after;
     ELSE
-        RAISE NOTICE '[FAIL][10] status=% sold_before=% sold_after=% failed_events=%',
+        RAISE EXCEPTION '[FAIL][10] status=% sold_before=% sold_after=% failed_events=%',
             v_status, v_sold_before, v_sold_after, v_failed_events;
     END IF;
 END $$;
@@ -383,11 +386,11 @@ BEGIN
     IF v_status = 'MISMATCH' AND v_ticket_status = 'PAYMENT_PENDING' AND v_failed_events = 1 THEN
         RAISE NOTICE '[PASS][11] amount mismatch → MISMATCH (no exception); ticket remains PAYMENT_PENDING (no false ISSUE); PaymentIntentFailed=1 COMMITTED (not rolled back)';
     ELSE
-        RAISE NOTICE '[FAIL][11] rpc_status=% ticket_status=% failed_events=% (expected MISMATCH, PAYMENT_PENDING, 1)',
+        RAISE EXCEPTION '[FAIL][11] rpc_status=% ticket_status=% failed_events=% (expected MISMATCH, PAYMENT_PENDING, 1)',
             v_status, v_ticket_status, v_failed_events;
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][11] raised % (%) — expected no exception (returns MISMATCH instead)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][11] raised % (%) — expected no exception (returns MISMATCH instead)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
@@ -399,12 +402,13 @@ SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     PERFORM public.confirm_ticket_payment('anything', 'flw-x', 'successful', 15000, 'UGX');
-    RAISE NOTICE '[FAIL][12] authenticated called confirm_ticket_payment SUCCESSFULLY (must be webhook-only)';
+    RAISE EXCEPTION '[FAIL][12] authenticated called confirm_ticket_payment SUCCESSFULLY (must be webhook-only)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][12] authenticated denied on confirm_ticket_payment';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][12] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCESSFULLY exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 RESET ROLE;
@@ -413,12 +417,13 @@ SET LOCAL ROLE anon;
 DO $$
 BEGIN
     PERFORM public.confirm_ticket_payment('anything', 'flw-x', 'successful', 15000, 'UGX');
-    RAISE NOTICE '[FAIL][13] anon called confirm_ticket_payment SUCCESSFULLY (must be webhook-only)';
+    RAISE EXCEPTION '[FAIL][13] anon called confirm_ticket_payment SUCCESSFULLY (must be webhook-only)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][13] anon denied on confirm_ticket_payment';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][13] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCESSFULLY exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -434,7 +439,7 @@ BEGIN
     IF v_has_priv THEN
         RAISE NOTICE '[PASS][14] service_role retains EXECUTE on confirm_ticket_payment';
     ELSE
-        RAISE NOTICE '[FAIL][14] service_role does NOT have EXECUTE on confirm_ticket_payment — webhook will be unable to call it';
+        RAISE EXCEPTION '[FAIL][14] service_role does NOT have EXECUTE on confirm_ticket_payment — webhook will be unable to call it';
     END IF;
 END $$;
 
@@ -449,14 +454,15 @@ BEGIN
     PERFORM public.issue_ticket(
         '44444444-4444-4444-4444-444444440007', 'standard', 15000, 'purchase'
     );
-    RAISE NOTICE '[FAIL][15] authenticated issue_ticket SUCCEEDED (deprecated path not closed)';
+    RAISE EXCEPTION '[FAIL][15] authenticated issue_ticket SUCCEEDED (deprecated path not closed)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][15] authenticated denied on issue_ticket (deprecated path closed)';
     WHEN undefined_function THEN
         RAISE NOTICE '[PASS][15] authenticated call used dropped 4-arg signature (undefined_function) — old direct path gone';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][15] raised % (%) — expected insufficient_privilege or undefined_function', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- insufficient_privilege/undefined_function, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -482,10 +488,10 @@ BEGIN
     IF v_tid IS NOT NULL THEN
         RAISE NOTICE '[PASS][16] service_role bypass issuance succeeded → %', v_tid;
     ELSE
-        RAISE NOTICE '[FAIL][16] service_role bypass returned NULL';
+        RAISE EXCEPTION '[FAIL][16] service_role bypass returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][16] service_role bypass raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][16] service_role bypass raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
@@ -506,7 +512,7 @@ BEGIN
     IF v_active = 1 AND v_inactive = 0 AND v_hidden = 0 THEN
         RAISE NOTICE '[PASS][17-18] anon sees active/discoverable tier only (active=1, inactive=0, hidden-gathering=0)';
     ELSE
-        RAISE NOTICE '[FAIL][17-18] active=% inactive=% hidden=% (expected 1,0,0)', v_active, v_inactive, v_hidden;
+        RAISE EXCEPTION '[FAIL][17-18] active=% inactive=% hidden=% (expected 1,0,0)', v_active, v_inactive, v_hidden;
     END IF;
 END $$;
 
@@ -524,7 +530,7 @@ BEGIN
     IF v_inactive = 1 THEN
         RAISE NOTICE '[PASS][19] organiser sees own inactive tier';
     ELSE
-        RAISE NOTICE '[FAIL][19] organiser saw % rows for own inactive tier (expected 1)', v_inactive;
+        RAISE EXCEPTION '[FAIL][19] organiser saw % rows for own inactive tier (expected 1)', v_inactive;
     END IF;
 END $$;
 
@@ -538,12 +544,13 @@ DO $$
 BEGIN
     INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx)
     VALUES ('44444444-4444-4444-4444-444444440007', 'Rogue', 1000);
-    RAISE NOTICE '[FAIL][20] authenticated INSERT on gathering_tier SUCCEEDED (must be admin-only)';
+    RAISE EXCEPTION '[FAIL][20] authenticated INSERT on gathering_tier SUCCEEDED (must be admin-only)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][20] authenticated denied INSERT on gathering_tier (default-deny)';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][20] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -559,7 +566,7 @@ BEGIN
     IF v_count >= 1 THEN
         RAISE NOTICE '[PASS][21] discovery_feed() returns % row(s) for anon (MVP Proof 2 ✓)', v_count;
     ELSE
-        RAISE NOTICE '[FAIL][21] discovery_feed() returned % rows (expected >= 1)', v_count;
+        RAISE EXCEPTION '[FAIL][21] discovery_feed() returned % rows (expected >= 1)', v_count;
     END IF;
 END $$;
 
@@ -592,7 +599,7 @@ BEGIN
     PERFORM public.go_live('aaaa0007-0000-0000-0000-000000000000');
     RAISE NOTICE '[PASS][22a] publish_gathering + go_live succeeded (MVP Proof 1)';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][22a] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][22a] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 RESET ROLE;
@@ -610,7 +617,7 @@ BEGIN
     PERFORM set_config('s007_test.e2e_txref', v_txref, true);
     RAISE NOTICE '[PASS][22b] initiate_ticket_purchase succeeded (MVP Proof 3 step 1)';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][22b] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][22b] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 RESET ROLE;
@@ -626,7 +633,7 @@ BEGIN
         PERFORM set_config('s007_test.e2e_qr', v_qr::text, true);
         RAISE NOTICE '[PASS][22c] confirm_ticket_payment → ISSUED (MVP Proof 3 step 2)';
     ELSE
-        RAISE NOTICE '[FAIL][22c] status=% qr=%', v_status, v_qr;
+        RAISE EXCEPTION '[FAIL][22c] status=% qr=%', v_status, v_qr;
     END IF;
 END $$;
 
@@ -638,7 +645,7 @@ BEGIN
     PERFORM public.create_scanner_session('aaaa0007-0000-0000-0000-000000000000', '778899');
     RAISE NOTICE '[PASS][22d] create_scanner_session succeeded';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][22d] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][22d] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 RESET ROLE;
@@ -653,10 +660,10 @@ BEGIN
         RAISE NOTICE '[PASS][22e] check_in_ticket succeeded — full loop ✓';
         RAISE NOTICE '[PASS][22] MVP Proofs 1+2+3 non-regression through the REAL payment flow: all pass';
     ELSE
-        RAISE NOTICE '[FAIL][22e] check_in_ticket returned NULL';
+        RAISE EXCEPTION '[FAIL][22e] check_in_ticket returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][22e] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][22e] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================

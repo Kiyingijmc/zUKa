@@ -4,7 +4,7 @@ session_id:    "S017"
 date:          "2026-07-04"
 slug:          "s006-s007-hardfail-backport-final"
 parent_session: "S016"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "testing"           # test-suite integrity; no product/schema change
 touches_money: false               # test-only — but s007 verifies the payment path
                                    # (webhook signature, idempotency, server-side price,
@@ -292,3 +292,82 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+---
+
+# ══════════ SESSION RECORD (filled at conclusion — S017 DONE) ══════════
+
+## §4 · Definition of Done — filled
+
+- [x] **`s007` fully hard-fail and green** — `RAISE EXCEPTION` **1 → 30**; **0**
+      residual `[FAIL]`-sink NOTICE; runs clean (exit 0); every assertion preserved
+      (mechanism-only). Money-adjacent asserts intact: `[1]` no-price-param,
+      `[8/8b/9]` idempotency + `PaymentIntentVerified`/`TicketPurchased`, `[10]`
+      slot-release + `PaymentIntentFailed`, **`[11]` the rollback-eats-audit fix**
+      (returns MISMATCH, no exception, `PaymentIntentFailed=1` **COMMITTED** — the
+      `WHEN OTHERS` is now a genuine catch-all `RAISE EXCEPTION`, so a regression that
+      re-introduces the audit-eating exception aborts), `[16]` service_role bypass.
+      Deliberate break (amount 15000→15001) on a scratchpad copy → exit 3, discarded.
+- [x] **`s006` fully hard-fail and green** — `RAISE EXCEPTION` **6 → 31**; **0**
+      residual `[FAIL]`-sink NOTICE; exit 0; all preserved. S013 security asserts now
+      enforce: `[5]` wrong-PIN deny-by-return (assert-before-crypt intact), `[6]`
+      contextual-blind PIN, `[2/3]` `ISSUED→CHECKED_IN` + nulled-token replay, `[2b]`
+      `TicketCheckedIn`+`AttendanceSeedRecord`, `[2c]` fp-at-rest. `[9]/[10]` keep the
+      `WHEN insufficient_privilege → [PASS]` denial handler (a privilege denial is a
+      pass; *seeing rows* now aborts). Deliberate break (`CHECKED_IN→CHECKED_INX`) →
+      exit 3, discarded.
+- [x] **Full S004–S017 non-regression green** — 11/11 suite files (`s004`–`s014`)
+      exit 0; **0** actual `[FAIL]`-sink NOTICE across all 11. Chain-wide NOTICE-only
+      debt fully retired, nothing behind.
+- [x] **No product code touched** — git diff = the two test files only;
+      `supabase/migrations` + `supabase/functions` untouched. No product bug surfaced
+      (preflight step-3 showed nothing silently failing; every converted assert passed
+      on live PG 17.6).
+- [x] **Forward-only, committed (no AI trailer)** — see `docs/sessions/_INDEX.md`
+      S017 build row for the finalization commit.
+- [x] **No locked-stack drift; no secrets.** Bible volumes unaffected (test-only).
+
+## §4a · Standing DoD
+
+- [x] **Gates ran** — `zuka-tester` **founder-waived by name**, with **R017's
+      independent from-scratch results audit standing in** (mechanism-only conversion
+      confirmed via `git diff`: only `NOTICE→EXCEPTION` + explanatory comments, no
+      literal/comparison/expected-value change; non-vacuous vs live counts; the
+      s007 money-path `[11]` ADR-015 invariant and s006 `[9]/[10]` non-exposure
+      spot-checked; teeth consistent with 0-residual-sink state). Same precedent
+      R016 set for S016. → `docs/session-reviews/S017_review.md` (Results Audit).
+- [x] **Tests enforce, not narrate** — both suites `RAISE EXCEPTION` on regression,
+      proven non-zero-exit. Chain-wide NOTICE-only back-port debt **fully retired** —
+      no residual remains after S017.
+- [x] **Money settles cleanly** — N/A to change (test-only); s007's signature /
+      idempotency / server-side-pricing / settlement asserts preserved verbatim.
+- [x] **Anon surface / PII** — N/A to change (test-only); s006's PIN abuse-case
+      asserts stay faithful to the S013 throttle behaviour.
+
+## §7 · Hand-off
+
+```
+SESSION S017 — DONE
+Did:        Back-ported the last two PARTIALLY-toothed suites (s006, s007) from
+            NOTICE-only to hard-fail — s006 6→31, s007 1→30 RAISE EXCEPTION,
+            mechanism-only, intent preserved. Dropped the WHEN OTHERS→[FAIL] masking
+            in the expected-rejection blocks so the deliberate …SUCCEEDED (P0001)
+            propagates; kept genuine e2e/anon catch-alls as WHEN OTHERS→RAISE
+            EXCEPTION. Chain-wide NOTICE-only debt now COMPLETELY retired (closes
+            R007-F4 + the last of R005-F1→R010-F1). Full S004–S017 sweep 11/11 green
+            with teeth; 0 residual [FAIL]-sink NOTICE across all 11 suites.
+Changed:    supabase/tests/s006_scanner_checkin.sql (6→31 RAISE EXCEPTION)
+            supabase/tests/s007_payments_flutterwave.sql (1→30 RAISE EXCEPTION)
+            (no product code — test-only)
+Commit:     see docs/sessions/_INDEX.md S017 build row (forward-only, no AI trailer)
+Next:       SESSION S018 — "vendor-credential-activation" (Vendor Session B) →
+            open docs/sessions/NEXT.md. The test-hardening arc (S015/S016/S017) is
+            complete; the pivot is to PRODUCT.
+Audit:      docs/sessions/_INDEX.md updated (S017 build row + R017 ledger row);
+            R017 review filed (docs/session-reviews/S017_review.md) — PASS.
+Watch-outs: zuka-tester gate founder-waived (R017 results audit stood in). NOTICE-only
+            debt is now fully retired chain-wide — no further back-port session needed.
+            S018 (Vendor B) re-touches check_in_ticket() — the S013-F0 per-RPC PIN
+            throttle placement must not be disturbed.
+```
