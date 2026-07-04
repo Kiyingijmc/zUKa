@@ -220,6 +220,21 @@ needed — a blocked hand-off is honest and useful; a fake completion is not.
 
 After you believe the task is done:
 
+0. **Finalize-or-it-didn't-happen (blocking — a session is not `DONE` until this is true).**
+   "Work exists in the working tree" is **IN_PROGRESS**, never `DONE`. Before you may
+   claim `DONE`, all three must hold, and you state the **commit sha** in the §7 hand-off:
+   - **(a) committed** — the code/records are committed forward-only with a clear
+     message (no AI trailer); the work is not left as uncommitted working-tree edits
+     that a `git checkout`/`stash`/fresh-clone would silently destroy.
+   - **(b) recorded** — this file's front-matter is `status: DONE` **and** the filled
+     §4/§4a checklist + §7 hand-off are appended into it (an empty-checklist archive is
+     un-auditable — R001-F2).
+   - **(c) indexed** — a build-session row exists in `docs/sessions/_INDEX.md`.
+   > This gate exists because **S013 and S016 both stalled at `PLANNED`/uncommitted
+   > with the work done** (R013-F, R016-F1) — a real loss window and an inconsistent
+   > audit chain. Do not repeat it. A `DONE` frontmatter with no commit and no `_INDEX`
+   > row is a lie the next review will catch.
+
 1. Show the completed Definition-of-Done checklist.
 2. Give a 4–6 line summary: what changed, where, and any caveat.
 3. **Ask me to confirm conclusion explicitly.** Wait for my "confirmed" (or
