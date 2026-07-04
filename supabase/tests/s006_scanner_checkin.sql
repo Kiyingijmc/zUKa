@@ -14,8 +14,9 @@
 --        TicketCheckedIn + AttendanceSeedRecord events in domain_events
 --   [3]  check_in_ticket double check-in → raises 23505 (already checked in)
 --   [4]  check_in_ticket expired QR token → raises check_violation
---   [5]  check_in_ticket wrong PIN → raises insufficient_privilege
---   [6]  check_in_ticket valid PIN for wrong gathering → insufficient_privilege
+--   [2c] HARD-FAIL: check-in nulls qr_token AND writes redeemed_token_fp (R012-F3)
+--   [5]  check_in_ticket wrong PIN → EMPTY result (denied), ticket untouched (S013)
+--   [6]  check_in_ticket valid PIN for wrong gathering → EMPTY result (S013)
 --   [7]  check_in_ticket callable by anon with no JWT → succeeds
 --   [8]  create_scanner_session by non-organiser → raises insufficient_privilege
 --   [9]  scanner_session table not visible to anon (non-exposure)
@@ -253,7 +254,31 @@ BEGIN
 END $$;
 
 -- =====================================================================
+-- [2c] HARD-FAIL (R012-F3 back-port): check-in NULLs qr_token AND writes
+--      redeemed_token_fp = ADR-023 fp of the old token, atomically. A regression
+--      that stops nulling the token (re-enabling replay) must abort CI.
+-- =====================================================================
+RESET ROLE;
+DO $$
+DECLARE v_qr UUID; v_fp TEXT; v_expect TEXT;
+BEGIN
+    v_expect := encode(extensions.digest(
+        ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee'::uuid)::text, 'sha256'), 'hex');
+    SELECT qr_token, redeemed_token_fp INTO v_qr, v_fp
+      FROM public.ticket WHERE id = '77777777-7777-7777-7777-777777777777';
+    IF v_qr IS NOT NULL THEN
+        RAISE EXCEPTION '[FAIL][2c] qr_token NOT nulled on check-in (got %)', v_qr;
+    END IF;
+    IF v_fp IS DISTINCT FROM v_expect THEN
+        RAISE EXCEPTION '[FAIL][2c] redeemed_token_fp % <> ADR-023 fp % (fp-write regression)', v_fp, v_expect;
+    END IF;
+    RAISE NOTICE '[PASS][2c] check-in nulled qr_token AND wrote redeemed_token_fp (hard-fail)';
+END $$;
+
+-- =====================================================================
 -- [3] check_in_ticket double check-in → the replayed token no longer resolves
+--     HARD-FAIL (R012-F3): a replay of the nulled token must be rejected; if it
+--     succeeds, abort CI.
 -- =====================================================================
 -- UPDATED for S012/C2 + ADR-023: check_in_ticket now NULLs qr_token on the
 -- CHECKED_IN transition (Vol 14 Ch 4 — "Permanently nulled after check-in").
@@ -270,15 +295,12 @@ BEGIN
         'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee',
         '123456'
     );
-    RAISE NOTICE '[FAIL][3] double check-in SUCCEEDED (should have been blocked)';
+    RAISE EXCEPTION '[FAIL][3] double check-in SUCCEEDED (nulled-token replay was admitted)';
 EXCEPTION
     WHEN no_data_found THEN
         RAISE NOTICE '[PASS][3] double check-in blocked — nulled token no longer resolves (P0002)';
     WHEN unique_violation THEN
         RAISE NOTICE '[PASS][3] double check-in blocked — CHECKED_IN status guard (23505)';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][3] double check-in raised % (%) — expected no_data_found or 23505',
-            SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
@@ -303,25 +325,36 @@ EXCEPTION
 END $$;
 
 -- =====================================================================
--- [5] check_in_ticket wrong PIN → raises insufficient_privilege
+-- [5] check_in_ticket wrong PIN → EMPTY result (denied), NOT a raise
+--     S013 contract change: the PIN throttle requires the wrong-PIN path to
+--     COMMIT a recorded failure (trap #3), so it denies by returning zero rows
+--     instead of raising. The ticket must stay ISSUED. HARD-FAIL.
 -- =====================================================================
 
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub', NULL, true);
 SET LOCAL ROLE anon;
 DO $$
+DECLARE v_rows INT;
 BEGIN
-    PERFORM public.check_in_ticket(
+    SELECT count(*) INTO v_rows FROM public.check_in_ticket(
         'dddddddd-dddd-dddd-dddd-dddddddddddd',
         '999999'   -- wrong PIN — no session has this PIN for gathering_a
     );
-    RAISE NOTICE '[FAIL][5] wrong PIN check-in SUCCEEDED (should have raised insufficient_privilege)';
-EXCEPTION
-    WHEN insufficient_privilege THEN
-        RAISE NOTICE '[PASS][5] wrong PIN raised insufficient_privilege as expected';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][5] wrong PIN raised % (%) — expected insufficient_privilege',
-            SQLSTATE, SQLERRM;
+    IF v_rows <> 0 THEN
+        RAISE EXCEPTION '[FAIL][5] wrong PIN returned % rows (want 0/denied, S013 contract)', v_rows;
+    END IF;
+END $$;
+RESET ROLE;
+DO $$
+DECLARE v_status TEXT;
+BEGIN
+    SELECT status INTO v_status FROM public.ticket
+     WHERE id = '99999999-9999-9999-9999-999999999999';
+    IF v_status <> 'ISSUED' THEN
+        RAISE EXCEPTION '[FAIL][5] wrong-PIN attempt mutated the ticket (status %)', v_status;
+    END IF;
+    RAISE NOTICE '[PASS][5] wrong PIN -> empty result, ticket untouched (S013 deny-by-return)';
 END $$;
 
 -- =====================================================================
@@ -350,22 +383,21 @@ BEGIN
 END $$;
 
 -- Now try to check in ticket_pin_test (gathering_a) using PIN "654321" (gathering_b's PIN).
+-- S013 contract: contextual-blind denial is now an EMPTY result, not a raise.
 RESET ROLE;
 SELECT set_config('request.jwt.claim.sub', NULL, true);
 SET LOCAL ROLE anon;
 DO $$
+DECLARE v_rows INT;
 BEGIN
-    PERFORM public.check_in_ticket(
+    SELECT count(*) INTO v_rows FROM public.check_in_ticket(
         'dddddddd-dddd-dddd-dddd-dddddddddddd',
         '654321'   -- valid PIN but for gathering_b, not gathering_a
     );
-    RAISE NOTICE '[FAIL][6] wrong-gathering PIN check-in SUCCEEDED (should raise insufficient_privilege)';
-EXCEPTION
-    WHEN insufficient_privilege THEN
-        RAISE NOTICE '[PASS][6] valid PIN for wrong gathering raised insufficient_privilege (contextual-blind ✓)';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][6] wrong-gathering raised % (%) — expected insufficient_privilege',
-            SQLSTATE, SQLERRM;
+    IF v_rows <> 0 THEN
+        RAISE EXCEPTION '[FAIL][6] wrong-gathering PIN returned % rows (want 0 — contextual-blind)', v_rows;
+    END IF;
+    RAISE NOTICE '[PASS][6] valid PIN for wrong gathering -> empty result (contextual-blind ✓)';
 END $$;
 
 -- =====================================================================

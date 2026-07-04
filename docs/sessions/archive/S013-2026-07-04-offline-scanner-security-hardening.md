@@ -4,7 +4,7 @@ session_id:    "S013"
 date:          "2026-07-04"
 slug:          "offline-scanner-security-hardening"
 parent_session: "S012"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "smart_bucket_qr"    # primary; also offline_sync + ticketing (check-in surface)
 touches_money: false                # check-in/identity surface, not payment settlement
 touches_trust_or_identity: true     # QR token + operator PIN = identity / anti-fraud core → plan-gate
@@ -247,3 +247,86 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+
+# ✅ SESSION RECORD — filled at the conclusion gate (founder-confirmed 2026-07-04)
+
+## §4 · Definition of Done (all boxes checked)
+
+- [x] **PIN throttle live on all three RPCs** — shared `_pin_throttle_assert` +
+      `_pin_throttle_note_failure` primitive (advisory-lock + windowed COUNT over
+      new `scanner_pin_attempt` telemetry table). Placement is **per-RPC** (S013-F0):
+      `download`/`sync` = **assert-before-crypt** (a locked session refuses every
+      guess incl. the winning one → real brute-force bound on `ticket_hashes[]`);
+      `check_in` = **crypt-first** (correct PIN never gated → no venue-wide
+      denial-of-entry on the public `gathering_id` key). ZK423, auto-clears (ADR-014).
+      Proven by `s012[17]` + `s013[1][3][4]`.
+- [x] **`scanned_at` clamped** to `[starts_at, now]`, applied to the expiry decision +
+      `redeemed_at` + AttendanceSeedRecord. NULL-`starts_at`-safe (now-cap unconditional).
+      Honest residual: `expires_at > starts_at` back-dating within the event window is
+      not fully closed (needs a Phase-4 signed scan time). `s013[6][7]`.
+- [x] **`s006` hard-fails** — token-null, `redeemed_token_fp`-write, replay-reject are
+      `RAISE EXCEPTION` (`grep -c` 0 → 6); `[2c]/[3]` seeded regressions exit non-zero.
+- [x] **`offline_scan_log` stores the fp, not the raw token** — raw `qr_token` column
+      dropped, `qr_token_fp` added; DUPLICATE/ALREADY_IN matches on fp; casing-variant
+      re-scan → DUPLICATE (`s013[8]`).
+- [x] **ADR-023 preserved** — generate / check_in / sync produce identical fps
+      (`encode(digest(uuid::text,'sha256'),'hex')`); regression `s013[9]` (3-site).
+- [x] **Full S006–S012 non-regression green** + new `s013` (11 hard asserts).
+      s004/s005 fail on **pre-existing S011 drift** (`create_gathering` 7-arg / `ends_at
+      NOT NULL`) — confirmed unrelated to S013.
+- [x] **Committed** forward-only, clear message, **no AI co-author trailer** (R001-F4).
+      ADR-026 (R007's) and `*.tmp.*` scratch kept out of the commit.
+- [x] **No out-of-scope files touched** — no Phase 3/4, vendor, payments/discovery.
+- [x] **No locked-stack drift / no secrets** — pure Postgres + pgcrypto.
+- [x] **Bible still accurate** — Vol 14 Ch 4/6/8 hold; no discrepancy.
+
+## §4a · Standing DoD (surface guards)
+
+- [x] **Gates ran — named + verdict:** `zuka-security` **CONCERNS** (caught HIGH
+      check_in door-DoS + MED hot-key → PIN-first fix) · `zuka-backend` **CONCERNS**
+      (same HIGH; clamp-partial + NULL-safety → addressed; pruner noted future) ·
+      `zuka-tester` **PASS** (all S013 asserts hard + non-vacuous). Founder review then
+      caught **S013-F0 (CRITICAL)** — the PIN-first reorder, applied uniformly, made the
+      throttle cosmetic on the two authority endpoints (a correct guess always
+      evaluates) — corrected in-session to the **per-RPC split** above; re-verified green.
+- [x] **Tests enforce, not narrate** — every S013 verification `RAISE EXCEPTION`;
+      s006 back-port paid (R012-F3).
+- [x] **Privileged functions locked** — 3 RPCs keep `REVOKE…FROM PUBLIC` + narrow grant;
+      2 helpers revoked from all client roles; `scanner_pin_attempt` ENABLE+FORCE RLS,
+      default-deny; `generate` stays organiser-only.
+- [x] **Anon surface bounded & defended** — the throttle IS the W-S012-1 abuse control;
+      `s012[17]` hard-proves the lockout halts evaluation.
+- [x] **Money settles cleanly** — N/A (`touches_money=false`).
+- [x] **No raw PII in immutable store** — `scanner_pin_attempt` = key+timestamp only;
+      scanned token stored by fp; PIN only bcrypt-compared in-memory (cost 6 → 10).
+
+### Deferred / discovered (routed to future sessions)
+- `scanner_pin_attempt` pg_cron prune sweep — self-capping today; schedule before
+  high-volume season (zuka-security/backend LOW).
+- Clamp residual (`expires_at > starts_at` back-dating) — needs Phase-4 signed scan time.
+- s006 residual **NOTICE-only** assertions ([1],[4],[8],[11]…) — pre-existing, outside
+  S013's edited surface; the codebase-wide NOTICE→hard-fail back-port remains open.
+- s004/s005 broken by S011 `ends_at`/`create_gathering` drift — fixture repair owed.
+
+## §7 · HAND-OFF
+
+```
+SESSION S013 — DONE (founder-confirmed 2026-07-04)
+Did:        Hardened the offline-scanner PIN surface — per-RPC PIN throttle
+            (assert-before-crypt on download/sync, crypt-first on check_in),
+            scanned_at clamp, fp-at-rest in offline_scan_log, s006 hard-fail,
+            bcrypt cost 6→10. Closes R006-F1/R012-F2 + F1/F3/F4.
+Changed:    supabase/migrations/20260704100000_pin_throttle_primitive.sql (new),
+            ...100001_offline_scan_log_fp.sql (new), ...100002_pin_hardening_functions.sql (new),
+            supabase/tests/s013_offline_scanner_hardening.sql (new),
+            supabase/tests/s006_scanner_checkin.sql + s012_offline_scanner_foundation.sql (hard-fail + flipped [17]/[7])
+Next:       SESSION S014 — "discovery-feed-anon-caps"  → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated; R013 due when S013 reviewed
+Watch-outs: throttle placement is per-RPC and LOAD-BEARING — assert-before-crypt is
+            the real brute-force guard (a correct PIN must be refused while locked on
+            download/sync); check_in is crypt-first ONLY because its key is public.
+            Do not "unify" the ordering. scanner_pin_attempt has no prune sweep yet.
+            The scanned_at clamp is a partial mitigation by design.
+```

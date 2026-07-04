@@ -1,23 +1,31 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S013"
+session_id:    "S014"
 date:          "2026-07-04"
-slug:          "offline-scanner-security-hardening"
-parent_session: "S012"
+slug:          "discovery-feed-anon-caps"
+parent_session: "S013"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "smart_bucket_qr"    # primary; also offline_sync + ticketing (check-in surface)
-touches_money: false                # check-in/identity surface, not payment settlement
-touches_trust_or_identity: true     # QR token + operator PIN = identity / anti-fraud core → plan-gate
-drl_impact:    "none"               # hardening only; no new intelligence, no DRL change
+task_domain:   "discovery"          # anon read surface (event_discovery)
+touches_money: false
+touches_trust_or_identity: false    # public discovery data only; no trust/identity path
+drl_impact:    "none"               # bounding an existing read; no new intelligence
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S013 · 2026-07-04 · "offline-scanner-security-hardening"
+### Session S014 · 2026-07-04 · "discovery-feed-anon-caps"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: this prompt was written by session **S012** (via review **R012**).
+> Lineage: this prompt was written by session **S013**.
+>
+> **Target selection (founder may redirect before running):** S013's parent chose
+> this from three queued candidates — (a) **this** anon discovery-feed caps
+> (R004-F4/R008-F1, a security consequence that worsens with traffic, a *fresh*
+> surface after two scanner sessions), (b) **Vendor Session B** (now unblocked —
+> the PIN surface it waited on is locked as of S013; it re-touches `check_in_ticket`),
+> (c) the **`tx_ref` payments index** (R007-F2). If you'd rather run B or the index,
+> say so and I'll swap this prompt — it is not yet executed.
 
 ---
 
@@ -26,16 +34,14 @@ drl_impact:    "none"               # hardening only; no new intelligence, no DR
 You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Before anything else, load and obey, in this order:
 
-1. `SOUL.md` — identity anchor, locked terminology, red lines.
-2. `CLAUDE.md` — the operating contract (locked stack, routing table, prompt
-   security, WSL2 watch-out).
+1. `SOUL.md` — identity anchor, locked terminology, red lines (esp. **zero-login
+   discovery is a sacred MVP proof** — this task must not regress it).
+2. `CLAUDE.md` — the operating contract (locked stack, routing table, WSL2 watch-out).
 3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — then open
-   **Vol 14 Ch 4** (QR Token Architecture), **Ch 6** (contextual-blind scanning),
-   **Ch 8** (Offline Capability / Scanner Pro). Do not work from memory of them.
-4. `docs/architecture/ADR-023.md` — the **frozen** SHA-256 offline hashing
-   contract. This session MUST NOT break it (see §3).
-5. `docs/session-reviews/S012_review.md` — the review that scoped this session.
-   Findings F1/F2/F3 and waivers W-S012-1/-2/-3 are your work list.
+   **Vol 15** (Discovery & the Attention Economy). Do not work from memory of it.
+4. `docs/architecture/ADR-021.md` — the discovery-feed **is** the one cacheable
+   RPC (Rule 1); a row cap complements (does not replace) that cache and must not
+   touch the check-in NO-CACHE rule.
 
 Confirm in one line that you've loaded these and state ZUKA's identity in your
 own words. Then proceed to PREFLIGHT.
@@ -44,187 +50,154 @@ own words. Then proceed to PREFLIGHT.
 
 ## 1 · PREFLIGHT (hard gate — do not skip, do not assume)
 
-Run the standard preflight and **report a pass/fail table** (location is the real
-project repo at its root, NOT `migmatNails/zukabible`; arsenal global; the nine
-`.claude/agents/` present; `docs/sessions/_INDEX.md` present). If ANY check fails,
-STOP, show the exact fix, and wait.
+Run the standard preflight and **report a pass/fail table** (real project repo at
+its root, NOT `migmatNails/zukabible`; arsenal global; the nine `.claude/agents/`
+present; `docs/sessions/_INDEX.md` present). If ANY check fails, STOP, show the
+fix, and wait.
 
 Then establish **task-specific ground truth** before touching anything:
 ```bash
-# The three PIN-gated RPCs this session hardens + their current grants:
-grep -nE 'FUNCTION public\.(check_in_ticket|download_scanner_manifest|sync_offline_scans)|REVOKE|GRANT|crypt\(' \
-  supabase/migrations/20260703100002_fn_scanner_manifest.sql \
-  supabase/migrations/20260703100000_qr_token_rotation.sql
-# The S010 velocity pattern you will generalise (the reference implementation):
-grep -nE 'advisory_xact_lock|windowed|COUNT|occurred_at|ZK429' \
-  supabase/migrations/20260702110001_fn_initiate_ticket_purchase_rate_limit.sql
-# Current assertion style of the test you must convert (expect 0 EXCEPTION today):
-grep -c 'RAISE EXCEPTION' supabase/tests/s006_scanner_checkin.sql
+# The two anon discovery RPCs + their current (unbounded) limit posture:
+grep -nE 'FUNCTION public\.discovery_feed|p_limit_n|LIMIT|GRANT|section' \
+  supabase/migrations/20260701090001_fn_discovery_feed_tier_pricing.sql \
+  supabase/migrations/20260701090002_fn_discovery_feed_nearby.sql
+# Confirm which discovery_feed definition is live (two exist; latest wins):
+grep -rln 'FUNCTION public.discovery_feed' supabase/migrations/
+# The clamp idiom already in the codebase (reuse it, don't invent one):
+grep -nE 'GREATEST\(1, LEAST|LEAST\(.*, ?[0-9]+\)' supabase/migrations/*.sql | head
 ```
-Report the preflight table + a one-paragraph ground-truth summary. Only on
-all-pass (or my explicit waiver) continue.
+Report the preflight table + a one-paragraph ground-truth summary: the current
+default and **maximum** each `p_limit_n` allows, and whether the
+`discovery_feed_nearby` `live_now` / `digital_only` sections are limited at all.
+Only on all-pass (or my explicit waiver) continue.
 
 ---
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Harden the offline-scanner + PIN check-in surface — velocity/lockout,
-scan-time clamp, offline-log fingerprint, and pay its test-debt.
+**Task title:** Bound the anon discovery feeds — a server-side row cap on
+`p_limit_n` and per-section caps on `discovery_feed_nearby`.
 
-**Why it matters / what it unblocks:** The offline scanner is a **Crown Jewel**, and
-S012 left its PIN surface brute-forceable — now guarding not just check-in but the
-full `ticket_hashes[]` authority via `download_scanner_manifest` (R012-F2, the escalated
-R006-F1). This is the #1 open security item on HEAD. Closing it unblocks running real
-Kampala events on the offline scanner without a live brute-force gap.
+**Why it matters / what it unblocks:** `discovery_feed` /
+`discovery_feed_nearby` are the **highest-volume anon RPCs** (every zero-login
+visitor calls one on app open) and today apply `LIMIT p_limit_n` with **no upper
+bound** — an anon caller can pass `p_limit_n = 10_000_000` and pull the entire
+gathering table, and `discovery_feed_nearby`'s `live_now` / `digital_only`
+sections have **no limit at all**. That's a cheap DoS + full-catalogue scrape
+surface that worsens with every gathering added (known-trap #7; flagged three
+times — R004-F4, R008-F1 — never fixed). Closing it protects the zero-login
+discovery proof at real traffic. It is the standing anon-read hardening the
+§4a "anon surface is bounded" guard exists for.
 
-**Exact scope (what "doing this task" means) — FOUR fixes on ONE surface:**
+**Exact scope (what "doing this task" means):**
 
-1. **PIN velocity/lockout as a shared primitive (W-S012-1 / R006-F1 / R012-F2).**
-   Generalise S010's `pg_advisory_xact_lock` + windowed-COUNT pattern into a single
-   PIN-attempt throttle, and apply it to all three PIN-gated RPCs:
-   `check_in_ticket`, `download_scanner_manifest`, `sync_offline_scans`. After N
-   failed PIN attempts in a rolling window (choose + justify N/window against real
-   scanner-operator behaviour), further attempts are rejected with a distinct
-   SQLSTATE until the window clears.
-   - **Constitutional care (ADR-014):** this is a **time-boxed attempt throttle**,
-     NOT revocation. It must **auto-clear** — never permanently disable a scanner
-     session (that would be a human-only revocation). State this explicitly.
-   - **Flip the waived abuse-case test [17]** in `s012_...` from waived to a
-     hard-fail assertion proving a wrong-PIN burst is locked out.
-
-2. **Clamp `scanned_at` (F1 / W-S012-3).** In `sync_offline_scans`, bound the
-   client-supplied `scanned_at` to **`[gathering.starts_at, now()]`** and use the
-   **clamped** value for the **expiry-admission decision** (currently
-   `fn_scanner_manifest.sql:325`) as well as `redeemed_at` and the
-   `AttendanceSeedRecord` timestamp. A back-dated `scanned_at` must NOT admit an
-   expired token.
-
-3. **Back-port `s006` to hard-fail (F3).** Convert the core assertions of
-   `s006_scanner_checkin.sql` — token nulled on check-in, `redeemed_token_fp`
-   written, replay of a nulled token rejected — from `RAISE NOTICE` to
-   `RAISE EXCEPTION` so a regression fails CI. Prefer a shared `_assert` include if
-   you introduce one.
-
-4. **Store the fingerprint, not the raw token, in `offline_scan_log` (W-S012-2).**
-   Replace the raw `qr_token` at rest with its ADR-023 fp (or add an `fp` column and
-   stop persisting the raw token), and change the DUPLICATE-vs-ALREADY_IN
-   disambiguation (`fn_scanner_manifest.sql:405-407`) to match on the fp — so a
-   re-scan in different UUID casing resolves to DUPLICATE, and no raw token sits at
-   rest.
+1. **Clamp `p_limit_n` to a server-side maximum** in BOTH live anon feeds
+   (`discovery_feed` and `discovery_feed_nearby`). Choose + justify a max
+   (a sensible first screen is ~20–50 gatherings; pick one and defend it against
+   a 2GB-Android/3G payload budget). Use the codebase's existing
+   `GREATEST(1, LEAST(p_limit_n, <max>))` clamp idiom; a caller passing a huge or
+   zero/negative value gets the clamped count, never the whole table.
+2. **Cap the currently-unbounded sections** of `discovery_feed_nearby`
+   (`live_now`, `digital_only`) with their own explicit `LIMIT` — state each cap.
+   The `ranked` section already honours `p_limit_n`; keep its behaviour, just
+   clamped.
+3. **Forward-only** `CREATE OR REPLACE` of the two functions (new migration
+   file(s); do not edit the shipped ones). Re-state the `REVOKE … / GRANT` footer
+   (Supabase auto-grant trap) even though the signatures are unchanged.
+4. **Hard-fail tests** (`RAISE EXCEPTION`, S010+ convention): an anon call with a
+   huge `p_limit_n` returns **≤ max** rows; each `discovery_feed_nearby` section
+   returns **≤ its cap**; a normal call still returns the expected first screen
+   (zero-login discovery non-regression). Add them as a new `s014_*.sql`.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **Offline Phase 3** — `gate_id`/time binding, `operator_role`, `supervisor_override()`,
-  heartbeat (doc 08 §9: "before multi-gate events" — not yet; dormant-ahead-of-gate).
-- **Offline Phase 4** — per-scanner JWT.
-- **Vendor Session B** — credential/activation extending `check_in_ticket` for vendors.
-- **`tx_ref` index (R007-F2)** and **anon discovery-feed caps (R004-F4/R008-F1)** —
-  real, but different surfaces (payments / discovery). Separate consolidation.
-- **ADR-026 / ticket settlement** — its own counsel track; does not gate this session.
-- **Any Flutter/client work.**
+- **The scanner/PIN surface** (S013) — done; do not reopen.
+- **`tx_ref` payments index (R007-F2)** and **Vendor Session B** — real, queued,
+  different surfaces. One task.
+- **Offline Phase 3/4**, **ADR-026 settlement**, **any Flutter/client work.**
+- The **check-in NO-CACHE** path (ADR-021 Rule 2) — untouched; this is Rule 1.
+- Ranking/relevance changes — this is a *bound*, not a re-rank.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ch 4/6/8; **ADR-023** (frozen hash —
-do not break); **ADR-014** (revocation is human — throttle ≠ revoke); **ADR-015**
-(append-only — any lockout signal appends, never mutates); the **S010** velocity
-pattern (`20260702110001_fn_initiate_ticket_purchase_rate_limit.sql`).
+**Relevant Bible volume(s) / ADRs:** Vol 15 (Discovery); **ADR-021** (discovery
+cacheable, check-in never — do not cross the streams); known-trap #7 (unbounded
+anon reads). Reviews: R004-F4, R008-F1.
 
-> Scope discipline: four fixes, ONE surface (scanner + PIN check-in). If you find
-> more, record it for a future session (§6) — do not expand. One session, one task.
+> Scope discipline: one bound, one surface. If you find more (e.g. FTS input
+> validation, DRAFT visibility), record it for a future session (§6) — do not
+> expand.
 
 ---
 
 ## 3 · EXECUTION RULES (how to do the work)
 
-- **Plan before building — this task `touches_trust_or_identity`.** State the plan
-  (the throttle design + N/window choice, the clamp, the fp migration, the s006
-  conversion), the affected volumes/ADRs, and confirm **ADR-023 is preserved** and
-  **ADR-014 is honoured** (throttle auto-clears). Wait for my go-ahead before code.
-- **Do NOT break the frozen ADR-023 hash.** The fp must remain
-  `encode(digest(<canonical lowercase uuid text>, 'sha256'), 'hex')`, identical in
-  `generate` / `check_in_ticket` / `sync`. Add a regression check that the three
-  agree. A deployed offline scanner disagreeing on one bit is broken in the field.
-- **Forward-only migrations.** `offline_scan_log` is a new S012 table with no
-  production data, but still migrate forward (alter/replace), never rollback.
-- **Honour the locked stack** (pure Postgres + pgcrypto; no new dependency). Any new
-  dependency needs an ADR — propose, don't add.
-- **Small, reviewable steps.** Show reasoning and trade-offs.
-- **Own uncertainty.** If unsure or something's wrong, say so plainly.
+- **Research before building.** Confirm the live `discovery_feed` definition and
+  the exact section structure of `discovery_feed_nearby` before editing — there
+  are two `discovery_feed` migrations; the later one wins.
+- **No plan-gate required** (`touches_money=false`, `touches_trust_or_identity=false`)
+  — but state the chosen caps + rationale in your first substantive message.
+- **Honour the locked stack & rules:** forward-only migrations; pure Postgres; the
+  clamp is read-shaping only (no new mutable state, ADR-015 untouched); zero-login
+  discovery proof preserved; Africa-first payload budget is the *reason* for the cap.
+- **Small, reviewable steps.** Show the clamp diff and the caps you chose.
+- **Own uncertainty.** If a cap risks hiding a legitimately large "Live Now" set,
+  say so and justify the number.
 
 ---
 
 ## 4 · DEFINITION OF DONE (testable checklist for THIS task)
 
-The task is done only when every box is genuinely checkable:
+- [ ] **`p_limit_n` clamped** to a justified server-side max in `discovery_feed`
+      AND `discovery_feed_nearby`; a huge/zero/negative value yields the clamped
+      count — proven by a hard-fail test.
+- [ ] **Every `discovery_feed_nearby` section is bounded** (`live_now`,
+      `digital_only`, `ranked`) — each cap stated and test-enforced.
+- [ ] **Zero-login discovery non-regression** — a normal anon call still returns a
+      correct first screen (MVP Proof 2 intact).
+- [ ] Full **S006–S013 non-regression** green + new `s014`.
+- [ ] Forward-only migration(s), committed with a clear message (no AI trailer).
+- [ ] No out-of-scope files modified (no scanner/payments/vendor surface).
+- [ ] No locked-stack drift; no secrets; ADR-021 check-in NO-CACHE untouched.
+- [ ] Vol 15 still accurate (or a discrepancy logged).
 
-- [ ] **PIN throttle live on all three RPCs** — a wrong-PIN burst against
-      `check_in_ticket`, `download_scanner_manifest`, and `sync_offline_scans` is
-      rejected after N/window with a distinct SQLSTATE, then auto-clears (ADR-014:
-      no permanent disable). Proven by the **flipped hard-fail test [17]**.
-- [ ] **`scanned_at` clamped** to `[gathering.starts_at, now()]` in `sync`, applied
-      to the expiry check + `redeemed_at` + seed; a back-dated `scanned_at` cannot
-      admit an expired token (hard-fail test).
-- [ ] **`s006` hard-fails** — token-null, fp-write, and replay-reject assertions are
-      `RAISE EXCEPTION`; `grep -c 'RAISE EXCEPTION' s006 > 0` and a seeded regression
-      makes the suite exit non-zero.
-- [ ] **`offline_scan_log` stores the fp, not the raw token**; DUPLICATE/ALREADY_IN
-      disambiguation matches on fp; a casing-variant re-scan → DUPLICATE (hard-fail test).
-- [ ] **ADR-023 preserved** — the three call sites still produce identical fps; a
-      regression check asserts it.
-- [ ] Full **S006–S012 non-regression** green.
-- [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files were modified (no Phase 3/4, no vendor, no payments/discovery surface).
-- [ ] No locked-stack drift introduced; no secrets committed.
-- [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
+### 4a · Standing DoD — the surface guards (apply the ones this task triggers)
 
-### 4a · Standing DoD — the surface guards (check every line this task's domain triggers)
-
-> Synthesised from the R001–R011 review chain (lens G). Apply the ones this task
-> touches — but if it touches one and the box is unchecked, the session is **not done**.
-
-- [ ] **Gates ran.** The routing-table gates for this domain ran — **name each +
-      verdict**: `zuka-security` (leads — smart_bucket_qr guard), `zuka-backend`
-      (offline_sync/check-in build), `zuka-tester` (verification). Or I explicitly
-      waived each by name. (No silent skip — the R009 failure.)
-- [ ] **Tests enforce, not narrate.** Every verification is a committed test that
-      hard-fails (`RAISE EXCEPTION`); the s006 back-port (scope item 3) pays exactly
-      this debt for the modified function.
-- [ ] **Privileged functions locked.** The three RPCs keep `REVOKE EXECUTE … FROM
-      PUBLIC` + explicit grant; a test proves the throttle rejects a brute-force
-      caller. (`generate_scanner_manifest` stays organiser-only.)
-- [ ] **Anon surface defended (closes the S012 §4a deferral).** The PIN throttle IS
-      the abuse control that W-S012-1 deferred; the abuse-case test [17] now proves it.
-- [ ] **Money settles cleanly** — N/A (`touches_money=false`).
-- [ ] **No raw PII in the immutable store** — any lockout/attempt signal carries no
-      PII; the scanned token is stored by-fingerprint (scope item 4), not raw.
+- [ ] **Gates ran** — name each + verdict: `zuka-backend` (discovery build),
+      `zuka-security` (anon-surface DoS/scrape), `zuka-tester` (verification). Or I
+      waive each by name.
+- [ ] **Tests enforce, not narrate** — every cap claim is a committed `RAISE
+      EXCEPTION` test.
+- [ ] **Anon surface bounded & defended** — THIS is the task: every anon-reachable
+      discovery read caps its result set (row cap + per-section caps); caps stated.
+- [ ] **Privileged functions locked** — the two RPCs keep correct grants
+      (anon+authenticated EXECUTE is intended for discovery; re-state REVOKE/GRANT).
+- [ ] **Money settles cleanly** — N/A. **No raw PII in immutable store** — N/A
+      (read-only, no events emitted).
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
-If blocked, mark the session `BLOCKED` and explain precisely what's needed.
+If blocked, mark the session `BLOCKED` and say precisely what's needed.
 
 ---
 
 ## 5 · CONCLUSION GATE (the chain cannot advance without this)
 
-After you believe the task is done:
 1. Show the completed §4 + §4a checklist.
-2. Give a 4–6 line summary: what changed, where, any caveat.
-3. **Ask me to confirm conclusion explicitly.** Wait for my "confirmed" (or
-   "blocked" / "more work"). Do **not** write the next-session prompt until I confirm.
+2. Give a 4–6 line summary: what changed, the caps chosen, any caveat.
+3. **Ask me to confirm conclusion explicitly.** Wait for my "confirmed"
+   (or "blocked" / "more work"). Do **not** write the next-session prompt until I confirm.
 
 ---
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after I confirm)
 
 Once I confirm conclusion:
-1. **Finalise this session's record.** Set this file's `status:` to `DONE` (or
-   `BLOCKED`), **append the filled §4/§4a checklist and the §7 hand-off into this
-   file**, and save it to `docs/sessions/archive/S013-2026-07-04-offline-scanner-security-hardening.md`.
-   The archive, not the chat, is the durable record a future review reads (R001-F2).
+1. **Finalise this session's record.** Set `status:` to `DONE` (or `BLOCKED`),
+   append the filled §4/§4a checklist + §7 hand-off into this file, and save to
+   `docs/sessions/archive/S014-2026-07-04-discovery-feed-anon-caps.md`.
 2. **Append to `docs/sessions/_INDEX.md`** — one build-session row.
-3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
-   filling it for the next task. Candidates now queued: **Vendor Session B**,
-   **Offline Phase 3** (once multi-gate events are near), the **payments/discovery
-   consolidation** (`tx_ref` index + anon-feed caps), or whatever this session
-   discovers. Ask me which priority if genuinely ambiguous. Set `session_id`=S014,
-   `parent_session`=S013, `date`=today; tight single-task scope + testable DoD.
+3. **Write the next-session prompt** from `docs/sessions/_TEMPLATE.md`. Candidates
+   then queued: **Vendor Session B** (unblocked since S013), the **`tx_ref` index**
+   (R007-F2), **Offline Phase 3** (only when multi-gate events near), or whatever
+   this session discovers. Ask which priority if genuinely ambiguous. Set
+   `session_id`=S015, `parent_session`=S014, `date`=today; tight single-task scope.
 4. **Refresh the pointer:** `cp` the new archive file to `docs/sessions/NEXT.md`.
 5. **Commit** the session records and next prompt (forward-only, clear message).
 
@@ -233,10 +206,10 @@ Once I confirm conclusion:
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S013 — <status>
+SESSION S014 — <status>
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION S014 — "<slug>"  → open docs/sessions/NEXT.md
+Next:       SESSION S015 — "<slug>"  → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
 Watch-outs: <anything the next session must know>
 ```

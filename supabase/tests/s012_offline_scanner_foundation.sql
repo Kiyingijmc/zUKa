@@ -29,7 +29,7 @@
 --        ticket_hashes[] check (Bloom is a pre-filter, not the authority)
 --   [7]  download_scanner_manifest(): valid PIN returns a cacheable manifest
 --        (bloom bytes + m + k + hashes + capacity + validity); wrong PIN ->
---        insufficient_privilege
+--        EMPTY result (denied, S013 deny-by-return contract)
 --   [8]  sync CONFIRMED — ISSUED token admitted, transitioned CHECKED_IN
 --   [9]  sync DUPLICATE — same token twice in a batch (first wins)
 --   [10] sync ALREADY_IN — token checked in ONLINE first, then synced
@@ -41,9 +41,9 @@
 --   [15] RLS: organiser SELECTs own manifest + scan log; anon and a
 --        non-organiser cannot SELECT either table directly
 --   [16] generate_scanner_manifest() by a non-organiser -> insufficient_privilege
---   [17] ABUSE CASE (founder-waived, R006-F1 -> S013): PIN brute-force on the
---        anon manifest endpoints is unmetered — test exercises the abuse case
---        per §4a (deferral WITH abuse-case test). S013 must flip this.
+--   [17] ABUSE CASE (S013 FLIPPED to hard-fail): PIN brute-force is throttled —
+--        after 5 wrong PINs in the window even a correct PIN is locked out (ZK423).
+--        Closes R006-F1 / R012-F2.
 --   [18] N1 contextual-blind: cross-gathering live token -> TOKEN_NOT_FOUND,
 --        foreign ticket untouched (R012 zuka-backend HIGH fix)
 --   [19] malformed (non-UUID) token -> TOKEN_NOT_FOUND/malformed_token
@@ -339,11 +339,16 @@ BEGIN
 END $$;
 
 DO $$
+DECLARE v_rows INT;
 BEGIN
-    PERFORM public.download_scanner_manifest(current_setting('s012.bsid')::uuid, '000000');
-    RAISE EXCEPTION '[FAIL][7] wrong PIN did NOT raise';
-EXCEPTION WHEN insufficient_privilege THEN
-    RAISE NOTICE '[PASS][7] wrong PIN -> insufficient_privilege';
+    -- S013 contract: wrong PIN denies by EMPTY result (the throttle needs the
+    -- wrong-PIN path to commit a recorded failure — trap #3), not a raise.
+    SELECT count(*) INTO v_rows
+      FROM public.download_scanner_manifest(current_setting('s012.bsid')::uuid, '000000');
+    IF v_rows <> 0 THEN
+        RAISE EXCEPTION '[FAIL][7] wrong PIN returned % rows (want 0/denied, S013 contract)', v_rows;
+    END IF;
+    RAISE NOTICE '[PASS][7] wrong PIN -> empty result (denied, S013 deny-by-return)';
 END $$;
 RESET ROLE;
 
@@ -583,48 +588,50 @@ END $$;
 RESET ROLE;
 
 -- =====================================================================
--- [17] ABUSE CASE (§4a anon-surface) — PIN brute-force on the anon manifest
---      endpoints is currently UNMETERED. This is a FOUNDER-WAIVED deferral:
---      finding R006-F1 (anon-endpoint abuse posture, first raised reviewing
---      S006's PIN-gated check_in_ticket) escalated -> S013. See the S012
---      archive "Founder Waiver" block and zuka-security [MED].
+-- [17] ABUSE CASE — PIN brute-force lockout (S013 FLIPPED from founder-waived).
+--      R006-F1 / R012-F2: the un-metered 6-digit PIN over the manifest authority
+--      set is now throttled (shared velocity/lockout primitive, S010 pattern).
+--      This test HARD-FAILS: after N wrong PINs in the window the endpoint DENIES
+--      even a CORRECT PIN (SQLSTATE ZK423) — the brute-force gap is closed.
 --
---      This test EXERCISES the abuse case (per §4a's "explicit justified
---      deferral WITH a test exercising the abuse case"): it proves that many
---      wrong-PIN attempts are accepted with no lockout, and a correct PIN
---      still works afterwards — i.e. the 6-digit PIN space is brute-forceable
---      because nothing meters attempts.
---
---      >>> S013 MUST FLIP THIS TEST <<< once velocity/lockout lands: after N
---      wrong attempts the endpoint must DENY even a correct PIN for a window
---      (S010 windowed-count pattern). When that ships, replace the assertion
---      below with one expecting a lockout error on attempt N+1.
+--      Fresh session (not s012.bsid, which [7] already logged a failure against)
+--      for a deterministic 5/10min threshold. Under-threshold wrong PINs deny by
+--      empty result; the 6th (correct) attempt is locked out.
 -- =====================================================================
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'aaaa0000-0000-0000-0000-00000000000a';
+SET LOCAL ROLE authenticated;
+SELECT set_config('s012.locksid',
+    public.create_scanner_session('33330000-0000-0000-0000-000000000003','272727')::text, true);
+RESET ROLE;
+
 SET LOCAL ROLE anon;
 DO $$
-DECLARE i INT; v_denied INT := 0; v_ok INT;
+DECLARE i INT; v_rows INT; v_locked BOOLEAN := false;
 BEGIN
-    -- 12 consecutive wrong PINs against the (real) bloom session
-    FOR i IN 1..12 LOOP
-        BEGIN
-            PERFORM public.download_scanner_manifest(current_setting('s012.bsid')::uuid, '999999');
-        EXCEPTION WHEN insufficient_privilege THEN
-            v_denied := v_denied + 1;   -- rejected, but NOT locked out
-        END;
+    -- 5 wrong PINs: each denied by EMPTY result (no raise, under threshold).
+    FOR i IN 1..5 LOOP
+        SELECT count(*) INTO v_rows
+          FROM public.download_scanner_manifest(current_setting('s012.locksid')::uuid, '999999');
+        IF v_rows <> 0 THEN
+            RAISE EXCEPTION '[FAIL][17] wrong PIN attempt % returned % rows (want 0)', i, v_rows;
+        END IF;
     END LOOP;
 
-    IF v_denied <> 12 THEN
-        RAISE EXCEPTION '[FAIL][17] expected 12 wrong-PIN rejections, got %', v_denied;
+    -- 6th attempt with the CORRECT PIN must be REFUSED (ZK423): download is
+    -- assert-before-crypt, so a locked session halts evaluation of every guess —
+    -- incl. the winning one. THIS is the brute-force bound on the authority set.
+    -- If the correct PIN returned the manifest here, the guard would be cosmetic
+    -- (S013-F0).
+    BEGIN
+        PERFORM public.download_scanner_manifest(current_setting('s012.locksid')::uuid, '272727');
+        RAISE EXCEPTION '[FAIL][17] correct PIN EVALUATED after 5 wrong — brute-force NOT bounded (R006-F1 open)';
+    EXCEPTION WHEN sqlstate 'ZK423' THEN v_locked := true;
+    END;
+    IF NOT v_locked THEN
+        RAISE EXCEPTION '[FAIL][17] no lockout on download';
     END IF;
-
-    -- The gap: after 12 failed attempts the correct PIN STILL works (no lockout).
-    SELECT count(*) INTO v_ok
-      FROM public.download_scanner_manifest(current_setting('s012.bsid')::uuid, '222222');
-    IF v_ok < 1 THEN
-        RAISE EXCEPTION '[FAIL][17] correct PIN did not return manifest after brute attempts';
-    END IF;
-
-    RAISE NOTICE '[WAIVED][17] abuse case exercised: 12 wrong PINs unmetered, correct PIN still works — R006-F1 deferred to S013 (founder waiver)';
+    RAISE NOTICE '[PASS][17] download brute-force LOCKED — ZK423 halts evaluation incl. correct PIN — R006-F1/R012-F2 closed';
 END $$;
 RESET ROLE;
 
@@ -786,6 +793,6 @@ BEGIN
 END $$;
 RESET ROLE;
 
-DO $$ BEGIN RAISE NOTICE '===== S012 SUITE PASSED (21 asserts + 1 waived abuse case) ====='; END $$;
+DO $$ BEGIN RAISE NOTICE '===== S012 SUITE PASSED (22 hard-fail asserts; [17] flipped to lockout) ====='; END $$;
 
 ROLLBACK;
