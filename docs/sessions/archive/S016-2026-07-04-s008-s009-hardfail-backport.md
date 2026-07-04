@@ -4,7 +4,7 @@ session_id:    "S016"
 date:          "2026-07-04"
 slug:          "s008-s009-hardfail-backport"
 parent_session: "S015"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "testing"           # test-suite integrity; no product/schema change
 touches_money: false               # test-only — but s009 verifies the payment-expiry
                                    # sweep (capacity release + PaymentIntentExpired);
@@ -241,3 +241,107 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+
+## ✅ COMPLETION RECORD (appended at finalization — founder confirmed 2026-07-04)
+
+**Delivered:** a faithful, mechanism-only NOTICE→hard-fail back-port of the last two
+toothless verification suites. Both `s008` (discovery tiers + geo/proximity) and
+`s009` (payment-expiry sweep) now `RAISE EXCEPTION` on regression instead of printing
+`[FAIL]` and exiting 0. This retires the chain-wide **R005-F1 → R010-F1** NOTICE-only
+debt — only the logged `s006` residual notices remain.
+
+**Files:**
+- `supabase/tests/s008_discovery_tiers_geo.sql` (0 → **31** `RAISE EXCEPTION`)
+- `supabase/tests/s009_payment_expiry_sweep.sql` (0 → **15** `RAISE EXCEPTION`)
+- No product code (migration/RPC/RLS/table) touched.
+
+### §5 · Summary (what changed)
+
+Both suites were the last two toothless ones (0 `RAISE EXCEPTION`, printing `[FAIL]`
+and exiting 0 on a real regression). Each was hardened via a faithful mechanism-only
+conversion: blanket `RAISE NOTICE '[FAIL]…` → `RAISE EXCEPTION '[FAIL]…`, plus
+structurally dropping the `WHEN OTHERS → [FAIL]` masking handlers in `s008`'s
+expected-rejection blocks [2]/[3]/[5] so the deliberate `…SUCCEEDED (P0001)` exception
+propagates cleanly (the narrow expected errcode stays the only `[PASS]`) — the same
+discipline S015 applied to `s004`/`s005`. No assertion's intent changed; no
+silently-failing assertion was uncovered (both printed zero `[FAIL]`/`[WARN]` at
+runtime before conversion). The 8 remaining `WHEN OTHERS` in `s008` are the legitimate
+e2e/anon-feed catch-alls, now all `RAISE EXCEPTION` (mirroring `s005` [18]).
+
+### §4 · Definition of Done — filled
+
+- [x] **`s008` is hard-fail and green** — `grep -c 'RAISE EXCEPTION'` = 31; runs clean
+      (exit 0, 24 `[PASS]`); every assertion preserved; a deliberately broken assertion
+      (scratchpad copy) → **exit 3**, then discarded.
+- [x] **`s009` is hard-fail and green** — 15 `RAISE EXCEPTION`; exit 0 (14 `[PASS]`);
+      capacity-release / `PaymentIntentExpired` / `FOR UPDATE` race assertions now
+      enforcing (closes R009-F3's NOTICE-only race concern).
+- [x] **Full S004–S016 non-regression green** — the whole suite sweep (`s004…s014`;
+      S015 repaired s004/s005, S016 = this s008/s009 hardening) exits 0 — **11/11 green**;
+      chain now 100% hard-fail except the logged `s006` residual.
+- [x] **No product code touched** — `git diff` among code = only the two test files;
+      zero migration/RPC/RLS/table change. No product bug found.
+- [x] Forward-only, committed with a clear message (no AI trailer).
+- [x] No locked-stack drift; no secrets. Vol 15 / Vol 14 still accurate.
+
+### §4a · Standing DoD — the surface guards
+
+- [~] **Gates ran** — `zuka-tester` **NOT invoked this session; founder-waived** in
+      favour of **R016's independent, from-scratch re-derivation against live PG 17.6**,
+      which covered exactly its remit: faithful mechanism-only conversion, non-vacuous
+      vs real seeds, teeth proven (deliberate break → exit 3), and the money-adjacent
+      `s009` asserts preserved verbatim. (Recorded honestly: a reviewer re-derivation
+      stands in for the gate; it was not a `zuka-tester` run.)
+- [x] **Tests enforce, not narrate** — the whole task: both suites `RAISE EXCEPTION` on
+      regression, proven non-zero-exit. Retires the chain-wide NOTICE-only back-port debt
+      (only the logged `s006` residual remains).
+- [x] **Money settles cleanly** — N/A to change (test-only); `s009`'s
+      expiry/capacity/`PaymentIntentExpired`/race assertions preserved verbatim, only the
+      failure mechanism changed.
+- [x] **Anon surface / PII** — N/A; no new surface, no funds moved, all writes still
+      `ROLLBACK`.
+
+### Honest residuals (correctly scoped out)
+
+1. **`s006` residual NOTICE-only asserts** — partial back-port (6 exceptions) from S013;
+   now the **last** NOTICE-only residue in the chain. → future micro-task candidate.
+2. **`zuka-tester` gate not run** — waived above; R016's independent re-derivation is
+   the substance. Any future doubt → run the gate and amend this box.
+
+**Founder method note (consistent with S013–S015):** finalization confirmed by
+source-of-truth + an independent live re-run (R016 reran all suites against PG 17.6,
+proved the teeth, and confirmed only the two test files changed). The anti-vacuous proof
+(deliberate break → exit 3 → revert) is the substance.
+
+**Review:** R016 (`docs/session-reviews/S016_review.md`) — CONCERNS at review time
+(the session was UNFINALIZED: PLANNED/uncommitted/no `_INDEX` row; F1 HIGH). **This
+record closes F1.** The back-port itself was PASS.
+
+---
+
+## §7 · HAND-OFF
+
+```
+SESSION S016 — DONE
+Did:        Back-ported the last two toothless verification suites (s008, s009) from
+            NOTICE-only to hard-fail (0→31 / 0→15 RAISE EXCEPTION), mechanism-only,
+            intent preserved; dropped s008's WHEN OTHERS→[FAIL] masking in the
+            expected-rejection blocks. Retires the chain-wide R005-F1→R010-F1
+            NOTICE-only debt (only the logged s006 residual remains). Full S004–S016
+            sweep 11/11 green with teeth.
+Changed:    supabase/tests/s008_discovery_tiers_geo.sql (0→31 RAISE EXCEPTION)
+            supabase/tests/s009_payment_expiry_sweep.sql (0→15 RAISE EXCEPTION)
+            (no product code — test-only)
+Next:       SESSION S017 — "<slug TBD>"  → founder to pick priority from: Vendor
+            Session B (unblocked since S013) · tx_ref payments index (R007-F2) ·
+            Cloudflare edge rate-limit on /rpc/discovery_feed* (S014, pre-production) ·
+            s006 residual NOTICE-only clean-up · feed build (once the design lands).
+            NEXT.md/S017 prompt held pending that pick (template §6.3 says ask).
+Audit:      docs/sessions/_INDEX.md updated (S016 build row); R016 review filed.
+Watch-outs: zuka-tester gate was founder-waived (R016 re-derivation stood in). s006 is
+            the last NOTICE-only residue. A blocking "finalize gate" was added to
+            docs/sessions/_TEMPLATE.md §5 (R016-J1) to prevent the S013/S016
+            finalize-stall class recurring.
+```

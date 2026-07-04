@@ -175,7 +175,7 @@ BEGIN
         RAISE NOTICE '[PASS][1] create_tier by organiser → % (fields match: %/%/%)', v_tier_id, v_name, v_price, v_cap;
         PERFORM set_config('s008.tier1', v_tier_id::text, true);
     ELSE
-        RAISE NOTICE '[FAIL][1] tier=% gid=% name=% price=% cap=%', v_tier_id, v_gid, v_name, v_price, v_cap;
+        RAISE EXCEPTION '[FAIL][1] tier=% gid=% name=% price=% cap=%', v_tier_id, v_gid, v_name, v_price, v_cap;
     END IF;
 END $$;
 
@@ -190,12 +190,13 @@ BEGIN
     PERFORM public.create_tier(
         '44444444-0000-0000-0000-000000000002'::uuid, 'Rogue', 1000, 5
     );
-    RAISE NOTICE '[FAIL][2] non-organiser create_tier SUCCEEDED (ownership guard broken)';
+    RAISE EXCEPTION '[FAIL][2] non-organiser create_tier SUCCEEDED (ownership guard broken)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][2] non-organiser create_tier raised insufficient_privilege';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][2] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -209,12 +210,13 @@ BEGIN
     PERFORM public.create_tier(
         '44444444-0000-0000-0000-000000000002'::uuid, 'Anon Rogue', 1000, 5
     );
-    RAISE NOTICE '[FAIL][3] anon create_tier SUCCEEDED (must be denied)';
+    RAISE EXCEPTION '[FAIL][3] anon create_tier SUCCEEDED (must be denied)';
 EXCEPTION
     WHEN insufficient_privilege THEN
         RAISE NOTICE '[PASS][3] anon create_tier denied (insufficient_privilege)';
-    WHEN OTHERS THEN
-        RAISE NOTICE '[FAIL][3] raised % (%) — expected insufficient_privilege', SQLSTATE, SQLERRM;
+    -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+    -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+    -- insufficient_privilege, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
@@ -231,7 +233,7 @@ BEGIN
     IF v_anon = false AND v_auth = true THEN
         RAISE NOTICE '[PASS][4] anon EXECUTE=false, authenticated EXECUTE=true (grants correct)';
     ELSE
-        RAISE NOTICE '[FAIL][4] anon=% authenticated=% (expected false, true)', v_anon, v_auth;
+        RAISE EXCEPTION '[FAIL][4] anon=% authenticated=% (expected false, true)', v_anon, v_auth;
     END IF;
 END $$;
 
@@ -263,15 +265,15 @@ BEGIN
             );
             -- if we get here, the guard failed for this state
             RESET ROLE;
-            RAISE NOTICE '[FAIL][5] create_tier on % SUCCEEDED (state guard broken)', st;
+            RAISE EXCEPTION '[FAIL][5] create_tier on % SUCCEEDED (state guard broken)', st;
         EXCEPTION WHEN check_violation THEN
             IF st = 'CANCELLED' THEN v_cancelled := true;
             ELSIF st = 'ENDED'   THEN v_ended := true;
             ELSE                      v_closed := true;
             END IF;
-        WHEN OTHERS THEN
-            RESET ROLE;
-            RAISE NOTICE '[FAIL][5] create_tier on % raised % (%) — expected check_violation', st, SQLSTATE, SQLERRM;
+        -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
+        -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
+        -- check_violation, so it too propagates and aborts the suite.
         END;
         RESET ROLE;
     END LOOP;
@@ -279,7 +281,7 @@ BEGIN
     IF v_cancelled AND v_ended AND v_closed THEN
         RAISE NOTICE '[PASS][5] create_tier rejects ALL dead states with check_violation (CANCELLED, ENDED, CLOSED)';
     ELSE
-        RAISE NOTICE '[FAIL][5] cancelled=% ended=% closed=% (expected all true)', v_cancelled, v_ended, v_closed;
+        RAISE EXCEPTION '[FAIL][5] cancelled=% ended=% closed=% (expected all true)', v_cancelled, v_ended, v_closed;
     END IF;
 END $$;
 
@@ -295,17 +297,17 @@ BEGIN
     BEGIN
         PERFORM public.create_tier('44444444-0000-0000-0000-000000000002'::uuid, 'NegPrice', -1, 10);
     EXCEPTION WHEN check_violation THEN v_price_ok := true;
-              WHEN OTHERS THEN RAISE NOTICE '[FAIL][6a] neg price raised % (%)', SQLSTATE, SQLERRM;
+              WHEN OTHERS THEN RAISE EXCEPTION '[FAIL][6a] neg price raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
     END;
     BEGIN
         PERFORM public.create_tier('44444444-0000-0000-0000-000000000002'::uuid, 'NegCap', 1000, -5);
     EXCEPTION WHEN check_violation THEN v_cap_ok := true;
-              WHEN OTHERS THEN RAISE NOTICE '[FAIL][6b] neg cap raised % (%)', SQLSTATE, SQLERRM;
+              WHEN OTHERS THEN RAISE EXCEPTION '[FAIL][6b] neg cap raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
     END;
     IF v_price_ok AND v_cap_ok THEN
         RAISE NOTICE '[PASS][6] negative price AND negative capacity both raise check_violation';
     ELSE
-        RAISE NOTICE '[FAIL][6] price_rejected=% cap_rejected=% (expected both true)', v_price_ok, v_cap_ok;
+        RAISE EXCEPTION '[FAIL][6] price_rejected=% cap_rejected=% (expected both true)', v_price_ok, v_cap_ok;
     END IF;
 END $$;
 
@@ -326,14 +328,14 @@ BEGIN
     END LOOP;
     BEGIN
         PERFORM public.create_tier('44444444-0000-0000-0000-00000000000a'::uuid, 'Tier 9', 9000, 10);
-        RAISE NOTICE '[FAIL][7] 9th tier SUCCEEDED (cap not enforced)';
+        RAISE EXCEPTION '[FAIL][7] 9th tier SUCCEEDED (cap not enforced)';
     EXCEPTION WHEN check_violation THEN
         v_ninth_blocked := true;
     END;
     IF v_ok = 8 AND v_ninth_blocked THEN
         RAISE NOTICE '[PASS][7] 8 tiers created, 9th blocked with check_violation (cap enforced)';
     ELSE
-        RAISE NOTICE '[FAIL][7] created=% ninth_blocked=% (expected 8, true)', v_ok, v_ninth_blocked;
+        RAISE EXCEPTION '[FAIL][7] created=% ninth_blocked=% (expected 8, true)', v_ok, v_ninth_blocked;
     END IF;
 END $$;
 
@@ -355,7 +357,7 @@ BEGIN
     IF v_events = 1 AND v_agg_type = 'GatheringTier' AND v_payload_price = 9000 THEN
         RAISE NOTICE '[PASS][8] GatheringTierCreated persisted (aggregate_type=GatheringTier, payload price=9000)';
     ELSE
-        RAISE NOTICE '[FAIL][8] events=% aggregate_type=% payload_price=%', v_events, v_agg_type, v_payload_price;
+        RAISE EXCEPTION '[FAIL][8] events=% aggregate_type=% payload_price=%', v_events, v_agg_type, v_payload_price;
     END IF;
 END $$;
 
@@ -374,7 +376,7 @@ BEGIN
     IF v_min = 12000 THEN
         RAISE NOTICE '[PASS][9] min_price_ugx=12000 (min of active 15000/12000; inactive 5000 excluded)';
     ELSE
-        RAISE NOTICE '[FAIL][9] min_price_ugx=% (expected 12000 — if 5000, inactive tier leaked into MIN)', v_min;
+        RAISE EXCEPTION '[FAIL][9] min_price_ugx=% (expected 12000 — if 5000, inactive tier leaked into MIN)', v_min;
     END IF;
 END $$;
 
@@ -405,7 +407,7 @@ BEGIN
     IF v_rows = 1 AND v_min IS NULL THEN
         RAISE NOTICE '[PASS][10] zero-tier discoverable gathering → min_price_ugx NULL (price TBA, not 0)';
     ELSE
-        RAISE NOTICE '[FAIL][10] rows=% min_price=% (expected 1 row, NULL price)', v_rows, v_min;
+        RAISE EXCEPTION '[FAIL][10] rows=% min_price=% (expected 1 row, NULL price)', v_rows, v_min;
     END IF;
 END $$;
 
@@ -422,10 +424,10 @@ BEGIN
     IF v_count >= 1 THEN
         RAISE NOTICE '[PASS][11] discovery_feed() zero-arg anon → % rows (MVP Proof 2 unbroken)', v_count;
     ELSE
-        RAISE NOTICE '[FAIL][11] discovery_feed() returned % rows (expected >= 1)', v_count;
+        RAISE EXCEPTION '[FAIL][11] discovery_feed() returned % rows (expected >= 1)', v_count;
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][11] discovery_feed() raised for anon: % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][11] discovery_feed() raised for anon: % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
@@ -444,7 +446,7 @@ BEGIN
     IF v_section = 'live_now' AND v_is_live = true THEN
         RAISE NOTICE '[PASS][12] LIVE venue gathering → section=live_now, is_live=true';
     ELSE
-        RAISE NOTICE '[FAIL][12] section=% is_live=% (expected live_now, true)', v_section, v_is_live;
+        RAISE EXCEPTION '[FAIL][12] section=% is_live=% (expected live_now, true)', v_section, v_is_live;
     END IF;
 END $$;
 
@@ -463,7 +465,7 @@ BEGIN
     IF v_section = 'live_now' THEN
         RAISE NOTICE '[PASS][13] LIVE digital gathering → live_now (live outranks digital)';
     ELSE
-        RAISE NOTICE '[FAIL][13] section=% (expected live_now; digital_only would be the bug)', v_section;
+        RAISE EXCEPTION '[FAIL][13] section=% (expected live_now; digital_only would be the bug)', v_section;
     END IF;
 END $$;
 
@@ -484,7 +486,7 @@ BEGIN
     IF v_section = 'digital_only' AND v_dist IS NULL THEN
         RAISE NOTICE '[PASS][14] non-LIVE digital → digital_only from a remote point (never radius-filtered); distance NULL';
     ELSE
-        RAISE NOTICE '[FAIL][14] section=% distance_km=% (expected digital_only, NULL)', v_section, v_dist;
+        RAISE EXCEPTION '[FAIL][14] section=% distance_km=% (expected digital_only, NULL)', v_section, v_dist;
     END IF;
 END $$;
 
@@ -519,7 +521,7 @@ BEGIN
             round(v_near_score::numeric,4), round(v_far_score::numeric,4),
             round(v_near_dist::numeric,2), round(v_far_dist::numeric,2);
     ELSE
-        RAISE NOTICE '[FAIL][15] near_score=% far_score=% near_dist=% far_dist=% first_ranked=%',
+        RAISE EXCEPTION '[FAIL][15] near_score=% far_score=% near_dist=% far_dist=% first_ranked=%',
             v_near_score, v_far_score, v_near_dist, v_far_dist, v_first_id;
     END IF;
 END $$;
@@ -542,7 +544,7 @@ BEGIN
     IF v_present = 1 AND v_dist > 6.5 AND v_dist < 7.5 THEN
         RAISE NOTICE '[PASS][16] widen fired: 5-10km gathering appears in ranked at distance ~%km', round(v_dist::numeric,2);
     ELSE
-        RAISE NOTICE '[FAIL][16] present=% distance_km=% (expected 1 row, ~6.97km — widen may not have fired)', v_present, v_dist;
+        RAISE EXCEPTION '[FAIL][16] present=% distance_km=% (expected 1 row, ~6.97km — widen may not have fired)', v_present, v_dist;
     END IF;
 END $$;
 
@@ -565,7 +567,7 @@ BEGIN
     IF v_near_min = 8000 AND v_far_rows = 1 AND v_far_min IS NULL THEN
         RAISE NOTICE '[PASS][17] nearby min_price_ugx wired: near=8000, far=NULL (no tiers)';
     ELSE
-        RAISE NOTICE '[FAIL][17] near_min=% far_rows=% far_min=% (expected 8000, 1, NULL)', v_near_min, v_far_rows, v_far_min;
+        RAISE EXCEPTION '[FAIL][17] near_min=% far_rows=% far_min=% (expected 8000, 1, NULL)', v_near_min, v_far_rows, v_far_min;
     END IF;
 END $$;
 
@@ -583,7 +585,7 @@ BEGIN
     IF v_anon = true AND v_auth = true THEN
         RAISE NOTICE '[PASS][18] anon AND authenticated have EXECUTE on discovery_feed_nearby (zero-login geo)';
     ELSE
-        RAISE NOTICE '[FAIL][18] anon=% authenticated=% (expected both true)', v_anon, v_auth;
+        RAISE EXCEPTION '[FAIL][18] anon=% authenticated=% (expected both true)', v_anon, v_auth;
     END IF;
 END $$;
 
@@ -618,7 +620,7 @@ BEGIN
     PERFORM public.go_live('44444444-0000-0000-0000-00000000000c'::uuid);
     RAISE NOTICE '[PASS][19a] create_tier + publish_gathering + go_live succeeded (MVP Proof 1)';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][19a] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][19a] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- buyer initiates purchase
@@ -637,7 +639,7 @@ BEGIN
     PERFORM set_config('s008.e2e_txref', v_txref, true);
     RAISE NOTICE '[PASS][19b] initiate_ticket_purchase succeeded (MVP Proof 3 step 1)';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][19b] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][19b] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- webhook (superuser stand-in for service_role) confirms payment
@@ -653,7 +655,7 @@ BEGIN
         PERFORM set_config('s008.e2e_qr', v_qr::text, true);
         RAISE NOTICE '[PASS][19c] confirm_ticket_payment → ISSUED (MVP Proof 3 step 2)';
     ELSE
-        RAISE NOTICE '[FAIL][19c] status=% qr=%', v_status, v_qr;
+        RAISE EXCEPTION '[FAIL][19c] status=% qr=%', v_status, v_qr;
     END IF;
 END $$;
 
@@ -666,7 +668,7 @@ BEGIN
     PERFORM public.create_scanner_session('44444444-0000-0000-0000-00000000000c'::uuid, '246810');
     RAISE NOTICE '[PASS][19d] create_scanner_session succeeded';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][19d] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][19d] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- anon scanner checks in
@@ -681,10 +683,10 @@ BEGIN
     IF v_tid IS NOT NULL THEN
         RAISE NOTICE '[PASS][19e] check_in_ticket succeeded — full loop ✓ (MVP Proofs 1+2+3 non-regression)';
     ELSE
-        RAISE NOTICE '[FAIL][19e] check_in_ticket returned NULL';
+        RAISE EXCEPTION '[FAIL][19e] check_in_ticket returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][19e] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][19e] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
@@ -700,10 +702,10 @@ BEGIN
     IF v_count >= 1 THEN
         RAISE NOTICE '[PASS][20] discovery_feed_nearby anon → % rows (zero-login geo discovery ✓)', v_count;
     ELSE
-        RAISE NOTICE '[FAIL][20] discovery_feed_nearby returned % rows (expected >= 1)', v_count;
+        RAISE EXCEPTION '[FAIL][20] discovery_feed_nearby returned % rows (expected >= 1)', v_count;
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][20] discovery_feed_nearby raised for anon: % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][20] discovery_feed_nearby raised for anon: % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================

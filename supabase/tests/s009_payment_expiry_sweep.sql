@@ -220,7 +220,7 @@ BEGIN
     IF v_status = 'EXPIRED' AND v_sold = 0 THEN
         RAISE NOTICE '[PASS][1] old PAYMENT_PENDING ticket → EXPIRED, tier tickets_sold released to 0';
     ELSE
-        RAISE NOTICE '[FAIL][1] status=% tickets_sold=% (expected EXPIRED, 0)', v_status, v_sold;
+        RAISE EXCEPTION '[FAIL][1] status=% tickets_sold=% (expected EXPIRED, 0)', v_status, v_sold;
     END IF;
 END $$;
 
@@ -237,7 +237,7 @@ BEGIN
     IF v_status = 'PAYMENT_PENDING' AND v_sold = 1 THEN
         RAISE NOTICE '[PASS][2] young PAYMENT_PENDING ticket untouched (still PAYMENT_PENDING, capacity still reserved)';
     ELSE
-        RAISE NOTICE '[FAIL][2] status=% tickets_sold=% (expected PAYMENT_PENDING, 1)', v_status, v_sold;
+        RAISE EXCEPTION '[FAIL][2] status=% tickets_sold=% (expected PAYMENT_PENDING, 1)', v_status, v_sold;
     END IF;
 END $$;
 
@@ -252,7 +252,7 @@ BEGIN
     IF v_status = 'ISSUED' THEN
         RAISE NOTICE '[PASS][3] already-ISSUED ticket (old created_at) untouched by sweep';
     ELSE
-        RAISE NOTICE '[FAIL][3] status=% (expected ISSUED — sweep must only touch PAYMENT_PENDING)', v_status;
+        RAISE EXCEPTION '[FAIL][3] status=% (expected ISSUED — sweep must only touch PAYMENT_PENDING)', v_status;
     END IF;
 END $$;
 
@@ -267,7 +267,7 @@ BEGIN
     IF v_status = 'FAILED' THEN
         RAISE NOTICE '[PASS][4] already-FAILED ticket (old created_at) untouched by sweep';
     ELSE
-        RAISE NOTICE '[FAIL][4] status=% (expected FAILED — sweep must only touch PAYMENT_PENDING)', v_status;
+        RAISE EXCEPTION '[FAIL][4] status=% (expected FAILED — sweep must only touch PAYMENT_PENDING)', v_status;
     END IF;
 END $$;
 
@@ -291,7 +291,7 @@ BEGIN
        AND v_ttl = 30 THEN
         RAISE NOTICE '[PASS][5] PaymentIntentExpired persisted for t1 (aggregate_type=Ticket, tier_id correct, ttl_minutes=30)';
     ELSE
-        RAISE NOTICE '[FAIL][5] events=% aggregate_type=% tier_id=% ttl=%', v_events, v_agg_type, v_tier_id, v_ttl;
+        RAISE EXCEPTION '[FAIL][5] events=% aggregate_type=% tier_id=% ttl=%', v_events, v_agg_type, v_tier_id, v_ttl;
     END IF;
 END $$;
 
@@ -310,7 +310,7 @@ BEGIN
     IF v_events = 0 THEN
         RAISE NOTICE '[PASS][6] no PaymentIntentExpired emitted for t2/t3/t4 (untouched tickets)';
     ELSE
-        RAISE NOTICE '[FAIL][6] % unexpected PaymentIntentExpired event(s) for untouched tickets', v_events;
+        RAISE EXCEPTION '[FAIL][6] % unexpected PaymentIntentExpired event(s) for untouched tickets', v_events;
     END IF;
 END $$;
 
@@ -330,7 +330,7 @@ BEGIN
     IF v_status = 'ISSUED' AND v_sold = 1 AND v_events = 0 THEN
         RAISE NOTICE '[PASS][7] RACE: payment-confirmed-first ticket ends ISSUED, never EXPIRED — capacity stays reserved (not released), no expiry event, despite being past TTL';
     ELSE
-        RAISE NOTICE '[FAIL][7] status=% tickets_sold=% expiry_events=% (expected ISSUED, 1, 0)', v_status, v_sold, v_events;
+        RAISE EXCEPTION '[FAIL][7] status=% tickets_sold=% expiry_events=% (expected ISSUED, 1, 0)', v_status, v_sold, v_events;
     END IF;
 END $$;
 
@@ -348,7 +348,7 @@ BEGIN
     IF v_anon = false AND v_auth = false THEN
         RAISE NOTICE '[PASS][8] anon EXECUTE=false, authenticated EXECUTE=false (sweep is not a caller-facing surface)';
     ELSE
-        RAISE NOTICE '[FAIL][8] anon=% authenticated=% (expected both false)', v_anon, v_auth;
+        RAISE EXCEPTION '[FAIL][8] anon=% authenticated=% (expected both false)', v_anon, v_auth;
     END IF;
 END $$;
 
@@ -367,7 +367,7 @@ BEGIN
        AND v_active THEN
         RAISE NOTICE '[PASS][9] pg_cron job "expire-pending-tickets" registered: schedule=%, active=true', v_schedule;
     ELSE
-        RAISE NOTICE '[FAIL][9] rows=% schedule=% command=% active=%', v_rows, v_schedule, v_command, v_active;
+        RAISE EXCEPTION '[FAIL][9] rows=% schedule=% command=% active=%', v_rows, v_schedule, v_command, v_active;
     END IF;
 END $$;
 
@@ -400,7 +400,7 @@ BEGIN
     PERFORM public.go_live('44444444-0009-0000-0000-000000000002'::uuid);
     RAISE NOTICE '[PASS][10a] create_tier + publish_gathering + go_live succeeded (MVP Proof 1)';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][10a] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][10a] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- S010 patch: use the dedicated e2e buyer (cccccccc...0009), not the original
@@ -423,7 +423,7 @@ BEGIN
     PERFORM set_config('s009.e2e_txref', v_txref, true);
     RAISE NOTICE '[PASS][10b] initiate_ticket_purchase succeeded (MVP Proof 3 step 1)';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][10b] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][10b] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 RESET ROLE;
@@ -438,7 +438,7 @@ BEGIN
         PERFORM set_config('s009.e2e_qr', v_qr::text, true);
         RAISE NOTICE '[PASS][10c] confirm_ticket_payment → ISSUED (MVP Proof 3 step 2)';
     ELSE
-        RAISE NOTICE '[FAIL][10c] status=% qr=%', v_status, v_qr;
+        RAISE EXCEPTION '[FAIL][10c] status=% qr=%', v_status, v_qr;
     END IF;
 END $$;
 
@@ -450,7 +450,7 @@ BEGIN
     PERFORM public.create_scanner_session('44444444-0009-0000-0000-000000000002'::uuid, '135791');
     RAISE NOTICE '[PASS][10d] create_scanner_session succeeded';
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][10d] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][10d] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 RESET ROLE;
@@ -464,10 +464,10 @@ BEGIN
     IF v_tid IS NOT NULL THEN
         RAISE NOTICE '[PASS][10e] check_in_ticket succeeded — full loop OK (MVP Proofs 1+2+3 non-regression)';
     ELSE
-        RAISE NOTICE '[FAIL][10e] check_in_ticket returned NULL';
+        RAISE EXCEPTION '[FAIL][10e] check_in_ticket returned NULL';
     END IF;
 EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '[FAIL][10e] raised % (%)', SQLSTATE, SQLERRM;
+    RAISE EXCEPTION '[FAIL][10e] raised % (%)', SQLSTATE, SQLERRM;
 END $$;
 
 -- =====================================================================
