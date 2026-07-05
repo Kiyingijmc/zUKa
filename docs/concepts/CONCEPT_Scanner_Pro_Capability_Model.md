@@ -137,7 +137,8 @@ PHASE 1 — ROLE + SESSION (mostly already V4):
 
 PHASE 2 — DELEGATION:
   Team-leader → worker time-boxed delegation with auto-expiry. Pairs with the
-  Vendor Marketplace's company/team model.
+  Vendor Marketplace's company/team model. (See §10 for the vendor
+  multi-gathering refinement + the two schema gaps to close here.)
 
 PHASE 3 — GATHERING CAPABILITY PACKS:
   Per-gathering-type capability sets (wedding/church/nightclub). Reconcile to the
@@ -158,6 +159,10 @@ DORMANT: the full "infinite capabilities" intelligence, cross-gathering capabili
   and delegation; the binding/offline/hierarchy are already canonical.
 - Delegation + DPPA: a delegation records one person granting another a scope —
   minimal PII, but confirm with zuka-legal.
+- Delegation depth (see §10): does a vendor deputy only OPERATE (a Layer-3
+  capability), or also ADMINISTER their event's team (assign/revoke other
+  workers)? Single-level (owner→worker) vs two-level (owner→deputy→worker).
+  Recommend operate-only first; two-level is the Phase-2 escalation.
 ```
 
 ---
@@ -202,6 +207,76 @@ auto-clears.
   resolved operator session) so the door-DoS blast radius collapses to one device.
   The narrower key becomes available exactly when that phase lands — this is the
   throttle's natural Phase-3 follow-up, not a new mechanic.
+
+---
+
+## 10. Vendor multi-gathering delegation — team↔event binding, deputy role, delegation depth
+
+> **Status:** Proposed (refines §4 + §7 Phase 2). **Provenance:** ZUKA
+> vendor-scanner design discussion, 2026-07-05 — founder question: *how does a
+> vendor admin manage Scanner Pro when the company is vending at 2+ gatherings at
+> once?*, proposing per-gathering deputies with limited, event-scoped abilities.
+> Grounded in the S011 vendor schema (`20260702120001_vendor_company_team.sql`),
+> the organiser-bound `create_scanner_session`
+> (`20260630170000_scanner_session.sql:88`), and
+> `CONCEPT_In_Event_Vendor_Marketplace.md` §"Why activation is tied to the scanned
+> ticket" (the multi-team problem). Subordinate to ZukaBibleV4; a proposal —
+> graduates via `zuka-reality-checker` + ADR.
+
+A vendor company vending at several gatherings at once does **not** manage one
+scanner across events. The model composes cleanly from pieces that already exist
+(or are already specced) — it is §4 delegation applied to the vendor company/team
+model:
+
+| Piece | Entity | Role |
+|---|---|---|
+| Brand / billing / admin | `vendor_company` (`owner_person_id`) | the vendor admin; reusable across all events |
+| Per-gathering working unit | `vendor_team` — S011: *"a labelled unit of a company, working a specific event"* | one team per gathering |
+| Deputy | a `vendor_team_member` on that event's team | the person the admin puts in charge there |
+| "Limited abilities unique to the gathering" | a §4 **capability delegation**, scope `event × zone × time`, auto-expiring, revocable, append-only | the deputy's event-scoped powers |
+
+**Multi-gathering is already clean at the activation layer.** Per the vendor
+concept, a brand runs one team per event and each team's listing activates only
+when *its own* vendor ticket is scanned at *its own* gathering — "same brand, N
+independent activations, zero cross-event leakage." The V4 scanner-session binding
+then makes each deputy's scanner **contextually blind** (§5): it cannot act outside
+its event/zone/time. "Limited to their gathering" is true by construction, not by
+policy.
+
+**The three schema gaps** (designed, not built — close them in the Phase-2 build):
+
+1. **`vendor_team` has no `gathering_id`.** S011's table is `(vendor_company_id,
+   label)` — "working a specific event" is a *label*, not an enforced binding. A
+   team↔gathering link is needed to scope a team (and its deputy) to one event.
+2. **`vendor_team_member` has no role.** It is a flat `(team, person)` join — no way
+   to mark a *deputy/lead* vs. a plain worker. This idea needs at least a
+   lead/member distinction.
+3. **`ScannerCapability` / `CapabilityDelegation` are unbuilt** (§6) — Scanner Pro
+   is pre-build; the delegation layer is its Phase 2.
+
+**Delegation depth — the one real decision** (also in §8). "A deputy who manages"
+is ambiguous between two very different powers:
+
+- **Operate** — the deputy runs the vending scanner (fulfil/validate orders) at
+  their event. A Layer-3 capability only. Single-level: `owner → worker`.
+- **Administer** — the deputy *also* assigns/revokes the other workers on that
+  event's team. Two-level: `owner → deputy → worker`.
+
+Recommendation: **ship single-level operate-only first**; keep "a deputy can
+administer their event's team" as the Phase-2 escalation — two-level delegation adds
+a delegation-of-delegation surface `zuka-security` must bound (a deputy must not
+out-scope themselves or grant beyond their own window).
+
+**Sequencing & guardrails.** This flow is **vendor-marketplace Phase 2 (ordering) ×
+Scanner-Pro Phase 2 (delegation)** — at marketplace Phase 1 (presence + discovery,
+no ordering) a deputy has nothing to fulfil beyond the entrance activation, so the
+full delegation engine is not MVP. **Cheap now, worth it for accountability:** the
+team↔gathering binding + a lead/member role (gaps 1–2). **Deferred:** the
+time-boxed capability-delegation entities (gap 3). **Do not** build the "infinite
+capabilities" intelligence (§7 Dormant). When built, §5 holds: delegation
+grant/revoke is **human** (ADR-014, never auto-escalated), **least-privilege /
+default-deny**, every grant/expiry/revoke an **append-only event** (ADR-015), and
+`zuka-legal` confirms the DPPA basis for recording one Person delegating another.
 
 ---
 

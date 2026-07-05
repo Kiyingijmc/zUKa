@@ -80,6 +80,15 @@ matches Ch 3G's framing exactly: "independent activation, shared
 accountability" — teams activate per-event: billing and the lock evaluate
 at the company level.
 
+> **Cross-ref — per-gathering deputy delegation (owned elsewhere).** How a vendor
+> admin manages Scanner Pro across 2+ concurrent gatherings — assigning a per-event
+> *deputy* with limited, event-scoped abilities — is the capability-delegation model
+> **owned by `CONCEPT_Scanner_Pro_Capability_Model.md` §4/§10**, not redefined here.
+> That section flags two gaps this schema will need for the feature: `VendorTeam` has
+> no `gathering_id` (event binding is a label, not enforced) and `VendorTeamMember`
+> has no role (no deputy/lead vs. worker). Both are Phase-2 additions; neither is
+> needed for Phase-1 presence + discovery.
+
 ### Vendor Credential (reuses the closed-system Ticket entity)
 *Cites: concept doc Ch 3 (unified rule), Ch 4 (settled — reuses Vol 14 Ch1) ·
 Vol 14 Ch1 (Ticket Provenance Doctrine) · Vol 14 Ch3 (lifecycle state machine)*
