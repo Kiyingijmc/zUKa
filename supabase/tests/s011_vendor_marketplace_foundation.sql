@@ -398,7 +398,15 @@ BEGIN
 END $$;
 
 -- =========================================================================
--- [10] Out-of-scope non-touch: ticket_type CHECK unchanged, no 'vendor' value
+-- [10] Scope-boundary check, S011 (updated S019): at S011 time, ticket_type
+--      had NO 'vendor' value (Session B territory, then out of scope). S019
+--      (Vendor Session B) is the session that legitimately crosses this line
+--      (DESIGN_Vendor_Marketplace.md §1/§5) — this assertion now confirms
+--      'vendor' IS present, since S011's own migration set is applied on top
+--      of S019's in this shared test database. This is a forward-only test
+--      correction (S015/S016/S017 precedent), not a regression: it verifies
+--      the *expected* schema state at HEAD, not a frozen point-in-time
+--      snapshot of S011 alone.
 -- =========================================================================
 DO $$
 DECLARE v_has_vendor BOOLEAN;
@@ -408,10 +416,10 @@ BEGIN
          WHERE conname = 'ticket_ticket_type_check'
            AND pg_get_constraintdef(oid) LIKE '%vendor%'
     ) INTO v_has_vendor;
-    IF v_has_vendor = false THEN
-        RAISE NOTICE '[PASS][10] ticket.ticket_type CHECK constraint untouched (no vendor value) — Session B territory confirmed out of scope';
+    IF v_has_vendor = true THEN
+        RAISE NOTICE '[PASS][10] ticket.ticket_type CHECK constraint includes vendor (S019 Session B landed on top of this migration set)';
     ELSE
-        RAISE EXCEPTION '[FAIL][10] ticket_ticket_type_check unexpectedly includes vendor — scope violation';
+        RAISE EXCEPTION '[FAIL][10] ticket_ticket_type_check missing vendor — expected present at HEAD (S019)';
     END IF;
 END $$;
 
