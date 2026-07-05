@@ -9,6 +9,7 @@ task_domain:   ""                   # e.g. identity | ticketing | discovery | in
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
@@ -32,6 +33,13 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
    the specific volume(s) this task touches; do not work from memory of them.
 4. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — if the task is
    backend/infra, confirm the Supabase-native approach before writing anything.
+5. `docs/flutter/README.md` + `docs/architecture/ADR-028.md` — if the task is
+   Flutter/frontend, read these FIRST. The README's dormant/deferred register
+   lists 22 Flutter/"ZMOS" ideas already ruled NOT-NEEDED or NOT-YET by a
+   2026-07-05 audit — do not re-propose them from a fresh reading of any old
+   compendium/analysis doc. ADR-028 has already decided state management,
+   navigation, and project structure; `ZUKA_FLUTTER_DESIGN_TOKENS.md` and
+   `ZUKA_FLUTTER_RPC_CONTRACT.md` have ready-to-paste Dart, not just prose.
 
 Confirm in one line that you've loaded these and state ZUKA's identity in your
 own words, so we both know context is live. Then proceed to PREFLIGHT.
@@ -158,6 +166,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 > do NOT silently expand. Finish the defined scope, and record the discovered
 > work as a candidate for a future session (it goes in the next-session prompt,
 > §6). One session, one task.
+
+### 2a · Before proposing any new architecture/engine/abstraction (ADR-027)
+
+If this task's scope tempts you to introduce a new subsystem, "engine,"
+generic layer, or dormant-capability-adjacent table/RPC, run this checklist
+first — it replaces re-litigating the question from scratch every time:
+
+```
+1. DRL/CRL floor — does manifestation_depth ≤ min(DRL_permits, CRL_earned)
+   already hold for this capability (check Appendix J)? No → stop; it is
+   dormant, not a candidate, regardless of engineering merit.
+2. Rule-of-Three + zero-cost seam — do 3 concrete real instances of the need
+   already exist in this codebase? No → reserve a zero-cost seam only (a
+   column, an enum value, a naming convention) and stop there. Yes →
+   build-eligible.
+3. Opportunity-cost — is this a better use of THIS session than the current
+   critical path? No → log it as a candidate for a future session (§6). Yes →
+   proceed, but say so explicitly in your plan.
+```
+
+If step 1 or 2 stops you, and the capability's name matches an Appendix J
+entry, `touches_dormant_capability` (front-matter) must be non-`none` and
+`zuka-reality-checker` is a mandatory gate for this session.
 
 ---
 

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# ZUKA pre-commit hook (ADR-027). Versioned copy — the live hook is installed
+# at .git/hooks/pre-commit (git's default hooks path; .git/ isn't version-
+# controlled, so this file is the source of truth to reinstall from after a
+# fresh clone: cp scripts/hooks/pre-commit .git/hooks/pre-commit && chmod +x
+# .git/hooks/pre-commit).
+#
+# Only runs the check when the commit actually touches supabase/ — a docs-only
+# commit shouldn't pay the cost or the false-positive risk.
+set -eu
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+
+if git diff --cached --name-only --diff-filter=ACM | grep -q '^supabase/'; then
+  "$REPO_ROOT/scripts/check-migrations.sh" --staged
+fi

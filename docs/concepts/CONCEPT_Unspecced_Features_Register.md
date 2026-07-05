@@ -72,7 +72,12 @@ Blocked by  Nothing. Android widget API + iOS Lock Screen widget (iOS 16+).
 
 ### Gift Ticket — Viral Acquisition Mechanics (depth)
 ```
-Status      THIN
+Status      CONCEPT EXISTS — see docs/concepts/CONCEPT_Gift_Ticket_Growth_Loop.md
+            (2026-07-05, from the compendium brainstorm's growth-loop pick).
+            Scopes the gap below into a Phase-0 cut + explicit out-of-scope
+            list; the open questions (link format, group/table gifting,
+            monetisation) remain OPEN there, not resolved — a build session
+            still hasn't happened.
 Sources     [Z] §11 · [V4] Vol 14 Ch 9
 Gap         Vol 14 covers the state machine well. Missing: the landing page
             experience for a non-user receiving a gift (what they see before
@@ -83,8 +88,9 @@ Gap         Vol 14 covers the state machine well. Missing: the landing page
             and what it shows on preview.
 Priority    HIGH — the gift ticket is the highest-trust, zero-cost acquisition
             channel; the viral mechanics determine how much acquisition it drives
-Blocked by  Nothing. Relate to Poster Acquisition Engine concept (shares the
-            "non-user first experience" design challenge).
+Blocked by  Nothing. Relates to Poster Acquisition Engine concept (shares the
+            "non-user first experience" design challenge) — see the new
+            concept doc §5 for how it reuses that pattern.
 ```
 
 ### Audio & Video Streaming — Full Feature Spec

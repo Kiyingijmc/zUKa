@@ -315,6 +315,45 @@ Amendment threshold: Architecture Council review
 
 ---
 
+## Project-Level Adaptive ADRs (021+) — standalone files, indexed here
+
+*Unlike ADR-001–020 (derived from a pre-existing canonical volume citation),
+ADR-021 onward were discovered and authored during real build/review sessions
+(S007, S012, S018, the 2026-07-05 compendium brainstorm) — Adaptive Zone,
+Architecture Council review, which for this solo project is the founder.
+Each lives as a full standalone file at `docs/architecture/ADR-0NN.md`; this
+registry indexes them rather than duplicating their content, to avoid two
+copies drifting apart. This catch-up entry itself was prompted by
+`zuka-reviewer` finding the registry (and the quick-reference catalog) had
+gone stale at ADR-020 while four more ADRs already existed on disk.*
+
+```
+ADR-021  Caching Strategy: Discovery Feed vs Transactional Paths
+         → docs/architecture/ADR-021.md
+ADR-022  SECURITY DEFINER Helper to Break Circular RLS Recursion
+         → docs/architecture/ADR-022.md
+ADR-023  Offline Scanner Mode: Manifest Design & Frozen Hashing Contract
+         → docs/architecture/ADR-023.md
+ADR-024  [candidate only — dev-tooling governance, raised by R011-F1;
+          not yet drafted as a file]
+ADR-025  [candidate only — Event-Store PII erasure, raised by R002-F2;
+          not yet drafted as a file — see
+          docs/concepts/CONCEPT_EventStore_PII_Erasure.md]
+ADR-026  Ticket-Payment Settlement & NPS-Act Aggregator Posture
+         → docs/architecture/ADR-026.md (PROPOSED; product cut-line accepted
+           2026-07-04; compliance gate open pending Ugandan counsel)
+ADR-027  MVP Boundary & Dormant-Capability Enforcement (Mechanical Layer)
+         → docs/architecture/ADR-027.md
+ADR-028  Flutter App Shell: State Management, Navigation & Project Structure
+         → docs/architecture/ADR-028.md (ACCEPTED 2026-07-05 — Riverpod +
+           go_router + feature-first; companions in docs/flutter/)
+```
+
+Zone: Adaptive (all six ratified/proposed entries above)
+Amendment threshold: Architecture Council review — solo project, founder disposes
+
+---
+
 ## ADR Amendment Log
 
 *All amendments to any ADR are recorded here, append-only.*
@@ -324,6 +363,23 @@ No amendments to date.
 Version 1.0 — Initial registry established.
 Sources: Zuka-Bible 2 ADR Catalog (ADRs 001-008) +
          canonical volumes II-XXII (ADRs 009-020).
+
+Version 1.1 — 2026-07-05. Added the "Project-Level Adaptive ADRs (021+)"
+section indexing ADR-021/022/023/026/027 (standalone files that existed on
+disk but were never registered here) and naming ADR-024/025 as reserved
+candidate numbers, not yet drafted. Discovered by zuka-reviewer during the
+2026-07-05 compendium brainstorm (docs/compendium/BRAINSTORM_2026-07-05_
+Findings.md §5.2). No existing entry's content was altered — this is
+catch-up indexing, not an amendment to any prior ADR's substance.
+
+Version 1.2 — 2026-07-05. Added ADR-028 (Flutter App Shell: state
+management, navigation, project structure) — the first Flutter-specific
+ADR, produced by a zuka-designer + zuka-reality-checker audit of the
+compendium's Part IV/V Flutter proposals. PROPOSED, awaiting founder review
+of the state-management alternative (Riverpod vs Bloc). Companion living
+references (design tokens, RPC-client contract, the Flutter dormant/
+deferred register) live in the new docs/flutter/ directory, not duplicated
+here.
 ```
 
 ---

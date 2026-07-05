@@ -205,6 +205,30 @@ Platform-Identity brand decision  VII Appendix A CLOSED as      Constitutional F
 
 ---
 
+## Compendium Cross-Reference (2026-07-05) — Kampala-MVP-stage concrete triggers
+
+`docs/compendium/ZUKA_Constitutional_Compendium.md` (Part VI, the "ZPE"
+reframe) used four shorthand names — **Opportunity Engine, Digital Twin
+Engine, Memory Engine, Intelligence Engine** — that are **not canonical
+Registry terms**. They are non-canonical shorthand invented by that
+document, each corresponding to one or more rows already in this Registry.
+Per CLAUDE.md's canonical-language governance, they are NOT added here as
+new entries; this section maps them to their real Registry rows and adds a
+concrete, **numeric, Kampala-pre-launch-stage** trigger — supplementing, not
+replacing, the volume-cited Graduation Preconditions above, which remain
+authoritative. Source: `BRAINSTORM_2026-07-05_Findings.md` §3
+(`zuka-reality-checker` and `zuka-growth`, converging independently), folded
+in per ADR-027 Decision §4.
+
+| Compendium shorthand | Maps to (Registry rows above) | Added concrete pre-launch trigger |
+|---|---|---|
+| "Opportunity Engine" | Opportunity Agent · Opportunity Twin · Sponsorship/Mentorship/Creator-Economy Engines (OPPORTUNITY SYSTEMS) | ≥50 repeat organisers (≥3 gatherings each) AND high `VendorPresenceActivated` volume — a real two-sided pool, not a cold-start guess. |
+| "Digital Twin Engine" | Gathering Twin (single) · City Twin | Multiple concurrent `scanner_session`s per gathering (multi-gate operation) AND organisers requesting live capacity/queue visibility mid-event. |
+| "Memory Engine" | Memory Time Machine · Personal Historian · Family/Community Archive UI (full) | Median attendee has ≥3 check-ins over ≥6–12 months — a real corpus. `AttendanceSeedRecord` is already being emitted; only the surface stays dormant until then. |
+| "Intelligence Engine" | Semantic Enrichment Engine · Community Intelligence Layer · Opportunity Intelligence Layer | Feed impression→click logging exists (it doesn't yet — that's the actual first step) AND DRL reaches 2+. Recommending on DRL-1 data is forbidden regardless of demand. |
+
+---
+
 *Source: zuka-docs/ZUKA_Architecture_Bible_Dormant_Feature_Register.md (primary)*
 *Constitutional basis: Zuka-Bible 2, Book I Part C, Ch.14*
 *Operational basis: Volume VII Part XIII, Volume XX Ch.11*

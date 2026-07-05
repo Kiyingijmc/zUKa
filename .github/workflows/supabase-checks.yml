@@ -1,0 +1,44 @@
+name: Supabase checks (ADR-027)
+
+# Defense-in-depth backstop for the pre-commit hook (bypassable with
+# --no-verify, or simply absent after a fresh clone) — runs the same three
+# checks via scripts/check-migrations.sh, plus the full pgTAP-style test
+# suite on a clean Ubuntu runner (no WSL2/Docker-Desktop health-check
+# flakiness — see CLAUDE.md's "Watch out" section, which does not apply here).
+
+on:
+  push:
+    branches: ["**"]
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the shared ADR-027 checks (a/b/c) against the full tree
+        run: bash scripts/check-migrations.sh
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Supabase (no --ignore-health-check needed on this runner)
+        run: supabase start
+
+      - name: Reset the database (applies every migration from clean)
+        run: supabase db reset
+
+      - name: Run the full test suite (fails the job on any RAISE EXCEPTION)
+        run: |
+          set -e
+          for f in supabase/tests/*.sql; do
+            echo "::group::$f"
+            PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
+              -v ON_ERROR_STOP=1 -f "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Stop Supabase
+        if: always()
+        run: supabase stop

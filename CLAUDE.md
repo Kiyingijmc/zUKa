@@ -36,8 +36,12 @@ Consult in this order:
    README.md                             NOT constitution. Concepts feed the Bible
                                          via ADR; they never amend it directly.
 5. docs/design/ZUKA_DESIGN_LIVING_DOC.md UX/UI spec (maintained by zuka-designer)
-6. docs/ZUKA_Prompt_Frameworks.md        prompt structures (reach-for, not mandatory)
-7. github.com/migmatNails/zukabible     the planning/reference repo (NOT the code
+6. docs/flutter/                        Flutter ENGINEERING reference (state mgmt,
+   README.md                             navigation, design tokens, RPC contract —
+                                         ADR-028 + companions). How the app is built,
+                                         not what it looks like (that's #5).
+7. docs/ZUKA_Prompt_Frameworks.md        prompt structures (reach-for, not mandatory)
+8. github.com/migmatNails/zukabible     the planning/reference repo (NOT the code
                                          repo) — mirror of the architecture docs
 ```
 
