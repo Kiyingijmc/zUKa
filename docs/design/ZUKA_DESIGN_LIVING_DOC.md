@@ -13,7 +13,11 @@ The Status Index below shows what's designed and what's pending.
 ## Status Index
 | Screen / Flow | Status | Last updated | Section |
 |---------------|--------|--------------|---------|
-| City Pulse — Home Feed | DRAFTED | seed | §1 |
+| Feed System Architecture (contracts) | DRAFTED | 2026-07-04 | §0 |
+| City Pulse — Home Feed | DRAFTED | 2026-07-04 | §1 |
+| Nearby / Map | DRAFTED | 2026-07-04 | §2 |
+| Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
+| Saved · Following (secondary) | PLANNED | 2026-07-04 | §4 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -56,76 +60,216 @@ instead of redefining.
   Free (neutral).
 - **CityPulseStrip** (seed) — top-of-feed summary bar: live-count + 6-hour
   activity sparkline. Communicates city energy before any event is read.
+- **FeedItem** (2026-07-04) — the ONE polymorphic card the feed renders. Data
+  shape `{ id, kind, provenance, state, title, when, where, price, statusPill,
+  actions[], badges[] }`. EventCard is its `kind:gathering` render; Signal, Digital,
+  Promoted, (future) Vendor/Memory are other `kind`+`provenance` values. New content
+  type = new data, never a new card codepath (§0 contract 1).
+- **SignalCard** (2026-07-04) — the `provenance:external-unverified` FeedItem
+  variant: ghosted/dashed edge, *"Unconfirmed · spotted on [source]"* ribbon,
+  confidence shown as a human state ("a few people confirm"), corroborate-first
+  action row. Never a number, never above a real Gathering.
+- **ActionRow** (2026-07-04) — the dynamic action strip on a FeedItem, resolved
+  from the `(kind × provenance × state) → policy` table (§3). Each action declares
+  its login requirement + DRL gate; the soft-wall is enforced here, once.
+- **LensControl** (2026-07-04) — slim segmented control (`All · Live · Nearby ·
+  Tonight · Free`) + Map toggle. Re-emphasises the *same* feed; not page navigation.
+- **ProvenanceRibbon / ConfidenceState** (2026-07-04) — the source ribbon and the
+  human-readable confidence label used by SignalCard. State words only.
+
+---
+
+## §0 — Feed System Architecture (the contracts)
+
+*The feed is a small, data-driven renderer over governed contracts. All
+sophistication lives server-side (policy · config · an append-only substrate); the
+surface stays simple — one feed, tap to explore, no login. Invisible sophistication
+made literal. Each contract below costs ~nothing at MVP and prevents a rewrite
+later; where a contract could build dormant capability, we reserve it (define the
+shape) rather than build it.*
+
+**1 · One polymorphic FeedItem.** The renderer draws a stream of typed items (see
+FeedItem in the component library). New content type = new `kind`+`provenance`
+data, never a new card codepath. *Adopt now.*
+
+**2 · Bands are declarative config.** Each band = `{ id, title, query,
+layout: rail|stack, cap, provenanceFloor }`. Live Now / Starting Soon / Nearby /
+Tonight / Digital / Signal are *data* — reorder/add/A-B without a client release
+(eventually server-composed). MVP ships a static config; the seam is that the list
+is data. *Adopt now.*
+
+**3 · Ranking is a scored stream; the constitution is a post-ranker.** Score =
+`combine(signals)`; at MVP `combine` = rules (proximity · freshness · live-status —
+what the backend already returns). The constitutional rules — **provenance floor ·
+anti-drain cap · exposure fairness** — run as a **constraint pass AFTER scoring**,
+so a future smarter `combine` (DRL-3) **cannot silently lose them**. The invariants
+are structural, not baked into the scoring math. *Adopt now — this is the key move.*
+
+**4 · Actions resolve from a `(kind × provenance × state) → policy` table** (§3).
+Each action declares `loginRequirement` + `drlGate`; the soft-wall and DRL gating
+are enforced once, centrally. New action/type = extend the table. *Adopt now.*
+
+**5 · Provenance is a first-class dimension.** Every item carries
+`provenance = { source, verified, confidence_state }`. Real = organiser-verified;
+Signal = external-unverified; future partner/friend/AI-suggested = the same governed
+weighting. The founder's "weighted and measured impact" is this contract's floor +
+confidence rules, applied to *any* source ZUKA ever absorbs. *Adopt the dimension
+now; reserve the ingestion (see `CONCEPT_Signal_Gatherings.md`).*
+
+**6 · A `capability(DRL)` gate + a reserved interaction substrate.** One resolver
+gates personalization, engagement-in-ranking, heat-map, comment-writes, Signal
+ingestion — each feature checks one flag, so "activate when ready" is a config flip
+and dormant capability cannot leak early (three-axis readiness, enforced). Paired:
+an append-only `Feed*` event schema (impression/tap/save/corroborate, ADR-015),
+emitted minimally and **anon/device-aggregate at MVP** (DPPA-safe — no behavioural
+profile), so DRL-3 personalization/fairness/fraud-discounting grow from it later
+with zero re-instrumentation. *Gate: adopt now · substrate: reserve, don't build.*
+
+> **What these buy (zero renderer rework later):** personalization (DRL-3), the
+> Signal ingestion engine, heat-map, comments, vendor/in-event listings, boosted
+> slots, new external sources, curated bands.
+> **What they deliberately do NOT build now:** no learned ranking, no behavioural
+> profiles, no ingestion, no Realtime. The surface stays: one feed · tap · no login.
 
 ---
 
 ## Screens & Flows
 
 ### §1 — City Pulse (Home Feed)
-*Seed example written by hand to show the format. The agent appends real
-sections in this style as each backend capability lands.*
 
 **1. PURPOSE**
 Answer one question the instant the app opens: *what is alive in my city right
-now that I'd enjoy?* This is the zero-friction-discovery proof made visible.
+now that I'd enjoy?* This is the zero-friction-discovery proof made visible. One
+feed, many lenses — never a maze of pages.
 
 **2. ENTRY POINTS**
-App launch (default screen) · tab bar "Home" · push notification ("a venue you
-follow just went live") · deep link from a shared event.
+App launch (default screen) · "Home" · push ("a venue you follow just went live")
+· deep link from a shared card.
 
 **3. FLOW**
-App opens → feed renders immediately with NO login prompt → person scrolls three
-time-layers (Live Now / Starting Soon / Tonight) → taps a card → event detail.
-Browsing requires zero account. Sign-up only triggers on first *action*
-(RSVP/buy/save/follow/tune-in/check-in).
+App opens → feed renders immediately, NO login prompt → person scrolls the bands
+→ taps a card → detail. A slim **LensControl** (`All · Live · Nearby · Tonight ·
+Free`) + **Map** toggle re-emphasises the *same* feed. Browsing needs zero account;
+the **soft-wall** triggers only on the first *write* action (§3) and captures that
+action optimistically — you never lose the tap to a wall.
 
 **4. SCREEN INVENTORY**
-Home feed (scroll) · the heat-map toggle view (one tap from feed) · event detail
-(separate section, future pass).
+Home feed (scroll) · Map toggle (§2, co-primary) · Saved/Following (§4, secondary,
+post-signup) · event detail (future pass).
 
 **5. COMPONENTS**
-CityPulseStrip (top) · time-layer section headers (Live Now / Starting Soon /
-Tonight) · EventCard (repeated) · StatusPill (within cards) · feed↔map toggle
-control. All reference the Shared Component Library — do not redefine.
+CityPulseStrip · LensControl (+ Map toggle) · band headers · FeedItem (polymorphic,
+incl. SignalCard variant) · StatusPill · ActionRow (dynamic). All from the Shared
+Component Library — do not redefine. Bands are declarative config (§0 contract 2).
 
-**6. STATES**
-- *Default:* three populated time-layers.
-- *Loading:* skeleton cards (never a spinner on blank) — target < 1.5s on 4G,
-  < 3s on 3G.
-- *Empty (filter too tight / quiet area):* never blank. Relax the tightest
-  filter and show nearest activity → *"Nothing live in Ntinda right now.
-  Kabalagala is 2km away and has 8 active spots."*
-- *Offline:* render last-cached feed from storage with a quiet "showing your
-  last view — reconnecting" ribbon. No blank screen, ever.
-- *Low-data mode:* suppress heavy imagery, keep cards text-first.
-- *First-time vs returning:* first-time feed is location/popularity-led;
-  returning feed personalises after 3–5 check-ins (intelligence stays invisible).
+**6. STRUCTURE (bands, priority order)**
+`Live Now` (coral rail, horizontal) → `Starting Soon` → `Nearby (ranked)` →
+`Tonight` → `Digital` → `Signal band` (floored). Mapped from the backend:
+`discovery_feed_nearby` → Live/Nearby/Digital (+ distance, score, section);
+`discovery_feed` → the Starting-Soon/Tonight time buckets (client thresholds,
+tunable). The **Signal band always sits beneath real Gatherings** (§0 contract 3/5;
+`CONCEPT_Signal_Gatherings.md`).
 
-**7. CONTENT / COPY**
-Strip: *"47 events live in Kampala."* Section headers: *Live Now · Starting Soon
-· Tonight.* Empty-state line as above. Card CTA implicit (tap card); no "Buy" on
-the feed itself — keep the feed about discovery, not selling.
+**7. STATES**
+- *Default:* populated bands.
+- *Loading:* skeleton cards (never a spinner on blank) — < 1.5s on 4G, < 3s on 3G.
+- *Empty:* never blank — relax the tightest filter, show nearest activity →
+  *"Nothing live in Ntinda right now. Kabalagala is 2km away and has 8 active spots."*
+- *Offline:* last-cached **real** feed + quiet "showing your last view —
+  reconnecting" ribbon. Signals are omitted offline (too volatile to show stale).
+- *Low-data:* text-first cards, imagery suppressed.
+- *Liveness:* MVP polls a **30s edge-cached `discovery_feed` snapshot** (Cloudflare
+  edge TTL — see `CONCEPT_Distributed_Systems_Architecture_Register.md`); the client
+  consumes a versioned snapshot regardless of transport, so Realtime push can be
+  swapped in later (DRL-later) with no client change.
+- *First-time vs returning:* first-time = location/popularity rules (DRL 1–2);
+  personalisation is **DRL-3**, only after 3–5 real check-ins — seam reserved, not
+  built (§0 contract 6).
 
-**8. COLOUR LOGIC**
-Live cards carry the coral StatusPill (may pulse). Starting-soon → gold.
-Tonight/scheduled → forest. Free entry → neutral pill. Background Midnight.
-The strip's rising activity bars use gold→coral as energy climbs.
+**8. CONTENT / COPY**
+Strip: *"47 events live in Kampala."* Band headers: *Live Now · Starting Soon ·
+Tonight · Digital.* Signal ribbon: *"Unconfirmed · spotted on [source]."* No "Buy"
+on the feed — the strongest action here is "Going"; buying is on Detail (the 3-tap
+proof). No numbers for state/trust — words only.
 
-**9. UX RULES**
-- The feed MUST render and be scrollable with no account (proof 2).
-- The feed MUST render *something* offline from cache.
-- No promoted/sponsored card may exceed 1 per 10 organic, and none may
-  out-rank the organic top 3 by more than 2 positions (anti-drain).
-- Colour-as-information is literal here — a coral card means live, nothing else.
+**9. COLOUR LOGIC**
+Live → coral pill (may pulse). Starting-soon → gold. Tonight/scheduled → forest.
+Free → neutral. Signal → muted/ghosted, no information-colour claim. Background
+Midnight. Strip bars gold→coral as energy climbs.
 
-**10. OPEN QUESTIONS**
-- Backend dependency: does the live-status signal arrive via Supabase Realtime
-  push, or poll? (Affects how "Live Now" updates without a manual refresh.)
-- Heat-map view: full design deferred to its own pass once venue geo + crowd
-  signals exist in the backend.
+**10. UX RULES**
+- Feed MUST render and scroll with no account (proof 2); MUST render *something*
+  offline from cache.
+- **Anti-drain:** Promoted ≤ 1 per 10 organic, never out-ranking the organic top 3
+  by > 2 positions. **A Signal can never out-rank a live real Gathering.** Both are
+  post-ranker invariants (§0 contract 3).
+- **Exposure fairness:** a single organiser can't hold more than N cards in the
+  first screen; round-robin overflow (Vol 15 Ch 2/7).
+- Colour-as-information is literal — a coral card means live, nothing else.
+- Engagement does NOT feed ranking at MVP (keeps the feed un-gameable; DRL-3 later).
 
-**11. CHANGELOG**
-- *(seed)* Initial hand-written example to establish the section format.
+**11. OPEN QUESTIONS**
+- Heat-map view: deferred until venue crowd signals exist (map = pins only for now).
+- Exposure-fairness N (cards-per-organiser cap): tune against real Kampala density.
+
+**12. CHANGELOG**
+- *2026-07-04:* Rebuilt from the seed into the full feed system — one-feed-with-
+  lenses (structure A), the six architecture contracts (§0), declarative bands, the
+  provenance floor, and the reserved Signal seam. From the feed brainstorm.
+- *(seed)* Initial hand-written example establishing the section format.
+
+---
+
+### §2 — Nearby / Map
+
+**PURPOSE** A spatial lens on the *same* feed — "what's around me?" Co-primary with
+Pulse via the LensControl Map toggle; not a separate destination.
+**FLOW** Tap Map → the current feed's items plot as **pins by venue geo** (PostGIS,
+already in `discovery_feed_nearby`) → tap a pin → the same FeedItem card → detail.
+**COMPONENTS** Map canvas · geo pins colour-coded by state (coral live / gold soon
+/ forest tonight) · the same FeedItem card in a bottom sheet · Pulse toggle back.
+**STATES** Loading (map skeleton) · empty (widen radius, mirroring the backend's
+5→10km→city-wide auto-widen) · offline (last-cached pins) · low-data (list fallback,
+no tiles). Digital gatherings have no pin — they stay a list affordance.
+**DEFERRED** Heat-map (crowd-density shading) waits on crowd signals in the backend
+(§Open Questions). Pins now; heat later — same screen, additive.
+**UX RULES** Same anti-drain + provenance floor as §1 (a Signal pin never
+visually dominates a live real pin). Zero-login (proof 2 holds on the map too).
+
+---
+
+### §3 — Dynamic Action Matrix (shared across all feed surfaces)
+
+Actions surface by `(kind × provenance × state)` — the ActionRow reads this policy
+(§0 contract 4). **Primary** action bold. Login: *none* / *soft-wall* (optimistic
+signup on first write) / *required*. No "Buy" on any feed card.
+
+| Content | Primary | Also | Suppressed |
+|---|---|---|---|
+| Live · real | **Tune in** (coral) | Share, Going, Save, Comment, Not-interested | — |
+| Starting-soon · real paid | **Going** | Save, Share, Follow, Comment | Tune-in |
+| Tonight/scheduled · real free | **Going** (=RSVP) | Save, Share, Follow, Comment | Tune-in |
+| Sold-out · real | **Notify / waitlist** | Share, Save, Comment | Going/Buy |
+| Any · Signal | **Corroborate** | **Claim** (organiser), Share, Save, Comment(=discuss), Not-interested | Going, Tune-in |
+| Digital · live | **Tune in** (join) | Share, Going, Save, Comment | distance |
+| Past · real | Share | Comment (reaction) | Going, Tune-in |
+
+**Login lines:** Share = never gated (growth). Not-interested = none (session-
+ephemeral; persists post-signup, informs ranking only at DRL-3). Save/Going/Follow/
+Tune-in/Comment-write = soft-wall. Corroborate = none but device-rate-limited
+(Vol 15 Ch 9 anti-brigade). Claim = required + ownership proof.
+**Comment posture:** read + count on the feed (zero-login); write thread is a
+tightly-scoped fast-follow needing a report→hide path (ADR-014) + DPPA care; a
+comment is chatter, **not a Memory** (ADR-009).
+
+---
+
+### §4 — Saved · Following (secondary surfaces) — PLANNED
+
+The only genuinely separate surfaces (they're personal, post-signup). Both reuse
+the **same FeedItem + ActionRow** system, filtered: **Saved** = bookmarked cards;
+**Following** = cards from followed venues/organisers (powers the "went live" push).
+Reachable from the profile, not the first-open chrome. Full spec in a later pass.
 
 ---
 
@@ -139,5 +283,8 @@ The strip's rising activity bars use gold→coral as energy climbs.
 ## Open Questions & Backend Dependencies
 | Date | Question / dependency | Blocks | Owner |
 |------|----------------------|--------|-------|
-| seed | Live-status: Realtime push vs poll | Live Now auto-update | backend |
-| seed | Venue geo + crowd signals | Heat-map view design | backend |
+| 2026-07-04 | Live-status: **resolved → poll a 30s edge-cached snapshot at MVP**; Realtime push is a DRL-later transport swap (client model unchanged) | Live Now auto-update | backend |
+| seed | Venue geo + crowd signals | Heat-map view (§2 pins → heat) | backend |
+| 2026-07-04 | Signal ingestion: per-source ToS + DPPA + misinformation clearance | Signal engine Phase 1 (feed seam is unblocked) | zuka-legal |
+| 2026-07-04 | `Feed*` interaction event schema (append-only, anon-aggregate) | DRL-3 personalisation/fairness substrate | backend |
+| 2026-07-04 | Exposure-fairness cards-per-organiser cap (N) | first-screen ranking | backend + design |
