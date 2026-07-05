@@ -232,7 +232,7 @@ TicketTransferCompleted · TicketGiftPending · TicketGiftAccepted ·
 TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
 PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
 GatheringTierCreated · PaymentIntentExpired · PaymentIntentFailed ·
-ScannerSessionCreated
+ScannerSessionCreated · VendorCompanyLocked · VendorCompanyUnlocked
 ```
 
 ---
