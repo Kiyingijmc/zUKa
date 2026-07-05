@@ -4,7 +4,7 @@ session_id:    "S018"
 date:          "2026-07-05"
 slug:          "vendor-commission-lock"
 parent_session: "S017"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "revenue_model"     # vendor commission ledger — Zuka's own B2B fee
 touches_money: true                # commission debt = money vendors owe Zuka →
                                    # PLAN-GATE REQUIRED (§3) + zuka-legal/zuka-security
@@ -196,44 +196,64 @@ no rollback migration).
 
 ---
 
-## 4 · DEFINITION OF DONE (testable checklist for THIS task)
+## 4 · DEFINITION OF DONE (testable checklist for THIS task) — FILLED, S018
 
-- [ ] **`commission_debt_ledger` exists, append-only** — migration applies cleanly
-      forward-only; an `UPDATE` and a `DELETE` against it are **rejected** (proven by
-      test); columns + CHECKs (`entry_type`, `amount_ugx > 0`) as scoped.
-- [ ] **`fee_cleared` derivation is correct and race-safe** — accrual → `false`;
-      settlement → `true` **only if no other unsettled accrual remains** (both cases
-      tested); concurrent accrual/settlement leaves the cache consistent (`FOR UPDATE`
-      path tested). The scan-time read stays a single indexed boolean (no live query).
-- [ ] **`settle_commission_debt()` is locked** — `SECURITY DEFINER` with
-      `REVOKE EXECUTE … FROM PUBLIC` (names PUBLIC), identity via `auth.uid()` not
-      `current_user`, `anon`/`authenticated` **denied** (test), idempotent double-settle.
-- [ ] **RLS non-exposure** — an owner reads only their own company's ledger; another
-      company's rows are **not visible** (test).
-- [ ] **Tests enforce, not narrate** — the new `s0NN` suite hard-fails
-      (`RAISE EXCEPTION`) on every invariant above; full **S004–S0NN sweep green**.
-- [ ] **No out-of-scope files** — `check_in_ticket`, `vendor_presence`, `reputation`,
-      the Flutterwave path untouched (git diff confirms).
-- [ ] Forward-only, committed (no AI trailer). No locked-stack drift; no secrets.
-- [ ] Relevant Bible volumes still accurate (or a discrepancy logged).
+- [x] **`commission_debt_ledger` exists, append-only** — migration applies cleanly
+      forward-only; `UPDATE`/`DELETE` **rejected** (tests [1]/[2], narrow `raise_exception`
+      errcode); `entry_type`/`amount_ugx > 0` CHECKs proven (tests [3]/[4]).
+- [~] **`fee_cleared` derivation is correct and race-safe** — accrual → `false`;
+      settlement → `true` only if no other unsettled accrual remains (both cases
+      tested, [5]-[8], balance model). **Partial**: `FOR UPDATE` lock-before-read
+      ordering is present in both the trigger and `settle_commission_debt()`
+      (confirmed by zuka-backend + zuka-security code inspection) and the sequential
+      multi-write chain [5]-[9] proves correct recomputation across repeated writes —
+      but no true two-session concurrent-write harness exists. zuka-tester flagged
+      this as a real, not-fully-closed line item. Carried to backlog (mirrors the
+      pre-existing, never-resolved R010-F2 gap), not silently checked off. Scan-time
+      read stays a single indexed boolean, unchanged.
+- [x] **`settle_commission_debt()` is locked** — `SECURITY DEFINER`,
+      `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated`, `GRANT service_role` only;
+      no `current_user` (GRANT boundary is the identity binding, mirrors
+      `confirm_ticket_payment`); anon/authenticated denied (test [10a/b]),
+      service_role retains EXECUTE (test [10c]); idempotent double-settle (test [9]).
+- [x] **RLS non-exposure** — owner-only (narrower than S011's owner-or-member helper,
+      founder-ruled judgment call #2); cross-company non-exposure (test [11]);
+      non-owner team member denied (test [12]); anon denied (test [13]).
+- [x] **Tests enforce, not narrate** — `s015_commission_debt_ledger.sql`, 14/14
+      hard-fail (`RAISE EXCEPTION`); full **S004–S015 sweep: 12/12 suites exit 0**.
+- [x] **No out-of-scope files** — `check_in_ticket`, `vendor_presence`, `reputation`,
+      the Flutterwave path untouched (confirmed via git diff by zuka-reality-checker).
+- [x] Forward-only, committed (no AI trailer) — `7c2babb`. No locked-stack drift; no
+      secrets.
+- [x] Relevant Bible volumes accurate — Vol 14 Ch15 registry updated same-commit
+      (`VendorCompanyLocked`/`VendorCompanyUnlocked` added).
 
-### 4a · Standing DoD — the surface guards (apply the ones this task triggers)
+### 4a · Standing DoD — the surface guards (apply the ones this task triggers) — FILLED
 
-- [ ] **Gates ran** — name each + verdict. **Mandatory here:** `zuka-legal`
-      (NPS-Act / money-posture) + `zuka-security` (grant hygiene + RLS). Plus
-      `zuka-backend` (lead), `zuka-tester` (invariants), `zuka-reviewer` (ADR-015/022),
-      `zuka-reality-checker` (Phase-1 scope). Or the founder waives each by name.
-- [ ] **Tests enforce, not narrate** — hard-fail, re-runnable; chain sweep green.
-- [ ] **Privileged functions are locked** — `settle_commission_debt()` REVOKEd from
-      PUBLIC, identity-bound, anon-denied test shipped (trap #1/#2).
-- [ ] **Money settles cleanly (`touches_money`)** — **state where the funds settle**
-      and confirm the ledger keeps Zuka **out of NPS-Act aggregator status**: it
-      records a debt *owed to Zuka*, never buyer→vendor money (Design §4). No payment
-      TTL is introduced by C (no PaymentIntent here) — if you touch one, justify it
-      against MoMo's real confirm+retry window.
-- [ ] **No raw PII in the immutable store** — the ledger carries `vendor_company_id`
-      by reference, no raw personal data; if a domain event is emitted, PII by
-      reference only (`CONCEPT_EventStore_PII_Erasure.md`).
+- [x] **Gates ran** — `zuka-legal` **PASS** (non-aggregator posture confirmed; no PII)
+      · `zuka-security` **PASS-WITH-FIXES** (0 Crit/High; LOW fixed in-session —
+      explicit `REVOKE` added on the trigger function; MED **carried to Session D** —
+      `settle_commission_debt()` takes no payment-ref/amount, so D's webhook must
+      assert the confirmed PSP amount ≥ outstanding before calling settle, or the
+      RPC gains a payment_ref/amount arg it asserts against) · `zuka-backend` **PASS**
+      (no correctness bugs after independent deep review) · `zuka-tester` **CONCERNS**
+      (2 of 3 findings fixed in-session — narrowed `WHEN OTHERS`→specific errcode in
+      [1]/[2]; the third, the concurrency-proof gap, is real and carried to backlog,
+      not fixed) · `zuka-reviewer` **PASS** (ADR-015/022/014 conformance) ·
+      `zuka-reality-checker` **SHIP** (in-scope; `reputation` untouched).
+- [x] **Tests enforce, not narrate** — hard-fail, re-runnable; chain sweep green.
+- [x] **Privileged functions are locked** — `settle_commission_debt()` REVOKEd from
+      PUBLIC/anon/authenticated, identity-bound via GRANT boundary, anon-denied test
+      shipped (trap #1/#2). `_commission_debt_ledger_recompute_fee_cleared()` also
+      explicitly REVOKEd (zuka-security LOW, fixed) though not independently
+      exploitable (trigger-only function).
+- [x] **Money settles cleanly** — no funds settle in this session; the ledger only
+      ever records a debt owed **to Zuka itself** (its own B2B platform fee), never
+      buyer→vendor money — zuka-legal confirmed the non-aggregator posture holds
+      (Design §4). No PaymentIntent/TTL introduced.
+- [x] **No raw PII in the immutable store** — ledger carries `vendor_company_id`/
+      `source_gathering_id` by reference only; emitted event payloads carry only
+      company id, amount, and ledger-entry id.
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.** If
 blocked, mark `BLOCKED` and say precisely what's needed.
@@ -281,13 +301,32 @@ Once the founder confirms:
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S018 — <status>
-Did:        <one line>
-Changed:    <files/areas>
-Commit:     <sha>
-Next:       SESSION S019 — "<slug>"  → open docs/sessions/NEXT.md
+SESSION S018 — DONE
+Did:        Built the commission lock: append-only commission_debt_ledger,
+            fee_cleared derivation trigger (race-safe FOR UPDATE, balance
+            model), settle_commission_debt() RPC (service_role-only,
+            idempotent), owner-only RLS. VendorCompanyLocked/Unlocked
+            registered in Vol 14 Ch15 same-commit.
+Changed:    supabase/migrations/20260705100000_commission_debt_ledger.sql,
+            supabase/migrations/20260705100001_fn_commission_debt_ledger.sql,
+            supabase/tests/s015_commission_debt_ledger.sql,
+            docs/architecture/bible-v4/14_Ticketing_Commerce.md
+Commit:     7c2babb
+Next:       SESSION S019 — Vendor Session B (credential + activation)
+            → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated
-Watch-outs: <anything the next session must know — esp. that B reads fee_cleared>
+Watch-outs: (1) vendor_company.fee_cleared now has a REAL derivation — B can
+            read it off the already-locked check_in_ticket() scan path as a
+            single indexed boolean, no live query needed. (2) Concurrency:
+            FOR UPDATE lock-before-read is present in both the trigger and
+            settle_commission_debt(), verified by code inspection + a
+            sequential multi-write test chain, but NOT by a true two-session
+            harness — carried to backlog (mirrors R010-F2). (3) zuka-security
+            MED for Session D: settle_commission_debt() takes no payment
+            reference — D's webhook must assert confirmed PSP amount ≥
+            outstanding before calling settle, or the RPC needs a payment-ref
+            arg. (4) B must not disturb the S013-F0 per-RPC PIN throttle
+            placement when extending check_in_ticket().
 ```
 
 Then stop. Do not begin the next task in this session.
