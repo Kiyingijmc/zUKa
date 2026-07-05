@@ -43,6 +43,17 @@ Bible (Vol 04/14/…)  only the governed result enters the Bible
 |---------|--------|---------|
 | Event-Store PII Erasure | Proposed | Reconciles ADR-015 append-only immutability with DPPA-2019 right-to-erasure: keep raw PII **out** of `domain_events` payloads (by-reference default; crypto-shred/pseudonym deferred). Surfaced by R002/S002. Candidate ADR-025. |
 
+### Commercial & economic concepts
+> **Payment-rails gated:** `zuka-legal` + `zuka-security` lead any money-flow
+> change (NPS Act 2020, SOUL red line 4). Money is `BIGINT` minor UGX. Captured
+> 2026-07-06 from an external brain-dump — the source's *"Approved for
+> Implementation"* self-stamp is **void** (concepts cannot self-ratify).
+
+| Concept | Status | Summary |
+|---------|--------|---------|
+| Settlement Capability | **Adjudicated 2026-07-06 → absorbed** | Triaged: the one buildable idea (payment-blind order fulfilment) moved to **Vendor Marketplace §9B** (Phase 2); wallet/split/payment-states dropped (money-posture + rule conflicts). Retained as provenance. Decision record in `docs/superpowers/specs/2026-07-06-settlement-triage-phase2-fulfilment-design.md`. |
+| Commercial & Operational Dimensions | **Adjudicated 2026-07-06** | Triaged: CI/CD "Constitution Pipeline" → parked to the ADR-027 backlog; monetization model → reference-only (splits/policy-engine dormant); vendor interaction models → absorbed into Vendor Marketplace Ch 3H. Retained as provenance. |
+
 ### Living gap tracker
 | Document | Purpose |
 |----------|---------|

@@ -881,6 +881,70 @@ Either way Zuka gets paid without ever touching buyer→vendor money.
 
 ---
 
+## 9B. Phase-2 Order Fulfilment — the payment-blind confirmation mechanic
+
+> Added 2026-07-06 from the Settlement brain-dump triage (full record:
+> `docs/superpowers/specs/2026-07-06-settlement-triage-phase2-fulfilment-design.md`).
+> This fills the gap Ch 8's "Phase 2" left open: *how* an order is confirmed when
+> ZUKA is blind to the money. It **reconciles and replaces** the externally-pasted
+> "Settlement Capability" proposal (`CONCEPT_Settlement_Capability.md`), which
+> re-invented this in non-canonical, rule-violating form.
+
+### The constraint everything obeys
+Per Ch 9, ZUKA never sits in the buyer→vendor flow — the buyer pays the vendor's
+own MoMo directly, and **ZUKA is blind to that money.** Therefore the order has
+**no `PAID` state**: ZUKA cannot assert payment. It tracks *placement* and
+*fulfilment* only.
+
+### The `VendorOrder` lifecycle (event-sourced, ADR-015 — projection, never in-place UPDATE)
+```
+             (vendor accepts & starts)   (vendor)      (vendor scans buyer's order QR)
+  PLACED ───────────────▶ PREPARING ───────▶ READY ───────────▶ COLLECTED
+    │                                          │                 └ the single tracked event
+    ├─▶ REJECTED   (vendor declines: sold out / closing)
+    ├─▶ CANCELLED  (buyer, only while still PLACED)
+    └─────────────────────────────────────────┴─▶ EXPIRED (READY, uncollected in window)
+
+  Buyer-facing:  "Placed" → "Being prepared" → "Ready for pickup" → (done)
+```
+- The vendor's **"start preparing" tap is their own payment-risk call** — ZUKA
+  never asserts payment happened.
+- **Refunds/cancellations move no in-app money** (vendor↔buyer off-rail; ZUKA
+  records `CANCELLED` only).
+- The Ch 3G in-flight-order rule protects a queued order if the commission lock
+  trips (the lock blocks the *next* activation, not the current queue).
+
+### The confirmation mechanic — vendor scans buyer (reuses Scanner Pro)
+At handover the vendor scans the buyer's order QR via a **new Scanner Pro
+`FULFILMENT` capability** (alongside Entry/Vendor) → `READY → COLLECTED`. This is
+**fulfilment attestation, not payment confirmation.** `COLLECTED` is the one
+on-platform signal — it feeds the fee accrual *and* anchors a future review/return
+(Phase 3). It's fraud-sound: the order QR is buyer-specific, and marking
+`COLLECTED` only *raises* the vendor's own fee (no padding incentive).
+
+### Offline (first-class)
+| Path | Requirement |
+|------|-------------|
+| Order placement | **Online-only** — no signal → in-person = Phase 1 (built). |
+| Preparing/ready status | Online best-effort (Realtime); tolerate staleness. |
+| **Collection scan** | **MUST work offline** — reuses S013 offline manifest + rotating QR + `offline_scan_log`; `COLLECTED` syncs later. |
+
+### Fee base & anti-gaming (both reuse Ch 9 / Ch 3H)
+- **Fee base = the in-app *listed* order value** (Σ items × listed price), not real
+  takings — ZUKA is blind. Forgiving tiers per Ch 9 (Tier-0 free). The fee is
+  **decoupled** from the scan: the scan is for correctness/fraud/reviews; revenue
+  never hangs on a perfect per-order confirmation.
+- **Anti-gaming = the Ch 3H spectrum.** A vendor pushing sales off-app to dodge the
+  tracked fee is classified **untrackable** and pays the per-category upfront
+  surcharge instead — the escape hatch is already closed.
+
+### New entities (extend Ch 7)
+`VendorOrder` (event-sourced, lives as an order token in the Smart Bucket) ·
+Scanner Pro `FULFILMENT` capability. **Money-domain — plan-gate required**
+(`zuka-legal` + `zuka-security`), ships as a session, not a generic plan.
+
+---
+
 ## 10. Open Questions (for backend / legal / design)
 
 ```
