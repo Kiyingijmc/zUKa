@@ -4,7 +4,7 @@ session_id:    "S020"
 date:          "2026-07-05"
 slug:          "vendor-organiser-setup"
 parent_session: "S019"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "ticketing"         # vendor credential ISSUANCE — wraps the existing
                                    # initiate_ticket_purchase() payment path
 touches_money: true                # register_vendor_credential() initiates a REAL
@@ -374,3 +374,54 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+
+# ═══════════ SESSION RESULTS — S020 DONE (founder-confirmed 2026-07-06) ═══════════
+
+**Commit (code, atomic):** `442431f` — `feat(vendor): S020 organiser vendor setup + register_vendor_credential (Route A)`
+(2 migrations + `s017` + Vol 14 Ch15 registry append, one commit — R018 same-commit convention).
+
+## §4 — Definition of Done (filled)
+- [x] **Plan-gate items 1–3 resolved & founder-confirmed before code** — item 1: `register_vendor_credential()` READS `vendor_company.fee_cleared` to block acquisition when locked, writes **no** `commission_debt_ledger` accrual (accrual = Phase-2 order fee; verified by absence + test [4]). item 2: blocked-vendor reactivation **deferred to Session F** (re-logged). item 3: R018-F1 (PSP-amount assert) **stays owed** to the future settlement-webhook session — D wires none.
+- [x] **Four tables exist** — `vendor_category`, `vendor_credential_fee`, `vendor_terms_template`, `vendor_terms_acceptance`; schema per Design §5; RLS + explicit REVOKE, tested.
+- [x] **`register_vendor_credential()` correct** — wraps `initiate_ticket_purchase()` unchanged (no duplicated payment logic), requires prior organiser-bound terms acceptance, resolves the vendor-tier price, creates `ticket_type='vendor'` + `vendor_team_id`, initiates a real PaymentIntent. Hard-fail tested.
+- [x] **No new payment integration** — diff confirms the existing Flutterwave / `confirm_ticket_payment` path is reused unchanged.
+- [x] **Tests enforce** — `s017`: **20 hard-fail assertions (26 `RAISE EXCEPTION`, 0 NOTICE-as-FAIL sinks)**; teeth proven (exit 3); **full S004–s017 sweep 14/14 green**; migrations apply clean from scratch.
+- [x] **No out-of-scope files** — `vendor_feed`/`vendor_status_toggle`/`menu_template`/`check_in_ticket`/`reputation` untouched (git diff).
+- [x] **Forward-only, committed, no AI trailer** — `442431f`.
+- [x] **Bible accurate** — `VendorTermsAccepted` in Vol 14 Ch15, same commit.
+
+## §4a — Standing DoD (filled)
+- [x] **All 6 gates ran** — `zuka-legal` PASS · `zuka-security` PASS-WITH-FIXES · `zuka-reviewer` PASS · `zuka-reality-checker` SHIP · `zuka-tester` PASS (20/20; added coverage [10]–[13]) · `zuka-backend` CONCERNS. **Consent-binding MED (security-F1/backend-C1) fixed** · **version-race LOW (C3) fixed** · **TOCTOU double-issue MED (security-F2/backend-C2) DEFERRED with reason** (a partial-unique index would reject S019's committed `s016` fixture, verified `s016:143-146,203-210`; exploit bounded).
+- [x] **Privileged functions locked** — 3 new SECURITY DEFINER fns REVOKE PUBLIC/anon, GRANT authenticated; anon EXECUTE denied ([12b]).
+- [x] **Money settles cleanly** — vendor credential fee → Flutterwave, Zuka's own B2B charge; non-aggregator confirmed at implementation (zuka-legal). See forward-flag below.
+- [x] **No raw PII in the immutable store** — `VendorTermsAccepted` payload carries IDs by reference only.
+
+## Deferred / carried (logged in `_INDEX.md` backlog)
+1. **TOCTOU double-issue DB backstop** → dblink/pg_background concurrency-harness session (must reconcile `s016`'s two-credential fixture under real concurrency tooling).
+2. **Blocked-vendor reactivation** → Session F (fee-settle → flip blocked `vendor_presence` LIVE; only reachable once Phase-2 order-fee accruals exist).
+3. **Crosswalk production write-path** — `register_vendor_credential()` reads `gathering_tier.vendor_category_id` but nothing populates it through the app yet (`create_vendor_tier` / extend `create_tier`). "End-to-end" today is via a **seeded** vendor tier; the organiser-designates-a-vendor-tier flow is **not wired**. Follow-on (Session F or a tier-admin session).
+4. **anon-`SELECT` REVOKE** on the 4 tables — defense-in-depth (RLS already default-denies anon reads, proven [12a]); lands with its own test (would turn [12a] into a permission error).
+5. **NON-AGGREGATOR POSTURE (to counsel, not a footnote):** the vendor fee is a real `ticket` row (`ticket_type='vendor'`) riding the ticket rail. Framing that must survive: *"vendor credential fees are Zuka's B2B revenue, not organiser ticket revenue, despite sharing the ticket table — any future settlement/payout MUST exclude `ticket_type='vendor'` or Zuka is routing vendor money like an aggregator."*
+6. **DPPA** — `vendor_terms_acceptance` + `VendorTermsAccepted` retain `person_id`; log the append-only ↔ erasure tension in the DPPA register (standing posture).
+
+## §7 — Hand-off
+```
+SESSION S020 — DONE
+Did:        Vendor Session D — organiser vendor setup (4 tables + crosswalk) +
+            register_vendor_credential() wrapping the existing payment rail (Route A).
+Changed:    supabase/migrations/20260706100000_vendor_organiser_setup.sql,
+            20260706100001_fn_vendor_organiser_setup.sql,
+            supabase/tests/s017_vendor_organiser_setup.sql,
+            docs/architecture/bible-v4/14_Ticketing_Commerce.md (Vol 14 Ch15)
+Commit:     442431f (code) + docs-finalize commit
+Next:       SESSION S021 — sequencing chosen by founder (Session E menu templates ·
+            Session F vendor feed+console · dblink concurrency harness · S021-DRAFT
+            vendor-order-fulfilment[gated on E]) → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated · R020 owed
+Watch-outs: (1) register writes NO accrual — Route A prepaid; accrual is Phase-2.
+            (2) blocked-vendor reactivation owned by Session F.
+            (3) crosswalk write-path not wired — end-to-end is via a seeded tier.
+            (4) counsel framing (backlog #5): settlement MUST exclude ticket_type='vendor'.
+```
