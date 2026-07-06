@@ -49,6 +49,14 @@
 > Discovered work and obvious next steps land here so no idea is lost. A session
 > promotes one of these into a real prompt at its conclusion gate.
 
+> **FOUNDER-FIXED CHAIN ORDER (2026-07-06, at S020 confirmation):**
+> **S021 concurrency-harness → S022 Session E (menu templates) → S023 Session F
+> (vendor feed + console; owns blocked-vendor reactivation) → S024 crosswalk
+> write-path (`create_vendor_tier`) → S025 order-fulfilment (Phase-2 order fee;
+> first accrual write, R018-F1 comes due).** Do not re-litigate this order; each
+> session writes the next prompt for the one after it. S021 prompt is live in
+> `NEXT.md`; the S025 order-fulfilment design draft is `S025-DRAFT-vendor-order-fulfilment.md`.
+
 - [✓ S013] Offline-scanner + PIN check-in **security hardening** (from R012): PIN velocity/lockout shared primitive — **per-RPC placement (S013-F0)**: assert-before-crypt on download/sync (real brute-force bound), crypt-first on check_in (no door-DoS); `scanned_at` clamp incl. expiry (partial — Phase-4 residual); `s006` hard-fail back-port; fp-not-raw-token in `offline_scan_log`; bcrypt 6→10. Closes R006-F1/R012-F2 + F1/F3/F4. **R013 owed.**
 - [✓ S014] Anon **discovery-feed caps** (R004-F4/R008-F1, trap #7): clamped `p_limit_n` to [1,50] in `discovery_feed` + `discovery_feed_nearby` (COALESCE closes the NULL→whole-table hole); previously-unbounded `live_now`/`digital_only` sections capped at fixed LIMIT 50; grant footer tightened. 12/12 hard-fail; all 3 gates PASS. Scope held (no scanner/payments/vendor surface). R014 owed.
 - [✓ S015] **s004/s005 non-regression repair** — realigned the two oldest suites to the current schema and converted **both NOTICE-only → hard-fail** (s004 0→26, s005 0→21 RAISE EXCEPTION); full **S004–S014 chain green**, asterisk gone. Drift was wider than expected (S005 auth-binding had rebound all 4 mutating RPCs → s004 full rewrite to the auth-bound surface). **R005-F1 closed with teeth.** Both gates PASS; no product code touched; no product bug found. Deferred: s008/s009 (last NOTICE-only debt) → **S016**. **R015 owed.**
