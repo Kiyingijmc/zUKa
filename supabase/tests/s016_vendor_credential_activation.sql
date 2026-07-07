@@ -100,12 +100,19 @@ RESET ROLE;
 SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0016';
 SET LOCAL ROLE authenticated;
 DO $$
-DECLARE v_company UUID; v_team UUID;
+DECLARE v_company UUID; v_team UUID; v_team2 UUID;
 BEGIN
     v_company := public.create_vendor_company('Alpha Vendor Co S016', NULL, NULL);
     PERFORM set_config('s016.company_alpha', v_company::text, true);
     v_team := public.create_vendor_team(v_company, 'Alpha Crew S016');
     PERFORM set_config('s016.team_alpha', v_team::text, true);
+    -- S021 reconcile (S020 Finding B): a SECOND team of the SAME Alpha company.
+    -- The [2] blocked-vendor scenario below uses this team, not team_alpha, so
+    -- the two credentials no longer share (team, gathering) — the partial UNIQUE
+    -- index (20260706120000) is satisfied while the block path (a company-level
+    -- lock) is modelled faithfully: locking company Alpha locks ALL its teams.
+    v_team2 := public.create_vendor_team(v_company, 'Alpha Crew 2 S016');
+    PERFORM set_config('s016.team_alpha2', v_team2::text, true);
 END $$;
 
 RESET ROLE;
@@ -192,13 +199,17 @@ END $$;
 -- =========================================================================
 -- [2] Locked vendor: flip Alpha's fee_cleared false via a DIRECT ledger
 --     accrual (S018 test pattern — this session does not wire the accrual
---     write path, Session B-vs-D open question). A second Alpha vendor
---     credential, same team, must be BLOCKED, not raised; the Person still
---     checks in.
+--     write path, Session B-vs-D open question). A credential for a SECOND
+--     TEAM of the (still-locked) Alpha company must be BLOCKED, not raised; the
+--     Person still checks in. (S021 reconcile: was "a second credential for the
+--     same team" — which the new partial UNIQUE index correctly forbids; the
+--     faithful model of a company-level lock is a different team of that
+--     company, so the block-path assertion below is unchanged in intent.)
 -- =========================================================================
 INSERT INTO public.commission_debt_ledger (vendor_company_id, entry_type, amount_ugx)
 VALUES (current_setting('s016.company_alpha')::uuid, 'accrual', 50000);
--- AFTER INSERT trigger (S018) flips vendor_company Alpha's fee_cleared -> false.
+-- AFTER INSERT trigger (S018) flips vendor_company Alpha's fee_cleared -> false
+-- for EVERY team of Alpha, including team_alpha2 below.
 
 INSERT INTO public.ticket
     (id, gathering_id, owner_id, original_purchaser_id, ticket_type, status,
@@ -207,7 +218,7 @@ VALUES
     ('7c160000-0000-0000-0000-000000000202','61600000-0000-0000-0000-000000000001',
      '11111111-1111-1111-1111-111111110016','11111111-1111-1111-1111-111111110016',
      'vendor','ISSUED','vendor_listing_fee',0,'a1c60000-0000-0000-0000-000000000202',
-     current_setting('s016.team_alpha')::uuid);
+     current_setting('s016.team_alpha2')::uuid);
 
 SET LOCAL ROLE anon;
 DO $$

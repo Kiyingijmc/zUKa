@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# =====================================================================
+# s018 (concurrency-test-harness) — suite runner
+# =====================================================================
+# Runs the five two-session contention proofs and prints a pass/fail table.
+# Each proof is independently runnable and self-cleaning (fixtures purged,
+# any teeth twin dropped, any swapped trigger/index restored — EXIT-guarded).
+#
+# Unlike s004-s017 (single-transaction .sql suites run via psql), s018 is a
+# BASH-orchestrated suite: proving FOR UPDATE / advisory-lock / TOCTOU paths
+# needs TWO real concurrent backends interleaved at a controlled barrier, which
+# a single psql transaction cannot express. That is the whole reason this
+# session exists (R010-F2 / R018-F2). Run it directly:
+#
+#     bash supabase/tests/s018_concurrency/run_all.sh
+#
+# Requires a reachable local DB (127.0.0.1:54322) with all migrations applied,
+# incl. 20260706120000 (the Finding-B partial UNIQUE index).
+# =====================================================================
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+PROOFS=(
+  "s018_01_s010_velocity.sh|S010 velocity advisory-lock"
+  "s018_02_s013_pin_throttle.sh|S013 PIN-throttle advisory-lock"
+  "s018_03_s018_commission.sh|S018 commission-debt FOR UPDATE"
+  "s018_04_s009_expire.sh|S009 expire-vs-confirm FOR UPDATE"
+  "s018_05_finding_b_double_issue.sh|S020 Finding B no-double-issue index"
+)
+
+fails=0; rows=""
+for entry in "${PROOFS[@]}"; do
+  script="${entry%%|*}"; label="${entry##*|}"
+  out=$(timeout 150 bash "$HERE/$script" 2>&1); rc=$?
+  if [[ $rc -eq 0 ]]; then
+    verdict="PASS"; n=$(grep -c '^\[PASS\]' <<<"$out")
+  else
+    verdict="FAIL(rc=$rc)"; n=$(grep -c '^\[PASS\]' <<<"$out"); fails=$((fails+1))
+    echo "----- $script output -----"; echo "$out"; echo "--------------------------"
+  fi
+  rows+=$(printf '  %-42s %-10s %s assertions\n' "$label" "$verdict" "$n")$'\n'
+done
+
+echo
+echo "================ s018 concurrency suite ================"
+printf '%s' "$rows"
+echo "======================================================="
+if [[ $fails -eq 0 ]]; then
+  echo "s018: ALL PROOFS GREEN"
+  exit 0
+else
+  echo "s018: $fails proof(s) FAILED"
+  exit 1
+fi
