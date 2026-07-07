@@ -4,7 +4,7 @@ session_id:    "S021"
 date:          "2026-07-06"
 slug:          "concurrency-test-harness"
 parent_session: "S020"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "infra"             # test-infrastructure — a two-session concurrent-
                                    # write harness that finally exercises the FOR
                                    # UPDATE / advisory-lock / TOCTOU paths under REAL
@@ -218,35 +218,51 @@ new SECURITY DEFINER test helper (#1 REVOKE, #2 `current_user`).
 
 ## 4 · DEFINITION OF DONE (fill in; do not claim done with unchecked boxes)
 
-- [ ] **Plan-gate ruled + founder-confirmed** — harness technology chosen with
-      reasoning; if a new extension, the ADR is written, numbered, and approved
-      first.
-- [ ] **Harness exists** — reusable, documented, and demonstrably able to force
-      two txns into the same critical section before either commits (not
-      timing-luck).
-- [ ] **Contention proofs green with teeth** — S010 / S018 / S013 / S009 lock
-      paths each proven to serialise, each with a demonstrated failure when the
-      lock is removed/reordered (teeth shown, then reverted).
-- [ ] **S020 Finding B closed** — `s016` reconciled (block-path assertion still
-      green), the partial unique index added (forward-only), and a harness test
-      proves concurrent double-issue yields exactly one credential.
-- [ ] **Any real race bug found is fixed or precisely logged** — not papered over.
-- [ ] **Full suite sweep green** — state the file count (s004–s018) and that the
-      reconciled `s016` still passes.
-- [ ] **No out-of-scope files** — no E/F/crosswalk/order-fulfilment/product code.
-- [ ] Forward-only, committed (no AI trailer). No locked-stack drift beyond a
-      ratified ADR (if any). No secrets.
+- [x] **Plan-gate ruled + founder-confirmed** — Shape **(A) external two-psql,
+      ADR-free** (founder ruled; `pg_background` unavailable, `dblink` would need
+      an ADR). No new extension → no ADR (confirmed by `zuka-reviewer`).
+- [x] **Harness exists** — `supabase/tests/s018_concurrency/harness.sh`, reusable
+      + documented (`README.md`); forces two real backends to a controlled
+      barrier via `pg_blocking_pids` + `idle-in-transaction` (deterministic, not
+      `pg_sleep`). Validated by a spike, then five proofs.
+- [x] **Contention proofs green with teeth** — S010 velocity + S013 PIN advisory
+      locks, S018 commission `FOR UPDATE`, S009 expire-vs-confirm `FOR UPDATE`,
+      each proven to serialise AND each with a demonstrated teeth failure when the
+      lock is stripped from the live body (then reverted). 16 assertions, exit 0,
+      re-runnable. S018 teeth shows a stale 30000 balance (missing the concurrent
+      +50000); S009 teeth shows the sweep capturing a ticket being confirmed.
+- [x] **S020 Finding B closed** — `s016` reconciled (block-path `[2]` green, now a
+      2nd team of the same locked company); forward-only partial UNIQUE index
+      `20260706120000` added; harness `[5b]` proves two concurrent registers yield
+      exactly one credential (loser aborts `unique_violation`), `[5c]` teeth shows
+      double-issue without the index.
+- [x] **Any real race bug** — **none found**; all four existing locks proven
+      load-bearing (teeth confirm removal breaks them). Finding B's known TOCTOU is
+      the only gap, now closed by the index.
+- [x] **Full suite sweep green** — s004–s017 = **14 files, 14/14 green** incl. the
+      reconciled `s016`; plus the new s018 concurrency suite (5 proofs / 16
+      assertions). Re-run fresh at the conclusion gate.
+- [x] **No out-of-scope files** — only `s018_concurrency/*`, the index migration,
+      and the `s016` reconcile (`zuka-reality-checker`: SHIP, zero creep).
+- [x] Forward-only, committed (no AI trailer) as `73236c5`, explicit-path staged
+      (Flutter scaffold + pre-existing `.gitignore` edit deliberately excluded).
+      No locked-stack drift (ADR-free). No secrets (only the local dev password).
 
 ### 4a · Standing DoD (apply what this task triggers)
-- [ ] **Gates ran** — name each + verdict (`zuka-tester` lead; `zuka-security`,
-      `zuka-backend`, `zuka-reviewer`, `zuka-reality-checker`), or founder-waived
-      by name.
-- [ ] **Tests enforce, not narrate** — every concurrency claim hard-fails
-      (`RAISE EXCEPTION`) on a regression; teeth demonstrated per path.
-- [ ] **Privileged helpers locked** — any new SECURITY DEFINER test helper
-      REVOKEs from PUBLIC, binds `auth.uid()` not `current_user`.
-- [ ] **No raw PII in the immutable store** — the harness reads events, never
-      writes PII to `domain_events`.
+- [x] **Gates ran** — `zuka-tester` **PASS (lead)** · `zuka-security` **PASS**
+      (0 Crit/High) · `zuka-backend` **PASS** · `zuka-reviewer` **PASS** ·
+      `zuka-reality-checker` **SHIP**. All LOW notes folded in (teeth-twin REVOKE
+      hardening; migration terminal-status doc fix; s018_04 re-check scope note).
+- [x] **Tests enforce, not narrate** — every claim hard-fails (`fail()` → non-zero
+      exit; `wait_blocked_by` fails on timeout); teeth demonstrated per path.
+- [x] **Privileged helpers locked** — the teeth twins (built from live bodies)
+      REVOKE the Supabase auto-grant (`anon`/`PUBLIC`, + `authenticated` where the
+      proof calls as `postgres`); none left behind; twins inherit the originals'
+      `auth.uid()` binding, never `current_user`.
+- [x] **No raw PII / no event-store mutation** — verified **0 committed
+      `domain_events`** (ADR-015 honoured); fixtures direct-INSERT seeded then
+      purged; the one committed row (`[5b]`) is a mutable `ticket` with no
+      event-emitting trigger, deleted immediately.
 
 ---
 
@@ -296,14 +312,24 @@ to `_INDEX.md`; write the **S022 (Session E)** prompt from `_TEMPLATE.md`
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S021 — <status>
-Did:        <one line>
-Changed:    <files/areas>
-Commit:     <sha>
+SESSION S021 — DONE
+Did:        Two-session concurrency harness (Shape A, ADR-free) proves S010/S013/
+            S018/S009 locks under real contention (16 assertions, teeth) + closes
+            S020 Finding B (partial UNIQUE index + s016 reconcile).
+Changed:    supabase/tests/s018_concurrency/ (harness + 5 proofs + runner + README);
+            supabase/migrations/20260706120000_..._index.sql (forward-only);
+            supabase/tests/s016_vendor_credential_activation.sql (reconcile).
+Commit:     73236c5 (code) + docs-finalize commit.
 Next:       SESSION S022 — "menu-templates" (Session E)  → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated · R021 owed
-Watch-outs: <harness shape; whether an ADR was needed; any real race bug found;
-            that S020 Finding B is now DB-enforced>
+Watch-outs: Harness = external two-psql, NO extension/ADR. No real race bug found —
+            the four locks are load-bearing (teeth prove it). S020 Finding B is now
+            DB-ENFORCED (partial UNIQUE index), not just a friendly pre-check.
+            Harness is bash-driven (unlike the .sql suites): run via
+            `bash supabase/tests/s018_concurrency/run_all.sh`; needs the local DB up.
+            Teeth transiently swap a live trigger / drop the index — EXIT-guarded +
+            verified restore; localhost-pinned. A `flutter create` scaffold landed
+            in the working tree (untracked) — decide its handling separately.
 ```
 
 Then stop. Do not begin the next task in this session.

@@ -1,48 +1,42 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S021"
-date:          "2026-07-06"
-slug:          "concurrency-test-harness"
-parent_session: "S020"
+session_id:    "S022"
+date:          "2026-07-07"
+slug:          "vendor-menu-templates"
+parent_session: "S021"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "infra"             # test-infrastructure — a two-session concurrent-
-                                   # write harness that finally exercises the FOR
-                                   # UPDATE / advisory-lock / TOCTOU paths under REAL
-                                   # contention (they are static-review-only today)
-touches_money: false               # writes NO money logic — it VERIFIES the existing
-                                   # money/lock paths. But it audits Crown-Jewel money
-                                   # code, so zuka-security + zuka-tester lead.
+task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — durable
+                                   # reusable vendor assets. Parallel-safe with B/C/D.
+touches_money: false               # NO money: menus are display/library data, not
+                                   # ordering or payment (Phase 2 owns that).
 touches_trust_or_identity: false
-drl_impact:    "none"              # pure test infrastructure; no intelligence
-touches_dormant_capability: "none" # not an Appendix J capability
+drl_impact:    "none"              # durable vendor library data; no intelligence
+touches_dormant_capability: "none" # Route-A Phase-1 marketplace, not an Appendix J cap
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S021 · 2026-07-06 · "concurrency-test-harness"
+### Session S022 · 2026-07-07 · "vendor-menu-templates" (Vendor **Session E**)
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: written by session **S020** (vendor-organiser-setup, DONE). The
-> founder chose this as S021 over the product-forward candidates (Session E /
-> F / crosswalk / order-fulfilment) and **fixed the order of what follows**
-> (see §6): after this harness, the chain runs **E → F → crosswalk →
-> order-fulfilment**.
+> Lineage: written by session **S021** (concurrency-test-harness, DONE). This is
+> the next link in the founder-fixed vendor chain (S020 confirmation, 2026-07-06):
+> **S021 harness [done] → S022 Session E → S023 Session F → S024 crosswalk
+> write-path → S025 order-fulfilment.** Do not re-litigate the order.
 >
-> **Why this, now.** Every `FOR UPDATE` / `pg_advisory_xact_lock` / TOCTOU path
-> in this codebase rests its race-safety claim on **static review alone** — no
-> test has ever exercised two transactions actually interleaving. R010-F2
-> flagged the missing harness at S010; R018-F2 re-flagged it; it has now gone
-> unmet across **S009, S010, S013, S018, and S020** (five money/lock
-> deferrals). R018 called it "the highest-leverage toolchain investment
-> available… elevate it to a named test-infra session **before the next
-> lock-bearing money session**." The next money session in the chain (Phase-2
-> vendor order-fee accrual) is exactly that. Do this first, or add a sixth
-> static-only deferral.
+> **Why this, now.** Session E (`menu_template` / `vendor_menu_item` + save/import
+> RPCs) is the **durable vendor library** half of the marketplace — a vendor
+> builds a menu once and imports it into any event. Per DESIGN_Vendor_Marketplace
+> §7 it depends ONLY on Session A (`vendor_company`/`vendor_team`, already built
+> in S011) and is **independent of B/C/D** — so it is parallel-safe and unblocks
+> **Session F** (which needs an importable menu to display anything) and, later,
+> order-fulfilment (which orders against menu items). It writes **no money logic**.
 >
-> **Framework (reach-for):** **SOLVE** (a constrained infra problem: interleave
-> two txns at a controlled point without a new dependency) then **PACT** for
-> the harness-technology trade-off in §3's plan-gate.
+> **Framework (reach-for):** **RACE** (a well-scoped feature build) with a short
+> **SOLVE** at the §2 plan-gate (the one genuine design ambiguity: what
+> `import_menu_template()` writes into, given F owns display and Phase-2 owns
+> ordering).
 
 ---
 
@@ -51,22 +45,28 @@ touches_dormant_capability: "none" # not an Appendix J capability
 You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Load and obey, in order:
 
-1. `SOUL.md` — identity anchor, red lines, locked terminology.
-2. `CLAUDE.md` — operating contract (locked stack, **the WSL2 Supabase watch-out**
-   — the `supabase` CLI shim is broken here; use `psql` directly, and note the
-   Docker health-check false-"unhealthy" quirk if you ever start containers).
-3. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — confirm the
-   Supabase-native testing approach; the eight scale technologies are
-   migration-only. A **new Postgres contrib extension is a stack change** —
-   see §3 plan-gate before enabling one.
-4. `docs/session-reviews/S018_review.md` — **R018-F2** (the concurrency-proof
-   gap, most precisely stated) and lens H ("build the two-session harness").
-5. `docs/sessions/_INDEX.md` — the backlog carries the exact deferrals this
-   session must convert from static-inferred to contention-proven (S009/S010/
-   S013/S018 lock paths + **S020 Finding B**, the `register_vendor_credential`
-   TOCTOU double-issue whose DB backstop was deferred *specifically to this
-   session* because a partial-unique index would reject S019's committed
-   `s016` fixture as written).
+1. `SOUL.md` — identity anchor, red lines, locked terminology (Gathering not
+   Event; Person not User; Memory ≠ Media; money in UGX minor units).
+2. `CLAUDE.md` — operating contract + the **WSL2 Supabase watch-out** (the
+   `supabase` CLI shim is broken here — apply migrations and run suites via
+   `psql` directly at `127.0.0.1:54322`; the Docker health-check false-"unhealthy"
+   quirk is not a real failure).
+3. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **§5** (minimum viable schema:
+   `menu_template`, `vendor_menu_item` at Ch 3D; the `MenuTemplateSaved` /
+   `MenuTemplateImported` events), **§6** (founder decisions — **Phase 1 alone**,
+   Route A only, no ordering/payment), **§7 Session E** (deps: Session A only;
+   independent of B/C/D).
+4. `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md` — **Ch 3D** (menu
+   templates: named, reusable, **versioned**; "create once → save → import into
+   any event → per-event tweak overrides the template for that event only → the
+   library template is never mutated by an import") and **Ch 7** (the DURABLE vs
+   EPHEMERAL entity split — the template is durable, the imported instance is
+   ephemeral/event-scoped).
+5. The **S011** vendor foundation migrations (`vendor_company`/`vendor_team`/
+   `vendor_team_member` + RLS + the `_vendor_company_ids_for_caller()` owner-or-
+   member helper) and **S020**'s `vendor_terms_template` (its **versioning** +
+   `save_*_template()` + SECURITY-DEFINER/REVOKE posture is the closest existing
+   pattern to copy — do not reinvent it).
 
 Confirm in one line that context is live + state ZUKA's identity in your own
 words. Then PREFLIGHT.
@@ -83,21 +83,18 @@ words. Then PREFLIGHT.
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c 'SELECT 1' \
   >/dev/null 2>&1 && echo "DB reachable" || echo "DB DOWN — start it first"
 ```
-- **Task-specific ground truth** (what's available for the harness, and the
-  live lock paths it must exercise):
+- **Task-specific ground truth** (what Session E depends on / must not collide with):
 ```bash
-# Is dblink / pg_background already available or installable? (drives the §3 decision)
+# Session A foundation is present (this session's only hard dependency):
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "\d public.vendor_team" | head -5
+grep -rn "_vendor_company_ids_for_caller" supabase/migrations/*.sql | head -2
+# The closest pattern to copy (S020 terms template: versioning + save RPC + REVOKE):
+grep -n "save_vendor_terms_template\|vendor_terms_template\|version" supabase/migrations/20260706100001_fn_vendor_organiser_setup.sql | head
+# Confirm menu tables do NOT already exist (this session creates them):
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c \
-  "SELECT name, installed_version, default_version FROM pg_available_extensions WHERE name IN ('dblink','pg_background','pg_stat_statements');"
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "\dx"
-# The lock paths under test still live where the backlog says:
-grep -rn "pg_advisory_xact_lock" supabase/migrations/*.sql          # S010 velocity, S013 PIN throttle
-grep -rn "FOR UPDATE" supabase/migrations/*fn_commission_debt*.sql  # S018 derivation + settle
-grep -rn "FOR UPDATE" supabase/migrations/*expire_pending*.sql      # S009 sweep
-# S020 Finding B target + the s016 fixture that blocks the naive index fix:
-grep -n "No-double-issue guard\|v_dup_count" supabase/migrations/20260706100001_fn_vendor_organiser_setup.sql
-grep -n "000000000201\|000000000202\|team_alpha" supabase/tests/s016_vendor_credential_activation.sql
-ls supabase/tests/s0*.sql   # highest = s017 → you write s018
+  "SELECT to_regclass('public.menu_template'), to_regclass('public.vendor_menu_item');"
+# Highest suite → you write the next one:
+ls supabase/tests/s0*.sql   # highest = s017 (s018 is the bash concurrency suite dir)
 ```
 Report the table + a one-paragraph ground-truth summary. Continue only on
 all-pass (or explicit waiver).
@@ -106,159 +103,160 @@ all-pass (or explicit waiver).
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Build a **two-session concurrent-write test harness** and use it
-to convert the standing lock/TOCTOU race-safety claims from static-inferred to
-**contention-proven** — and, with it, **close S020 Finding B** (make the
-`register_vendor_credential` one-credential-per-(team,gathering) invariant real
-under concurrency).
+**Task title:** Build the **durable vendor menu library** — `menu_template` +
+`vendor_menu_item` tables (versioned, team-scoped RLS) and the
+`save_menu_template()` / `import_menu_template()` RPCs, emitting `MenuTemplateSaved`
+/ `MenuTemplateImported`. Route A, Phase 1. **No money, no display surface.**
 
-**Why it matters / what it unblocks:** it retires R010-F2 / R018-F2 — the debt
-that makes every Crown-Jewel money/lock path (five of them) rest on reading, not
-running. It is the gate the next money session (order-fee accrual) needs so it
-doesn't add a sixth static-only deferral.
+**Why it matters / what it unblocks:** it is the reusable-assets half of the
+marketplace (a vendor builds a menu once, imports it into any gathering). It
+unblocks **Session F** (which needs an importable menu to render a listing) and,
+later, order-fulfilment (which orders against menu items). Parallel-safe:
+depends only on Session A (S011), untouched by B/C/D.
 
-**Mandatory plan-gate item — state findings + a recommendation, get the
-founder's ruling, before building the harness (do not silently pick):**
+**Mandatory plan-gate item — state findings + a recommendation, get the founder's
+ruling, before building (do not silently pick):**
 
-1. **Harness technology.** Three shapes, pick one and justify:
-   - **(A) external two-`psql` orchestration** — a bash/SQL harness that opens
-     two real sessions and interleaves them at a controlled barrier (advisory
-     lock / a sentinel row / `pg_sleep` gating), **no new Postgres extension**.
-     Supabase-first, ADR-free, matches the WSL2-`psql`-direct reality.
-   - **(B) `dblink`** — a contrib extension to open a second connection from
-     inside a test txn. Cleaner interleaving, but **enabling a contrib
-     extension is a stack change → needs an ADR** (CLAUDE.md §3). Confirm it's
-     even available (preflight) before proposing.
-   - **(C) `pg_background`** — non-core, likely unavailable on Supabase; probably
-     a non-starter (confirm from preflight, don't assume).
-   State which, why, and — if B/C — draft the ADR **first** (propose, don't add).
-   **Recommendation to pressure-test, not to rubber-stamp:** (A) keeps us
-   ADR-free and Supabase-native, but prove it can actually force the interleave
-   the invariants need (both txns inside the critical section before either
-   commits) — if it can't, that's the real argument for (B) + an ADR.
+1. **What does `import_menu_template()` write into?** The concept (Ch 3D/Ch 7)
+   says import produces an **ephemeral, event-scoped** menu instance that can be
+   tweaked for that event without mutating the durable library template. But in
+   Phase 1 there is **no display surface (Session F) and no ordering (Phase 2)**
+   yet. So decide the import TARGET now:
+   - **(A)** Import writes an immutable per-`(vendor_team_id, gathering_id)`
+     **menu snapshot** (a new lightweight table, e.g. `vendor_event_menu` +
+     snapshotted items, or a versioned JSON snapshot) that Session F simply reads
+     to render — Session E owns the snapshot, F owns display. Clean seam, but adds
+     one small table now.
+   - **(B)** Import is validate-and-record-only: it emits `MenuTemplateImported`
+     (linking template→gathering→team) and defers the actual per-event menu
+     instance/override table to Session F, which owns the display model.
+   - **(C)** Something else you argue for.
+   **Recommendation to pressure-test, not rubber-stamp:** lean **(A)** — a
+   point-in-time snapshot keeps the durable template immutable (Ch 3D's core
+   promise) and gives F a ready read-model, and it is a zero-logic seam (no money,
+   no ordering). But confirm it does not pre-build Session F's display/console or
+   a Phase-2 ordering surface — if (A) starts pulling in F's concerns, prefer (B)
+   and let F own the per-event model. Get the ruling before writing the RPC.
 
 **Once ruled on, exact scope:**
-1. **The harness** — the chosen mechanism, reusable, documented: run two
-   transactions that both reach a named critical section before either commits,
-   with deterministic (not `pg_sleep`-flaky) ordering where possible.
-2. **Contention proofs** (new suite `s018_concurrency_*`; hard-fail, re-runnable)
-   for the existing paths — each must show the lock/guard actually serialises,
-   AND that removing/reordering it would let the race through (teeth):
-   - S010 `initiate_ticket_purchase` velocity `pg_advisory_xact_lock` (two
-     concurrent buys by one Person cannot both clear a threshold-boundary check).
-   - S018 `commission_debt_ledger` `fee_cleared` derivation trigger + `settle_commission_debt()` `FOR UPDATE` (two concurrent ledger writes for one company serialise; no lost update / double-settle).
-   - S013 PIN throttle `pg_advisory_xact_lock` (the S013-F0 assert-before-crypt
-     bound holds under concurrent guesses).
-   - S009 `expire_pending_tickets` `FOR UPDATE` re-check (a concurrent
-     confirm vs. expire cannot double-spend a capacity slot).
-3. **Close S020 Finding B** — the one place this session is allowed to touch
-   product code + another session's test:
-   - **Reconcile `s016`** so the intended invariant becomes expressible: its
-     `[2]` blocked-vendor scenario currently issues a *second credential for the
-     same (team, gathering)* purely to reach the block branch. The faithful
-     model of a company-level lock is a **second team of the same (still-locked)
-     company** — change that fixture so "one credential per (team, gathering)"
-     stops being violated by the test itself. Keep `s016`'s block-path assertion
-     intact and green.
-   - Then **add the partial unique index** `ticket(vendor_team_id, gathering_id)
-     WHERE ticket_type='vendor' AND status IN ('PAYMENT_PENDING','ISSUED','CHECKED_IN')`
-     (forward-only), keep `register_vendor_credential`'s friendly pre-check for
-     the message, and **prove via the harness** that two concurrent registers
-     for one (team, gathering) yield exactly one credential (the loser aborts).
-4. If the harness reveals a **real race bug** in any path above (not just proves
-   safety), that is a genuine finding: fix the minimal lock/ordering defect
-   (money/lock → `zuka-security` + `zuka-backend` gates) or, if out of a safe
-   in-session scope, log it precisely — do not paper over it.
+1. **`menu_template`** — durable, on the vendor library, **owned by the
+   `vendor_company`** (survives every gathering; Ch 7). Named + **versioned**
+   (mirror `vendor_terms_template`'s version model: a new version supersedes,
+   history preserved; Temporal Truth, Ch 3D). RLS: owner-or-team via S011's
+   `_vendor_company_ids_for_caller()` (team-visible, like `vendor_presence`).
+2. **`vendor_menu_item`** — line items belonging to a `menu_template` (name,
+   price in **UGX integer minor units**, optional category/sort/availability
+   flag). Price is **display data**, not a charge — no payment path touches it.
+3. **`save_menu_template()`** — author/version a menu on the caller's company
+   library (SECURITY DEFINER, `REVOKE … FROM PUBLIC, anon`, `GRANT authenticated`,
+   `auth.uid()`-bound + membership guard via the S011 helper). Emits
+   `MenuTemplateSaved` (register it in Vol 14 Ch15 same-commit, S018/S019/S020
+   convention).
+4. **`import_menu_template()`** — per the plan-gate ruling; emits
+   `MenuTemplateImported` (registered same-commit). Membership-guarded; a vendor
+   can only import a template their company owns into a gathering.
+5. **New tables:** `ENABLE` + `FORCE RLS`, explicit `REVOKE INSERT/UPDATE/DELETE/
+   TRUNCATE FROM anon, authenticated` (the S019/S020 convention that closes the
+   Supabase auto-grant trap), writes only via the RPCs.
+6. **Test suite `s018_*.sql`** (next free suite **file** number is `s018` — note
+   the *bash* concurrency suite lives in `supabase/tests/s018_concurrency/`, a
+   directory; your new SQL file is `supabase/tests/s018_vendor_menu_templates.sql`
+   — pick a name that does not collide, e.g. that). Hard-fail (`RAISE EXCEPTION`)
+   assertions: save creates a versioned template + items; re-save bumps the
+   version and preserves history; import produces the ruled-on target and emits
+   exactly one `MenuTemplateImported`; RLS (owner + team member see it, other
+   company sees zero, anon denied); direct-write denial on both tables; membership
+   guards on both RPCs. Prove teeth (deliberate break → non-zero), then full
+   **s004–s017 sweep** stays green.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **Session E** (`menu_template`/`vendor_menu_item`), **Session F** (`vendor_feed`
-  + console + blocked-vendor reactivation), the **crosswalk write-path**
-  (`create_vendor_tier`), and **order-fulfilment** — those are the *next four*
-  sessions, in that order (§6). This session builds none of them.
-- Any new **product** capability, money logic, or dormant-capability table/RPC.
-- The eight scale technologies (Redis/Kafka/etc.) — not a harness dependency.
-- Rewriting lock logic that the harness proves *correct* — if it's safe, prove
-  it and move on; don't "improve" a working lock.
+- **Session F** (`vendor_feed()`, `vendor_status_toggle()`, the vendor console,
+  blocked-vendor reactivation) — S023. Building any display/console surface here
+  is creep; Session E only produces the data F will read.
+- **Ordering, order state, payment-for-goods, order-fee accrual** — **Phase 2**
+  (S025). Menu prices are display data; no `commission_debt_ledger` write, no
+  `initiate_ticket_purchase` wrap, no money.
+- The **crosswalk write-path** (`create_vendor_tier`) — S024.
+- **Route B** (poster activation), reviews, richer analytics — Phase 2/3, deferred.
+- Reworking S011/S019/S020 vendor code that this doesn't need.
 
-**Relevant Bible / ADRs:** ADR-015 (append-only — the harness reads the event
-store, never mutates it), ADR-016 (Supabase-first — favour the no-new-extension
-harness), forward-only migrations. If the plan-gate picks `dblink`/`pg_background`,
-a **new ADR** (next free number) is required first. Known-traps still apply to any
-new SECURITY DEFINER test helper (#1 REVOKE, #2 `current_user`).
+**Relevant Bible / ADRs:** Vol 14 (Ticketing/Commerce — event registry Ch15),
+ADR-015 (append-only events — register new event types, never mutate history),
+forward-only migrations, RLS trust/scoping. Known traps still apply: **#1**
+(explicit `REVOKE` on every new SECURITY DEFINER function — Supabase auto-grants
+EXECUTE), **#2** (`auth.uid()`/JWT claim, never `current_user` in SECURITY
+DEFINER), **#3** (don't INSERT an event then RAISE in the same tx).
 
-> Scope discipline: the deliverable is **the harness + the contention proofs +
-> closing Finding B**. If the harness tempts you toward "while I'm here, harden
-> X" on a path it proves *safe*, resist — log it (§6). One session, one task.
+> Scope discipline: the deliverable is **two tables + two RPCs + two events + one
+> test suite**. If it tempts you toward "while I'm here, let F read it nicely" or
+> "a tiny order hook" — resist and log it for S023/S025. One session, one task.
 
 ---
 
 ## 3 · EXECUTION RULES
 
-- **Plan-gate first** (the harness-tech decision above): findings + recommendation,
-  then wait for the founder's go-ahead. If the answer is `dblink`/`pg_background`,
-  the ADR is written and approved **before** any harness code.
-- **Gates:** `zuka-tester` **leads** (this is verification infrastructure —
-  prove teeth: each concurrency test must fail if the lock is removed/reordered).
-  `zuka-security` audits every path it touches as a Crown-Jewel money/lock path
-  and reviews the Finding-B index + `s016` change. `zuka-backend` for the index
-  migration + any real race fix. `zuka-reviewer` for ADR-conformance (esp. if a
-  new extension ADR is introduced). `zuka-reality-checker` confirms no product /
-  E/F/crosswalk/order-fulfilment creep.
-- **Research before building** — confirm the chosen mechanism can actually force
-  the interleave (a harness that can't reach the race proves nothing). A
-  `pg_sleep`-timing-only harness that "usually" interleaves is **not** teeth;
-  prefer a deterministic barrier (advisory lock / sentinel).
+- **Plan-gate first** (the import-target decision): findings + recommendation,
+  then wait for the founder's go-ahead before building the RPCs.
+- **Research before building** — copy the S020 `vendor_terms_template` versioning
+  + `save_*` posture and the S011 RLS helper rather than inventing a surface.
+- **Gates (CLAUDE.md routing — schema_change + vendor product):** `zuka-backend`
+  **leads** (tables, RLS, forward-only migrations, RPCs); `zuka-tester` (prove the
+  invariants hard-fail); `zuka-security` (new tables' RLS + REVOKE hygiene + the
+  auto-grant trap on both tables); `zuka-reviewer` (ADR-015 event registry, RLS,
+  no drift); `zuka-reality-checker` (no F / ordering / Phase-2 creep). `zuka-legal`
+  light: menu data is vendor business data, low DPPA surface — but confirm no new
+  personal-data field lands in `domain_events`.
 - **Honour the constitution** — forward-only migrations, append-only event store,
-  no locked-stack drift without an ADR, no secrets.
-- **Own uncertainty** — if approach (A) genuinely cannot force a needed
-  interleave, say so and make the case for (B)+ADR rather than shipping a
-  harness that only proves the easy paths.
+  RLS scoping, no locked-stack drift, no secrets, Africa-first (menu reads must
+  stay cheap; no heavy per-item joins on a hot path).
+- **Own uncertainty** — if the plan-gate target choice is genuinely 50/50, say so
+  and make the case; don't ship a guess.
 
 ---
 
 ## 4 · DEFINITION OF DONE (fill in; do not claim done with unchecked boxes)
 
-- [ ] **Plan-gate ruled + founder-confirmed** — harness technology chosen with
-      reasoning; if a new extension, the ADR is written, numbered, and approved
-      first.
-- [ ] **Harness exists** — reusable, documented, and demonstrably able to force
-      two txns into the same critical section before either commits (not
-      timing-luck).
-- [ ] **Contention proofs green with teeth** — S010 / S018 / S013 / S009 lock
-      paths each proven to serialise, each with a demonstrated failure when the
-      lock is removed/reordered (teeth shown, then reverted).
-- [ ] **S020 Finding B closed** — `s016` reconciled (block-path assertion still
-      green), the partial unique index added (forward-only), and a harness test
-      proves concurrent double-issue yields exactly one credential.
-- [ ] **Any real race bug found is fixed or precisely logged** — not papered over.
-- [ ] **Full suite sweep green** — state the file count (s004–s018) and that the
-      reconciled `s016` still passes.
-- [ ] **No out-of-scope files** — no E/F/crosswalk/order-fulfilment/product code.
-- [ ] Forward-only, committed (no AI trailer). No locked-stack drift beyond a
-      ratified ADR (if any). No secrets.
+- [ ] **Plan-gate ruled + founder-confirmed** — the `import_menu_template()`
+      target chosen with reasoning; no F/ordering surface pulled in.
+- [ ] **Schema** — `menu_template` + `vendor_menu_item` (+ any ruled-on snapshot
+      table) apply forward-only, clean from scratch; versioned; ENABLE+FORCE RLS +
+      explicit REVOKE on all new tables.
+- [ ] **RPCs** — `save_menu_template()` + `import_menu_template()` SECURITY
+      DEFINER, REVOKE PUBLIC/anon + GRANT authenticated, `auth.uid()`-bound,
+      membership-guarded; emit `MenuTemplateSaved` / `MenuTemplateImported`
+      (registered in Vol 14 Ch15 same-commit).
+- [ ] **Tests green with teeth** — new suite hard-fails on regression; save/
+      version/import/RLS/direct-write-denial/membership all asserted; teeth shown.
+- [ ] **Full suite sweep green** — state the file count (s004–s017 + the new one)
+      and that nothing regressed; s018 concurrency suite (bash) still green if the
+      DB shape it touches is unchanged (it is — no lock path altered here).
+- [ ] **No out-of-scope files** — no F/crosswalk/order-fulfilment/Route-B/product
+      creep; no money logic.
+- [ ] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
 
 ### 4a · Standing DoD (apply what this task triggers)
-- [ ] **Gates ran** — name each + verdict (`zuka-tester` lead; `zuka-security`,
-      `zuka-backend`, `zuka-reviewer`, `zuka-reality-checker`), or founder-waived
-      by name.
-- [ ] **Tests enforce, not narrate** — every concurrency claim hard-fails
-      (`RAISE EXCEPTION`) on a regression; teeth demonstrated per path.
-- [ ] **Privileged helpers locked** — any new SECURITY DEFINER test helper
-      REVOKEs from PUBLIC, binds `auth.uid()` not `current_user`.
-- [ ] **No raw PII in the immutable store** — the harness reads events, never
-      writes PII to `domain_events`.
+- [ ] **Gates ran** — name each + verdict (`zuka-backend` lead; `zuka-tester`,
+      `zuka-security`, `zuka-reviewer`, `zuka-reality-checker`; `zuka-legal` light),
+      or founder-waived by name.
+- [ ] **Tests enforce, not narrate** — every claim hard-fails (`RAISE EXCEPTION`).
+- [ ] **Privileged functions locked** — both new RPCs REVOKE from PUBLIC/anon,
+      bind `auth.uid()` not `current_user`, ship an anon-denied test; both new
+      tables carry the explicit REVOKE (Supabase auto-grant trap).
+- [ ] **No raw PII in the immutable store** — the menu events carry menu/library
+      references, not personal data; confirm no phone/name lands in
+      `domain_events.payload`.
 
 ---
 
 ## 5 · CONCLUSION GATE
 
-0. **Finalize-or-it-didn't-happen (blocking):** (a) committed forward-only, no
-   AI trailer, atomic (harness + proofs + Finding-B index + `s016` reconcile +
-   any ADR, coherent commit(s)); (b) recorded — this file `status: DONE` + filled
-   §4/§4a + §7 appended; (c) indexed — a build row in `_INDEX.md`.
+0. **Finalize-or-it-didn't-happen (blocking):** (a) committed forward-only, no AI
+   trailer, atomic (migrations + RPCs + Vol 14 registry edit + test, coherent
+   commit(s)); (b) recorded — this file `status: DONE` + filled §4/§4a + §7
+   appended; (c) indexed — a build row in `_INDEX.md`.
 1. Show the filled §4/§4a.
-2. 4–6 line summary: harness shape, which lock paths are now contention-proven,
-   Finding B closed, any race bug found.
+2. 4–6 line summary: schema, the import target chosen, events registered, what F
+   can now read.
 3. **Ask the founder to confirm explicitly.** Wait for "confirmed". Do not write
    the next prompt until confirmed.
 
@@ -266,44 +264,41 @@ new SECURITY DEFINER test helper (#1 REVOKE, #2 `current_user`).
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after confirm) — THE ORDER IS FIXED
 
-The founder set the post-harness sequence on 2026-07-06. Write **S022 = Session E**
-next; do not re-litigate the order. The full locked chain:
+The post-harness chain is fixed. Write **S023 = Session F** next; do not
+re-litigate the order:
 
 ```
-S021  concurrency-test-harness          ← THIS session
-S022  Session E — menu_template / vendor_menu_item + save/import RPCs
-        (parallel-safe; unblocks F's menu display and order-fulfilment)
+S022  Session E — menu_template / vendor_menu_item + save/import   ← THIS session
 S023  Session F — vendor_feed() + vendor_status_toggle() + vendor console;
-        OWNS blocked-vendor reactivation (the S020 item2 deferral)
+        OWNS blocked-vendor reactivation (the S020 item-2 deferral). Reads
+        Session E's menus + Session D's categories + Session B's vendor_presence.
 S024  crosswalk write-path — create_vendor_tier() / extend create_tier() so an
         organiser can DESIGNATE a vendor tier in-app (today register_vendor_credential
-        only runs against a SEEDED tier; this makes D truly end-to-end)
-S025  order-fulfilment (Phase 2) — the vendor ORDER state machine + fulfilment
-        scan + the forgiving order-fee accrual into commission_debt_ledger; the
-        first path that actually WRITES an accrual (and the R018-F1 PSP-amount
-        assert finally comes due here). Design of record: DESIGN_Vendor_Marketplace §9B
-        + the S021-DRAFT-vendor-order-fulfilment.md draft (resequenced to here).
+        only runs against a SEEDED tier).
+S025  order-fulfilment (Phase 2) — vendor ORDER state machine + fulfilment scan +
+        the forgiving order-fee accrual into commission_debt_ledger; first path
+        that WRITES an accrual (R018-F1 PSP-amount assert comes due).
+        Design of record: DESIGN_Vendor_Marketplace §9B + S025-DRAFT-vendor-order-fulfilment.md
 ```
 
-On confirm: finalize this record to `docs/sessions/archive/S021-2026-07-06-concurrency-test-harness.md`;
-append a build row + tick the harness backlog line + carry any discovered work
-to `_INDEX.md`; write the **S022 (Session E)** prompt from `_TEMPLATE.md`
-(`session_id`=S022, `parent_session`=S021, `date`=today); refresh
-`docs/sessions/NEXT.md`; commit.
+On confirm: finalize this record to
+`docs/sessions/archive/S022-2026-07-07-vendor-menu-templates.md`; append a build
+row + carry any discovered work to `_INDEX.md`; write the **S023 (Session F)**
+prompt from `_TEMPLATE.md` (`session_id`=S023, `parent_session`=S022,
+`date`=today); refresh `docs/sessions/NEXT.md`; commit.
 
 ---
 
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S021 — <status>
+SESSION S022 — <status>
 Did:        <one line>
 Changed:    <files/areas>
 Commit:     <sha>
-Next:       SESSION S022 — "menu-templates" (Session E)  → open docs/sessions/NEXT.md
-Audit:      docs/sessions/_INDEX.md updated · R021 owed
-Watch-outs: <harness shape; whether an ADR was needed; any real race bug found;
-            that S020 Finding B is now DB-enforced>
+Next:       SESSION S023 — "vendor-feed-and-console" (Session F)  → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated · R022 owed
+Watch-outs: <import target chosen; that it's display data only, no money; what F reads>
 ```
 
 Then stop. Do not begin the next task in this session.
