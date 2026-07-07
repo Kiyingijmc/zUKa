@@ -1,0 +1,297 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/zuka_colors.dart';
+import '../../core/theme/zuka_spacing.dart';
+import '../../core/theme/zuka_typography.dart';
+import 'discovery_providers.dart';
+import 'models.dart';
+import 'widgets/band_header.dart';
+import 'widgets/city_pulse_strip.dart';
+import 'widgets/feed_item.dart';
+import 'widgets/feed_skeleton.dart';
+import 'widgets/lens_control.dart';
+
+/// §1 — City Pulse (Home Feed). The zero-friction-discovery proof made visible:
+/// it renders and scrolls with NO account. One feed, many lenses — never a maze
+/// of pages.
+class CityPulseScreen extends ConsumerWidget {
+  const CityPulseScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(cityPulseControllerProvider);
+    final lens = ref.watch(lensSelectionProvider);
+    final lowData = ref.watch(lowDataModeProvider);
+
+    // Apply the current lens to whatever data we have (loading/error keep their
+    // own affordance).
+    final visible = async.valueOrNull == null
+        ? null
+        : applyLens(async.valueOrNull!, lens);
+
+    return Scaffold(
+      backgroundColor: ZukaColors.midnight,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _TopBar(),
+            CityPulseStrip(
+              liveCount: visible?.liveCount ?? 0,
+              energy: visible?.energy ?? 0,
+              lowData: lowData,
+            ),
+            LensControl(
+              selected: lens,
+              onSelect: (l) => ref.read(lensSelectionProvider.notifier).select(l),
+              onMapTapped: () => _later(context, 'Map view'),
+            ),
+            if (visible?.fromCache ?? false) const _OfflineRibbon(),
+            Expanded(
+              child: RefreshIndicator(
+                color: ZukaColors.emberGold,
+                backgroundColor: ZukaColors.ink1,
+                onRefresh: () =>
+                    ref.read(cityPulseControllerProvider.notifier).refresh(),
+                child: async.when(
+                  loading: () => const FeedSkeleton(),
+                  error: (e, _) => _OfflineEmpty(
+                    onRetry: () => ref
+                        .read(cityPulseControllerProvider.notifier)
+                        .refresh(),
+                  ),
+                  data: (_) => visible!.isEmpty
+                      ? _EmptyRelax(hint: visible.nearestActivityHint)
+                      : _FeedList(snapshot: visible),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _later(BuildContext context, String what) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$what is a later build.')),
+    );
+  }
+}
+
+class _TopBar extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        ZukaSpacing.md, ZukaSpacing.sm, ZukaSpacing.md, 0,
+      ),
+      child: Row(
+        children: [
+          Text(
+            'ZUKA',
+            style: ZukaTypography.h1.copyWith(
+              color: ZukaColors.ink5,
+              letterSpacing: 1.5,
+            ),
+          ),
+          const Spacer(),
+          if (kDebugMode) const _DebugStateSwitcher(),
+        ],
+      ),
+    );
+  }
+}
+
+/// The scrollable band list — the DEFAULT populated state. Live Now is a
+/// horizontal coral rail; every other band is a vertical stack.
+class _FeedList extends StatelessWidget {
+  const _FeedList({required this.snapshot});
+  final CityPulseSnapshot snapshot;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.only(bottom: ZukaSpacing.xxl),
+      children: [
+        for (final band in snapshot.bands) ...[
+          BandHeader(title: band.title, live: band.id == 'live_now'),
+          if (band.layout == BandLayout.rail)
+            SizedBox(
+              height: 150,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: ZukaSpacing.md),
+                itemCount: band.items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: ZukaSpacing.md),
+                itemBuilder: (_, i) => FeedItemCard(
+                  item: band.items[i],
+                  width: 280,
+                  onTap: () => _detailLater(context),
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: ZukaSpacing.md),
+              child: Column(
+                children: [
+                  for (final item in band.items) ...[
+                    FeedItemCard(item: item, onTap: () => _detailLater(context)),
+                    const SizedBox(height: ZukaSpacing.md),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  void _detailLater(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Event detail is a later build.')),
+    );
+  }
+}
+
+/// Empty — NEVER blank. Direction, not mood (§1 STATES / Voice & Tone).
+class _EmptyRelax extends StatelessWidget {
+  const _EmptyRelax({this.hint});
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      children: [
+        const SizedBox(height: ZukaSpacing.xxl),
+        Padding(
+          padding: const EdgeInsets.all(ZukaSpacing.xl),
+          child: Column(
+            children: [
+              Icon(Icons.explore_outlined, size: 40, color: ZukaColors.ink3),
+              const SizedBox(height: ZukaSpacing.md),
+              Text(
+                hint ??
+                    'Nothing live near you right now — try widening to all of Kampala.',
+                textAlign: TextAlign.center,
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cold offline with no cached view — the ONLY honest fallback is "can't reach
+/// ZUKA", never a fake feed. (Once a view has loaded, a network drop re-shows
+/// the last one instead — see the offline ribbon.)
+class _OfflineEmpty extends StatelessWidget {
+  const _OfflineEmpty({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      children: [
+        const SizedBox(height: ZukaSpacing.xxl),
+        Padding(
+          padding: const EdgeInsets.all(ZukaSpacing.xl),
+          child: Column(
+            children: [
+              Icon(Icons.wifi_off_rounded, size: 40, color: ZukaColors.ink3),
+              const SizedBox(height: ZukaSpacing.md),
+              Text(
+                "Can't reach Kampala right now.\nCheck your connection and pull to refresh.",
+                textAlign: TextAlign.center,
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+              ),
+              const SizedBox(height: ZukaSpacing.md),
+              OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Quiet ribbon over the last-cached feed (§1 STATES: offline).
+class _OfflineRibbon extends StatelessWidget {
+  const _OfflineRibbon();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: ZukaColors.ink1,
+      padding: const EdgeInsets.symmetric(
+        horizontal: ZukaSpacing.md, vertical: ZukaSpacing.sm,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.history_rounded, size: 14, color: ZukaColors.ink4),
+          const SizedBox(width: ZukaSpacing.sm),
+          Text(
+            'Showing your last view — reconnecting',
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Debug-only switcher so a real hand can force the offline and low-data states
+/// (DoD §4: "force each"). Never present in a release build.
+class _DebugStateSwitcher extends ConsumerWidget {
+  const _DebugStateSwitcher();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final offline = ref.watch(debugForceOfflineProvider);
+    final lowData = ref.watch(lowDataModeProvider);
+    return Row(
+      children: [
+        _chip(
+          label: 'Offline',
+          on: offline,
+          onTap: () {
+            ref.read(debugForceOfflineProvider.notifier).toggle();
+            ref.read(cityPulseControllerProvider.notifier).refresh();
+          },
+        ),
+        const SizedBox(width: ZukaSpacing.xs),
+        _chip(
+          label: 'Low-data',
+          on: lowData,
+          onTap: () => ref.read(lowDataModeProvider.notifier).toggle(),
+        ),
+      ],
+    );
+  }
+
+  Widget _chip({required String label, required bool on, required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: on ? ZukaColors.emberGold : ZukaColors.ink1,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: ZukaColors.ink2),
+        ),
+        child: Text(
+          label,
+          style: ZukaTypography.micro.copyWith(
+            color: on ? ZukaColors.midnight : ZukaColors.ink4,
+          ),
+        ),
+      ),
+    );
+  }
+}

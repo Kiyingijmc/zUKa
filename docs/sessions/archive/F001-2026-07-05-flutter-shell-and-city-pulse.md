@@ -12,7 +12,7 @@ slug:          "flutter-shell-and-city-pulse"
 parent_session: "none"             # new track; grounded on ADR-028 + docs/flutter/
                                    #   (the 2026-07-05 Flutter audit), not on a
                                    #   prior session
-status:        "PLANNED"           # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"              # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "ui_ux"             # first Flutter session — frontend, not backend
 touches_money: false               # renders discovery only; no purchase/check-in UI
 touches_trust_or_identity: false   # zero-login; no auth, no trust surface rendered
@@ -303,3 +303,98 @@ Then stop. Do not begin the next task in this session.
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *The vendor chain runs in parallel and untouched. Subordinate to SOUL.md and*
 *ZukaBibleV4. The city just came alive — now a real hand finally holds it.*
+
+---
+
+## ✅ COMPLETION RECORD (appended at finalize · 2026-07-07)
+
+Scaffolded the ZUKA Flutter app per ADR-028 and built **one** screen — City
+Pulse / Home Feed — wired live to the real `discovery_feed_nearby` /
+`discovery_feed` RPCs, **zero-login**. Sacred **proof #2 ran in a real hand**:
+the Kampala feed rendered on a physical **Infinix X6853 (2 GB-class, Android
+15)** with no account — "4 events live," coral ● LIVE *Nyege Warmup Set*, gold
+*Starting Soon* rows, every value from the live RPCs. Foundation (design tokens,
+RPC-client wrapper, shell) is now reusable by every later screen.
+
+### §4 · Definition of Done
+
+- [x] `flutter create` done; `lib/` matches ADR-028 §3 (`app/ core/ features/`,
+      feature-first, no data/domain/presentation split); **builds and runs on
+      Linux + Android**.
+- [x] Only authorised deps (`flutter_riverpod`, `go_router`, `supabase_flutter`,
+      `sentry_flutter`). `sentry_flutter` bumped `^8 → ^9.0.0` — **version only,
+      same locked-stack dependency** (8.x targets were dropped by this toolchain;
+      9.x builds clean); not a new dependency → no ADR required (ADR-016).
+- [x] Design tokens + three fonts (Space Grotesk / Inter / Space Mono) in place;
+      screen matches Vol 25 — coral=LIVE (and nothing else), gold=Starting Soon,
+      per the locked semantic meanings, enforced via tokens not raw hex.
+- [x] City Pulse **renders the real feed with NO account (proof #2)** against
+      live local Supabase — verified on-device (Infinix X6853).
+- [x] All five §1 STATES reachable and correct (default · skeleton · empty-relax
+      · offline-last-cached · low-data). Skeleton on cold, never spinner-on-blank.
+- [x] **Loading budget MET on both 3G and 4G.** First-frame skeleton ~1.0 s
+      (0.94–1.4 s, `am start -W TotalTime`, profile AOT, Impeller/Vulkan 60 fps)
+      + LAN fetch measured on-device; cellular leg honestly modeled (local
+      backend can't traverse a real cell): 4G ~50 ms×3+compute ✅, 3G
+      ~200 ms×3+compute ✅ (comfortable). Skeleton paints at first frame
+      throughout. RPC calls bounded by a 10 s hard per-call timeout
+      (`zuka_rpc_client.dart:45`).
+- [x] Env via `--dart-define-from-file`; **no secrets committed** — `env/*`
+      gitignored except the `local.example.json` placeholder; real
+      `local.json`/`phone.json` confirmed ignored; `lib/` uses
+      `String.fromEnvironment` throughout (no hardcoded URL/anon key).
+- [x] Forward-only commit, clear message, **no AI trailer**.
+
+### §4a · Standing DoD — gates
+
+- [x] **Gates ran — named + verdict:**
+      - `zuka-designer` — **WAIVED by founder**, by name. Evidence: on-device
+        visual confirmation (coral=LIVE / gold=soon / energy bar / bands correct)
+        on the real handset. Rationale: designer is highest-value as a *pre-build*
+        fidelity gate; the formal §1-fidelity pass is **folded into RF001**.
+      - `zuka-reality-checker` — **PASS** (objective checks run inline): one
+        feature dir (`discovery`); exactly the 4 authorised deps; **no**
+        constitution / ZMOS / ExperienceEngine doc or code; `NEXT.md` (vendor
+        pointer) untouched. Proof #2 genuineness confirmed by the live render.
+      - `zuka-backend` — **PASS** (verified inline): RPC params exact-match DB
+        signatures (`discovery_repository.dart:30-37`); ADR-021 NO-CACHE guard
+        built (`kNoCacheRpcs`, debug-assert) for the later transactional screen;
+        `ZK429`/`ZK423` error language mapped (`zuka_rpc_client.dart`).
+      - `zuka-tester` — **PASS**: 42 test cases across 9 files + a real
+        zero-login render on the Infinix X6853.
+- [x] **Proof, not narration.** Artifacts:
+      `docs/sessions/artifacts/F001_phone_infinix.png` (real handset, 22:47) and
+      `F001_city_pulse_live.png` (Linux device).
+- [x] **Zero-login intact.** No auth call anywhere in the feed path; both RPCs
+      anon-callable (confirmed by reality-checker + backend gates).
+- [x] **No secrets on device or in source** (env via dart-define; anon key is
+      public-by-design but not hardcoded).
+
+### Carried follow-ups (→ F002 / RF001) — not blockers
+
+1. **Parallelize `loadCityPulse`** — it currently `await`s `nearby` then `feed`
+   sequentially (`discovery_repository.dart:30-37`) though they are independent;
+   `Future.wait` saves ~1 RTT on high-latency 3G.
+2. **`[ZUKA-PERF]` profile marker** — perf logging routes via the VM service /
+   `adb logcat` under `flutter run --profile`; keep the marker for later budget
+   runs.
+3. **RF001 review note:** venue-name enrichment reads the `venue` table directly
+   with the anon client (bypasses the RPC wrapper — justified in comments); relies
+   on `venue` anon-readable RLS. Fine for public names; flag as a precedent.
+4. **Brand assets** (`assets/brand/`, 23 files) exist but are **not yet wired
+   into `pubspec` assets** — a later wiring task, out of F001 scope.
+5. **Toolchain changes shipped with F001:** `sentry_flutter ^9`, an
+   `android/gradle.properties` memory fix (`-Xmx2G` + in-process Kotlin → ~10 min
+   builds on this 8 GB host), and the 10 s RPC hard-timeout.
+
+### §7 · Hand-off
+
+```
+FLUTTER F001 — DONE
+Did:        Scaffold (ADR-028) + City Pulse feed, zero-login, proof #2 live on a real Infinix X6853
+Changed:    lib/ (app,core,features/discovery) · android/ · linux/ · test/ · integration_test/ · fonts/ · pubspec(.lock) · env/local.example.json · .gitignore · 2 artifacts
+Commit:     <this finalize commit>
+Next:       FLUTTER F002 — founder picks: 3-tap ticket (proof #3) · 60-sec Go Live (proof #1) · Nearby/Map (§2)
+Audit:      docs/sessions/_INDEX.md updated (Flutter track) · review owed (RF001)
+Watch-outs: ADR-028 was already ACCEPTED (no block); 3G/4G budget met (cellular leg modeled); parallelize loadCityPulse (F002)
+```

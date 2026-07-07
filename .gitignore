@@ -45,3 +45,7 @@ Thumbs.db
 .idea/
 .vscode/settings.json
 supabase-go
+
+# Local dart-define env files — never commit keys (even the public anon key)
+/env/*
+!/env/local.example.json
