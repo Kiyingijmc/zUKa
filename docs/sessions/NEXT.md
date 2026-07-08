@@ -135,33 +135,50 @@ ruling, before building (do not silently pick):**
    introduce a small display-status column distinct from the lifecycle status?
    Recommend one; keep the lifecycle enum's meaning intact (CLOSED is terminal,
    set at event close). **Read the real S019 enum first; don't assume it.**
+   **This ruling defines `vendor_feed`'s visible set (item 3):** name explicitly
+   which statuses are visible-in-feed (expected: LIVE + PAUSED + SOLD_OUT) vs
+   hidden (DORMANT, CLOSED, blocked) — the feed predicate must match this, not a
+   hard-coded "LIVE only".
 2. **Blocked-vendor reactivation (the S020 item-2 deferral).** A locked company's
    team is turned away at the scan (`VendorPresenceBlocked`, no presence row). Ch
    3G promises **instant unlock on settlement, no appeal queue**. Decide the
    reactivation mechanism now: (a) a re-scan re-runs the `check_in_ticket()`
-   vendor branch and, now that `fee_cleared=true`, creates the presence (simplest,
-   but the ticket is already `CHECKED_IN` — does the branch re-fire?); (b) a
-   dedicated `reactivate_vendor_presence()` RPC that, post-settlement, creates the
-   LIVE presence for a team with a valid checked-in credential; (c) something you
+   vendor branch and, now that `fee_cleared=true`, creates the presence (simplest —
+   **but VERIFY FIRST** whether `check_in_ticket()` re-fires on an already-
+   `CHECKED_IN` ticket; if it early-returns on a used ticket, option (a) is **not
+   viable** and this decides the choice); (b) a dedicated
+   `reactivate_vendor_presence()` RPC that, post-settlement, creates the LIVE
+   presence for a team with a valid checked-in credential; (c) something you
    argue for. It must **read** `fee_cleared`, never write the ledger. Recommend
    one and show it honours "told at the gate, then instantly unlocked."
 3. **`vendor_feed` gating + shape (Route A only).** Confirm the feed is a
    **separate** authenticated SECURITY DEFINER RPC (never a `discovery_feed()`
-   change — SOUL red line 5), returns only vendors with a **LIVE `vendor_presence`**
-   for the gathering (S022 security forward-note: gate DISPLAY on presence/
-   participation, **not** on mere `vendor_event_menu` existence), joined to the
+   change — SOUL red line 5). It gates DISPLAY on **participation** — a
+   `vendor_presence` for the gathering — **not** on mere `vendor_event_menu`
+   existence (S022 security forward-note). **The visible set follows the item-1
+   status ruling, not a hard-coded "LIVE only":** a vendor should appear while its
+   presence is **non-terminal** (LIVE / PAUSED / SOLD_OUT — i.e. NOT DORMANT /
+   CLOSED / blocked), carrying its **display status** so a PAUSED or SOLD_OUT
+   vendor stays *visible-but-labelled* rather than vanishing (else the toggle this
+   session builds has no attendee-visible effect for those states). Join to the
    imported menu (the one cheap `vendor_event_menu` row) and the category (D), and
-   is visible **only to a caller who is CHECKED_IN for that gathering** (Route A;
-   Route B `AttendancePresence` is external/not built — do not build it). Confirm
-   the row/section caps (bounded read, the S014 anon-cap discipline — though this
-   is authenticated, keep it bounded).
+   make it visible **only to a caller who is CHECKED_IN for that gathering** (Route
+   A; Route B `AttendancePresence` is external/not built — do not build it).
+   **Bound the read on BOTH axes — rows AND the per-vendor menu item count:** the
+   S022 snapshot has **no item cap yet (RS022-F1)**, so `vendor_feed` must
+   cap/paginate the items it returns rather than trust the snapshot to be small
+   (S014 bounded-read discipline; authenticated, still bounded — the attendee hot
+   path is 2 GB Android / 3G).
 
 **Once ruled on, exact scope:**
 1. **`vendor_feed(p_gathering_id UUID)`** — authenticated SECURITY DEFINER;
    attendance gate (caller has a `CHECKED_IN` ticket for the gathering) BEFORE any
-   vendor row; returns live vendors (company name/logo, category, live status) +
-   their imported menu items (from `vendor_event_menu`). REVOKE PUBLIC/anon +
-   GRANT authenticated; `auth.uid()`-bound; bounded result set.
+   vendor row; returns the **visible** vendors (non-terminal presence per the
+   item-1 ruling), each carrying its **display status** (company name/logo,
+   category, LIVE/PAUSED/SOLD_OUT) + their imported menu items (from
+   `vendor_event_menu`). REVOKE PUBLIC/anon + GRANT authenticated;
+   `auth.uid()`-bound; **bounded on both axes — row count AND per-vendor menu items
+   (RS022-F1: the snapshot is uncapped, so cap/paginate here)**.
 2. **`vendor_status_toggle()`** — per the plan-gate ruling; membership-guarded
    (the vendor owner/team, `_vendor_company_ids_for_caller()`); emits
    `VendorStatusChanged` (register in Vol 14 Ch15 same-commit). Cannot toggle a
@@ -176,6 +193,10 @@ ruling, before building (do not silently pick):**
    is taken by the S022 file). Hard-fail (`RAISE EXCEPTION`) assertions:
    `vendor_feed` returns live vendors + menu to a CHECKED_IN caller; a
    non-attendee (no CHECKED_IN ticket) gets **zero / denied**; anon denied;
+   **a PAUSED / SOLD_OUT vendor STILL appears (visible-but-labelled) while a
+   DORMANT / CLOSED / blocked one does NOT** (proves the visible-set matches the
+   item-1 ruling, not "LIVE only"); **the feed caps rows AND per-vendor menu items
+   — a large snapshot is truncated/paginated, not shipped whole (RS022-F1)**;
    toggle moves status + emits exactly one `VendorStatusChanged`; a non-member
    cannot toggle another company's presence; a CLOSED presence cannot be
    re-toggled; reactivation works only after settlement (locked → still blocked;
@@ -245,9 +266,10 @@ then RAISE in the same tx).
       reactivation mechanism + feed shape chosen with reasoning; no S024/S025/Route-B
       creep; `discovery_feed()` untouched.
 - [ ] **`vendor_feed()`** — separate authenticated SECURITY DEFINER RPC,
-      attendance-gated (CHECKED_IN, Route A) before any vendor row, returns live
-      vendors + imported menu + category, bounded; REVOKE PUBLIC/anon + GRANT
-      authenticated; `auth.uid()`-bound.
+      attendance-gated (CHECKED_IN, Route A) before any vendor row, returns the
+      **visible** (non-terminal per the item-1 ruling) vendors + display status +
+      imported menu + category, **bounded on rows AND per-vendor menu items
+      (RS022-F1)**; REVOKE PUBLIC/anon + GRANT authenticated; `auth.uid()`-bound.
 - [ ] **`vendor_status_toggle()`** — membership-guarded, drives the ruled-on status
       model, emits `VendorStatusChanged` (registered Vol 14 Ch15 same-commit),
       refuses a terminal/CLOSED presence.
@@ -327,7 +349,7 @@ Did:        <one line>
 Changed:    <files/areas>
 Commit:     <sha>
 Next:       SESSION S024 — "crosswalk-write-path" (create_vendor_tier)  → open docs/sessions/NEXT.md
-Audit:      docs/sessions/_INDEX.md updated · R023 owed
+Audit:      docs/sessions/_INDEX.md updated · RS023 owed
 Watch-outs: <status model + reactivation mechanism chosen; feed gates on CHECKED_IN
             attendance + LIVE presence, NOT snapshot existence; discovery_feed untouched; no money>
 ```
