@@ -1,42 +1,44 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S022"
-date:          "2026-07-07"
-slug:          "vendor-menu-templates"
-parent_session: "S021"
-status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — durable
-                                   # reusable vendor assets. Parallel-safe with B/C/D.
-touches_money: false               # NO money: menus are display/library data, not
-                                   # ordering or payment (Phase 2 owns that).
-touches_trust_or_identity: false
-drl_impact:    "none"              # durable vendor library data; no intelligence
+session_id:    "S023"
+date:          "2026-07-08"
+slug:          "vendor-feed-and-console"
+parent_session: "S022"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — attendee
+                                   # discovery + vendor live-status console. Last
+                                   # Route-A Phase-1 seam before the crosswalk write-path.
+touches_money: false               # NO money: status toggles + a gated read. Reactivation
+                                   # READS the lock (fee_cleared); it never accrues/settles.
+touches_trust_or_identity: false   # vendor_feed gates on ATTENDANCE (ticket CHECKED_IN),
+                                   # not on any trust dimension. No trust surface.
+drl_impact:    "none"              # display of existing data; no intelligence/prediction
 touches_dormant_capability: "none" # Route-A Phase-1 marketplace, not an Appendix J cap
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S022 · 2026-07-07 · "vendor-menu-templates" (Vendor **Session E**)
+### Session S023 · 2026-07-08 · "vendor-feed-and-console" (Vendor **Session F**)
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: written by session **S021** (concurrency-test-harness, DONE). This is
+> Lineage: written by session **S022** (vendor-menu-templates, DONE). This is
 > the next link in the founder-fixed vendor chain (S020 confirmation, 2026-07-06):
-> **S021 harness [done] → S022 Session E → S023 Session F → S024 crosswalk
+> **S021 harness [done] → S022 Session E [done] → S023 Session F → S024 crosswalk
 > write-path → S025 order-fulfilment.** Do not re-litigate the order.
 >
-> **Why this, now.** Session E (`menu_template` / `vendor_menu_item` + save/import
-> RPCs) is the **durable vendor library** half of the marketplace — a vendor
-> builds a menu once and imports it into any event. Per DESIGN_Vendor_Marketplace
-> §7 it depends ONLY on Session A (`vendor_company`/`vendor_team`, already built
-> in S011) and is **independent of B/C/D** — so it is parallel-safe and unblocks
-> **Session F** (which needs an importable menu to display anything) and, later,
-> order-fulfilment (which orders against menu items). It writes **no money logic**.
+> **Why this, now.** Session F is the **attendee-facing face** of the vendor
+> marketplace — the payoff that makes Sessions B/D/E visible to a real person at
+> an event. Per DESIGN_Vendor_Marketplace §3/§7 it depends on **Session B**
+> (`vendor_presence`, S019), **Session D** (`vendor_category`, S020), and
+> **Session E** (`vendor_event_menu` snapshot, S022 — the importable menu) — **all
+> three now built**. It also OWNS the **blocked-vendor reactivation** path that
+> S020 deferred (item 2). It writes **no money logic**.
 >
-> **Framework (reach-for):** **RACE** (a well-scoped feature build) with a short
-> **SOLVE** at the §2 plan-gate (the one genuine design ambiguity: what
-> `import_menu_template()` writes into, given F owns display and Phase-2 owns
-> ordering).
+> **Framework (reach-for):** **RACE** (a well-scoped feature build) with a
+> **SOLVE** at the §2 plan-gate (two genuine reconciliations: the `vendor_presence`
+> status model vs the concept's OPEN/PAUSE/SOLD_OUT/DONE, and how a blocked vendor
+> reactivates after settlement).
 
 ---
 
@@ -46,27 +48,31 @@ You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Load and obey, in order:
 
 1. `SOUL.md` — identity anchor, red lines, locked terminology (Gathering not
-   Event; Person not User; Memory ≠ Media; money in UGX minor units).
+   Event; Person not User; **zero-login discovery is sacred — SOUL red line 5**).
 2. `CLAUDE.md` — operating contract + the **WSL2 Supabase watch-out** (the
    `supabase` CLI shim is broken here — apply migrations and run suites via
    `psql` directly at `127.0.0.1:54322`; the Docker health-check false-"unhealthy"
    quirk is not a real failure).
-3. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **§5** (minimum viable schema:
-   `menu_template`, `vendor_menu_item` at Ch 3D; the `MenuTemplateSaved` /
-   `MenuTemplateImported` events), **§6** (founder decisions — **Phase 1 alone**,
-   Route A only, no ordering/payment), **§7 Session E** (deps: Session A only;
-   independent of B/C/D).
-4. `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md` — **Ch 3D** (menu
-   templates: named, reusable, **versioned**; "create once → save → import into
-   any event → per-event tweak overrides the template for that event only → the
-   library template is never mutated by an import") and **Ch 7** (the DURABLE vs
-   EPHEMERAL entity split — the template is durable, the imported instance is
-   ephemeral/event-scoped).
-5. The **S011** vendor foundation migrations (`vendor_company`/`vendor_team`/
-   `vendor_team_member` + RLS + the `_vendor_company_ids_for_caller()` owner-or-
-   member helper) and **S020**'s `vendor_terms_template` (its **versioning** +
-   `save_*_template()` + SECURITY-DEFINER/REVOKE posture is the closest existing
-   pattern to copy — do not reinvent it).
+3. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **§3** (`vendor_feed()` vs
+   `discovery_feed()` — **MUST be a separate RPC**, authenticated-only, gated on
+   the caller being a proven attendee: `ticket.status='CHECKED_IN'` for the
+   gathering, Route A; do NOT bolt attendance-gating onto the anon zero-login
+   `discovery_feed()`), **§6** (Phase 1 alone, Route A), **§7 Session F** (deps:
+   B + D + E, all built).
+4. `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md` — **Ch 3** (the vendor
+   lifecycle + condition (e) attendee-gating), **Ch 3G** (the company lock:
+   "cannot go live while locked"; **INSTANT UNLOCK on settlement — no appeal
+   queue**), **Ch 5b** (the vendor detail/menu view F renders), **Ch 7** (entity
+   registry — `VendorStatusChanged`; `VendorPresence` status lifecycle).
+5. The **S019** `vendor_presence` migration (its status enum + owner-or-team RLS
+   via `_vendor_company_ids_for_caller()`; the scan-time `VendorPresenceActivated`
+   / `VendorPresenceBlocked` branch in the extended `check_in_ticket()`), the
+   **S020** `vendor_organiser_setup` (the `fee_cleared` lock read + the deferred
+   item-2 reactivation note), and the **S022** `vendor_event_menu` snapshot
+   (keyed `(vendor_team_id, gathering_id)`, items frozen JSONB — what F reads to
+   show a menu). The **S020 `register_vendor_credential` / S022 `import_menu_template`**
+   posture (SECURITY DEFINER, REVOKE PUBLIC/anon, `auth.uid()`-bound, membership
+   guard) is the pattern to copy — do not reinvent it.
 
 Confirm in one line that context is live + state ZUKA's identity in your own
 words. Then PREFLIGHT.
@@ -83,18 +89,21 @@ words. Then PREFLIGHT.
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c 'SELECT 1' \
   >/dev/null 2>&1 && echo "DB reachable" || echo "DB DOWN — start it first"
 ```
-- **Task-specific ground truth** (what Session E depends on / must not collide with):
+- **Task-specific ground truth** (what Session F depends on / must not collide with):
 ```bash
-# Session A foundation is present (this session's only hard dependency):
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "\d public.vendor_team" | head -5
-grep -rn "_vendor_company_ids_for_caller" supabase/migrations/*.sql | head -2
-# The closest pattern to copy (S020 terms template: versioning + save RPC + REVOKE):
-grep -n "save_vendor_terms_template\|vendor_terms_template\|version" supabase/migrations/20260706100001_fn_vendor_organiser_setup.sql | head
-# Confirm menu tables do NOT already exist (this session creates them):
+# The three dependencies exist (B: vendor_presence, D: vendor_category, E: vendor_event_menu):
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c \
-  "SELECT to_regclass('public.menu_template'), to_regclass('public.vendor_menu_item');"
-# Highest suite → you write the next one:
-ls supabase/tests/s0*.sql   # highest = s017 (s018 is the bash concurrency suite dir)
+  "SELECT to_regclass('public.vendor_presence'), to_regclass('public.vendor_category'), to_regclass('public.vendor_event_menu');"
+# vendor_presence status enum/domain — the reconciliation input for the plan-gate:
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "\d public.vendor_presence" | head -20
+# Confirm the discovery_feed() surface F must NOT touch (separate-RPC discipline):
+grep -rn "discovery_feed" supabase/migrations/*.sql | head -3
+# Confirm F's RPCs do NOT already exist (this session creates them):
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c \
+  "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('vendor_feed','vendor_status_toggle');"
+# Highest suite FILE → you write the next one (s018 is TAKEN — s018_vendor_menu_templates.sql
+# is a FILE; s018_concurrency/ is a DIRECTORY). Next free file number is s019:
+ls supabase/tests/s0*.sql
 ```
 Report the table + a one-paragraph ground-truth summary. Continue only on
 all-pass (or explicit waiver).
@@ -103,174 +112,183 @@ all-pass (or explicit waiver).
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Build the **durable vendor menu library** — `menu_template` +
-`vendor_menu_item` tables (versioned, team-scoped RLS) and the
-`save_menu_template()` / `import_menu_template()` RPCs, emitting `MenuTemplateSaved`
-/ `MenuTemplateImported`. Route A, Phase 1. **No money, no display surface.**
+**Task title:** Build the **attendee-facing vendor discovery + vendor live-status
+console** — `vendor_feed(p_gathering_id)` (attendance-gated read of the live
+vendors at a gathering, with their imported menu) and `vendor_status_toggle()`
+(a vendor sets OPEN / PAUSE / SOLD_OUT / DONE), emitting `VendorStatusChanged`;
+**and OWN the blocked-vendor reactivation path** (the S020 item-2 deferral).
+Route A, Phase 1. **No money, no ordering.**
 
-**Why it matters / what it unblocks:** it is the reusable-assets half of the
-marketplace (a vendor builds a menu once, imports it into any gathering). It
-unblocks **Session F** (which needs an importable menu to render a listing) and,
-later, order-fulfilment (which orders against menu items). Parallel-safe:
-depends only on Session A (S011), untouched by B/C/D.
+**Why it matters / what it unblocks:** it is the visible payoff of the whole
+Route-A marketplace — a checked-in attendee sees who's live and what's on the
+menu; a vendor controls their own live status. It closes the last Route-A Phase-1
+seam before the crosswalk write-path (S024). Depends on B + D + E (all built).
 
-**Mandatory plan-gate item — state findings + a recommendation, get the founder's
+**Mandatory plan-gate items — state findings + a recommendation, get the founder's
 ruling, before building (do not silently pick):**
 
-1. **What does `import_menu_template()` write into?** The concept (Ch 3D/Ch 7)
-   says import produces an **ephemeral, event-scoped** menu instance that can be
-   tweaked for that event without mutating the durable library template. But in
-   Phase 1 there is **no display surface (Session F) and no ordering (Phase 2)**
-   yet. So decide the import TARGET now:
-   - **(A)** Import writes an immutable per-`(vendor_team_id, gathering_id)`
-     **menu snapshot** (a new lightweight table, e.g. `vendor_event_menu` +
-     snapshotted items, or a versioned JSON snapshot) that Session F simply reads
-     to render — Session E owns the snapshot, F owns display. Clean seam, but adds
-     one small table now.
-   - **(B)** Import is validate-and-record-only: it emits `MenuTemplateImported`
-     (linking template→gathering→team) and defers the actual per-event menu
-     instance/override table to Session F, which owns the display model.
-   - **(C)** Something else you argue for.
-   **Recommendation to pressure-test, not rubber-stamp:** lean **(A)** — a
-   point-in-time snapshot keeps the durable template immutable (Ch 3D's core
-   promise) and gives F a ready read-model, and it is a zero-logic seam (no money,
-   no ordering). But confirm it does not pre-build Session F's display/console or
-   a Phase-2 ordering surface — if (A) starts pulling in F's concerns, prefer (B)
-   and let F own the per-event model. Get the ruling before writing the RPC.
+1. **Status model reconciliation.** `vendor_presence.status` (S019) is
+   `[DORMANT|ACTIVATING|LIVE|PAUSED|CLOSED]`; the concept's `VendorStatusChanged`
+   is `(open/paused/soldout/done)`. Decide how `vendor_status_toggle()` maps: does
+   it drive the existing enum (LIVE↔PAUSED, →CLOSED for "done") and represent
+   **SOLD_OUT** as a new enum value / a separate boolean-or-substatus, or does it
+   introduce a small display-status column distinct from the lifecycle status?
+   Recommend one; keep the lifecycle enum's meaning intact (CLOSED is terminal,
+   set at event close). **Read the real S019 enum first; don't assume it.**
+2. **Blocked-vendor reactivation (the S020 item-2 deferral).** A locked company's
+   team is turned away at the scan (`VendorPresenceBlocked`, no presence row). Ch
+   3G promises **instant unlock on settlement, no appeal queue**. Decide the
+   reactivation mechanism now: (a) a re-scan re-runs the `check_in_ticket()`
+   vendor branch and, now that `fee_cleared=true`, creates the presence (simplest,
+   but the ticket is already `CHECKED_IN` — does the branch re-fire?); (b) a
+   dedicated `reactivate_vendor_presence()` RPC that, post-settlement, creates the
+   LIVE presence for a team with a valid checked-in credential; (c) something you
+   argue for. It must **read** `fee_cleared`, never write the ledger. Recommend
+   one and show it honours "told at the gate, then instantly unlocked."
+3. **`vendor_feed` gating + shape (Route A only).** Confirm the feed is a
+   **separate** authenticated SECURITY DEFINER RPC (never a `discovery_feed()`
+   change — SOUL red line 5), returns only vendors with a **LIVE `vendor_presence`**
+   for the gathering (S022 security forward-note: gate DISPLAY on presence/
+   participation, **not** on mere `vendor_event_menu` existence), joined to the
+   imported menu (the one cheap `vendor_event_menu` row) and the category (D), and
+   is visible **only to a caller who is CHECKED_IN for that gathering** (Route A;
+   Route B `AttendancePresence` is external/not built — do not build it). Confirm
+   the row/section caps (bounded read, the S014 anon-cap discipline — though this
+   is authenticated, keep it bounded).
 
 **Once ruled on, exact scope:**
-1. **`menu_template`** — durable, on the vendor library, **owned by the
-   `vendor_company`** (survives every gathering; Ch 7). Named + **versioned**
-   (mirror `vendor_terms_template`'s version model: a new version supersedes,
-   history preserved; Temporal Truth, Ch 3D). RLS: owner-or-team via S011's
-   `_vendor_company_ids_for_caller()` (team-visible, like `vendor_presence`).
-2. **`vendor_menu_item`** — line items belonging to a `menu_template` (name,
-   price in **UGX integer minor units**, optional category/sort/availability
-   flag). Price is **display data**, not a charge — no payment path touches it.
-3. **`save_menu_template()`** — author/version a menu on the caller's company
-   library (SECURITY DEFINER, `REVOKE … FROM PUBLIC, anon`, `GRANT authenticated`,
-   `auth.uid()`-bound + membership guard via the S011 helper). Emits
-   `MenuTemplateSaved` (register it in Vol 14 Ch15 same-commit, S018/S019/S020
-   convention).
-4. **`import_menu_template()`** — per the plan-gate ruling; emits
-   `MenuTemplateImported` (registered same-commit). Membership-guarded; a vendor
-   can only import a template their company owns into a gathering.
-5. **New tables:** `ENABLE` + `FORCE RLS`, explicit `REVOKE INSERT/UPDATE/DELETE/
-   TRUNCATE FROM anon, authenticated` (the S019/S020 convention that closes the
-   Supabase auto-grant trap), writes only via the RPCs.
-6. **Test suite `s018_*.sql`** (next free suite **file** number is `s018` — note
-   the *bash* concurrency suite lives in `supabase/tests/s018_concurrency/`, a
-   directory; your new SQL file is `supabase/tests/s018_vendor_menu_templates.sql`
-   — pick a name that does not collide, e.g. that). Hard-fail (`RAISE EXCEPTION`)
-   assertions: save creates a versioned template + items; re-save bumps the
-   version and preserves history; import produces the ruled-on target and emits
-   exactly one `MenuTemplateImported`; RLS (owner + team member see it, other
-   company sees zero, anon denied); direct-write denial on both tables; membership
-   guards on both RPCs. Prove teeth (deliberate break → non-zero), then full
-   **s004–s017 sweep** stays green.
+1. **`vendor_feed(p_gathering_id UUID)`** — authenticated SECURITY DEFINER;
+   attendance gate (caller has a `CHECKED_IN` ticket for the gathering) BEFORE any
+   vendor row; returns live vendors (company name/logo, category, live status) +
+   their imported menu items (from `vendor_event_menu`). REVOKE PUBLIC/anon +
+   GRANT authenticated; `auth.uid()`-bound; bounded result set.
+2. **`vendor_status_toggle()`** — per the plan-gate ruling; membership-guarded
+   (the vendor owner/team, `_vendor_company_ids_for_caller()`); emits
+   `VendorStatusChanged` (register in Vol 14 Ch15 same-commit). Cannot toggle a
+   CLOSED (terminal) presence.
+3. **Blocked-vendor reactivation** — per the plan-gate ruling; reads `fee_cleared`,
+   never writes the ledger; emits the appropriate event (reuse
+   `VendorPresenceActivated` or add one — decide + register same-commit).
+4. **Any new/changed table or enum value** — forward-only; ENABLE+FORCE RLS +
+   explicit REVOKE on anything new (the S019/S020/S022 auto-grant-trap convention);
+   writes only via the RPCs.
+5. **Test suite `s019_*.sql`** (next free suite **file** number is `s019` — s018
+   is taken by the S022 file). Hard-fail (`RAISE EXCEPTION`) assertions:
+   `vendor_feed` returns live vendors + menu to a CHECKED_IN caller; a
+   non-attendee (no CHECKED_IN ticket) gets **zero / denied**; anon denied;
+   toggle moves status + emits exactly one `VendorStatusChanged`; a non-member
+   cannot toggle another company's presence; a CLOSED presence cannot be
+   re-toggled; reactivation works only after settlement (locked → still blocked;
+   settle → reactivates) and writes no ledger row; direct-write denial on any new
+   table. Prove teeth (deliberate break → non-zero), then full **s004–s018 sweep**
+   (+ the new s019) stays green.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **Session F** (`vendor_feed()`, `vendor_status_toggle()`, the vendor console,
-  blocked-vendor reactivation) — S023. Building any display/console surface here
-  is creep; Session E only produces the data F will read.
+- **The crosswalk write-path** (`create_vendor_tier` / extend `create_tier`) —
+  **S024**. Today a vendor tier is still SEEDED; do not wire the organiser
+  designate-a-vendor-tier flow here.
 - **Ordering, order state, payment-for-goods, order-fee accrual** — **Phase 2**
-  (S025). Menu prices are display data; no `commission_debt_ledger` write, no
-  `initiate_ticket_purchase` wrap, no money.
-- The **crosswalk write-path** (`create_vendor_tier`) — S024.
-- **Route B** (poster activation), reviews, richer analytics — Phase 2/3, deferred.
-- Reworking S011/S019/S020 vendor code that this doesn't need.
+  (S025). No `VendorOrder`, no `commission_debt_ledger` write, no order-tracking
+  (the category checklist mentions trackability — do NOT build order-tracking from
+  it; Design §3 warns of exactly this).
+- **Reviews / ratings, richer analytics, paid analytics** — Phase 3, deferred.
+- **Route B** (poster activation, `AttendancePresence`) — external concept, its
+  own timeline; `vendor_feed` gates on Route-A `CHECKED_IN` only.
+- Reworking S019/S020/S022 vendor code this doesn't need. Do NOT touch the anon
+  `discovery_feed()` / zero-login path.
 
 **Relevant Bible / ADRs:** Vol 14 (Ticketing/Commerce — event registry Ch15),
-ADR-015 (append-only events — register new event types, never mutate history),
-forward-only migrations, RLS trust/scoping. Known traps still apply: **#1**
-(explicit `REVOKE` on every new SECURITY DEFINER function — Supabase auto-grants
-EXECUTE), **#2** (`auth.uid()`/JWT claim, never `current_user` in SECURITY
-DEFINER), **#3** (don't INSERT an event then RAISE in the same tx).
+ADR-015 (append-only events — register any new event type same-commit, never
+mutate history), forward-only migrations, RLS scoping, ADR-014 (revocation/lock
+is human-flagged; settlement is the human act that unlocks). Known traps still
+apply: **#1** (explicit `REVOKE` on every new SECURITY DEFINER function), **#2**
+(`auth.uid()`/JWT claim, never `current_user`), **#3** (don't INSERT an event
+then RAISE in the same tx).
 
-> Scope discipline: the deliverable is **two tables + two RPCs + two events + one
-> test suite**. If it tempts you toward "while I'm here, let F read it nicely" or
-> "a tiny order hook" — resist and log it for S023/S025. One session, one task.
+> Scope discipline: the deliverable is **`vendor_feed` + `vendor_status_toggle` +
+> reactivation + one test suite** (plus at most a small status column/enum value
+> if the plan-gate rules for it). If it tempts you toward "while I'm here, wire the
+> organiser vendor-tier flow" (S024) or "a tiny order hook" (S025) — resist and
+> log it. One session, one task.
 
 ---
 
 ## 3 · EXECUTION RULES
 
-- **Plan-gate first** (the import-target decision): findings + recommendation,
-  then wait for the founder's go-ahead before building the RPCs.
-- **Research before building** — copy the S020 `vendor_terms_template` versioning
-  + `save_*` posture and the S011 RLS helper rather than inventing a surface.
-- **Gates (CLAUDE.md routing — schema_change + vendor product):** `zuka-backend`
-  **leads** (tables, RLS, forward-only migrations, RPCs); `zuka-tester` (prove the
-  invariants hard-fail); `zuka-security` (new tables' RLS + REVOKE hygiene + the
-  auto-grant trap on both tables); `zuka-reviewer` (ADR-015 event registry, RLS,
-  no drift); `zuka-reality-checker` (no F / ordering / Phase-2 creep). `zuka-legal`
-  light: menu data is vendor business data, low DPPA surface — but confirm no new
+- **Plan-gate first** (the two reconciliations + feed shape): findings +
+  recommendation, then wait for the founder's go-ahead before building the RPCs.
+- **Research before building** — read the real S019 `vendor_presence` status
+  enum, the S019 `check_in_ticket()` vendor branch, and the S022
+  `vendor_event_menu` shape rather than assuming a surface.
+- **Gates (CLAUDE.md routing — event_discovery + ticketing + vendor product):**
+  `zuka-backend` **leads** (RPCs, RLS, forward-only migrations); `zuka-tester`
+  (prove the gating + toggle + reactivation invariants hard-fail); `zuka-security`
+  (the attendance gate is a real boundary — a non-attendee must not read vendor
+  data; reactivation must not bypass the lock; REVOKE hygiene on any new object);
+  `zuka-reviewer` (ADR-015 event registry, RLS, separate-RPC discipline, no drift);
+  `zuka-reality-checker` (no S024/S025/Route-B/ordering/analytics creep).
+  `zuka-legal` light: vendor business data, low DPPA surface — confirm no new
   personal-data field lands in `domain_events`.
 - **Honour the constitution** — forward-only migrations, append-only event store,
-  RLS scoping, no locked-stack drift, no secrets, Africa-first (menu reads must
-  stay cheap; no heavy per-item joins on a hot path).
-- **Own uncertainty** — if the plan-gate target choice is genuinely 50/50, say so
-  and make the case; don't ship a guess.
+  RLS scoping, **zero-login discovery untouched (SOUL red line 5)**, no
+  locked-stack drift, no secrets, Africa-first (the feed read must stay cheap —
+  the S022 snapshot is one row per team/gathering with items inline exactly so F
+  needs no heavy per-item join on the attendee hot path).
+- **Own uncertainty** — if a plan-gate choice is genuinely 50/50, say so and make
+  the case; don't ship a guess.
 
 ---
 
 ## 4 · DEFINITION OF DONE (fill in; do not claim done with unchecked boxes)
 
-- [x] **Plan-gate ruled + founder-confirmed** — founder ruled **(A)**: import
-      writes an immutable point-in-time `(vendor_team_id, gathering_id)` snapshot
-      (`vendor_event_menu`, items frozen as JSONB); library template only READ,
-      never mutated (Ch 3D core promise). No F/ordering surface pulled in
-      (reality-checker: IN-SCOPE).
-- [x] **Schema** — `menu_template` + `vendor_menu_item` + `vendor_event_menu`
-      (the ruled-on snapshot) apply forward-only, clean from scratch; versioned
-      (supersede + `UNIQUE(company,name,version)` + partial active index);
-      ENABLE+FORCE RLS + explicit REVOKE on all three tables.
-      (`20260708100000_vendor_menu_templates.sql`)
-- [x] **RPCs** — `save_menu_template()` + `import_menu_template()` SECURITY
-      DEFINER, REVOKE PUBLIC/anon + GRANT authenticated, `auth.uid()`-bound,
-      membership-guarded (+ import ownership guard); emit `MenuTemplateSaved` /
-      `MenuTemplateImported` (registered in Vol 14 Ch15 same-commit,
-      `14_Ticketing_Commerce.md:237`). (`20260708100001_fn_vendor_menu_templates.sql`)
-- [x] **Tests green with teeth** — `s018_vendor_menu_templates.sql` = **19
-      assertions** hard-fail; save/version/import-snapshot/re-import-replace/RLS
-      (owner+team-member see / other-company zero / anon zero)/direct-write-denial
-      (all 3 tables)/membership+ownership guards/input teeth all asserted.
-      **Teeth proven**: broke import → exit 3; restored → exit 0.
-- [x] **Full suite sweep green** — SQL sweep **15/15 green** (s004–s018);
-      s018 concurrency suite (bash) re-run **all proofs green** (unaffected — no
-      lock path altered).
-- [x] **No out-of-scope files** — git diff = 3 SQL files + 1 Vol-14 doc line + 2
-      session docs; no F/crosswalk/order-fulfilment/Route-B/product creep; no
-      money logic (`price_ugx` is display data only; no ledger/payment touch).
-- [x] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
+- [ ] **Plan-gate ruled + founder-confirmed** — status-model reconciliation +
+      reactivation mechanism + feed shape chosen with reasoning; no S024/S025/Route-B
+      creep; `discovery_feed()` untouched.
+- [ ] **`vendor_feed()`** — separate authenticated SECURITY DEFINER RPC,
+      attendance-gated (CHECKED_IN, Route A) before any vendor row, returns live
+      vendors + imported menu + category, bounded; REVOKE PUBLIC/anon + GRANT
+      authenticated; `auth.uid()`-bound.
+- [ ] **`vendor_status_toggle()`** — membership-guarded, drives the ruled-on status
+      model, emits `VendorStatusChanged` (registered Vol 14 Ch15 same-commit),
+      refuses a terminal/CLOSED presence.
+- [ ] **Blocked-vendor reactivation** — reads `fee_cleared`, never writes the
+      ledger; works only post-settlement; the S020 item-2 deferral is closed.
+- [ ] **Tests green with teeth** — new `s019_*.sql` hard-fails on regression;
+      feed-gating/non-attendee-denied/anon-denied/toggle/membership/CLOSED-terminal/
+      reactivation-vs-lock/direct-write-denial all asserted; teeth shown.
+- [ ] **Full suite sweep green** — state the file count (s004–s018 + the new s019)
+      and that nothing regressed; s018 concurrency suite (bash) still green if the
+      DB shape it touches is unchanged.
+- [ ] **No out-of-scope files** — no crosswalk/order-fulfilment/Route-B/analytics
+      creep; no money logic; `discovery_feed()` untouched.
+- [ ] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
 
 ### 4a · Standing DoD (apply what this task triggers)
-- [x] **Gates ran** — `zuka-backend` **led** the build; `zuka-tester` role met by
-      the teeth-proven suite; `zuka-security` **PASS-with-notes** (0 Crit/High/Med;
-      3 Low, all optional or forward-carried to Session F/B); `zuka-reviewer`
-      **PASS** (minor cosmetic notes); `zuka-reality-checker` **IN-SCOPE**;
-      `zuka-legal` **light — PASS** (no new PII in events).
-- [x] **Tests enforce, not narrate** — every assertion hard-fails (`RAISE
-      EXCEPTION`); teeth demonstrated (exit 3 on a real regression).
-- [x] **Privileged functions locked** — both RPCs REVOKE from PUBLIC/anon, bind
-      `auth.uid()` (no `current_user`), anon-denied tests [9a/9b]; all three tables
-      carry the explicit REVOKE INSERT/UPDATE/DELETE/TRUNCATE (auto-grant trap).
-- [x] **No raw PII in the immutable store** — both menu events carry only
-      menu/library references (`template_id`, `vendor_company_id`, `vendor_team_id`,
-      `gathering_id`, menu `name`, `version`, `item_count`); no phone/person name in
-      `domain_events.payload`; `recorded_by` is a Person UUID (standard).
+- [ ] **Gates ran** — name each + verdict (`zuka-backend` lead; `zuka-tester`,
+      `zuka-security`, `zuka-reviewer`, `zuka-reality-checker`; `zuka-legal` light),
+      or founder-waived by name.
+- [ ] **Tests enforce, not narrate** — every claim hard-fails (`RAISE EXCEPTION`).
+- [ ] **Privileged functions locked** — every new RPC REVOKEs from PUBLIC/anon,
+      binds `auth.uid()` not `current_user`, ships an anon-denied test; any new
+      table carries the explicit REVOKE (Supabase auto-grant trap).
+- [ ] **Anon surface untouched & bounded** — `discovery_feed()` (the zero-login
+      path) is NOT modified; `vendor_feed` is authenticated + attendance-gated +
+      bounded (row/section caps stated).
+- [ ] **No raw PII in the immutable store** — the status/reactivation events carry
+      vendor/presence references, not personal data; confirm no phone/name lands in
+      `domain_events.payload`.
 
 ---
 
 ## 5 · CONCLUSION GATE
 
 0. **Finalize-or-it-didn't-happen (blocking):** (a) committed forward-only, no AI
-   trailer, atomic (migrations + RPCs + Vol 14 registry edit + test, coherent
+   trailer, atomic (migration(s) + RPCs + Vol 14 registry edit + test, coherent
    commit(s)); (b) recorded — this file `status: DONE` + filled §4/§4a + §7
    appended; (c) indexed — a build row in `_INDEX.md`.
 1. Show the filled §4/§4a.
-2. 4–6 line summary: schema, the import target chosen, events registered, what F
-   can now read.
+2. 4–6 line summary: the RPCs, the status model + reactivation mechanism chosen,
+   events registered, what an attendee now sees.
 3. **Ask the founder to confirm explicitly.** Wait for "confirmed". Do not write
    the next prompt until confirmed.
 
@@ -278,27 +296,25 @@ DEFINER), **#3** (don't INSERT an event then RAISE in the same tx).
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after confirm) — THE ORDER IS FIXED
 
-The post-harness chain is fixed. Write **S023 = Session F** next; do not
-re-litigate the order:
+The post-harness chain is fixed. Write **S024 = crosswalk write-path** next; do
+not re-litigate the order:
 
 ```
-S022  Session E — menu_template / vendor_menu_item + save/import   ← THIS session
-S023  Session F — vendor_feed() + vendor_status_toggle() + vendor console;
-        OWNS blocked-vendor reactivation (the S020 item-2 deferral). Reads
-        Session E's menus + Session D's categories + Session B's vendor_presence.
+S023  Session F — vendor_feed() + vendor_status_toggle() + reactivation   ← THIS session
 S024  crosswalk write-path — create_vendor_tier() / extend create_tier() so an
         organiser can DESIGNATE a vendor tier in-app (today register_vendor_credential
-        only runs against a SEEDED tier).
+        only runs against a SEEDED tier). Closes the S020-logged backlog item.
 S025  order-fulfilment (Phase 2) — vendor ORDER state machine + fulfilment scan +
         the forgiving order-fee accrual into commission_debt_ledger; first path
-        that WRITES an accrual (R018-F1 PSP-amount assert comes due).
+        that WRITES an accrual (R018-F1 PSP-amount assert comes due). Prove the
+        accrual under the S021 concurrency harness.
         Design of record: DESIGN_Vendor_Marketplace §9B + S025-DRAFT-vendor-order-fulfilment.md
 ```
 
 On confirm: finalize this record to
-`docs/sessions/archive/S022-2026-07-07-vendor-menu-templates.md`; append a build
-row + carry any discovered work to `_INDEX.md`; write the **S023 (Session F)**
-prompt from `_TEMPLATE.md` (`session_id`=S023, `parent_session`=S022,
+`docs/sessions/archive/S023-2026-07-08-vendor-feed-and-console.md`; append a build
+row + carry any discovered work to `_INDEX.md`; write the **S024 (crosswalk
+write-path)** prompt from `_TEMPLATE.md` (`session_id`=S024, `parent_session`=S023,
 `date`=today); refresh `docs/sessions/NEXT.md`; commit.
 
 ---
@@ -306,27 +322,14 @@ prompt from `_TEMPLATE.md` (`session_id`=S023, `parent_session`=S022,
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S022 — DONE
-Did:        Built the durable vendor menu library (Vendor Session E, Route A/Phase 1):
-            menu_template + vendor_menu_item (versioned library) + vendor_event_menu
-            (immutable per-(team,gathering) snapshot) + save_menu_template()/
-            import_menu_template() + MenuTemplateSaved/MenuTemplateImported.
-Changed:    supabase/migrations/20260708100000_vendor_menu_templates.sql (3 tables + RLS),
-            supabase/migrations/20260708100001_fn_vendor_menu_templates.sql (2 RPCs),
-            docs/architecture/bible-v4/14_Ticketing_Commerce.md (Ch15 registry +2 events),
-            supabase/tests/s018_vendor_menu_templates.sql (19 hard-fail assertions).
-Commit:     <sha — filled at finalize>
-Next:       SESSION S023 — "vendor-feed-and-console" (Session F)  → open docs/sessions/NEXT.md
-Audit:      docs/sessions/_INDEX.md updated · R022 owed
-Watch-outs: Plan-gate ruling (A) — import writes an immutable (vendor_team_id,
-            gathering_id) snapshot (vendor_event_menu, items frozen as JSONB); the
-            library template is READ-only to import (Ch 3D). price_ugx is DISPLAY
-            DATA only — no money/ledger/payment. F reads vendor_event_menu (one cheap
-            row per team/gathering, items inline) via its OWN gated SECURITY DEFINER
-            path — the tables' company-scoped RLS is NOT the attendee read.
-            zuka-security forward-note: Session F/B must gate feed DISPLAY on vendor
-            presence/participation, not on mere snapshot existence (import today
-            accepts any existing gathering, RLS-private, no display surface).
+SESSION S023 — <status>
+Did:        <one line>
+Changed:    <files/areas>
+Commit:     <sha>
+Next:       SESSION S024 — "crosswalk-write-path" (create_vendor_tier)  → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated · R023 owed
+Watch-outs: <status model + reactivation mechanism chosen; feed gates on CHECKED_IN
+            attendance + LIVE presence, NOT snapshot existence; discovery_feed untouched; no money>
 ```
 
 Then stop. Do not begin the next task in this session.
