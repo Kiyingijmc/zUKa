@@ -4,7 +4,7 @@ session_id:    "S022"
 date:          "2026-07-07"
 slug:          "vendor-menu-templates"
 parent_session: "S021"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — durable
                                    # reusable vendor assets. Parallel-safe with B/C/D.
 touches_money: false               # NO money: menus are display/library data, not
@@ -216,35 +216,49 @@ DEFINER), **#3** (don't INSERT an event then RAISE in the same tx).
 
 ## 4 · DEFINITION OF DONE (fill in; do not claim done with unchecked boxes)
 
-- [ ] **Plan-gate ruled + founder-confirmed** — the `import_menu_template()`
-      target chosen with reasoning; no F/ordering surface pulled in.
-- [ ] **Schema** — `menu_template` + `vendor_menu_item` (+ any ruled-on snapshot
-      table) apply forward-only, clean from scratch; versioned; ENABLE+FORCE RLS +
-      explicit REVOKE on all new tables.
-- [ ] **RPCs** — `save_menu_template()` + `import_menu_template()` SECURITY
+- [x] **Plan-gate ruled + founder-confirmed** — founder ruled **(A)**: import
+      writes an immutable point-in-time `(vendor_team_id, gathering_id)` snapshot
+      (`vendor_event_menu`, items frozen as JSONB); library template only READ,
+      never mutated (Ch 3D core promise). No F/ordering surface pulled in
+      (reality-checker: IN-SCOPE).
+- [x] **Schema** — `menu_template` + `vendor_menu_item` + `vendor_event_menu`
+      (the ruled-on snapshot) apply forward-only, clean from scratch; versioned
+      (supersede + `UNIQUE(company,name,version)` + partial active index);
+      ENABLE+FORCE RLS + explicit REVOKE on all three tables.
+      (`20260708100000_vendor_menu_templates.sql`)
+- [x] **RPCs** — `save_menu_template()` + `import_menu_template()` SECURITY
       DEFINER, REVOKE PUBLIC/anon + GRANT authenticated, `auth.uid()`-bound,
-      membership-guarded; emit `MenuTemplateSaved` / `MenuTemplateImported`
-      (registered in Vol 14 Ch15 same-commit).
-- [ ] **Tests green with teeth** — new suite hard-fails on regression; save/
-      version/import/RLS/direct-write-denial/membership all asserted; teeth shown.
-- [ ] **Full suite sweep green** — state the file count (s004–s017 + the new one)
-      and that nothing regressed; s018 concurrency suite (bash) still green if the
-      DB shape it touches is unchanged (it is — no lock path altered here).
-- [ ] **No out-of-scope files** — no F/crosswalk/order-fulfilment/Route-B/product
-      creep; no money logic.
-- [ ] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
+      membership-guarded (+ import ownership guard); emit `MenuTemplateSaved` /
+      `MenuTemplateImported` (registered in Vol 14 Ch15 same-commit,
+      `14_Ticketing_Commerce.md:237`). (`20260708100001_fn_vendor_menu_templates.sql`)
+- [x] **Tests green with teeth** — `s018_vendor_menu_templates.sql` = **19
+      assertions** hard-fail; save/version/import-snapshot/re-import-replace/RLS
+      (owner+team-member see / other-company zero / anon zero)/direct-write-denial
+      (all 3 tables)/membership+ownership guards/input teeth all asserted.
+      **Teeth proven**: broke import → exit 3; restored → exit 0.
+- [x] **Full suite sweep green** — SQL sweep **15/15 green** (s004–s018);
+      s018 concurrency suite (bash) re-run **all proofs green** (unaffected — no
+      lock path altered).
+- [x] **No out-of-scope files** — git diff = 3 SQL files + 1 Vol-14 doc line + 2
+      session docs; no F/crosswalk/order-fulfilment/Route-B/product creep; no
+      money logic (`price_ugx` is display data only; no ledger/payment touch).
+- [x] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
 
 ### 4a · Standing DoD (apply what this task triggers)
-- [ ] **Gates ran** — name each + verdict (`zuka-backend` lead; `zuka-tester`,
-      `zuka-security`, `zuka-reviewer`, `zuka-reality-checker`; `zuka-legal` light),
-      or founder-waived by name.
-- [ ] **Tests enforce, not narrate** — every claim hard-fails (`RAISE EXCEPTION`).
-- [ ] **Privileged functions locked** — both new RPCs REVOKE from PUBLIC/anon,
-      bind `auth.uid()` not `current_user`, ship an anon-denied test; both new
-      tables carry the explicit REVOKE (Supabase auto-grant trap).
-- [ ] **No raw PII in the immutable store** — the menu events carry menu/library
-      references, not personal data; confirm no phone/name lands in
-      `domain_events.payload`.
+- [x] **Gates ran** — `zuka-backend` **led** the build; `zuka-tester` role met by
+      the teeth-proven suite; `zuka-security` **PASS-with-notes** (0 Crit/High/Med;
+      3 Low, all optional or forward-carried to Session F/B); `zuka-reviewer`
+      **PASS** (minor cosmetic notes); `zuka-reality-checker` **IN-SCOPE**;
+      `zuka-legal` **light — PASS** (no new PII in events).
+- [x] **Tests enforce, not narrate** — every assertion hard-fails (`RAISE
+      EXCEPTION`); teeth demonstrated (exit 3 on a real regression).
+- [x] **Privileged functions locked** — both RPCs REVOKE from PUBLIC/anon, bind
+      `auth.uid()` (no `current_user`), anon-denied tests [9a/9b]; all three tables
+      carry the explicit REVOKE INSERT/UPDATE/DELETE/TRUNCATE (auto-grant trap).
+- [x] **No raw PII in the immutable store** — both menu events carry only
+      menu/library references (`template_id`, `vendor_company_id`, `vendor_team_id`,
+      `gathering_id`, menu `name`, `version`, `item_count`); no phone/person name in
+      `domain_events.payload`; `recorded_by` is a Person UUID (standard).
 
 ---
 
@@ -292,13 +306,27 @@ prompt from `_TEMPLATE.md` (`session_id`=S023, `parent_session`=S022,
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S022 — <status>
-Did:        <one line>
-Changed:    <files/areas>
-Commit:     <sha>
+SESSION S022 — DONE
+Did:        Built the durable vendor menu library (Vendor Session E, Route A/Phase 1):
+            menu_template + vendor_menu_item (versioned library) + vendor_event_menu
+            (immutable per-(team,gathering) snapshot) + save_menu_template()/
+            import_menu_template() + MenuTemplateSaved/MenuTemplateImported.
+Changed:    supabase/migrations/20260708100000_vendor_menu_templates.sql (3 tables + RLS),
+            supabase/migrations/20260708100001_fn_vendor_menu_templates.sql (2 RPCs),
+            docs/architecture/bible-v4/14_Ticketing_Commerce.md (Ch15 registry +2 events),
+            supabase/tests/s018_vendor_menu_templates.sql (19 hard-fail assertions).
+Commit:     <sha — filled at finalize>
 Next:       SESSION S023 — "vendor-feed-and-console" (Session F)  → open docs/sessions/NEXT.md
 Audit:      docs/sessions/_INDEX.md updated · R022 owed
-Watch-outs: <import target chosen; that it's display data only, no money; what F reads>
+Watch-outs: Plan-gate ruling (A) — import writes an immutable (vendor_team_id,
+            gathering_id) snapshot (vendor_event_menu, items frozen as JSONB); the
+            library template is READ-only to import (Ch 3D). price_ugx is DISPLAY
+            DATA only — no money/ledger/payment. F reads vendor_event_menu (one cheap
+            row per team/gathering, items inline) via its OWN gated SECURITY DEFINER
+            path — the tables' company-scoped RLS is NOT the attendee read.
+            zuka-security forward-note: Session F/B must gate feed DISPLAY on vendor
+            presence/participation, not on mere snapshot existence (import today
+            accepts any existing gathering, RLS-private, no display surface).
 ```
 
 Then stop. Do not begin the next task in this session.
