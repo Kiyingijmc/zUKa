@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
@@ -89,16 +90,58 @@ class _TopBar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Text(
-            'ZUKA',
-            style: ZukaTypography.h1.copyWith(
-              color: ZukaColors.ink5,
-              letterSpacing: 1.5,
+          // Brand mark (Vol 25) — PNG via Image.asset (F002 brand adoption). A
+          // missing asset must never blank the header, so fall back to the
+          // wordmark text (keeps proof #2's zero-login render intact).
+          Image.asset(
+            'assets/brand/png/zuka-flat-64.png',
+            height: 28,
+            errorBuilder: (_, _, _) => Text(
+              'ZUKA',
+              style: ZukaTypography.h1.copyWith(
+                color: ZukaColors.ink5,
+                letterSpacing: 1.5,
+              ),
             ),
           ),
           const Spacer(),
           if (kDebugMode) const _DebugStateSwitcher(),
+          const SizedBox(width: ZukaSpacing.sm),
+          // A quiet organiser affordance — NOT a competing nav tab; discovery
+          // stays the front door (§5 entry points). Routes to /host, which
+          // gates on an authenticated organiser session.
+          const _HostingAffordance(),
         ],
+      ),
+    );
+  }
+}
+
+/// "Hosting?" — the one entry into the Go-Live flow (§5). Text-first, low-key.
+class _HostingAffordance extends StatelessWidget {
+  const _HostingAffordance();
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => context.push('/host'),
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+            horizontal: ZukaSpacing.sm, vertical: ZukaSpacing.xs),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: ZukaColors.ink2),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.add_circle_outline, size: 16, color: ZukaColors.emberGold),
+            const SizedBox(width: ZukaSpacing.xs),
+            Text(
+              'Hosting?',
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink5),
+            ),
+          ],
+        ),
       ),
     );
   }

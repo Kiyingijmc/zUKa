@@ -9,7 +9,7 @@ session_id:    "F002"               # FLUTTER TRACK, session 2 — a PARALLEL tr
 date:          "2026-07-07"
 slug:          "go-live-organiser-flow"
 parent_session: "F001"             # grounded on F001 (city-pulse feed + shell)
-status:        "PLANNED"           # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"              # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "ui_ux"             # frontend organiser flow (Flutter)
 touches_money: false               # Go Live is free to create; ticketing/payment
                                    #   is proof #3, a LATER session — not this one
@@ -324,3 +324,108 @@ Then stop. Do not begin the next task in this session.
 *The vendor chain runs in parallel and untouched. Subordinate to SOUL.md and*
 *ZukaBibleV4. F001 proved a hand can discover; F002 proves a hand can make the*
 *city come alive in sixty seconds.*
+
+---
+
+## ✅ COMPLETION RECORD (appended at finalize · 2026-07-08)
+
+Built the **60-second Go Live** organiser flow in Flutter (`lib/features/organiser/`),
+wired to the three real, unmodified backend RPCs `create_gathering` →
+`publish_gathering` → `go_live`, reusing F001's shell (RPC wrapper, tokens,
+Riverpod, go_router). Organiser identity is **A-minimal** (founder-confirmed):
+native `supabase_flutter` **sign-IN only** against a committed **dev seed**
+(`supabase/dev_seed/`), because the shipped schema has no Person-provisioning
+path (no `auth.users` trigger, no signup RPC, no `person` INSERT RLS). Real
+self-serve sign-up + provisioning is deliberately **deferred to F003**.
+
+**Sacred proof #1 ran on the real handset — Infinix X6853 (2 GB-class, Android
+15):** create → publish → go_live → discoverable in **1.7 s (1716 ms)**, gathering
+surfaces **LIVE**, far inside the 60 s window. Also measured **3.0 s (3013 ms)**
+end-to-end on `-d linux` against live local Supabase. Honest caveat: device
+compute + rendering are real; the network leg is `adb reverse` to local Supabase
+(fast localhost forward), **not a real 3 G cell** — true on-3G timing is a field
+measurement (RF002). Given the loop is ~4 sequential round-trips, even at 3 G
+(~200 ms/RTT) the budget has vast headroom.
+
+### §4 · Definition of Done
+
+- [x] Organiser identity established per §1a (A-minimal), plan-gated and
+      founder-approved. `zuka-security` audited the surface (below).
+- [x] `features/organiser/` Go-Live flow builds & runs; create → publish →
+      go_live wired through F001's `ZukaRpcClient` (no raw `supabase.rpc` in
+      widgets). `flutter analyze` clean (lib + test + integration_test).
+- [x] **Proof #1 demonstrated on the physical Android device (Infinix X6853):
+      create → discoverable = 1.7 s, measured, not asserted.** Artifact:
+      `docs/sessions/artifacts/F002_go_live_loop.png` (City Pulse rendered while
+      signed in). Network leg is local (`adb reverse`); true-3G timing owed → RF002.
+- [x] All Go-Live states reachable & correct (form / submitting / success=LIVE
+      (coral) / validation-error / RPC-error (mapped) / offline / partial-chain);
+      disable-on-submit prevents double-create (no idempotency key server-side).
+- [x] Only ADR-028-authorised deps — no new pub dependency (assets/brand/png/
+      glob only). Launcher icon + adaptive icon + native splash + in-app marks
+      wired dep-light from `assets/brand/` (manual `android/res`, no
+      `flutter_launcher_icons`/`flutter_native_splash`/`flutter_svg`).
+- [x] Env via `--dart-define(-from-file)`; no secrets committed (`env/*`
+      gitignored; anon key read at runtime; seed reads keys at runtime, no
+      service_role committed).
+- [x] Proof #2 not regressed — and **extended**: City Pulse renders zero-login
+      AND while signed in (`authenticated` role) — verified on-device
+      (`liveNow=true`) and at the RPC level (0.47 s / 0.016 s).
+- [x] **RF001-F1 closed:** venue-name enrichment now degrades soft (10 s bound +
+      catch → `{}` + Sentry breadcrumb) so a venue read can never blank City
+      Pulse — the exact path the loop-close refresh exercises.
+- [x] Forward-only commit, clear message, no AI trailer, Flutter/F002 paths
+      explicit-staged (no `assets/brand/` source-regen sweep, no vendor-chain files).
+
+### §4a · Standing DoD — gates
+
+- [x] **`zuka-designer`** — drafted the Go-Live screen into the living doc as §5
+      (sign-in / create / ready / LiveConfirmation, all states, colour logic:
+      `liveCoral` appears exactly once, on the LIVE confirmation) BEFORE build.
+- [x] **`zuka-security` (MANDATORY — `touches_trust_or_identity`)** —
+      **PASS-WITH-NOTES**, 0 Critical / 0 High. Client is not an identity-trust
+      boundary (impersonation blocked server-side, S005); no secret/token
+      committed or logged; PII-clean domain events; sign-in-only surface. One
+      in-lane LOW closed here (added symmetric `SUPABASE_URL` guard to the seed).
+      Two MED notes are backend/pre-hosted-deploy and out of this Flutter lane:
+      `config.toml` auth is signup-open + no email confirmation by default; sign-in
+      throttle is per-IP only (needs Cloudflare edge). Both → F003 / pre-launch.
+- [x] **`zuka-reviewer`** — **PASS** (with the must-fix being this record's
+      cleanliness, now regenerated). All constitutional/ADR invariants hold:
+      terminology, ADR-015 append-only, ADR-016 monolith, DRL-1 (no
+      prediction/trust), trust-state non-exposure, RPC discipline, secret
+      hygiene. Flag C (uncancelled loop-close `Timer`) — **fixed** (cancelled in
+      `dispose()`).
+- [x] **`zuka-reality-checker`** — **PASS**, no scope creep, no new deps, proof
+      #2 intact; auth genuinely minimal; provisioning correctly deferred to F003.
+- [x] **`zuka-backend`** (verified inline) — RPC params exact-match the real
+      signatures; ownership/impersonation semantics honoured; the full curl loop
+      (sign-in → create → publish → go_live → discovery_feed = LIVE) confirms wiring.
+- [x] **`zuka-tester`** — 15 F002 tests (flow state machine incl. partial-chain
+      idempotent-by-state retry, validation, widget states) + the real on-device
+      loop run; full suite 54 passing, 1 skipped (integration test self-skips
+      without the env file — honest).
+
+### Carried follow-ups (→ F003 / RF002) — not blockers
+
+1. **RF002:** on-real-3G-network timing for proof #1 (device execution proven;
+   cellular RTT is a field measurement, not reproducible over `adb reverse`).
+2. **F003 candidate (the honest next feature):** real `auth.users` → `person`
+   provisioning (an `AFTER INSERT` trigger on `auth.users`, or a
+   `SECURITY DEFINER ensure_person_for_current_user()` signup RPC) + the config/
+   auth hardening from the security MED notes (disable open email signup on
+   hosted, email confirmation, password policy, Cloudflare edge throttle on
+   `/auth/v1/token`) — all gated through `zuka-security`.
+3. RF001 (F001) remaining review items still tracked separately.
+
+### §7 · Hand-off
+
+```
+FLUTTER F002 — DONE
+Did:        Organiser Go Live flow (create→publish→go_live), proof #1 on real Infinix X6853 = 1.7s
+Changed:    lib/features/organiser/ · lib/app/router.dart · lib/features/discovery/{city_pulse_screen,discovery_repository}.dart (RF001-F1) · pubspec + android/res brand adoption · supabase/dev_seed/ · test + integration_test · docs/design §5 · artifact
+Commit:     <this finalize commit>
+Next:       FLUTTER F003 — real Person provisioning + auth hardening (zuka-security gated) · docs/sessions/FLUTTER_NEXT.md
+Audit:      docs/sessions/_INDEX.md updated (Flutter track F002) · review owed (RF002 on-3G timing)
+Watch-outs: A-minimal identity uses a DEV SEED (not a migration); config.toml auth signup-open (harden pre-hosted-deploy); network leg in the on-device proof is adb-reverse-local, not real 3G
+```

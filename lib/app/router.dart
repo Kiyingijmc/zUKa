@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/discovery/city_pulse_screen.dart';
+import '../features/organiser/go_live_screen.dart';
 
 /// The app's route table (ADR-028 §2 — go_router, declarative + deep-link
 /// ready). F001 has exactly one route: City Pulse, the zero-login home feed.
@@ -17,6 +18,14 @@ GoRouter buildRouter() {
         path: '/',
         name: 'city-pulse',
         builder: (context, state) => const CityPulseScreen(),
+      ),
+      // F002 — the organiser Go-Live flow (sacred proof #1). Gated to an
+      // authenticated organiser session inside HostScreen; deep link
+      // `zuka://host` lands here too.
+      GoRoute(
+        path: '/host',
+        name: 'host',
+        builder: (context, state) => const HostScreen(),
       ),
     ],
   );

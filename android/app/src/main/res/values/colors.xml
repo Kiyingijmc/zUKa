@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ZUKA brand colours for the Android window/splash (Vol 25). Midnight is the
+     primary background — "the city at 2am". Used so there is no white flash
+     before Flutter's first frame. -->
+<resources>
+    <color name="zuka_midnight">#FF0E0C0A</color>
+</resources>

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
@@ -123,16 +126,36 @@ class DiscoveryRepository {
     );
   }
 
+  /// Venue-name enrichment is DECORATION, not the feed itself. RF001-F1: a
+  /// failure here (slow/dropped network, a wedged gateway, an RLS surprise) must
+  /// NEVER blank City Pulse — the feed's own RPCs already own the offline state.
+  /// So this degrades soft: bounded by the same 10s ceiling as the RPC wrapper,
+  /// and on ANY failure it returns an empty map (cards fall back to no venue
+  /// name / their 'Kampala' default) instead of throwing up the whole feed.
   Future<Map<String, String>> _venueNames(Set<String> ids) async {
     if (ids.isEmpty) return const {};
-    final rows = await _supabase
-        .from('venue')
-        .select('id,name') // no space — PostgREST 400s on a space in the column list
-        .inFilter('id', ids.toList());
-    return {
-      for (final r in (rows as List).cast<Map<String, dynamic>>())
-        r['id'] as String: (r['name'] as String?) ?? 'Kampala',
-    };
+    try {
+      final rows = await _supabase
+          .from('venue')
+          .select('id,name') // no space — PostgREST 400s on a space in the list
+          .inFilter('id', ids.toList())
+          .timeout(ZukaRpcClient.kDefaultRpcTimeout);
+      return {
+        for (final r in (rows as List).cast<Map<String, dynamic>>())
+          r['id'] as String: (r['name'] as String?) ?? 'Kampala',
+      };
+    } catch (e, st) {
+      // Soft-degrade. Breadcrumb so a chronically-failing venue read is still
+      // visible in Sentry, but the feed renders regardless.
+      Sentry.addBreadcrumb(Breadcrumb(
+        level: SentryLevel.warning,
+        category: 'discovery',
+        message: 'venue-name enrichment failed; rendering feed without names',
+        data: {'error': e.toString()},
+      ));
+      unawaited(Sentry.captureException(e, stackTrace: st));
+      return const {};
+    }
   }
 
   FeedItem _toItem(

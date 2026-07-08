@@ -47,6 +47,13 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  # Brand marks (Vol 25) used in-app via Image.asset — the PNG marks only. SVG
+  # in-app would need flutter_svg (a new dep → an ADR); not this session. The
+  # launcher icon + native splash are wired separately in android/ res, also
+  # from assets/brand/ (F002 dep-light brand adoption, no icon/splash plugins).
+  assets:
+    - assets/brand/png/
+
   # The Type Trio — Vol 25 Ch 5, bundled locally (NOT via a runtime google_fonts
   # dependency: that would be an unauthorised dep AND fetch fonts over the
   # network, breaking Africa-first offline). Family names must match

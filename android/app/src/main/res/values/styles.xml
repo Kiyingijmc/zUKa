@@ -13,6 +13,8 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <!-- Midnight, not the OS default (white on light-mode) — ZUKA is a dark
+             app; this removes the white flash before Flutter's first frame. -->
+        <item name="android:windowBackground">@color/zuka_midnight</item>
     </style>
 </resources>
