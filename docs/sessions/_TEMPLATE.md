@@ -343,8 +343,10 @@ End the session with:
 SESSION {{session_id}} — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
-Next:       SESSION {{next_id}} — "{{next_slug}}"  → open docs/sessions/NEXT.md
-Audit:      docs/sessions/_INDEX.md updated
+Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
+            (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
+Audit:      docs/sessions/_INDEX.md updated · review owed: R{{session_id}}
+            (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
 

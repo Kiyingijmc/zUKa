@@ -1,29 +1,38 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "R000"               # review sessions are R-numbered: R001, R002…
+session_id:    "RS000"              # FULL review id = R + the target's id. THREE
+                                    # review tracks, one per session track:
+                                    #   S0-- (backend)    → RS0--   (S013  → RS013)
+                                    #   F0-- (flutter)    → RF0--   (F002  → RF002)
+                                    #   NDS0-- (directed) → RNDS0-- (NDS001 → RNDS001)
+review_track:  "S"                  # S | F | NDS — the track the target belongs to
 date:          "YYYY-MM-DD"
-slug:          "review-of-[S0--]"
-parent_session: "[S0--]"            # the session under review
+slug:          "review-of-[TARGET]"
+parent_session: "[TARGET]"            # the session under review
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → CHECKPOINTED → DONE | BLOCKED
 task_domain:   "meta_review"        # audit of a session's prompt, results, output
 touches_money: false                # a review reads; it does not ship money code
 touches_trust_or_identity: false    # a review reads; flags, never mutates trust/identity
 drl_impact:    "none"               # a review proposes; DRL changes need a build session + ADR
 model:         "opus-4-8"           # PRIMARY: claude-opus-4-8 · ALT: claude-fable-5
-review_target: "[S0--]"             # ← a session id to audit, OR "auto" = oldest un-reviewed (§1 debt gate)
+review_target: "[TARGET]"             # ← a session id (S0--/F0--/NDS0--) to audit, OR
+                                    #    "auto" = oldest un-reviewed IN THAT TRACK (§1 debt gate)
 resume_of:     "none"               # set to this file's own prior R-id when resuming
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Master Engineering Review · Session Initiation Prompt
-### Review **R{{session_id}}** · {{date}} · target = **[S0--]**
+### Review **{{session_id}}** · {{date}} · target = **[TARGET]**
 
 > **HOW TO USE**
-> 1. Copy this file, replace every `[S0--]` with the session id to audit (e.g.
->    `S009`) — or leave it as `auto` and let the §1 **review-debt gate** pick the
->    oldest un-reviewed session. Either way the chain never skips a gap: if you
->    name a recent session while an earlier one is still un-reviewed, it reviews
->    the earlier one first.
+> 1. Copy this file, replace every `[TARGET]` with the session id to audit — from
+>    any track: `S009` (backend), `F002` (flutter), or `NDS001` (founder-directed).
+>    Set `review_track` to `S`/`F`/`NDS` and `session_id` to `R`+the target
+>    (`S009`→`RS009`, `F002`→`RF002`, `NDS001`→`RNDS001`). Or leave `review_target`
+>    as `auto` and let the §1 **review-debt gate** pick the oldest un-reviewed
+>    session *in that track*. Either way the chain never skips a gap: if you name a
+>    recent session while an earlier one in its track is still un-reviewed, it
+>    reviews the earlier one first.
 > 2. Run on **Opus 4.8** (`/model` → Opus 4.8) — primary. **Fable 5**
 >    (`claude-fable-5`) is the sanctioned alternative for a second, independent
 >    opinion. Do not run this review on a smaller model.
@@ -62,7 +71,7 @@ Authority is not a licence to override the constitution. Load and obey, in order
    must not re-derive from scratch (build on them, cite them).
 
 **The target artifacts** (this is what you are auditing — read all that exist):
-- `docs/sessions/archive/[S0--]-*.md` — the session's own prompt (its contract).
+- `docs/sessions/archive/[TARGET]-*.md` — the session's own prompt (its contract).
 - The commit(s) that session produced: `git log --oneline` and
   `git show <sha>` for each — the *actual output*.
 - Any migrations / functions / Edge Functions / tests it added or changed.
@@ -79,19 +88,23 @@ may retarget it to an older un-reviewed session), then go to PREFLIGHT.
 
 ### 1a · Review-debt gate — no gaps left behind (do this BEFORE locking the target)
 
-The R-series must audit the S-chain **in order**. A missed earlier session is
-review debt and gets paid down first. Reconcile coverage:
+Each track's review series audits **its own chain in order** — the three tracks
+(`S0--`, `F0--`, `NDS0--`) have **independent** debt queues; an S review is never
+blocked by an un-reviewed F session and vice-versa. A missed earlier session *in
+the target's track* is review debt and gets paid down first. Reconcile coverage
+for the target's track (set `PFX` to `S`, `F`, or `NDS`):
 
 ```bash
-# All DONE build sessions, oldest→newest (the sessions that OWE a review):
-grep -E '^\| S[0-9]+ .* DONE ' docs/sessions/_INDEX.md | grep -oE 'S[0-9]+' | sort -u
-# Sessions that ALREADY have a completed review:
-ls docs/session-reviews/S*_review.md 2>/dev/null | grep -oE 'S[0-9]+' | sort -u
+PFX=S    # ← the target track: S (backend) | F (flutter) | NDS (directed)
+# All DONE build sessions in this track, oldest→newest (the sessions that OWE a review):
+grep -E "^\| ${PFX}[0-9]+ .* DONE " docs/sessions/_INDEX.md | grep -oE "${PFX}[0-9]+" | sort -u
+# Sessions in this track that ALREADY have a completed review (files are R<ID>.md):
+ls docs/session-reviews/R${PFX}[0-9]*.md 2>/dev/null | grep -oE "${PFX}[0-9]+" | sort -u
 # (cross-check against the R-series ledger rows in docs/sessions/_INDEX.md too)
 ```
 
-Compute **review debt** = DONE sessions with no completed review, ordered oldest
-→ newest. Then set the target:
+Compute **review debt** = DONE sessions in this track with no completed review,
+ordered oldest → newest. Then set the target:
 
 - If `review_target` is `auto` → target = the **head of the debt queue** (oldest
   un-reviewed).
@@ -105,24 +118,25 @@ Compute **review debt** = DONE sessions with no completed review, ordered oldest
   of the queue until its report reaches `DONE`.
 
 State the full debt queue and the locked target before continuing. From here on,
-`[S0--]` means the **locked** target.
+`[TARGET]` means the **locked** target.
 
-> **Chain state (as of 2026-07-04, verify — don't trust):** R001–R012 reviewed
-> every DONE build session **S001–S012 in order**; review debt is **CLEAR**. The
-> next head is **S013** (`offline-scanner-security-hardening`, in progress) once it
-> reaches DONE (→ R013). Standing open items for the next review to carry (from
-> R011's cross-cutting summary + R012): R006-F1/R012-F2 PIN brute-force (→ being
-> closed in S013), R007-F1 ticket settlement (ADR-026, PROPOSED/uncommitted), the
-> foundational NOTICE-only tests (s005/6/8/9), and R012-F1 scanned_at clamp (→ S013).
-> Re-run the grep above rather than trusting this note — it is a pointer, not truth.
+> **Chain state (as of 2026-07-08, verify — don't trust; re-run the grep):**
+> · **S-track** — `RS001–RS020` done in order; `RS021` (concurrency-harness) is
+> the open head (S021 DONE, review owed).
+> · **F-track** — `RF001` done; `RF002` owed (F002 Go-Live flow DONE).
+> · **NDS-track** — no NDS session has run yet; queue empty.
+> Standing open items for the next S-review to carry: R018-F1 PSP-amount assert
+> (→ the future settlement-webhook session), the vendor-table REVOKE-retrofit
+> hygiene item, and the crosswalk write-path gap (S020). This note is a pointer,
+> not truth — the per-track grep above is authoritative.
 
 ### 1b · Ground truth for the locked target
 
 ```bash
 pwd && git rev-parse --show-toplevel        # must be ~/zuka
 git remote -v                               # must NOT be migmatNails/zukabible
-ls docs/sessions/archive/[S0--]-*.md         # the target prompt exists?
-git log --oneline --all | grep -i "[S0--]"   # what did it actually commit?
+ls docs/sessions/archive/[TARGET]-*.md         # the target prompt exists?
+git log --oneline --all | grep -i "[TARGET]"   # what did it actually commit?
 ```
 - Identify the target's **PLANNED vs DONE** state. A PLANNED target = review the
   *prompt* pre-flight (is it correct, complete, unambiguous, safe to run?). A
@@ -133,7 +147,7 @@ git log --oneline --all | grep -i "[S0--]"   # what did it actually commit?
   flag; apply/inspect via `psql` directly. But prefer **source-of-truth review**
   (migrations/tests ARE the truth) over needing a live DB.
 - Open the review report file for this target (create if absent):
-  `docs/session-reviews/[S0--]_review.md`. This file is your **durable memory** —
+  `docs/session-reviews/R[TARGET].md`. This file is your **durable memory** —
   write findings to it *as you go*, not at the end (§7 depends on this).
 
 Report a one-paragraph ground-truth summary: target, its claimed scope, what it
@@ -143,7 +157,7 @@ actually shipped, and any immediate prompt/output mismatch. Only then proceed.
 
 ## 2 · THE MANDATE (the one task — scope is sacred)
 
-Produce a **master engineering review** of session **[S0--]** that will:
+Produce a **master engineering review** of session **[TARGET]** that will:
 **review · analyze · audit · advise · improve · suggest · innovate · harden.**
 
 Concretely, by the end you will have judged the target on every lens in §3,
@@ -302,7 +316,7 @@ inside the report.
 
 ## 6 · DELIVERABLES / DEFINITION OF DONE (testable — no unchecked boxes at "done")
 
-Write everything to `docs/session-reviews/[S0--]_review.md`:
+Write everything to `docs/session-reviews/R[TARGET].md`:
 
 - [ ] **Executive verdict** — one paragraph + a constitutional-conformance
       PASS/CONCERNS/FAIL and the single most important thing to do next.
@@ -359,7 +373,7 @@ reliable source, not a line buried in a review:
 ## 7 · CONTEXT CONTINUITY & SELF-RESUME PROTOCOL (run a long review across many windows, losing nothing)
 
 The review's durable memory is **files, not this chat**: the report at
-`docs/session-reviews/[S0--]_review.md` (findings) and the `RESUME STATE` block
+`docs/session-reviews/R[TARGET].md` (findings) and the `RESUME STATE` block
 below (position + open threads). Because both are on disk, a fresh session
 rehydrates fully from them.
 
@@ -369,7 +383,7 @@ moment you form it — never batch to the end. The chat is scratch; the file is 
 **When to self-resume:** when context feels heavy, when the user says "resume/
 checkpoint," or proactively at the end of a lens. Then do this:
 
-1. Flush all in-flight findings to `docs/session-reviews/[S0--]_review.md`.
+1. Flush all in-flight findings to `docs/session-reviews/R[TARGET].md`.
 2. **Rewrite THIS prompt file** (`cp` it to `docs/sessions/_REVIEW_RESUME.md`
    and edit that copy — never destroy the clean template), updating:
    - frontmatter: `status: CHECKPOINTED`, bump `resume_of` to this review's id,
@@ -400,9 +414,9 @@ alone must be enough. If it isn't, the `RESUME STATE` is incomplete — fix it.
 ## 9 · HAND-OFF (last thing you print)
 
 ```
-REVIEW R{{session_id}} — <status>  (target [S0--])
+REVIEW {{session_id}} — <status>  (target [TARGET])
 Verdict:    <PASS | CONCERNS | FAIL> · <one line>
-Findings:   <#CRIT / #HIGH / #MED / #LOW>  → docs/session-reviews/[S0--]_review.md
+Findings:   <#CRIT / #HIGH / #MED / #LOW>  → docs/session-reviews/R[TARGET].md
 Prompt:     <hardened | ok as-is>
 Tooling:    <top optimization in one line>
 Authored:   <new/updated docs/concepts/… files, or "none">
@@ -419,10 +433,10 @@ Then stop. Do not begin the build work you recommended.
 ```yaml
 resume_state:
   review_id:        ""            # this review's R-id
-  target:           "[S0--]"      # the LOCKED target (post-§1 debt gate)
+  target:           "[TARGET]"      # the LOCKED target (post-§1 debt gate)
   requested_target: ""            # what was originally asked, if the debt gate retargeted
   review_queue:     []            # remaining debt AFTER this target, oldest→newest
-  report_path:      "docs/session-reviews/[S0--]_review.md"
+  report_path:      "docs/session-reviews/R[TARGET].md"
   phase:            "not-started" # not-started | preflight | auditing | drafting | concluding
   lenses_done:      []            # e.g. [A, B, C] — which of §3 A–J are complete
   lenses_remaining: [A,B,C,D,E,F,G,H,I,J]
