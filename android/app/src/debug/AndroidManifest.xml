@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug-only: allow cleartext HTTP so a physical phone can reach the
+         dev machine's local Supabase (http://<LAN-IP>:54321). This manifest is
+         merged into debug builds only; release builds are unaffected. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>
