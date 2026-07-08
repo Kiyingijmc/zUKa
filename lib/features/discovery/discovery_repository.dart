@@ -16,6 +16,21 @@ const _tonightCutoff = Duration(days: 1, hours: 4);
 /// Turns the two real discovery RPCs into one [CityPulseSnapshot]. This is the
 /// only place that knows the RPC row shapes and the band-composition rules — the
 /// screen and widgets never see a raw row.
+// DEFERRED — post-review triage 2026-07-08 (do NOT re-open without the trigger).
+// Full rationale: docs/superpowers/specs/2026-07-08-discovery-architecture-triage-design.md
+//   1. Split this repo into FeedMapper/BandComposer/StateCalculator
+//      → trigger: a 2nd feed surface (Nearby/Map, organiser tools) reuses
+//        band composition or state derivation. (deriveGatheringState is already
+//        static+pure — extract it first when the trigger fires.)
+//   2. Introduce row DTOs (NearbyRow/FeedRow → FeedItem)
+//      → trigger: backend field names churn, or a 2nd consumer needs the rows.
+//        (_toItem is already the single chokepoint that touches raw rows.)
+//   3. Move client thresholds to server/app config
+//      → trigger: you want to tune density without shipping an app update.
+//   4. Immutable controller state class (in discovery_providers.dart)
+//      → trigger: controller gains pagination / filters / optimistic updates.
+//   5. Abstract fixed location behind a LocationService
+//      → trigger: the Nearby/Map screen + its geolocation ADR lands.
 class DiscoveryRepository {
   DiscoveryRepository(this._rpc, this._supabase);
 
