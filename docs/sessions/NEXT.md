@@ -1,44 +1,50 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S023"
-date:          "2026-07-08"
-slug:          "vendor-feed-and-console"
-parent_session: "S022"
+session_id:    "S024"
+date:          "2026-07-09"
+slug:          "crosswalk-write-path"
+parent_session: "S023"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — attendee
-                                   # discovery + vendor live-status console. Last
-                                   # Route-A Phase-1 seam before the crosswalk write-path.
-touches_money: false               # NO money: status toggles + a gated read. Reactivation
-                                   # READS the lock (fee_cleared); it never accrues/settles.
-touches_trust_or_identity: false   # vendor_feed gates on ATTENDANCE (ticket CHECKED_IN),
-                                   # not on any trust dimension. No trust surface.
-drl_impact:    "none"              # display of existing data; no intelligence/prediction
+task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — the
+                                   # organiser's in-app "designate a vendor tier"
+                                   # write-path. Closes the S020-logged SEEDED-tier
+                                   # backlog item so the vendor chain is self-serve.
+touches_money: false               # NO money moves. It DEFINES a vendor tier's
+                                   # price (the Route-A commission-bearing fee), which
+                                   # later flows through the EXISTING Flutterwave rail
+                                   # unchanged. Setting a price ≠ moving money. BUT the
+                                   # PRICE-AUTHORITY question (RS020-F1, Ch 3H) is the
+                                   # central plan-gate — treat pricing with money-care.
+touches_trust_or_identity: false   # organiser-owns-gathering guard only; no trust dim.
+drl_impact:    "none"              # sets configuration data; no intelligence/prediction
 touches_dormant_capability: "none" # Route-A Phase-1 marketplace, not an Appendix J cap
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S023 · 2026-07-08 · "vendor-feed-and-console" (Vendor **Session F**)
+### Session S024 · 2026-07-09 · "crosswalk-write-path" (Vendor **Session G**)
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: written by session **S022** (vendor-menu-templates, DONE). This is
-> the next link in the founder-fixed vendor chain (S020 confirmation, 2026-07-06):
-> **S021 harness [done] → S022 Session E [done] → S023 Session F → S024 crosswalk
-> write-path → S025 order-fulfilment.** Do not re-litigate the order.
+> Lineage: written by session **S023** (vendor-feed-and-console, DONE). This is
+> the next fixed link in the founder-fixed vendor chain (S020 confirmation,
+> 2026-07-06): **S021 harness [done] → S022 Session E [done] → S023 Session F
+> [done] → S024 crosswalk write-path → S025 order-fulfilment.** Do not re-litigate
+> the order.
 >
-> **Why this, now.** Session F is the **attendee-facing face** of the vendor
-> marketplace — the payoff that makes Sessions B/D/E visible to a real person at
-> an event. Per DESIGN_Vendor_Marketplace §3/§7 it depends on **Session B**
-> (`vendor_presence`, S019), **Session D** (`vendor_category`, S020), and
-> **Session E** (`vendor_event_menu` snapshot, S022 — the importable menu) — **all
-> three now built**. It also OWNS the **blocked-vendor reactivation** path that
-> S020 deferred (item 2). It writes **no money logic**.
+> **Why this, now.** Every vendor session so far has issued credentials against a
+> **SEEDED** vendor tier — a `gathering_tier` row whose `vendor_category_id`
+> crosswalk (S020) was set by a direct INSERT in a test, never by an organiser
+> in-app. `register_vendor_credential()` (S020) *requires* that crosswalk to be
+> non-null (its organiser-gate), but **no RPC sets it**. This session builds the
+> organiser's "I want vendors of category X, at this fee, at my gathering" write —
+> the last configuration seam before Phase-2 ordering (S025). It writes **no
+> money**; it defines the vendor tier that the already-built Flutterwave rail
+> prices.
 >
-> **Framework (reach-for):** **RACE** (a well-scoped feature build) with a
-> **SOLVE** at the §2 plan-gate (two genuine reconciliations: the `vendor_presence`
-> status model vs the concept's OPEN/PAUSE/SOLD_OUT/DONE, and how a blocked vendor
-> reactivates after settlement).
+> **Framework (reach-for):** **SOLVE** at the §2 plan-gate (the price-authority
+> reconciliation is a genuine constrained problem — RS020-F1), then **RACE** for
+> the build. `schema_change`/`ticketing` domain.
 
 ---
 
@@ -48,31 +54,41 @@ You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Load and obey, in order:
 
 1. `SOUL.md` — identity anchor, red lines, locked terminology (Gathering not
-   Event; Person not User; **zero-login discovery is sacred — SOUL red line 5**).
+   Event; Person not User; **money posture red line 4 — ZUKA is not an aggregator;
+   vendor money is vendor-direct**).
 2. `CLAUDE.md` — operating contract + the **WSL2 Supabase watch-out** (the
    `supabase` CLI shim is broken here — apply migrations and run suites via
    `psql` directly at `127.0.0.1:54322`; the Docker health-check false-"unhealthy"
-   quirk is not a real failure).
-3. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **§3** (`vendor_feed()` vs
-   `discovery_feed()` — **MUST be a separate RPC**, authenticated-only, gated on
-   the caller being a proven attendee: `ticket.status='CHECKED_IN'` for the
-   gathering, Route A; do NOT bolt attendance-gating onto the anon zero-login
-   `discovery_feed()`), **§6** (Phase 1 alone, Route A), **§7 Session F** (deps:
-   B + D + E, all built).
-4. `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md` — **Ch 3** (the vendor
-   lifecycle + condition (e) attendee-gating), **Ch 3G** (the company lock:
-   "cannot go live while locked"; **INSTANT UNLOCK on settlement — no appeal
-   queue**), **Ch 5b** (the vendor detail/menu view F renders), **Ch 7** (entity
-   registry — `VendorStatusChanged`; `VendorPresence` status lifecycle).
-5. The **S019** `vendor_presence` migration (its status enum + owner-or-team RLS
-   via `_vendor_company_ids_for_caller()`; the scan-time `VendorPresenceActivated`
-   / `VendorPresenceBlocked` branch in the extended `check_in_ticket()`), the
-   **S020** `vendor_organiser_setup` (the `fee_cleared` lock read + the deferred
-   item-2 reactivation note), and the **S022** `vendor_event_menu` snapshot
-   (keyed `(vendor_team_id, gathering_id)`, items frozen JSONB — what F reads to
-   show a menu). The **S020 `register_vendor_credential` / S022 `import_menu_template`**
-   posture (SECURITY DEFINER, REVOKE PUBLIC/anon, `auth.uid()`-bound, membership
-   guard) is the pattern to copy — do not reinvent it.
+   quirk is not a real failure; **gate every psql run on a reachability probe** —
+   R017-F2).
+3. `docs/concepts/DESIGN_Vendor_Marketplace.md` — **§4** (money posture — the
+   listing fee is ZUKA's own B2B charge via the existing rail; Route A commission
+   is baked into the vendor-ticket **price**), **§5** (NEW/EXTENDED RPCs list
+   names *"`create_vendor_tier()` / extend `create_tier()`"* as the un-built
+   crosswalk write), **§7 SESSION D** (the crosswalk `gathering_tier.vendor_category_id`
+   was ADDED by S020 but only the READ side — register — was wired).
+4. `docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md` — **Ch 3F** (the
+   organiser designates categories + accepts vendors at a fee), **Ch 3H** (the
+   **trackability-tiered pricing** — this is the price-authority source that
+   RS020-F1 says S024 must honour: the platform's `vendor_credential_fee`
+   (category × trackability_tier → amount_ugx), not an organiser free-typing a
+   number), **Ch 9** (commission structure — rates are DATA, not hardcoded).
+5. The **S020** `vendor_organiser_setup` migration + functions
+   (`20260706100000_vendor_organiser_setup.sql`, `..100001_fn_...`) — read the
+   REAL shapes: `vendor_category` (name, trackability_level, active),
+   `vendor_credential_fee` (vendor_category_id, trackability_tier, amount_ugx),
+   the `gathering_tier.vendor_category_id` crosswalk column, and how
+   `register_vendor_credential()` READS it as its organiser-gate (`gt.vendor_category_id
+   IS NOT NULL`). The **S008** `create_tier()` (`20260630180000/1`) — the existing
+   attendee-tier write (organiser-only, 8-tier cap, `auth.uid()`-bound) you either
+   extend or mirror. The **S023** `register_vendor_credential` category-stamp
+   (`ticket.vendor_category_id`) — your new tier is what makes that stamp meaningful.
+   The S020/S022/S023 RPC posture (SECURITY DEFINER, REVOKE PUBLIC/anon,
+   `auth.uid()`-bound, ownership-guarded) is the pattern to copy — do not reinvent.
+6. `docs/session-reviews/RS020.md` — **F1** (the price-authority finding this
+   session is chartered to close): a vendor tier's `price_ugx` must derive from
+   the platform's Ch-3H `vendor_credential_fee`, not be an organiser free-number,
+   or the platform loses control of its own commission.
 
 Confirm in one line that context is live + state ZUKA's identity in your own
 words. Then PREFLIGHT.
@@ -83,26 +99,25 @@ words. Then PREFLIGHT.
 
 - Real repo at root (not `migmatNails/zukabible`); nine `.claude/agents/`;
   `docs/sessions/_INDEX.md` present.
-- **DB reachable** (gate every psql run on this — a non-zero suite exit on an
-  unreachable DB is a DB problem, not a code regression, R017-F2):
+- **DB reachable** (gate every psql run on this — R017-F2):
 ```bash
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c 'SELECT 1' \
   >/dev/null 2>&1 && echo "DB reachable" || echo "DB DOWN — start it first"
 ```
-- **Task-specific ground truth** (what Session F depends on / must not collide with):
+- **Task-specific ground truth** (what S024 depends on / must not collide with):
 ```bash
-# The three dependencies exist (B: vendor_presence, D: vendor_category, E: vendor_event_menu):
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c \
-  "SELECT to_regclass('public.vendor_presence'), to_regclass('public.vendor_category'), to_regclass('public.vendor_event_menu');"
-# vendor_presence status enum/domain — the reconciliation input for the plan-gate:
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c "\d public.vendor_presence" | head -20
-# Confirm the discovery_feed() surface F must NOT touch (separate-RPC discipline):
-grep -rn "discovery_feed" supabase/migrations/*.sql | head -3
-# Confirm F's RPCs do NOT already exist (this session creates them):
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c \
-  "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('vendor_feed','vendor_status_toggle');"
-# Highest suite FILE → you write the next one (s018 is TAKEN — s018_vendor_menu_templates.sql
-# is a FILE; s018_concurrency/ is a DIRECTORY). Next free file number is s019:
+P(){ PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres "$@"; }
+# The crosswalk column exists (S020) and register READS it:
+P -c "SELECT column_name,is_nullable,data_type FROM information_schema.columns WHERE table_schema='public' AND table_name='gathering_tier' AND column_name='vendor_category_id';"
+# The pricing source of truth (Ch 3H) — the shape create_vendor_tier must price FROM:
+P -c "\d public.vendor_credential_fee"
+# The existing attendee-tier write you extend or mirror:
+grep -n "FUNCTION public.create_tier" supabase/migrations/*.sql
+# create_tier's tier cap + guards (read the body, don't assume):
+sed -n '/FUNCTION public.create_tier/,/^\$\$/p' supabase/migrations/20260630180001_fn_create_tier.sql 2>/dev/null | head -60
+# The RPC S024 creates must NOT already exist:
+P -c "SELECT proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND proname IN ('create_vendor_tier');"
+# Highest suite FILE → you write the next one. s019 is TAKEN (S023). Next is s020:
 ls supabase/tests/s0*.sql
 ```
 Report the table + a one-paragraph ground-truth summary. Continue only on
@@ -112,205 +127,172 @@ all-pass (or explicit waiver).
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Build the **attendee-facing vendor discovery + vendor live-status
-console** — `vendor_feed(p_gathering_id)` (attendance-gated read of the live
-vendors at a gathering, with their imported menu) and `vendor_status_toggle()`
-(a vendor sets OPEN / PAUSE / SOLD_OUT / DONE), emitting `VendorStatusChanged`;
-**and OWN the blocked-vendor reactivation path** (the S020 item-2 deferral).
-Route A, Phase 1. **No money, no ordering.**
+**Task title:** Build the **organiser crosswalk write-path** — an in-app RPC that
+**designates a vendor tier** on a gathering (sets `gathering_tier.vendor_category_id`
++ the platform-authoritative fee), so an organiser can invite vendors of a category
+without a seeded row. Route A, Phase 1. **No money moves.**
 
-**Why it matters / what it unblocks:** it is the visible payoff of the whole
-Route-A marketplace — a checked-in attendee sees who's live and what's on the
-menu; a vendor controls their own live status. It closes the last Route-A Phase-1
-seam before the crosswalk write-path (S024). Depends on B + D + E (all built).
+**Why it matters / what it unblocks:** it closes the S020-logged "vendor tier is
+still SEEDED" backlog item — the last configuration seam that makes the whole
+Route-A vendor chain (Sessions B–F) usable by a real organiser end-to-end, without
+a hand-seeded tier. It is the direct dependency of S025 order-fulfilment (a real
+vendor tier must be organiser-creatable before order fees accrue against it).
 
 **Mandatory plan-gate items — state findings + a recommendation, get the founder's
 ruling, before building (do not silently pick):**
 
-1. **Status model reconciliation.** `vendor_presence.status` (S019) is
-   `[DORMANT|ACTIVATING|LIVE|PAUSED|CLOSED]`; the concept's `VendorStatusChanged`
-   is `(open/paused/soldout/done)`. Decide how `vendor_status_toggle()` maps: does
-   it drive the existing enum (LIVE↔PAUSED, →CLOSED for "done") and represent
-   **SOLD_OUT** as a new enum value / a separate boolean-or-substatus, or does it
-   introduce a small display-status column distinct from the lifecycle status?
-   Recommend one; keep the lifecycle enum's meaning intact (CLOSED is terminal,
-   set at event close). **Read the real S019 enum first; don't assume it.**
-   **This ruling defines `vendor_feed`'s visible set (item 3):** name explicitly
-   which statuses are visible-in-feed (expected: LIVE + PAUSED + SOLD_OUT) vs
-   hidden (DORMANT, CLOSED, blocked) — the feed predicate must match this, not a
-   hard-coded "LIVE only".
-2. **Blocked-vendor reactivation (the S020 item-2 deferral).** A locked company's
-   team is turned away at the scan (`VendorPresenceBlocked`, no presence row). Ch
-   3G promises **instant unlock on settlement, no appeal queue**. Decide the
-   reactivation mechanism now: (a) a re-scan re-runs the `check_in_ticket()`
-   vendor branch and, now that `fee_cleared=true`, creates the presence (simplest —
-   **but VERIFY FIRST** whether `check_in_ticket()` re-fires on an already-
-   `CHECKED_IN` ticket; if it early-returns on a used ticket, option (a) is **not
-   viable** and this decides the choice); (b) a dedicated
-   `reactivate_vendor_presence()` RPC that, post-settlement, creates the LIVE
-   presence for a team with a valid checked-in credential; (c) something you
-   argue for. It must **read** `fee_cleared`, never write the ledger. Recommend
-   one and show it honours "told at the gate, then instantly unlocked."
-3. **`vendor_feed` gating + shape (Route A only).** Confirm the feed is a
-   **separate** authenticated SECURITY DEFINER RPC (never a `discovery_feed()`
-   change — SOUL red line 5). It gates DISPLAY on **participation** — a
-   `vendor_presence` for the gathering — **not** on mere `vendor_event_menu`
-   existence (S022 security forward-note). **The visible set follows the item-1
-   status ruling, not a hard-coded "LIVE only":** a vendor should appear while its
-   presence is **non-terminal** (LIVE / PAUSED / SOLD_OUT — i.e. NOT DORMANT /
-   CLOSED / blocked), carrying its **display status** so a PAUSED or SOLD_OUT
-   vendor stays *visible-but-labelled* rather than vanishing (else the toggle this
-   session builds has no attendee-visible effect for those states). Join to the
-   imported menu (the one cheap `vendor_event_menu` row) and the category (D), and
-   make it visible **only to a caller who is CHECKED_IN for that gathering** (Route
-   A; Route B `AttendancePresence` is external/not built — do not build it).
-   **Bound the read on BOTH axes — rows AND the per-vendor menu item count:** the
-   S022 snapshot has **no item cap yet (RS022-F1)**, so `vendor_feed` must
-   cap/paginate the items it returns rather than trust the snapshot to be small
-   (S014 bounded-read discipline; authenticated, still bounded — the attendee hot
-   path is 2 GB Android / 3G).
+1. **Price authority (RS020-F1 — the central decision, Ch 3H).** A vendor tier's
+   `price_ugx` carries the Route-A commission (Design §4). Does `create_vendor_tier()`
+   (a) **derive** the price from the platform's `vendor_credential_fee`
+   (category × trackability_tier → amount_ugx) so the organiser designates the
+   *category* and the platform sets the *fee* (Ch 3H's intent — recommended, and
+   what RS020-F1 asks for); (b) let the organiser free-type `price_ugx` (rejected —
+   the platform loses control of its own commission); or (c) a floor/split model
+   you argue for (organiser adds a markup ABOVE the platform fee)? **Read the real
+   `vendor_credential_fee` rows/shape first.** Decide how a missing fee row for the
+   (category, trackability_tier) is handled (reject vs a default). Recommend one.
+2. **New RPC vs extend `create_tier()` (Design §5 names both).** Does this land as
+   a **separate `create_vendor_tier(p_gathering_id, p_vendor_category_id, …)`** (clean
+   separation — a vendor tier is priced from the fee table, not free-typed, so it has
+   a genuinely different signature and guard set — recommended) or as **new optional
+   params on `create_tier()`**? Read `create_tier()`'s real body first (its 8-tier
+   cap, its `auth.uid()` organiser-ownership guard, its event). Whichever you choose:
+   preserve `create_tier()`'s attendee-tier behaviour byte-for-byte (regression
+   discipline — it's on the 3-tap-ticket path). State whether vendor tiers count
+   against the same 8-tier cap or get their own bound.
+3. **Guards + event.** Organiser-only (caller owns the gathering, `auth.uid()`-bound,
+   the `create_tier` ownership pattern); the `vendor_category` must exist + be
+   `active`; forward-only; ENABLE+FORCE-RLS/REVOKE already hold on `gathering_tier`
+   (confirm, don't re-add wrongly). Emit an event — decide **`GatheringTierCreated`
+   (already registered Vol 14 Ch15, carrying the vendor_category_id) vs a new
+   vendor-specific type** — register any new type same-commit (ADR-015).
 
 **Once ruled on, exact scope:**
-1. **`vendor_feed(p_gathering_id UUID)`** — authenticated SECURITY DEFINER;
-   attendance gate (caller has a `CHECKED_IN` ticket for the gathering) BEFORE any
-   vendor row; returns the **visible** vendors (non-terminal presence per the
-   item-1 ruling), each carrying its **display status** (company name/logo,
-   category, LIVE/PAUSED/SOLD_OUT) + their imported menu items (from
-   `vendor_event_menu`). REVOKE PUBLIC/anon + GRANT authenticated;
-   `auth.uid()`-bound; **bounded on both axes — row count AND per-vendor menu items
-   (RS022-F1: the snapshot is uncapped, so cap/paginate here)**.
-2. **`vendor_status_toggle()`** — per the plan-gate ruling; membership-guarded
-   (the vendor owner/team, `_vendor_company_ids_for_caller()`); emits
-   `VendorStatusChanged` (register in Vol 14 Ch15 same-commit). Cannot toggle a
-   CLOSED (terminal) presence.
-3. **Blocked-vendor reactivation** — per the plan-gate ruling; reads `fee_cleared`,
-   never writes the ledger; emits the appropriate event (reuse
-   `VendorPresenceActivated` or add one — decide + register same-commit).
-4. **Any new/changed table or enum value** — forward-only; ENABLE+FORCE RLS +
-   explicit REVOKE on anything new (the S019/S020/S022 auto-grant-trap convention);
-   writes only via the RPCs.
-5. **Test suite `s019_*.sql`** (next free suite **file** number is `s019` — s018
-   is taken by the S022 file). Hard-fail (`RAISE EXCEPTION`) assertions:
-   `vendor_feed` returns live vendors + menu to a CHECKED_IN caller; a
-   non-attendee (no CHECKED_IN ticket) gets **zero / denied**; anon denied;
-   **a PAUSED / SOLD_OUT vendor STILL appears (visible-but-labelled) while a
-   DORMANT / CLOSED / blocked one does NOT** (proves the visible-set matches the
-   item-1 ruling, not "LIVE only"); **the feed caps rows AND per-vendor menu items
-   — a large snapshot is truncated/paginated, not shipped whole (RS022-F1)**;
-   toggle moves status + emits exactly one `VendorStatusChanged`; a non-member
-   cannot toggle another company's presence; a CLOSED presence cannot be
-   re-toggled; reactivation works only after settlement (locked → still blocked;
-   settle → reactivates) and writes no ledger row; direct-write denial on any new
-   table. Prove teeth (deliberate break → non-zero), then full **s004–s018 sweep**
-   (+ the new s019) stays green.
+1. **`create_vendor_tier(...)`** (or the extended `create_tier()` per the ruling) —
+   SECURITY DEFINER, `auth.uid()`-bound, organiser-ownership-guarded; sets
+   `gathering_tier.vendor_category_id` + the **platform-authoritative** `price_ugx`
+   (per the item-1 ruling); REVOKE PUBLIC/anon + GRANT authenticated; respects the
+   tier-cap ruling. Emits the ruled-on event.
+2. **Any new/changed enum/column** — forward-only; the auto-grant-trap REVOKE
+   convention on anything new; writes only via the RPC.
+3. **Test suite `s020_*.sql`** (next free suite **file** number is `s020`). Hard-fail
+   (`RAISE EXCEPTION`) assertions: an organiser designates a vendor tier and its
+   `vendor_category_id` + fee-derived `price_ugx` land correctly; **`register_vendor_credential()`
+   now succeeds end-to-end against this organiser-created tier with NO seeded row**
+   (the whole point — an in-app-created tier is indistinguishable from today's seed
+   to the downstream); a non-organiser is denied; anon denied; an inactive/absent
+   category is rejected; a missing fee row is handled per the item-1 ruling; the
+   attendee `create_tier()` path is unregressed; direct-write denial on `gathering_tier`
+   holds. Prove teeth (deliberate break → non-zero), then full **s004–s019 sweep**
+   (+ the new s020) stays green; the s018 concurrency bash suite still green if the
+   shape it touches is unchanged.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **The crosswalk write-path** (`create_vendor_tier` / extend `create_tier`) —
-  **S024**. Today a vendor tier is still SEEDED; do not wire the organiser
-  designate-a-vendor-tier flow here.
-- **Ordering, order state, payment-for-goods, order-fee accrual** — **Phase 2**
-  (S025). No `VendorOrder`, no `commission_debt_ledger` write, no order-tracking
-  (the category checklist mentions trackability — do NOT build order-tracking from
-  it; Design §3 warns of exactly this).
-- **Reviews / ratings, richer analytics, paid analytics** — Phase 3, deferred.
-- **Route B** (poster activation, `AttendancePresence`) — external concept, its
-  own timeline; `vendor_feed` gates on Route-A `CHECKED_IN` only.
-- Reworking S019/S020/S022 vendor code this doesn't need. Do NOT touch the anon
-  `discovery_feed()` / zero-login path.
+- **Ordering, order state, payment-for-goods, order-fee accrual** — **S025**. No
+  `VendorOrder`, no `commission_debt_ledger` write, no fulfilment scan.
+- **The vendor-feed / status console / reactivation** — **S023, DONE.** Do not
+  rework them.
+- **The Flutterwave payment rail** — unchanged; `register_vendor_credential()`
+  already wraps it. Do NOT add a second payment path.
+- **Commission-RATE authorship UI / zuka-growth's rate-setting** — the fee VALUES
+  live in `vendor_credential_fee` as data (seeded); this session READS them, it does
+  not build the organiser's rate-authoring screen.
+- **Route B**, reviews/ratings/analytics — later phases.
+- Reworking S019–S023 vendor code this doesn't need; the anon `discovery_feed()` path.
 
-**Relevant Bible / ADRs:** Vol 14 (Ticketing/Commerce — event registry Ch15),
-ADR-015 (append-only events — register any new event type same-commit, never
-mutate history), forward-only migrations, RLS scoping, ADR-014 (revocation/lock
-is human-flagged; settlement is the human act that unlocks). Known traps still
-apply: **#1** (explicit `REVOKE` on every new SECURITY DEFINER function), **#2**
-(`auth.uid()`/JWT claim, never `current_user`), **#3** (don't INSERT an event
-then RAISE in the same tx).
+**Relevant Bible / ADRs:** Vol 14 (Ticketing/Commerce — Ch15 registry, `gathering_tier`),
+Ch 3F/3H/9 (organiser designation + trackability pricing + commission-as-data),
+ADR-015 (append-only — register any new event same-commit), forward-only migrations,
+RLS scoping. Known traps still apply: **#1** (explicit `REVOKE` on every new SECURITY
+DEFINER function), **#2** (`auth.uid()`/JWT claim, never `current_user`), **#3**
+(don't INSERT an event then RAISE in the same tx), **#4** (RETURNS TABLE ambiguous
+column — alias-qualify).
 
-> Scope discipline: the deliverable is **`vendor_feed` + `vendor_status_toggle` +
-> reactivation + one test suite** (plus at most a small status column/enum value
-> if the plan-gate rules for it). If it tempts you toward "while I'm here, wire the
-> organiser vendor-tier flow" (S024) or "a tiny order hook" (S025) — resist and
-> log it. One session, one task.
+> Scope discipline: the deliverable is **one crosswalk-write RPC + one test suite**
+> (plus at most a small column/event if the plan-gate rules for it). If it tempts
+> you toward "while I'm here, wire an order hook" (S025) or "a rate-authoring
+> screen" — resist and log it. One session, one task.
 
 ---
 
 ## 3 · EXECUTION RULES
 
-- **Plan-gate first** (the two reconciliations + feed shape): findings +
-  recommendation, then wait for the founder's go-ahead before building the RPCs.
-- **Research before building** — read the real S019 `vendor_presence` status
-  enum, the S019 `check_in_ticket()` vendor branch, and the S022
-  `vendor_event_menu` shape rather than assuming a surface.
-- **Gates (CLAUDE.md routing — event_discovery + ticketing + vendor product):**
-  `zuka-backend` **leads** (RPCs, RLS, forward-only migrations); `zuka-tester`
-  (prove the gating + toggle + reactivation invariants hard-fail); `zuka-security`
-  (the attendance gate is a real boundary — a non-attendee must not read vendor
-  data; reactivation must not bypass the lock; REVOKE hygiene on any new object);
-  `zuka-reviewer` (ADR-015 event registry, RLS, separate-RPC discipline, no drift);
-  `zuka-reality-checker` (no S024/S025/Route-B/ordering/analytics creep).
-  `zuka-legal` light: vendor business data, low DPPA surface — confirm no new
-  personal-data field lands in `domain_events`.
-- **Honour the constitution** — forward-only migrations, append-only event store,
-  RLS scoping, **zero-login discovery untouched (SOUL red line 5)**, no
-  locked-stack drift, no secrets, Africa-first (the feed read must stay cheap —
-  the S022 snapshot is one row per team/gathering with items inline exactly so F
-  needs no heavy per-item join on the attendee hot path).
+- **Plan-gate first** (price authority + RPC shape + event): findings +
+  recommendation, then wait for the founder's go-ahead before building.
+- **Research before building** — read the real `vendor_credential_fee` rows, the
+  real `create_tier()` body, and how `register_vendor_credential()` reads the
+  crosswalk, rather than assuming a surface.
+- **Gates (CLAUDE.md routing — schema_change + ticketing):** `zuka-reviewer` +
+  `zuka-backend` **lead** (crosswalk schema, RLS, forward-only); `zuka-tester`
+  (prove the end-to-end register-against-organiser-created-tier + guards hard-fail);
+  `zuka-security` (organiser-ownership boundary; REVOKE hygiene; a non-organiser must
+  not designate a tier on someone else's gathering) — **note S023 owed this gate an
+  independent pass (R023) after a weekly-limit outage; confirm the account has
+  capacity before relying on it**; `zuka-legal` light (the fee is ZUKA's own B2B
+  charge — confirm the non-aggregator posture is unchanged, SOUL red line 4);
+  `zuka-growth` light (Ch 3H price authority — sanity-check the fee-derivation model
+  matches the intended commission structure); `zuka-reality-checker` (no S025/ordering
+  creep).
+- **Honour the constitution** — forward-only, append-only events, RLS scoping,
+  **zero-login discovery untouched**, no locked-stack drift, no secrets, Africa-first.
 - **Own uncertainty** — if a plan-gate choice is genuinely 50/50, say so and make
-  the case; don't ship a guess.
+  the case; don't ship a guess. The price-authority ruling in particular is a
+  founder decision (it defines ZUKA's own commission control).
 
 ---
 
 ## 4 · DEFINITION OF DONE (fill in; do not claim done with unchecked boxes)
 
-- [ ] **Plan-gate ruled + founder-confirmed** — status-model reconciliation +
-      reactivation mechanism + feed shape chosen with reasoning; no S024/S025/Route-B
-      creep; `discovery_feed()` untouched.
-- [ ] **`vendor_feed()`** — separate authenticated SECURITY DEFINER RPC,
-      attendance-gated (CHECKED_IN, Route A) before any vendor row, returns the
-      **visible** (non-terminal per the item-1 ruling) vendors + display status +
-      imported menu + category, **bounded on rows AND per-vendor menu items
-      (RS022-F1)**; REVOKE PUBLIC/anon + GRANT authenticated; `auth.uid()`-bound.
-- [ ] **`vendor_status_toggle()`** — membership-guarded, drives the ruled-on status
-      model, emits `VendorStatusChanged` (registered Vol 14 Ch15 same-commit),
-      refuses a terminal/CLOSED presence.
-- [ ] **Blocked-vendor reactivation** — reads `fee_cleared`, never writes the
-      ledger; works only post-settlement; the S020 item-2 deferral is closed.
-- [ ] **Tests green with teeth** — new `s019_*.sql` hard-fails on regression;
-      feed-gating/non-attendee-denied/anon-denied/toggle/membership/CLOSED-terminal/
-      reactivation-vs-lock/direct-write-denial all asserted; teeth shown.
-- [ ] **Full suite sweep green** — state the file count (s004–s018 + the new s019)
-      and that nothing regressed; s018 concurrency suite (bash) still green if the
-      DB shape it touches is unchanged.
-- [ ] **No out-of-scope files** — no crosswalk/order-fulfilment/Route-B/analytics
-      creep; no money logic; `discovery_feed()` untouched.
+- [ ] **Plan-gate ruled + founder-confirmed** — price authority (RS020-F1) + RPC
+      shape + event chosen with reasoning; no S025/ordering creep; `create_tier()`
+      attendee path preserved.
+- [ ] **Crosswalk-write RPC** — organiser designates a vendor tier in-app
+      (`vendor_category_id` + platform-authoritative `price_ugx`); SECURITY DEFINER,
+      `auth.uid()`-bound, organiser-ownership-guarded, REVOKE PUBLIC/anon + GRANT
+      authenticated; tier-cap ruling honoured; ruled-on event emitted (registered
+      same-commit if new).
+- [ ] **End-to-end proof** — `register_vendor_credential()` succeeds against a tier
+      created by this RPC with **no seeded row** (closes the S020 SEEDED-tier
+      backlog item).
+- [ ] **Tests green with teeth** — new `s020_*.sql` hard-fails on regression;
+      designate/register-end-to-end/non-organiser-denied/anon-denied/inactive-category-
+      rejected/missing-fee-handled/create_tier-unregressed/direct-write-denial all
+      asserted; teeth shown.
+- [ ] **Full suite sweep green** — state the file count (s004–s019 + the new s020)
+      and that nothing regressed; s018 concurrency suite still green if unchanged.
+- [ ] **No out-of-scope files** — no ordering/S025/Route-B/analytics creep; no new
+      payment path; `discovery_feed()` + S023 RPCs untouched.
 - [ ] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
 
 ### 4a · Standing DoD (apply what this task triggers)
-- [ ] **Gates ran** — name each + verdict (`zuka-backend` lead; `zuka-tester`,
-      `zuka-security`, `zuka-reviewer`, `zuka-reality-checker`; `zuka-legal` light),
-      or founder-waived by name.
+- [ ] **Gates ran** — name each + verdict (`zuka-reviewer`/`zuka-backend` lead;
+      `zuka-tester`, `zuka-security`, `zuka-reality-checker`; `zuka-legal` +
+      `zuka-growth` light), or founder-waived by name. **Carry R023: give S023 its
+      owed independent `zuka-security` pass if capacity allows.**
 - [ ] **Tests enforce, not narrate** — every claim hard-fails (`RAISE EXCEPTION`).
-- [ ] **Privileged functions locked** — every new RPC REVOKEs from PUBLIC/anon,
-      binds `auth.uid()` not `current_user`, ships an anon-denied test; any new
-      table carries the explicit REVOKE (Supabase auto-grant trap).
-- [ ] **Anon surface untouched & bounded** — `discovery_feed()` (the zero-login
-      path) is NOT modified; `vendor_feed` is authenticated + attendance-gated +
-      bounded (row/section caps stated).
-- [ ] **No raw PII in the immutable store** — the status/reactivation events carry
-      vendor/presence references, not personal data; confirm no phone/name lands in
-      `domain_events.payload`.
+- [ ] **Privileged functions locked** — the new RPC REVOKEs from PUBLIC/anon, binds
+      `auth.uid()` not `current_user`, ships an anon-denied + non-organiser-denied test.
+- [ ] **Anon surface untouched** — `discovery_feed()` (zero-login) NOT modified; this
+      RPC is authenticated + organiser-guarded.
+- [ ] **Money posture confirmed (fee-defining, non-aggregator)** — the vendor tier's
+      price is the platform's own B2B fee collected via the EXISTING Flutterwave rail;
+      no funds move in this session; ZUKA stays out of NPS-Act aggregator status
+      (vendor order money remains vendor-direct — that's S025's concern, not here).
+- [ ] **No raw PII in the immutable store** — the tier-creation event carries
+      gathering/category/price references, not personal data.
 
 ---
 
 ## 5 · CONCLUSION GATE
 
 0. **Finalize-or-it-didn't-happen (blocking):** (a) committed forward-only, no AI
-   trailer, atomic (migration(s) + RPCs + Vol 14 registry edit + test, coherent
-   commit(s)); (b) recorded — this file `status: DONE` + filled §4/§4a + §7
-   appended; (c) indexed — a build row in `_INDEX.md`.
+   trailer, atomic (migration + RPC + any registry edit + test); (b) recorded —
+   this file `status: DONE` + filled §4/§4a + §7 appended, archived; (c) indexed —
+   a build row in `_INDEX.md`.
 1. Show the filled §4/§4a.
-2. 4–6 line summary: the RPCs, the status model + reactivation mechanism chosen,
-   events registered, what an attendee now sees.
+2. 4–6 line summary: the RPC, the price-authority model + RPC shape chosen, event
+   registered, what an organiser can now do that they couldn't (designate a vendor
+   tier in-app).
 3. **Ask the founder to confirm explicitly.** Wait for "confirmed". Do not write
    the next prompt until confirmed.
 
@@ -318,40 +300,38 @@ then RAISE in the same tx).
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after confirm) — THE ORDER IS FIXED
 
-The post-harness chain is fixed. Write **S024 = crosswalk write-path** next; do
-not re-litigate the order:
+The post-harness chain is fixed. Write **S025 = order-fulfilment (Phase 2)** next;
+do not re-litigate the order:
 
 ```
-S023  Session F — vendor_feed() + vendor_status_toggle() + reactivation   ← THIS session
-S024  crosswalk write-path — create_vendor_tier() / extend create_tier() so an
-        organiser can DESIGNATE a vendor tier in-app (today register_vendor_credential
-        only runs against a SEEDED tier). Closes the S020-logged backlog item.
+S024  crosswalk write-path — create_vendor_tier() / extend create_tier()   ← THIS session
 S025  order-fulfilment (Phase 2) — vendor ORDER state machine + fulfilment scan +
         the forgiving order-fee accrual into commission_debt_ledger; first path
         that WRITES an accrual (R018-F1 PSP-amount assert comes due). Prove the
-        accrual under the S021 concurrency harness.
+        accrual under the S021 concurrency harness (project memory: reuse it).
         Design of record: DESIGN_Vendor_Marketplace §9B + S025-DRAFT-vendor-order-fulfilment.md
 ```
 
 On confirm: finalize this record to
-`docs/sessions/archive/S023-2026-07-08-vendor-feed-and-console.md`; append a build
-row + carry any discovered work to `_INDEX.md`; write the **S024 (crosswalk
-write-path)** prompt from `_TEMPLATE.md` (`session_id`=S024, `parent_session`=S023,
-`date`=today); refresh `docs/sessions/NEXT.md`; commit.
+`docs/sessions/archive/S024-2026-07-09-crosswalk-write-path.md`; append a build row
++ carry any discovered work to `_INDEX.md`; write the **S025 (order-fulfilment)**
+prompt from `_TEMPLATE.md` (`session_id`=S025, `parent_session`=S024, `date`=today);
+refresh `docs/sessions/NEXT.md`; commit.
 
 ---
 
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
 ```
-SESSION S023 — <status>
+SESSION S024 — <status>
 Did:        <one line>
 Changed:    <files/areas>
 Commit:     <sha>
-Next:       SESSION S024 — "crosswalk-write-path" (create_vendor_tier)  → open docs/sessions/NEXT.md
-Audit:      docs/sessions/_INDEX.md updated · RS023 owed
-Watch-outs: <status model + reactivation mechanism chosen; feed gates on CHECKED_IN
-            attendance + LIVE presence, NOT snapshot existence; discovery_feed untouched; no money>
+Next:       SESSION S025 — "order-fulfilment" (Phase 2 accrual)  → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated · RS024 owed (+ carry R023 zuka-security)
+Watch-outs: <price-authority model chosen (fee-derived vs free-type); new-RPC-vs-
+            extend-create_tier; vendor tier now organiser-creatable in-app, no seed;
+            register_vendor_credential works end-to-end against it; no money moved>
 ```
 
 Then stop. Do not begin the next task in this session.
