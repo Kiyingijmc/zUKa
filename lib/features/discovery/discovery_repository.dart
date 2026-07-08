@@ -26,15 +26,24 @@ class DiscoveryRepository {
     final now = nowOverride ?? DateTime.now();
 
     // Both RPCs are anon-callable (zero-login) and already bounded server-side
-    // (S014). We only call them; we never modify them.
-    final nearbyRaw = await _rpc.call(
-      'discovery_feed_nearby',
-      params: {'p_lat': lat, 'p_lng': lng, 'p_limit_n': limit},
-    ) as List<dynamic>;
-    final feedRaw = await _rpc.call(
-      'discovery_feed',
-      params: {'p_limit_n': limit, 'p_offset_n': 0},
-    ) as List<dynamic>;
+    // (S014). They share no inputs, so fire them together — this halves the
+    // network wait on the zero-login discovery path (a sacred MVP proof).
+    // Venue enrichment below still awaits both. Error semantics are unchanged:
+    // if either RPC throws, Future.wait surfaces it and it propagates to
+    // CityPulseController's offline path exactly as before (all-or-nothing is
+    // deliberate — a coherent offline state beats a half-populated feed).
+    final results = await Future.wait([
+      _rpc.call(
+        'discovery_feed_nearby',
+        params: {'p_lat': lat, 'p_lng': lng, 'p_limit_n': limit},
+      ),
+      _rpc.call(
+        'discovery_feed',
+        params: {'p_limit_n': limit, 'p_offset_n': 0},
+      ),
+    ]);
+    final nearbyRaw = results[0] as List<dynamic>;
+    final feedRaw = results[1] as List<dynamic>;
 
     final nearby = nearbyRaw.cast<Map<String, dynamic>>();
     final feed = feedRaw.cast<Map<String, dynamic>>();
