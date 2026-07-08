@@ -1,0 +1,71 @@
+# ZUKA database tests
+
+Two kinds of suite live here, both run against the local Supabase Postgres
+(`127.0.0.1:54322` — WSL2 watch-out: the `supabase` CLI shim is broken on this
+host, so everything is **psql-direct**):
+
+- **Single-transaction `.sql` suites** (`s004…s018_*.sql`) — each is
+  `\set ON_ERROR_STOP on` + `BEGIN … ROLLBACK`, so a `RAISE EXCEPTION '[FAIL]…'`
+  aborts the suite non-zero and no test data persists. Assertions **enforce**
+  (they raise on failure); `[PASS]` lines are informational.
+- **Two-session bash concurrency suite** (`s018_concurrency/`) — drives two real
+  psql backends to a deterministic barrier to prove `FOR UPDATE` /
+  advisory-lock / TOCTOU paths under real contention, which one psql transaction
+  cannot express (built by S021; see its own README).
+
+## Running
+
+```bash
+# Everything, one pass/fail table (needs the local DB up, migrations applied):
+bash supabase/tests/run_all_tests.sh
+
+# A single .sql suite:
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
+  -f supabase/tests/s018_vendor_menu_templates.sql
+
+# Just the concurrency proofs:
+bash supabase/tests/s018_concurrency/run_all.sh
+```
+
+`run_all_tests.sh` gates on DB reachability first (**exit 2** = DB down, distinct
+from **exit 1** = a real test failure — R017-F2: a non-zero exit on an
+unreachable DB is a DB problem, not a code regression).
+
+## Suite → authoring session (provenance)
+
+> **The test-file number is a sequential FILE counter, NOT the session id.** They
+> line up 1:1 through `s014`, then **diverge from `s015` on** (sessions S015–S017
+> added to existing suites / migrations rather than minting a new suite file, so
+> the file counter ran ahead of the session numbers). And **`s018` is claimed by
+> two different artifacts.** Always resolve a suite by this table, not by its
+> filename number or its header comment (RS021-F3 / RS022-F4).
+
+| Test artifact | Kind | Authoring session |
+|---|---|---|
+| `s004_go_live_slice_verify.sql` | .sql | S004 |
+| `s005_rls_verification.sql` | .sql | S005 |
+| `s006_scanner_checkin.sql` | .sql | S006 |
+| `s007_payments_flutterwave.sql` | .sql | S007 |
+| `s008_discovery_tiers_geo.sql` | .sql | S008 |
+| `s009_payment_expiry_sweep.sql` | .sql | S009 |
+| `s010_rate_limiting.sql` | .sql | S010 |
+| `s011_vendor_marketplace_foundation.sql` | .sql | S011 |
+| `s012_offline_scanner_foundation.sql` | .sql | S012 |
+| `s013_offline_scanner_hardening.sql` | .sql | S013 |
+| `s014_discovery_feed_anon_caps.sql` | .sql | S014 |
+| `s015_commission_debt_ledger.sql` | .sql | **S018** |
+| `s016_vendor_credential_activation.sql` | .sql | **S019** |
+| `s017_vendor_organiser_setup.sql` | .sql | **S020** |
+| `s018_vendor_menu_templates.sql` | .sql | **S022** |
+| `s018_concurrency/` | bash | **S021** |
+
+`s018_vendor_menu_templates.sql` also carries the RS022-F1 snapshot-cap
+assertions (`[10]–[13]`, migration `20260708100002`).
+
+## Adding a suite
+
+The next free file number is **`s019`** (both `s018` slots are taken). Name it
+`s019_<slug>.sql`, add a header comment naming **your session id** (not just the
+file number), keep the `ON_ERROR_STOP` + `BEGIN…ROLLBACK` + enforcing-`[FAIL]`
+convention, add the row above, and confirm `run_all_tests.sh` picks it up (the
+`s0*.sql` glob is automatic).

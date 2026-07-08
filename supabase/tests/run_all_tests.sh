@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# =====================================================================
+# ZUKA — master DB test runner  (RS021-F1)
+# =====================================================================
+# Runs EVERY database test suite in one pass and prints one pass/fail table:
+#   1. the single-transaction .sql suites (s004..s018) via psql (each is
+#      `\set ON_ERROR_STOP on` + BEGIN..ROLLBACK, so a RAISE EXCEPTION aborts
+#      that suite non-zero and persists no data);
+#   2. the two-session bash concurrency suite (s018_concurrency/run_all.sh),
+#      which a single psql transaction cannot express.
+#
+# WHY THIS EXISTS (RS021-F1 / RS021-F3 / RS022-F4)
+#   Before this, the .sql suites and the bash concurrency suite were each run
+#   ad-hoc, with NO single path invoking both. A suite that no standing path
+#   runs silently rots — and the concurrency harness exists precisely to be
+#   reused before the next lock/money session (S025 order-fee accrual). This is
+#   the one command that runs the whole thing. Wire it into any pre-ship / CI.
+#   (Provenance + the s018 naming collision are documented in README.md.)
+#
+#   bash supabase/tests/run_all_tests.sh
+#
+# Requires the local DB up with all migrations applied. WSL2 watch-out: the
+# supabase CLI shim is broken here — psql-direct at 127.0.0.1:54322. Gated on
+# reachability FIRST (R017-F2: a non-zero exit on an UNREACHABLE db is a DB
+# problem, not a code regression — exit 2, distinct from a real failure's 1).
+# =====================================================================
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+PGHOST="${PGHOST:-127.0.0.1}"; PGPORT="${PGPORT:-54322}"
+PGUSER="${PGUSER:-postgres}"; export PGPASSWORD="${PGPASSWORD:-postgres}"
+PSQL=(psql -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -d postgres -v ON_ERROR_STOP=1)
+
+# --- DB reachability gate (R017-F2) ----------------------------------
+if ! "${PSQL[@]}" -tAc 'SELECT 1' >/dev/null 2>&1; then
+  echo "DB DOWN at ${PGHOST}:${PGPORT} — start it first" >&2
+  echo "  (WSL2: supabase start --ignore-health-check). An unreachable DB is a" >&2
+  echo "  DB problem, not a test regression — R017-F2." >&2
+  exit 2
+fi
+
+fails=0; rows=""
+
+# --- 1. single-transaction .sql suites (s004..s018) ------------------
+for f in $(ls "$HERE"/s0*.sql 2>/dev/null | sort); do
+  b=$(basename "$f")
+  if out=$("${PSQL[@]}" -f "$f" 2>&1); then
+    n=$(grep -ciE '\[pass\]' <<<"$out" || true)
+    rows+=$(printf '  %-46s %-9s %3s assertions\n' "$b" "PASS" "$n")$'\n'
+  else
+    fails=$((fails+1))
+    rows+=$(printf '  %-46s %-9s\n' "$b" "FAIL")$'\n'
+    echo "----- $b FAILED -----"
+    grep -iE '\[fail\]|ERROR|psql:.*:[0-9]+:' <<<"$out" | head -20
+    echo "---------------------"
+  fi
+done
+
+# --- 2. two-session bash concurrency suite ---------------------------
+cb="s018_concurrency/run_all.sh"
+if out=$(timeout 320 bash "$HERE/s018_concurrency/run_all.sh" 2>&1); then
+  n=$(grep -cE '^\s+S0.* PASS' <<<"$out" || true)
+  rows+=$(printf '  %-46s %-9s %3s proofs\n' "$cb" "PASS" "$n")$'\n'
+else
+  fails=$((fails+1))
+  rows+=$(printf '  %-46s %-9s\n' "$cb" "FAIL")$'\n'
+  echo "----- $cb FAILED -----"; tail -25 <<<"$out"; echo "----------------------"
+fi
+
+echo
+echo "===================== ZUKA test sweep ====================="
+printf '%s' "$rows"
+echo "==========================================================="
+if [[ $fails -eq 0 ]]; then
+  echo "ALL SUITES GREEN"
+  exit 0
+else
+  echo "$fails suite(s) FAILED"
+  exit 1
+fi

@@ -233,8 +233,8 @@ TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
 PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
 GatheringTierCreated · PaymentIntentExpired · PaymentIntentFailed ·
 ScannerSessionCreated · VendorCompanyLocked · VendorCompanyUnlocked ·
-VendorPresenceActivated · VendorPresenceBlocked · VendorTermsAccepted ·
-MenuTemplateSaved · MenuTemplateImported
+VendorPresenceActivated · VendorPresenceBlocked · VendorStatusChanged ·
+VendorTermsAccepted · MenuTemplateSaved · MenuTemplateImported
 ```
 
 ---
