@@ -13,9 +13,6 @@ const _startingSoonWindow = Duration(hours: 2);
 /// [_startingSoonWindow] so both live in one place (§1.6 client thresholds).
 const _tonightCutoff = Duration(days: 1, hours: 4);
 
-/// Turns the two real discovery RPCs into one [CityPulseSnapshot]. This is the
-/// only place that knows the RPC row shapes and the band-composition rules — the
-/// screen and widgets never see a raw row.
 // DEFERRED — post-review triage 2026-07-08 (do NOT re-open without the trigger).
 // Full rationale: docs/superpowers/specs/2026-07-08-discovery-architecture-triage-design.md
 //   1. Split this repo into FeedMapper/BandComposer/StateCalculator
@@ -31,6 +28,9 @@ const _tonightCutoff = Duration(days: 1, hours: 4);
 //      → trigger: controller gains pagination / filters / optimistic updates.
 //   5. Abstract fixed location behind a LocationService
 //      → trigger: the Nearby/Map screen + its geolocation ADR lands.
+/// Turns the two real discovery RPCs into one [CityPulseSnapshot]. This is the
+/// only place that knows the RPC row shapes and the band-composition rules — the
+/// screen and widgets never see a raw row.
 class DiscoveryRepository {
   DiscoveryRepository(this._rpc, this._supabase);
 
@@ -48,10 +48,11 @@ class DiscoveryRepository {
     // Both RPCs are anon-callable (zero-login) and already bounded server-side
     // (S014). They share no inputs, so fire them together — this halves the
     // network wait on the zero-login discovery path (a sacred MVP proof).
-    // Venue enrichment below still awaits both. Error semantics are unchanged:
-    // if either RPC throws, Future.wait surfaces it and it propagates to
-    // CityPulseController's offline path exactly as before (all-or-nothing is
-    // deliberate — a coherent offline state beats a half-populated feed).
+    // Venue enrichment below still awaits both. On failure the same
+    // ZukaRpcException propagates to CityPulseController's offline path;
+    // because Future.wait awaits both, a combined failure surfaces once both
+    // settle (bounded by the 10s per-call timeout). All-or-nothing is
+    // deliberate — a coherent offline state beats a half-populated feed.
     final results = await Future.wait([
       _rpc.call(
         'discovery_feed_nearby',
