@@ -100,6 +100,8 @@ class _CannedRpc extends ZukaRpcClient {
 
   @override
   Future<dynamic> call(String fn,
-          {Map<String, dynamic>? params, bool allowCache = false}) async =>
+          {Map<String, dynamic>? params,
+          bool allowCache = false,
+          Duration? timeout}) async =>
       byFn[fn] ?? const [];
 }
