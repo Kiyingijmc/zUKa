@@ -526,10 +526,90 @@ EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE '[PASS][9b] anon cannot EXECUTE import_menu_template';
 END $$;
 
+-- =========================================================================
+-- [10-13] RS022-F1 size caps — the snapshot vendor_feed() reads must stay a
+--   cheap attendee-hot-path blob (Africa-first). Storage-layer CHECK bounds
+--   (20260708100002): items <= 200, item name <= 120, category <= 60,
+--   price <= 100,000,000. (S023 pre-work.)
+-- =========================================================================
+
+-- [10] a 201-item menu SAVES (no per-row bound) but cannot be IMPORTED — the
+--      vendor_event_menu items-count CHECK is the hot-path bound.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0018';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_big JSONB; v_tid UUID;
+BEGIN
+    SELECT jsonb_agg(jsonb_build_object('name', 'Item ' || g, 'price_ugx', 1000))
+      INTO v_big FROM generate_series(1, 201) g;
+    SELECT template_id INTO v_tid
+      FROM public.save_menu_template(
+        current_setting('s018.company_alpha')::uuid, 'Oversize Menu S018', v_big);
+    BEGIN
+        PERFORM public.import_menu_template(
+            v_tid, '61800000-0000-0000-0000-000000000001',
+            current_setting('s018.team_alpha')::uuid);
+        RAISE EXCEPTION '[FAIL][10] a 201-item snapshot imported (RS022-F1 not closed)';
+    EXCEPTION WHEN check_violation THEN
+        RAISE NOTICE '[PASS][10] 201-item import rejected by vendor_event_menu_items_count_chk (snapshot capped at 200)';
+    END;
+END $$;
+
+-- [11] exactly 200 imports cleanly (ceiling, not off-by-one).
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0018';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_items JSONB; v_tid UUID; v_emid UUID; v_n INT;
+BEGIN
+    SELECT jsonb_agg(jsonb_build_object('name', 'Item ' || g, 'price_ugx', 1000))
+      INTO v_items FROM generate_series(1, 200) g;
+    SELECT template_id INTO v_tid
+      FROM public.save_menu_template(
+        current_setting('s018.company_alpha')::uuid, 'Exactly200 Menu S018', v_items);
+    v_emid := public.import_menu_template(
+        v_tid, '61800000-0000-0000-0000-000000000001',
+        current_setting('s018.team_alpha')::uuid);
+    SELECT jsonb_array_length(items) INTO v_n FROM public.vendor_event_menu WHERE id = v_emid;
+    IF v_n <> 200 THEN
+        RAISE EXCEPTION '[FAIL][11] 200-item snapshot has % items (want 200)', v_n;
+    END IF;
+    RAISE NOTICE '[PASS][11] 200-item menu imports cleanly (boundary ok)';
+END $$;
+
+-- [12] over-length item name rejected at save.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0018';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+    PERFORM public.save_menu_template(
+        current_setting('s018.company_alpha')::uuid, 'Longname Menu S018',
+        jsonb_build_array(jsonb_build_object('name', repeat('x', 121), 'price_ugx', 1000)));
+    RAISE EXCEPTION '[FAIL][12] a 121-char item name was accepted';
+EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE '[PASS][12] over-length item name rejected (vendor_menu_item_name_len_chk)';
+END $$;
+
+-- [13] display price above the sanity ceiling rejected.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0018';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+    PERFORM public.save_menu_template(
+        current_setting('s018.company_alpha')::uuid, 'Overpriced Menu S018',
+        jsonb_build_array(jsonb_build_object('name', 'Gold Skewer', 'price_ugx', 100000001)));
+    RAISE EXCEPTION '[FAIL][13] a price above the ceiling was accepted';
+EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE '[PASS][13] over-ceiling price rejected (vendor_menu_item_price_ceiling_chk)';
+END $$;
+
 RESET ROLE;
 DO $$
 BEGIN
-    RAISE NOTICE '[S018] all assertions passed — durable vendor menu library (save/version/import + RLS) verified';
+    RAISE NOTICE '[S018] all assertions passed — durable vendor menu library (save/version/import + RLS + RS022-F1 size caps) verified';
 END $$;
 
 -- =====================================================================
