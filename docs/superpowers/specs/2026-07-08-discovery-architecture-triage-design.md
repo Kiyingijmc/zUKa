@@ -1,7 +1,7 @@
 # Design & Triage — Discovery architecture review → cheap-wins triage
 
 > **Date:** 2026-07-08 · **Type:** Brainstorm output (triage decision + change spec)
-> **Status:** Triage approved (founder, this session). Cheap-wins **not yet built**.
+> **Status:** Triage approved + cheap-wins SHIPPED (2026-07-08). Deferred rows 4–8 recorded in-code (see discovery_repository.dart DEFERRED block).
 > **Authority:** Subordinate to SOUL.md + ZukaBibleV4. This spec proposes; it does
 > **not** amend the Bible. No new dependency and no stack change is introduced, so
 > no ADR is required — see §6.

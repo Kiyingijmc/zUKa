@@ -120,6 +120,27 @@ void main() {
     final allIds = [for (final b in snap.bands) ...b.items.map((i) => i.id)];
     expect(allIds.where((id) => id == 'E').length, 1);
   });
+
+  test('an item rejected by Starting Soon is not consumed — Tonight still gets it',
+      () async {
+    // One feed-only gathering, +6h from now (01:00 next day): outside the 2h
+    // Starting Soon window, inside the Tonight cutoff. If the Starting Soon
+    // `take` wrongly marked it `placed` on rejection, Tonight would be empty.
+    final canned = {
+      'discovery_feed_nearby': <Map<String, dynamic>>[],
+      'discovery_feed': [feed('T', 'PUBLISHED', const Duration(hours: 6))],
+    };
+
+    final repo = DiscoveryRepository(
+      _CannedRpc(canned),
+      SupabaseClient('http://localhost', 'k'),
+    );
+    final snap = await repo.loadCityPulse(lat: 0, lng: 0, nowOverride: now);
+
+    expect(snap.bands.map((b) => b.title), ['Tonight']);
+    expect(snap.bands.single.items.single.id, 'T');
+    expect(snap.totalCount, 1);
+  });
 }
 
 class _CannedRpc extends ZukaRpcClient {

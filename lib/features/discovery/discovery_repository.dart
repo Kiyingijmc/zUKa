@@ -11,6 +11,26 @@ import 'models.dart';
 /// Tonight is a client presentation choice, tuned against real Kampala density.
 const _startingSoonWindow = Duration(hours: 2);
 
+/// "Tonight" = later today, extending to a 4am next-day cutoff (Kampala
+/// nightlife runs past midnight). Tunable client threshold, kept here beside
+/// [_startingSoonWindow] so both live in one place (§1.6 client thresholds).
+const _tonightCutoff = Duration(days: 1, hours: 4);
+
+// DEFERRED — post-review triage 2026-07-08 (do NOT re-open without the trigger).
+// Full rationale: docs/superpowers/specs/2026-07-08-discovery-architecture-triage-design.md
+//   1. Split this repo into FeedMapper/BandComposer/StateCalculator
+//      → trigger: a 2nd feed surface (Nearby/Map, organiser tools) reuses
+//        band composition or state derivation. (deriveGatheringState is already
+//        static+pure — extract it first when the trigger fires.)
+//   2. Introduce row DTOs (NearbyRow/FeedRow → FeedItem)
+//      → trigger: backend field names churn, or a 2nd consumer needs the rows.
+//        (_toItem is already the single chokepoint that touches raw rows.)
+//   3. Move client thresholds to server/app config
+//      → trigger: you want to tune density without shipping an app update.
+//   4. Immutable controller state class (in discovery_providers.dart)
+//      → trigger: controller gains pagination / filters / optimistic updates.
+//   5. Abstract fixed location behind a LocationService
+//      → trigger: the Nearby/Map screen + its geolocation ADR lands.
 /// Turns the two real discovery RPCs into one [CityPulseSnapshot]. This is the
 /// only place that knows the RPC row shapes and the band-composition rules — the
 /// screen and widgets never see a raw row.
@@ -29,15 +49,25 @@ class DiscoveryRepository {
     final now = nowOverride ?? DateTime.now();
 
     // Both RPCs are anon-callable (zero-login) and already bounded server-side
-    // (S014). We only call them; we never modify them.
-    final nearbyRaw = await _rpc.call(
-      'discovery_feed_nearby',
-      params: {'p_lat': lat, 'p_lng': lng, 'p_limit_n': limit},
-    ) as List<dynamic>;
-    final feedRaw = await _rpc.call(
-      'discovery_feed',
-      params: {'p_limit_n': limit, 'p_offset_n': 0},
-    ) as List<dynamic>;
+    // (S014). They share no inputs, so fire them together — this halves the
+    // network wait on the zero-login discovery path (a sacred MVP proof).
+    // Venue enrichment below still awaits both. On failure the same
+    // ZukaRpcException propagates to CityPulseController's offline path;
+    // because Future.wait awaits both, a combined failure surfaces once both
+    // settle (bounded by the 10s per-call timeout). All-or-nothing is
+    // deliberate — a coherent offline state beats a half-populated feed.
+    final results = await Future.wait([
+      _rpc.call(
+        'discovery_feed_nearby',
+        params: {'p_lat': lat, 'p_lng': lng, 'p_limit_n': limit},
+      ),
+      _rpc.call(
+        'discovery_feed',
+        params: {'p_limit_n': limit, 'p_offset_n': 0},
+      ),
+    ]);
+    final nearbyRaw = results[0] as List<dynamic>;
+    final feedRaw = results[1] as List<dynamic>;
 
     final nearby = nearbyRaw.cast<Map<String, dynamic>>();
     final feed = feedRaw.cast<Map<String, dynamic>>();
@@ -82,6 +112,10 @@ class DiscoveryRepository {
       if (items.isNotEmpty) bands.add(Band(id: id, title: title, layout: layout, items: items));
     }
 
+    // Band priority (§1.6), highest first — the ONE place this order is stated:
+    //   Live Now · Starting Soon · Nearby · Tonight · Digital · Signal(floor).
+    // Order is enforced by the sequence of addBand calls below; dedup means an
+    // item lands in its highest-priority band only.
     // 1 · Live Now (coral rail). Sourced from nearby's live_now section AND any
     // feed item that is LIVE (status='LIVE') but fell outside nearby's sections
     // (RF001-F2) — a live gathering present in the city-wide feed but beyond the
@@ -219,9 +253,7 @@ class DiscoveryRepository {
   /// midnight). Tunable client threshold.
   static bool _isTonight(DateTime startsLocal, DateTime now) {
     if (startsLocal.isBefore(now)) return false;
-    final cutoff = DateTime(now.year, now.month, now.day).add(
-      const Duration(days: 1, hours: 4),
-    );
+    final cutoff = DateTime(now.year, now.month, now.day).add(_tonightCutoff);
     return startsLocal.isBefore(cutoff);
   }
 

@@ -96,5 +96,57 @@ void main() {
         GatheringState.scheduled,
       );
     });
+
+    test('status LIVE short-circuits even a far-future start', () {
+      // Existing rule (repo line ~198): status=="LIVE" forces live before any
+      // temporal check. Pin it so the short-circuit can't silently regress.
+      expect(
+        DiscoveryRepository.deriveGatheringState(
+            'LIVE', now.add(const Duration(days: 5)), false, now),
+        GatheringState.live,
+      );
+    });
+
+    test('isLive flag short-circuits regardless of status/start', () {
+      expect(
+        DiscoveryRepository.deriveGatheringState(
+            'PUBLISHED', now.add(const Duration(days: 5)), true, now),
+        GatheringState.live,
+      );
+    });
+
+    test('a null start is scheduled, never live/soon/tonight', () {
+      expect(
+        DiscoveryRepository.deriveGatheringState('PUBLISHED', null, false, now),
+        GatheringState.scheduled,
+      );
+    });
+
+    test('later-today (past the 2h window, before 4am cutoff) is Tonight', () {
+      // now is 19:00; +4h = 23:00 same day → outside Starting Soon, inside Tonight.
+      expect(
+        DiscoveryRepository.deriveGatheringState(
+            'PUBLISHED', now.add(const Duration(hours: 4)), false, now),
+        GatheringState.tonight,
+      );
+    });
+
+    test('after midnight but before the 4am cutoff is still Tonight', () {
+      // 01:00 the next day — the across-midnight case nightlife depends on.
+      expect(
+        DiscoveryRepository.deriveGatheringState(
+            'PUBLISHED', DateTime(2026, 7, 7, 1, 0), false, now),
+        GatheringState.tonight,
+      );
+    });
+
+    test('past the 4am cutoff falls back to scheduled', () {
+      // 05:00 the next day — beyond Tonight's cutoff → scheduled.
+      expect(
+        DiscoveryRepository.deriveGatheringState(
+            'PUBLISHED', DateTime(2026, 7, 7, 5, 0), false, now),
+        GatheringState.scheduled,
+      );
+    });
   });
 }
