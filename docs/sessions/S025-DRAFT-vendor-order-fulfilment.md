@@ -84,7 +84,7 @@ solo founder). Before anything else, load and obey, in this order:
    the new `FULFILMENT` capability extends (Entry/Vendor/Security → +Fulfilment).
 6. `docs/concepts/CONCEPT_Smart_Bucket_Reconciliation.md` — the order token lives in
    the buyer's Smart Bucket alongside their entry ticket; do not build a new store.
-7. `docs/session-reviews/S018_review.md` (R018) — **R018-F1** (the PSP-amount assert
+7. `docs/session-reviews/RS018.md` (R018) — **R018-F1** (the PSP-amount assert
    for `settle_commission_debt()`) resurfaces here in a *sharpened* form: because
    Zuka is blind to the money, the fee accrual keys off the **in-app listed order
    value**, not any confirmed PSP amount — state clearly how `COLLECTED` writes an

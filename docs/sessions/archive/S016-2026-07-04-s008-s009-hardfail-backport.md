@@ -315,7 +315,7 @@ source-of-truth + an independent live re-run (R016 reran all suites against PG 1
 proved the teeth, and confirmed only the two test files changed). The anti-vacuous proof
 (deliberate break → exit 3 → revert) is the substance.
 
-**Review:** R016 (`docs/session-reviews/S016_review.md`) — CONCERNS at review time
+**Review:** R016 (`docs/session-reviews/RS016.md`) — CONCERNS at review time
 (the session was UNFINALIZED: PLANNED/uncommitted/no `_INDEX` row; F1 HIGH). **This
 record closes F1.** The back-port itself was PASS.
 

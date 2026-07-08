@@ -42,7 +42,7 @@ drl_impact:    "none"              # a presence record + a boolean-gated branch;
 
 Loaded SOUL.md (red lines 4/5/6: non-aggregator, zero-login discovery sacred,
 Africa-first no-added-latency), CLAUDE.md, Bible Vol 14 Ch6/7/15 + Vol 10 Ch11,
-`DESIGN_Vendor_Marketplace.md` §1/§2/§5/§7, `S018_review.md` (R018), `_INDEX.md`.
+`DESIGN_Vendor_Marketplace.md` §1/§2/§5/§7, `RS018.md` (R018), `_INDEX.md`.
 ZUKA is Human Participation Infrastructure — Kampala's zero-login discovery +
 3-tap ticketing MVP, dormant continent-scale architecture underneath.
 

@@ -34,7 +34,7 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
    **Ch 8** (Offline Capability / Scanner Pro). Do not work from memory of them.
 4. `docs/architecture/ADR-023.md` — the **frozen** SHA-256 offline hashing
    contract. This session MUST NOT break it (see §3).
-5. `docs/session-reviews/S012_review.md` — the review that scoped this session.
+5. `docs/session-reviews/RS012.md` — the review that scoped this session.
    Findings F1/F2/F3 and waivers W-S012-1/-2/-3 are your work list.
 
 Confirm in one line that you've loaded these and state ZUKA's identity in your

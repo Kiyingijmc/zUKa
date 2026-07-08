@@ -59,7 +59,7 @@ Uganda; solo founder). Load and obey, in order:
    Supabase-native testing approach; the eight scale technologies are
    migration-only. A **new Postgres contrib extension is a stack change** —
    see §3 plan-gate before enabling one.
-4. `docs/session-reviews/S018_review.md` — **R018-F2** (the concurrency-proof
+4. `docs/session-reviews/RS018.md` — **R018-F2** (the concurrency-proof
    gap, most precisely stated) and lens H ("build the two-session harness").
 5. `docs/sessions/_INDEX.md` — the backlog carries the exact deferrals this
    session must convert from static-inferred to contention-proven (S009/S010/

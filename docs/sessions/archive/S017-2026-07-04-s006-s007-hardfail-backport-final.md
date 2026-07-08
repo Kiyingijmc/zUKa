@@ -336,7 +336,7 @@ Then stop. Do not begin the next task in this session.
       literal/comparison/expected-value change; non-vacuous vs live counts; the
       s007 money-path `[11]` ADR-015 invariant and s006 `[9]/[10]` non-exposure
       spot-checked; teeth consistent with 0-residual-sink state). Same precedent
-      R016 set for S016. → `docs/session-reviews/S017_review.md` (Results Audit).
+      R016 set for S016. → `docs/session-reviews/RS017.md` (Results Audit).
 - [x] **Tests enforce, not narrate** — both suites `RAISE EXCEPTION` on regression,
       proven non-zero-exit. Chain-wide NOTICE-only back-port debt **fully retired** —
       no residual remains after S017.
@@ -365,7 +365,7 @@ Next:       SESSION S018 — "vendor-credential-activation" (Vendor Session B) �
             open docs/sessions/NEXT.md. The test-hardening arc (S015/S016/S017) is
             complete; the pivot is to PRODUCT.
 Audit:      docs/sessions/_INDEX.md updated (S017 build row + R017 ledger row);
-            R017 review filed (docs/session-reviews/S017_review.md) — PASS.
+            R017 review filed (docs/session-reviews/RS017.md) — PASS.
 Watch-outs: zuka-tester gate founder-waived (R017 results audit stood in). NOTICE-only
             debt is now fully retired chain-wide — no further back-port session needed.
             S018 (Vendor B) re-touches check_in_ticket() — the S013-F0 per-RPC PIN

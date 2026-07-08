@@ -72,7 +72,7 @@ Uganda; solo founder). Before anything else, load and obey, in this order:
    `vendor_terms_acceptance` schema shapes) and **§7 SESSION D** (this
    session's exact deliverables, confirmed independent of B/C — could have
    run in parallel, did not, and that's fine).
-5. `docs/session-reviews/S018_review.md` (R018) — **R018-F1** (MED, explicitly
+5. `docs/session-reviews/RS018.md` (R018) — **R018-F1** (MED, explicitly
    addressed to Session D): `settle_commission_debt()` takes no payment
    reference or amount; before any Flutterwave webhook calls it, the webhook
    must assert the confirmed PSP amount ≥ outstanding, or the RPC needs a
