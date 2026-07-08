@@ -88,6 +88,10 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
   /// Loop-close: go back to City Pulse and force a fresh feed fetch so the
   /// organiser sees THEIR gathering LIVE immediately (sacred proof #1, ≤60s).
   void _closeLoop() {
+    // Idempotent: either the 1.6s auto-route timer OR the user's "See it live"
+    // tap can call this; cancel the timer so a tap can't leave it to re-fire
+    // (RF002-F4). Belt-and-suspenders over dispose()'s cancel.
+    _liveTimer?.cancel();
     if (!mounted) return;
     ref.read(cityPulseControllerProvider.notifier).refresh();
     ref.read(goLiveControllerProvider.notifier).reset();

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/rpc/zuka_rpc_client.dart';
+
 /// The minimal organiser identity surface (A-minimal, founder-confirmed F002):
 /// native Supabase Auth **sign-IN only**. No sign-up, no password reset, no
 /// Person provisioning — those need a migration + zuka-security and are the
@@ -48,6 +50,10 @@ class AuthRepository {
           ? 'That email and password don’t match.'
           : 'Couldn’t sign you in — try again.';
       throw AuthFailure(msg, isNetwork: false);
+    } on PostgrestException {
+      // Auth succeeded but resolving the linked Person failed (RLS / 5xx on the
+      // person read) — map it, never let the raw provider text escape (RF002-F1).
+      throw const AuthFailure('Couldn’t sign you in — try again.');
     } on SocketException {
       throw const AuthFailure(
         'You’re offline — reconnect to sign in.',
@@ -62,22 +68,32 @@ class AuthRepository {
   }
 
   /// Resolve the caller's own `person.id` for the current session (used on
-  /// cold-start when supabase_flutter restored a persisted session).
+  /// cold-start when supabase_flutter restored a persisted session). Any failure
+  /// (timeout, offline, RLS/5xx) degrades to null so the host gate falls back to
+  /// the sign-in screen rather than hanging its loader forever (RF002-F1).
   Future<String?> resolveCurrentPersonId() async {
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return null;
-    return _resolvePersonId(uid);
+    try {
+      return await _resolvePersonId(uid);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> signOut() => _supabase.auth.signOut();
 
-  /// `person_select_own` RLS returns exactly the caller's own row.
+  /// `person_select_own` RLS returns exactly the caller's own row. Bounded by the
+  /// same 10s ceiling as the RPC wrapper (RF002-F1) so a reachable-but-wedged
+  /// gateway can never hang sign-in or cold-start on this identity-path read — the
+  /// timeout throws `TimeoutException`, which `signIn` maps to an offline failure.
   Future<String?> _resolvePersonId(String uid) async {
     final row = await _supabase
         .from('person')
         .select('id')
         .eq('auth_user_id', uid)
-        .maybeSingle();
+        .maybeSingle()
+        .timeout(ZukaRpcClient.kDefaultRpcTimeout);
     return row?['id'] as String?;
   }
 }

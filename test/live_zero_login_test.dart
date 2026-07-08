@@ -4,7 +4,7 @@
 // real local Supabase ANONYMOUSLY — no auth, no session — through the actual
 // DiscoveryRepository + ZukaRpcClient, and asserts the real feed comes back.
 // This is proof #2's data half; the render half is the golden PNG in
-// city_pulse_render_test.dart.
+// integration_test/city_pulse_shot_test.dart + city_pulse_live_shot_test.dart.
 //
 // SKIPPED unless env is injected. Run with:
 //   flutter test test/live_zero_login_test.dart \

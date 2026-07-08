@@ -92,6 +92,34 @@ void main() {
     expect(snap.totalCount, 4);
     expect(snap.liveCount, 1);
   });
+
+  test('a LIVE gathering present only in discovery_feed folds into Live Now '
+      '(RF001-F2 — never placed in no band)', () async {
+    final canned = {
+      'discovery_feed_nearby': [
+        nearby('A', 'live_now',
+            isLive: true, status: 'LIVE', starts: const Duration(minutes: -30)),
+      ],
+      'discovery_feed': [
+        feed('A', 'LIVE', const Duration(minutes: -30)), // dup of nearby A
+        feed('E', 'LIVE', const Duration(minutes: -20)), // LIVE, feed-only, beyond nearby
+      ],
+    };
+
+    final repo = DiscoveryRepository(
+      _CannedRpc(canned),
+      SupabaseClient('http://localhost', 'k'),
+    );
+    final snap = await repo.loadCityPulse(lat: 0, lng: 0, nowOverride: now);
+
+    final live = snap.bands.firstWhere((b) => b.title == 'Live Now');
+    expect(live.items.map((i) => i.id).toSet(), {'A', 'E'},
+        reason: 'a feed-only LIVE gathering must fold into Live Now, not vanish');
+    expect(snap.liveCount, 2);
+    // E appears exactly once, and only in Live Now.
+    final allIds = [for (final b in snap.bands) ...b.items.map((i) => i.id)];
+    expect(allIds.where((id) => id == 'E').length, 1);
+  });
 }
 
 class _CannedRpc extends ZukaRpcClient {

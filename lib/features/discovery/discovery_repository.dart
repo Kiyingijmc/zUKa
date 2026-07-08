@@ -82,8 +82,17 @@ class DiscoveryRepository {
       if (items.isNotEmpty) bands.add(Band(id: id, title: title, layout: layout, items: items));
     }
 
-    // 1 · Live Now (coral rail).
-    final liveNow = take(nearby, section: 'live_now', nearbyShape: true);
+    // 1 · Live Now (coral rail). Sourced from nearby's live_now section AND any
+    // feed item that is LIVE (status='LIVE') but fell outside nearby's sections
+    // (RF001-F2) — a live gathering present in the city-wide feed but beyond the
+    // nearby cap/radius must never be placed in no band. Nearby items are taken
+    // first so a gathering in both is deduped into its nearby (distance-bearing)
+    // shape.
+    final liveNow = [
+      ...take(nearby, section: 'live_now', nearbyShape: true),
+      ...take(feed,
+          nearbyShape: false, where: (i) => i.state == GatheringState.live),
+    ];
     addBand('live_now', 'Live Now', BandLayout.rail, liveNow);
 
     // 2 · Starting Soon (time-bucketed from discovery_feed).
