@@ -8,6 +8,11 @@ import 'models.dart';
 /// Tonight is a client presentation choice, tuned against real Kampala density.
 const _startingSoonWindow = Duration(hours: 2);
 
+/// "Tonight" = later today, extending to a 4am next-day cutoff (Kampala
+/// nightlife runs past midnight). Tunable client threshold, kept here beside
+/// [_startingSoonWindow] so both live in one place (§1.6 client thresholds).
+const _tonightCutoff = Duration(days: 1, hours: 4);
+
 /// Turns the two real discovery RPCs into one [CityPulseSnapshot]. This is the
 /// only place that knows the RPC row shapes and the band-composition rules — the
 /// screen and widgets never see a raw row.
@@ -88,6 +93,10 @@ class DiscoveryRepository {
       if (items.isNotEmpty) bands.add(Band(id: id, title: title, layout: layout, items: items));
     }
 
+    // Band priority (§1.6), highest first — the ONE place this order is stated:
+    //   Live Now · Starting Soon · Nearby · Tonight · Digital · Signal(floor).
+    // Order is enforced by the sequence of addBand calls below; dedup means an
+    // item lands in its highest-priority band only.
     // 1 · Live Now (coral rail).
     final liveNow = take(nearby, section: 'live_now', nearbyShape: true);
     addBand('live_now', 'Live Now', BandLayout.rail, liveNow);
@@ -196,9 +205,7 @@ class DiscoveryRepository {
   /// midnight). Tunable client threshold.
   static bool _isTonight(DateTime startsLocal, DateTime now) {
     if (startsLocal.isBefore(now)) return false;
-    final cutoff = DateTime(now.year, now.month, now.day).add(
-      const Duration(days: 1, hours: 4),
-    );
+    final cutoff = DateTime(now.year, now.month, now.day).add(_tonightCutoff);
     return startsLocal.isBefore(cutoff);
   }
 
