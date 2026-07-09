@@ -143,6 +143,90 @@ not new MVP build. The vocabulary fix is the immediate deliverable.
 
 ---
 
+## 8. Reveal-discipline hardening — rotation cadence, QR-optional, presence
+
+> **Status:** Proposed (hardens §4 constraints). **Provenance:** ZUKA Scanner Pro /
+> Smart Bucket hardening brainstorm, 2026-07-09, with a `zuka-security` design audit
+> (designated `smart_bucket_qr` agent) the same session. Evidence:
+> `20260703100000_qr_token_rotation.sql:145-150, 282-288`,
+> `20260705110001_fn_check_in_ticket_vendor_branch.sql:187-209`, Vol 10/11
+> (Memory-OS / Trust seed), Vol 14 Ch 4. Subordinate to ZukaBibleV4; a proposal —
+> graduates via `zuka-reality-checker` + ADR. The server-side enforcement this
+> reveal discipline assumes lives in [[project]] Scanner Pro §11 (the resolver
+> boundary + non-destructive-oracle rules).
+
+### (a) Constant-cadence rotation — no client-observable trust-state channel
+
+A rotation cadence that **adapts to risk** and is signalled by a client-rendered
+freshness cue would leak trust state out the presentation layer, past RLS — a
+direct violation of the **trust-state non-exposure invariant** (raw trust dimensions
+readable by no client role). A flagged bucket rotating faster *is* a visible risk
+score, readable by the holder **and by the scanner**.
+
+**Constraint (walkaround):** rotation cadence is **constant / state-change-only,
+identical for every bucket regardless of risk** — this is exactly today's build
+(`qr_token_rotation.sql:145-150, 282-288`; no risk-modulated cadence exists in the
+schema). A risk engine (DRL-gated, dormant at MVP) may act **only** on invisible
+server-side / human-in-the-loop levers per **ADR-014** — flag for human review,
+silent server-side decline, step-up re-auth — and **never** modulates any
+client-rendered artifact. The freshness animation is **cosmetic, constant-rate,
+decoupled** from real rotation timing. This **supersedes §4's earlier "manual
+refresh"**: users cannot manually rotate, and no countdown / next-rotation time is
+displayed.
+
+Three residuals to pre-close when the risk engine eventually wakes:
+1. **Timing** — a silent server-side decline must return within the **same latency
+   envelope** as an accept (≤400ms, Vol 14), or response time is the trust signal.
+2. **Step-up visibility** — a re-auth challenge is observable to a counterparty
+   watching the holder's screen; it must be **indistinguishable from routine random
+   sampling** and never state *why*.
+3. **Error codes** — a risk decline must **fold into an existing generic outcome**,
+   never a new SQLSTATE that means "declined for risk."
+
+### (b) Interval rotation is Phase-3, online-only — not MVP
+
+Interval / TOTP rotation fights offline-first: a pre-downloaded offline manifest
+cannot validate a token it has never seen, and "offline ⇒ rotation off" is a
+**network-jam downgrade attack** (jam the gate → strip the defence → replay a
+screenshot). Its only unique win over *state-change rotation + single-use check-in*
+is defeating a **time-shifted, pre-shared** screenshot — a narrow slice. **MVP keeps
+state-change rotation only** (built, offline-safe). True interval rotation → **Phase
+3, online-lane only, explicitly documented as never degrading the offline door.**
+
+### (c) "QR optional" splits by STAKES — and presence is value-bearing
+
+Ambient / proximity access (authenticated device, location, workflow) is allowed
+**only for zero/low-stakes, non-value-bearing** contexts — the holder re-opening
+*their own* credential on *their own* authenticated session, discovery. **Value-bearing
+actions always require the signed credential presented to an authenticated scanner;
+location / proximity is never sufficient auth for a value action** (GPS spoofs
+trivially).
+
+**Value-bearing =** any action that (1) transfers economic value, (2) consumes a
+one-time / finite entitlement, (3) grants physical admission, or (4) **writes a
+Crown-Jewel ledger — Participation, Payment, Trust, or the Event Store.**
+
+**Sharp carve-out — "presence" is value-bearing, not low-stakes.** A scan emits
+`AttendanceSeedRecord` (`fn_check_in_ticket_vendor_branch.sql:187-209`), the
+Memory-OS / Trust seed (Vol 10/11). If proximity-based presence emitted that seed,
+**location would become sufficient to write the Participation Ledger and feed the
+Trust Graph** — the one corruption that cannot be rebuilt. So proximity "presence"
+in the low-stakes bucket is **cosmetic-only** (the holder sees their own "you're
+here"); it **must never** emit `AttendanceSeedRecord` or any participation/trust
+seed. Only a **scanned signed credential on an authenticated scanner** writes the
+seed.
+
+### (d) Item-scope discipline (reaffirms §6 Phase 1)
+
+The MVP bucket holds **entry rights only**. A "settlement right" is a **proof/claim
+token, never a money instrument** (vendor money stays vendor-direct, NPS-Act posture
+— §7). **Identity proofs** are deferred (DPPA sensitive-data; when built, a
+verifiable-claim *reference*, never raw ID bytes), and **passwords are not a bucket
+item at all** — dropped entirely (pure blast-radius, zero MVP value). These belong to
+the dormant "universal wallet" extension, gated by the feature that needs each.
+
+---
+
 > **Smart Bucket Reconciliation — Concept (Tier 2)**
 > One term, one definition: the V4 entry mechanic. V7's "operational container"
 > is the SAME bucket, extended over time — never a rival. Vocabulary locked,

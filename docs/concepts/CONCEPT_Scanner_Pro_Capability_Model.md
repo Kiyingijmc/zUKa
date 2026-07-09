@@ -280,6 +280,109 @@ default-deny**, every grant/expiry/revoke an **append-only event** (ADR-015), an
 
 ---
 
+## 11. The enforcement boundary — where authorization must live (MVP), and the non-destructive oracle
+
+> **Status:** Proposed (hardens §3 + §5 into a buildable MVP boundary).
+> **Provenance:** ZUKA Scanner Pro / Smart Bucket hardening brainstorm, 2026-07-09,
+> with a `zuka-security` design audit (designated `smart_bucket_qr` agent) run the
+> same session. Evidence: `20260630170000_scanner_session.sql:36-44`,
+> `20260705110001_fn_check_in_ticket_vendor_branch.sql:139-145, 187-209, 299-302`,
+> `20260703100000_qr_token_rotation.sql`, S013 throttle
+> (`20260704100000_pin_throttle_primitive.sql`). Subordinate to ZukaBibleV4;
+> a proposal — graduates via `zuka-reality-checker` + ADR.
+
+The whole "minimum-disclosure, context-isolated scanner" claim rests on ONE
+property: a scanner can only ask the bucket the questions its **server-verified
+context** authorizes. That property is **not built today** — it is a design goal,
+not a current fact:
+
+- `scanner_session` carries **no scope columns** — only `gathering_id` +
+  `operator_person_id` + `pin_hash` (+ optional `expires_at`). No `gate_id`, zone,
+  time-of-day, or capability/kind scope (`scanner_session.sql:36-44`).
+- `check_in_ticket` filters auth on `gathering_id` **only**; `ticket_type` is read
+  *after* auth purely to branch behaviour, **never to gate authority**
+  (`fn_check_in_ticket_vendor_branch.sql:139-145`). So today any valid gathering PIN
+  redeems **any** `ticket_type` at that gathering — standard, VIP, staff, vendor
+  alike. "A food-vendor scanner can't inspect a VIP pass" is currently vacuous.
+
+**MVP fix — the boundary in one place.** Add a **server-set scope** to
+`scanner_session` (`authorized_kinds text[]` at MVP; `gate_id` / zone / time-window
+later) and make the resolver filter the credential lookup **in the WHERE clause**,
+default-deny:
+
+```
+... WHERE t.gathering_id = <session.gathering_id>
+      AND t.ticket_type = ANY(<session.authorized_kinds>)   -- server-set, never a client arg
+```
+
+Authorization keys on the **server-verified session row**, never on a client-passed
+"which credential-kind am I asking about" argument, and never in the APK. If the
+kind is a trusted function argument, a modified APK enumerates by iterating it and
+the boundary collapses. (Identity comes from the session, not `current_user` —
+known-trap #2; the resolver's REVOKE-EXECUTE hygiene is runtime-verified, see
+[[project_supabase_auto_grant]].)
+
+**The non-destructive oracle — the trap a read-style resolver introduces.** Today's
+scanner is enumeration-resistant *because the scan is destructive*: it burns the
+token (`qr_token = NULL`) and is guarded by the CHECKED_IN status check. A
+minimum-disclosure resolver that answers *"is this the credential I need?"* **before**
+redeeming is a **pollable oracle** — a modified APK can ask the kind of every token
+it holds without consuming anything. Any read resolver MUST therefore:
+
+1. **Throttle per session** on the S013 primitive — or it is a free enumeration
+   surface.
+2. **Return one bit, never the taxonomy** — *admit-here / not-for-you*. An
+   out-of-context kind returns an **indistinguishable "NO,"** never "wrong kind."
+3. **Kind-scope in the WHERE clause** off the server-set session scope (above).
+
+**Minimum-disclosure nit (LOW, cheap fix).** The gate scanner is currently handed
+the vendor's **exact outstanding UGX balance** (`fn_check_in_ticket_vendor_branch.sql:299-302`).
+The gate needs the *fact* of a lock, not the *amount* — return a boolean/lock-reason
+to the scanner and surface the figure only on the vendor's authenticated console
+(the `VendorPresenceBlocked` event may retain it server-side).
+
+**The `authorized_kinds` scope model (MVP shape).** At MVP the "kinds" a session may
+resolve are a subset of `ticket_type` ∈ {standard, group, table, vip, streaming,
+comp, staff, vendor}. Concrete rules:
+
+1. **`NULL` = unscoped (all kinds); a non-null array = a restricted subset.**
+   Backward-compatible (every existing session is NULL → behaves as today). A
+   general gate uses NULL/all; a *specialized* scanner is explicit — food-pickup =
+   `{vendor}`, VIP desk = `{vip}`, staff entrance = `{staff}`. That is where "a
+   food-vendor scanner can't redeem a VIP pass" becomes true by construction. **MVP
+   posture:** NULL=all at the main gate is an accepted pragmatic trade; any
+   *delegated* sub-scanner (§4) MUST carry an explicit array, never NULL —
+   default-deny where isolation actually matters. (This NULL=all default is the one
+   build-time decision worth founder sign-off.)
+2. **Validate at creation; reject unknown kinds.** A typo'd `{'VIP'}` must fail
+   loudly at `create_scanner_session`, not silently match nothing at the gate.
+   Fail-closed is only safe if misconfiguration is loud.
+3. **Enforce by WHERE-fold, never a post-fetch "wrong kind" raise** — wrong-kind ≡
+   not-found, identical outcome and latency (the one-bit rule above).
+4. **The manifest MUST be kind-scoped too.** Offline, the scanner matches the
+   downloaded hash-set *without* the DB kind check; if a `{vendor}` scanner's
+   manifest carries all ticket hashes, the scope is bypassed the moment the network
+   drops (the Kampala norm). `generate_scanner_manifest` / `download_scanner_manifest`
+   must filter `ticket_hashes` by the session's `authorized_kinds`. The scope model
+   is incomplete — and misleading — without this.
+5. **Immutable + audited.** Set once at creation (a change = deactivate + new
+   session, append-only spirit); carry `authorized_kinds` in the
+   `ScannerSessionCreated` event payload.
+
+Deferred (don't build now): `gate_id` / zone / time-window (need multi-gate infra
+that doesn't exist yet). Generalization: when the bucket holds order tokens, scope
+becomes `(item_kind, sub_type)` — YAGNI at MVP; `text[] ⊆ ticket_type` is the shape.
+
+**MVP cut line:** build the `scanner_session.authorized_kinds` column + the
+WHERE-predicate default-deny resolver (oracle-aware from line one) + the kind-scoped
+manifest. Footprint: 1 nullable column · 1 param/validation/event on
+`create_scanner_session` · kind predicate in `check_in_ticket` · kind filter in
+manifest generation. Reuses the S013 throttle, S012 state-change rotation, and the
+runtime-verified EXECUTE hygiene. No new intelligence, no dormant capability — this
+is the foundation every later layer (delegation §4, rotation, risk) sits on.
+
+---
+
 > **Scanner Pro: One Capability-Gated Scanner — Concept (Tier 2)**
 > One scanner, capabilities granted by context, delegated cleanly, expiring on
 > their own. Additive to V4's secure scanner — the "what may this scan do?" layer.
