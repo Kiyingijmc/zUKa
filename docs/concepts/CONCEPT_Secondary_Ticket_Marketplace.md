@@ -2,8 +2,11 @@
 # Secondary Ticket Marketplace: Verified Ownership Exchange
 
 > **Type:** Feature Concept (commercial / ticketing + payment-rails) · **Tier:** 2
-> **Status:** **Proposed — reality-checked 2026-07-09 (verdict: TRIM).** Concept-capture,
-> no build authorized. **Correction from the first draft:** the free-transfer engine
+> **Status:** **Proposed — reality-checked + architecture-reviewed 2026-07-09
+> (verdicts: TRIM · CONCERNS→resolved).** Concept-capture, no build authorized.
+> `zuka-reviewer` confirmed the specified-vs-built table byte-accurate and every
+> phase correctly axis-gated; fixed the two it raised — an ADR-010 "user"→"Person"
+> slip (§ Phase 3) and the "Flutterwave split" merchant-of-record ambiguity (§5). **Correction from the first draft:** the free-transfer engine
 > is **specified in Vol 14 but unbuilt** (no transfer RPC, no transfer events,
 > `TRANSFERRING` is a bare CHECK value) — so the free-transfer slice is a full
 > subsystem, **post-launch + demand-gated, not MVP** (§2a, §4). The **paid**
@@ -169,15 +172,23 @@ transfer-engine session that does not yet exist.
 - **Fees:** a platform fee and (if configured) an organizer commission, collected as
   **genuine transaction fees** at point of sale.
 - **Money model — SELLER-DIRECT (vendor-direct analog):** the seller is treated like
-  a micro-vendor. Resale proceeds route **straight to the seller's own MoMo via a
-  Flutterwave split**; **ZUKA never holds, escrows, or disburses the principal.**
-  This mirrors the already-cleared "vendor order money is vendor-direct" posture.
-  Fees are split out at the same moment. **Gated by ADR-029 + `zuka-legal` money-routing
-  review + `zuka-security`.**
+  a micro-vendor and must be the **merchant of record** for the principal — the
+  buyer's payment settles to the **seller's own MoMo**, and **ZUKA never holds,
+  escrows, disburses, or is the collector-of-record for the principal.** ZUKA's
+  platform fee + the organizer commission are collected as **separate** fee
+  charges, not carved out of a ZUKA-collected gross. This mirrors the already-cleared
+  "vendor order money is vendor-direct" posture.
+  - **Open mechanics (do NOT wave through as "already vendor-direct"):** exactly
+    *how* a Flutterwave arrangement keeps the seller as sole merchant of record for
+    the principal while ZUKA collects its fee separately is unresolved — a naive
+    "Flutterwave split" where ZUKA is collector-of-record and splits the gross is
+    **the aggregator posture in disguise.** This is the §9(b) legal question, and it
+    is a hard precondition of ADR-029, not an implementation detail.
+  - **Gated by ADR-029 + `zuka-legal` money-routing review + `zuka-security`.**
 
 ### Phase 3 — Waitlist allocation
 - **Entity:** `waitlist_entry`.
-- **Flow:** sold-out gathering → user joins waitlist → a newly listed ticket is
+- **Flow:** sold-out gathering → Person joins waitlist → a newly listed ticket is
   **first-offered** to the head of the queue → on decline or reservation-expiry the
   offer **advances** to the next eligible person.
 - A **money-free waitlist seam** (join / leave / position) could ship earlier as a
