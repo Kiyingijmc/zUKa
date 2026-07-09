@@ -26,6 +26,7 @@ PROOFS=(
   "s018_03_s018_commission.sh|S018 commission-debt FOR UPDATE"
   "s018_04_s009_expire.sh|S009 expire-vs-confirm FOR UPDATE"
   "s018_05_finding_b_double_issue.sh|S020 Finding B no-double-issue index"
+  "s018_06_finding_f1_cap_race.sh|S024 Finding F1 shared 8-cap race"
 )
 
 fails=0; rows=""
