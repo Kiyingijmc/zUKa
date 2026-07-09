@@ -127,8 +127,9 @@ so in your return summary and proceed with your own judgement.
 ```
 TASK TYPE                         ENGAGE
 ─────────────────────────────────────────────────────────────────────────
-Visual direction, layout, design  frontend-design skill (design tokens,
-  tokens, component aesthetics       typography, spacing, visual hierarchy)
+Visual direction, layout, design  ui-ux-pro-max skill (Flutter stack:
+  tokens, component aesthetics       design tokens, typography, spacing,
+                                     visual hierarchy, palettes, font pairs)
 Naming a screen/feature, in-app   marketing plugin / marketingskills
   copy, microcopy, CTAs              (voice: direct, local-first, warm)
 Pricing/fee display, paywall UX,  finance plugin + marketingskills pricing/
