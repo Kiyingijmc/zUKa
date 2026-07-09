@@ -3,13 +3,19 @@
 
 > **Type:** Feature Concept (commercial / ticketing + payment-rails) · **Tier:** 2
 > **Status:** **Proposed — reality-checked + architecture-reviewed + security-audited
-> 2026-07-09 (verdicts: TRIM · CONCERNS→resolved · risk LOW / build-requirements
-> captured).** Concept-capture, no build authorized. `zuka-reviewer` confirmed the
+> + legal-reviewed 2026-07-09 (verdicts: TRIM · CONCERNS→resolved · risk LOW ·
+> money-posture NOT self-clearing).** Concept-capture, no build authorized.
+> `zuka-reviewer` confirmed the
 > specified-vs-built table byte-accurate and every phase correctly axis-gated (fixed
 > the two it raised — an ADR-010 "user"→"Person" slip and the "Flutterwave split"
 > merchant-of-record ambiguity, §5). `zuka-security` rated live risk **LOW** (unbuilt,
 > `transfer_policy = none` default) and its 2C/3H/2M/1L findings are captured in **§11**
-> as binding requirements for the eventual build. **Correction from the first draft:** the free-transfer engine
+> as binding requirements for the eventual build. `zuka-legal` (§12) answered the §9(b)
+> money question: **seller-direct is necessary but NOT sufficient** — market
+> *facilitation* + a per-transaction fee may trigger NPS-Act obligations regardless of
+> custody, and merchant-of-record may be unachievable for peer sellers; 5 hard
+> preconditions now gate ADR-029 (input for counsel, not legal advice).
+> **Correction from the first draft:** the free-transfer engine
 > is **specified in Vol 14 but unbuilt** (no transfer RPC, no transfer events,
 > `TRANSFERRING` is a bare CHECK value) — so the free-transfer slice is a full
 > subsystem, **post-launch + demand-gated, not MVP** (§2a, §4). The **paid**
@@ -172,21 +178,29 @@ transfer-engine session that does not yet exist.
 - **Entities:** `gathering.resale_policy`, `resale_listing`, `resale_transaction`.
 - **Organizer pricing sovereignty:** `resale_policy ∈ {none, face_value,
   capped_markup(pct), open_market}`. The organizer — never a global rule — sets it.
-- **Fees:** a platform fee and (if configured) an organizer commission, collected as
-  **genuine transaction fees** at point of sale.
-- **Money model — SELLER-DIRECT (vendor-direct analog):** the seller is treated like
-  a micro-vendor and must be the **merchant of record** for the principal — the
-  buyer's payment settles to the **seller's own MoMo**, and **ZUKA never holds,
-  escrows, disburses, or is the collector-of-record for the principal.** ZUKA's
-  platform fee + the organizer commission are collected as **separate** fee
-  charges, not carved out of a ZUKA-collected gross. This mirrors the already-cleared
-  "vendor order money is vendor-direct" posture.
-  - **Open mechanics (do NOT wave through as "already vendor-direct"):** exactly
-    *how* a Flutterwave arrangement keeps the seller as sole merchant of record for
-    the principal while ZUKA collects its fee separately is unresolved — a naive
-    "Flutterwave split" where ZUKA is collector-of-record and splits the gross is
-    **the aggregator posture in disguise.** This is the §9(b) legal question, and it
-    is a hard precondition of ADR-029, not an implementation detail.
+- **Fees:** a platform fee and (if configured) an organizer commission. ⚠️ **These
+  are a per-transaction fee collected at point of sale — a *material escalation*
+  over the cleared vendor posture** (`zuka-legal`, 2026-07-09). The vendor clearance
+  rests on a **flat B2B listing/software fee not skimmed from any single sale**; a
+  fee tied to the specific matched resale is closer to a *payment-facilitation* fee.
+  Do **not** inherit the vendor clearance for this — it must be independently ruled.
+- **Money model — SELLER-DIRECT (vendor-direct analog — necessary, NOT sufficient):**
+  the seller is treated like a micro-vendor and must be the **merchant of record**
+  for the principal — the buyer's payment settles to the **seller's own MoMo**, and
+  **ZUKA never holds, escrows, disburses, or is the collector-of-record for the
+  principal.** ZUKA's fee is a **separate** charge on a **separate transaction leg**
+  (seller→ZUKA), never carved from a ZUKA-collected gross. Seller-direct removes the
+  *custody* hallmark (which is what sank the Settlement Capability concept) — but per
+  `zuka-legal` it does **not** self-clear the NPS-Act aggregator question (see §12).
+  - **Merchant-of-record feasibility risk (HIGH — precondition of ADR-029):** MoR is
+    coherent for a *vendor* with its own collection identity, but a **peer reseller
+    holds only a personal MoMo line, not a merchant account.** Flutterwave's
+    marketplace primitives typically make the **platform** MoR and split to
+    subaccounts — exactly the collector-of-record posture to avoid — and carrying
+    peer sellers as ZUKA sub-merchants pulls sub-merchant KYC/AML onto ZUKA. If
+    peer sellers can't each be their own KYC'd MoR, seller-direct **collapses** and
+    the paid path stays dormant. This is an engineering-feasibility precondition,
+    not a contract detail.
   - **Gated by ADR-029 + `zuka-legal` money-routing review + `zuka-security`.**
 
 ### Phase 3 — Waitlist allocation
@@ -279,8 +293,9 @@ ZUKA has no such standalone OSes; each maps to an existing home:
   `zuka-reviewer` + `zuka-tester`. Do not schedule pre-launch; build nothing until
   organiser/attendee demand appears (§4). Not authorized by this doc.
 - **Phase 2 paid marketplace:** **candidate ADR-029** (secondary-marketplace money
-  routing: seller-direct split, fee collection, no ZUKA-held principal) + `zuka-legal`
-  + `zuka-security`. Blocked until then.
+  routing) + `zuka-legal` + `zuka-security`. **Blocked** until the five §12
+  preconditions are resolved — chiefly the counsel ruling on facilitation itself and
+  the Flutterwave merchant-of-record feasibility for peer sellers.
 - **Phase 3 waitlist auto-allocation:** rides Phase 2.
 - **Reseller detection:** **DRL 2+** — dormant until data readiness earns it.
 
@@ -363,6 +378,48 @@ screenshot.
   `domain_events` payloads or log lines (consistent with `qr_token` never entering
   events, `qr_token_rotation.sql:26`). Right-to-erasure resolves by reference without
   breaking chain integrity (§9).
+
+---
+
+## 12. Legal-awareness review — money posture (`zuka-legal`, 2026-07-09)
+
+*Input for qualified Ugandan counsel — **not legal advice**, and does not clear
+ADR-029. Read-only awareness pass on the dormant paid path. Every item below carries
+an implicit "verify with counsel before proceeding."*
+
+**Answer to §9(b): "not holding funds" is necessary but NOT sufficient.** The
+operative NPS Act 2020 test (per Vendor Marketplace §9, verified authority) catches
+*"any party that **facilitates** electronic receipt and payment for goods and
+services"* — that verb is broader than custody. Operating without a Bank of Uganda
+licence sits in the UGX 50M–500M penalty class. Matching buyer→seller + setting/
+enforcing settlement price + taking a per-transaction fee + coupling issuance to
+settlement are facilitation hallmarks regardless of whose account the principal hits.
+
+| # | Risk flag | Severity |
+|---|---|---|
+| 1 | **NPS-Act facilitation survives seller-direct.** The *fee-collection leg* is the weak point: a per-sale fee at point of sale is closer to a payment-facilitation fee than the vendor's flat listing fee — **does not inherit the vendor clearance** (§5 ⚠️). A naive "Flutterwave split" (ZUKA collector-of-record) = aggregator in disguise. | **HIGH** |
+| 2 | **Merchant-of-record likely unachievable for *peer* sellers.** Personal MoMo ≠ merchant identity; Flutterwave marketplace primitives make the *platform* MoR; peer sellers as ZUKA sub-merchants ⇒ ZUKA carries sub-merchant KYC/AML. If each seller can't be their own KYC'd MoR, seller-direct collapses (§5). | **HIGH** |
+| 3 | **Consumer-protection / broken refund chain.** Secondary buyer paid the *seller*; the organizer holds the *original* face value (Vol 14 Ch 13 escrow, RULE 3). On cancellation the secondary buyer has **no clean refund path**. The §11-H3 "ZUKA not party to disputes" disclaimer is a *position to be tested*, not settled — disclaimers are read down against the party in control. Fees must be disclosed **before commit** (Vol 23 Ch 9; Electronic Transactions Act distance-selling). | **HIGH** |
+| 4 | **DPPA — consent + settlement-PII erasability + re-identification.** By-reference architecture (§9/§11) is the right foundation, but: no lawful-basis/consent defined for resale processing; `resale_transaction` settlement identifiers (MoMo) must be erasable without breaking ADR-015 (crypto-shred/pseudonym deferral must be **closed before collection**); a who-bought-from-whom graph is highly re-identifiable at Kampala scale. | **MED** |
+| 5 | **Tax/VAT — marketplace-facilitator question (informational).** ZUKA's fee/commission are taxable supplies (VAT + income tax + EFRIS). Separately, URA may deem a *marketplace facilitator* to owe VAT duties on facilitated resales **even without holding principal** — distinct from the NPS question; don't assume seller-direct settles tax. | **LOW/info** |
+
+**Must be resolved before ADR-029 can proceed:**
+1. Prove the Flutterwave mechanic concretely — fee on a **separate leg**, principal
+   buyer→seller with ZUKA never collector/MoR, **including for peer sellers** (Findings 1+2).
+2. A counsel ruling on **facilitation itself** — does a paid resale venue for a
+   per-transaction fee require a BoU licence under the NPS Act, independent of custody?
+3. Map the **refund/cancellation chain** for resold tickets end-to-end + test the
+   disclaimer's enforceability (Finding 3).
+4. Define **DPPA consent capture + settlement-PII erasability + retention** for
+   `resale_transaction`; close the deferred crypto-shred/pseudonym design (Finding 4).
+5. Retain the §11 `zuka-security` requirements unchanged.
+
+**The single biggest open legal question:** *Under Ugandan law, does ZUKA's act of
+intermediating a paid resale market — matching buyer→seller, setting/enforcing resale
+pricing, taking a per-transaction fee — by itself constitute regulated "facilitation
+of electronic receipt and payment" under the NPS Act 2020 requiring a BoU licence,
+even though the principal settles seller-direct?* Everything in Phase 2 is downstream
+of that answer. Seller-direct is necessary; it has **not** been shown to be sufficient.
 
 ---
 
