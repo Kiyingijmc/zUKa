@@ -51,6 +51,7 @@ Bible (Vol 04/14/…)  only the governed result enters the Bible
 
 | Concept | Status | Summary |
 |---------|--------|---------|
+| Secondary Ticket Marketplace | Proposed | Verified-ownership resale (never QR/screenshot resale). Reuses V4's existing transfer engine (Vol 14 lifecycle + QR regen + ownership chain). **MVP cut-line = the money wall:** organizer `transfer_policy` + free owner→owner transfer buildable now; paid market (seller-direct split, no ZUKA-held funds), waitlist allocation, markup caps dormant behind **ADR-029** + `zuka-legal`. Reseller detection DRL 2+. From the 2026-07-09 founder-directed brainstorm. |
 | Settlement Capability | **Adjudicated 2026-07-06 → absorbed** | Triaged: the one buildable idea (payment-blind order fulfilment) moved to **Vendor Marketplace §9B** (Phase 2); wallet/split/payment-states dropped (money-posture + rule conflicts). Retained as provenance. Decision record in `docs/superpowers/specs/2026-07-06-settlement-triage-phase2-fulfilment-design.md`. |
 | Commercial & Operational Dimensions | **Adjudicated 2026-07-06** | Triaged: CI/CD "Constitution Pipeline" → parked to the ADR-027 backlog; monetization model → reference-only (splits/policy-engine dormant); vendor interaction models → absorbed into Vendor Marketplace Ch 3H. Retained as provenance. |
 

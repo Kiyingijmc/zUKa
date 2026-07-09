@@ -426,7 +426,12 @@ Blocked by  Zuka Ride connector (SafeBoda) live. DPPA review for location sharin
 ```
 DATE        ITEM                              GRADUATED TO
 ────────────────────────────────────────────────────────────────────────────
-(none yet — this section fills as gaps are resolved)
+2026-07-09  Secondary ticket resale /         CONCEPT_Secondary_Ticket_Marketplace.md
+            ownership-transfer marketplace     (Proposed). Resale was a latent gap:
+            (organizer resale policy, paid      Vol 14 has the transfer engine but no
+            listings, waitlist, anti-scalp)     resale policy / market / waitlist.
+                                                MVP = free transfer + organizer policy;
+                                                paid path dormant (ADR-029 + zuka-legal).
 ```
 
 ---
