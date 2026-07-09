@@ -4,7 +4,7 @@ session_id:    "S024"
 date:          "2026-07-09"
 slug:          "crosswalk-write-path"
 parent_session: "S023"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "ticketing"         # vendor marketplace (Route A, Phase 1) — the
                                    # organiser's in-app "designate a vendor tier"
                                    # write-path. Closes the S020-logged SEEDED-tier
@@ -340,3 +340,138 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+---
+
+# ════════════════ COMPLETION (filled at conclusion — S024 DONE) ════════════════
+
+**Commit (code):** `cba53ba` — atomic: migration + s020 suite + s018_06 concurrency
+proof + 1-line run_all.sh registry add. Forward-only, no AI trailer.
+**Id crosswalk (one body of work, three ids):** S024 build → test suites
+`s020_crosswalk_write_path.sql` + `s018_concurrency/s018_06_finding_f1_cap_race.sh`
+→ **discharges RS020-F1 (price authority), R020-F3 (SEEDED-tier backlog), and
+plan-gate F-① (shared-cap cross-function race).** (Suite file number s020 ≠ session
+S024 — the repo convention is one suite file per feature session, next-free-number;
+see R017-F1.)
+
+## Plan-gate rulings (founder-confirmed 2026-07-09)
+- **D1 — derive price, fail loud.** `create_vendor_tier` resolves the active
+  `vendor_credential_fee` for `(category_id, category.trackability_level)` and sets
+  `price_ugx := amount_ugx`. No `p_price_ugx` arg. Missing active fee → `RAISE`
+  (no default, no zero). The platform sets the fee; the organiser picks the category.
+- **D2 — separate function, shared 8-cap.** `create_tier` left byte-for-byte
+  unchanged; vendor tiers count toward the same 8-tier ceiling (counts ALL
+  `gathering_tier` rows).
+- **F-① — cross-function cap race CLOSED by construction.** Both create paths take
+  the same `gathering ... FOR UPDATE` before the count, serializing them. Proven
+  under contention in `s018_06` (6a serialize, 6b loser cap-aborts, 6c teeth).
+- **F-② — event ordering (trap #3) CLOSED.** `create_vendor_tier` emits exactly one
+  `GatheringTierCreated` as the **last mutation before `RETURN`**, with **no
+  conditional `RAISE` after it** — so a successful create ALWAYS persists exactly one
+  event, and no emitted event can be destroyed by a later same-tx exception. The
+  no-spurious-event test [11] covers the rejection→no-event side; this closes the
+  success-path side.
+- **F-③ — money posture satisfied at THIS scope; zuka-legal lens DEFERRED ON RECORD
+  (not closed).** No money moves in this function — it only sets `price_ugx`
+  (configuration). The security lens was covered by zuka-security / R023. **But F-③
+  named the zuka-legal money-routing lens, and a security sign-off does not stand in
+  for it.** The "the credential fee is ZUKA-direct B2B revenue, non-aggregator" posture
+  is the **reviewer's reading, pending qualified counsel / zuka-legal** — it is NOT a
+  legal ruling. **Standing owed item (trap #9):** a zuka-legal money-routing / NPS-Act
+  aggregator review of the credential-fee **collection path**
+  (`register_vendor_credential` → Flutterwave) is deferred to the S025-adjacent
+  collection/settlement session.
+- **F-④ — in-DRL scope.** Priced vendor slots are MVP-scope organiser capability, not
+  marketplace/settlement. This ships tier DEFINITION only — no onboarding, catalogue,
+  payout, or settlement (DESIGN §9B governs those; untouched).
+  [cite: DESIGN_Vendor_Marketplace.md §5 Phase-1 cut lines + founder S024 ruling D1/F-4.]
+
+## §4 · Definition of Done — FILLED
+- [x] Plan-gate ruled + founder-confirmed (D1/D2/F-①–④; create_tier preserved; no S025 creep).
+- [x] Crosswalk-write RPC — `create_vendor_tier` sets `vendor_category_id` + platform-derived
+      `price_ugx`; SECURITY DEFINER, `auth.uid()`-bound, organiser-owned, REVOKE PUBLIC/anon +
+      GRANT authenticated; shared 8-cap; reused `GatheringTierCreated` (+ vendor_category_id/
+      trackability_tier payload).
+- [x] End-to-end proof — `register_vendor_credential()` succeeds against a tier this RPC
+      created, NO seeded row (closes R020-F3) — s020 [2].
+- [x] Tests green with teeth — s020 **13/13** hard-fail; teeth exit 3.
+- [x] Full suite sweep green — s004–s020 **17/17** SQL suites; concurrency **6/6** proofs
+      (incl. new s018_06); commit-free (domain_events held at 30).
+- [x] No out-of-scope files — 4 files only; no ordering/S025/Route-B/payment-path;
+      `discovery_feed()` + S023 RPCs untouched.
+- [x] Forward-only, committed (no AI trailer). No locked-stack drift. No secrets.
+
+## §4a · Standing DoD — FILLED
+- [x] **Gates ran** — `zuka-reviewer` PASS (lead), `zuka-backend` PASS (lead), `zuka-security`
+      PASS 0C/0H **+ independently re-confirmed S023 clean** (R023 was ALREADY discharged by
+      RS023 2026-07-08; the prompt's "R023 owed" note was stale — this was a corroborating pass),
+      `zuka-tester` DEFECTS→fixed (vacuous [4]
+      replaced with a real `has_function_privilege` ACL assertion; [5]/[7]/[10] message-pinned;
+      [11] no-spurious-event added; F3 covered by s017 [3]), `zuka-reality-checker` SHIP;
+      `zuka-legal` light (money-routing lens DEFERRED — see F-③), `zuka-growth` light (fee-
+      derivation matches Ch 3H).
+- [x] **Tests enforce, not narrate** — every claim `RAISE EXCEPTION`; teeth proven.
+- [x] **Privileged function locked** — REVOKE FROM anon (role-specific; `has_function_privilege`
+      anon=f/auth=t verified in [4]); `auth.uid()` not `current_user`; non-organiser + anon tested.
+- [x] **Anon surface untouched** — `discovery_feed()` not modified; RPC is authenticated + organiser-gated.
+- [x] **Money posture** — tier price is ZUKA's own B2B fee collected later via the EXISTING
+      Flutterwave rail; no funds move here; vendor order money stays vendor-direct (S025).
+      (zuka-legal aggregator review of the collection path = standing owed item, F-③.)
+- [x] **No raw PII in the immutable store** — event carries gathering/category/price/organiser
+      UUIDs only.
+
+## Gate verdicts (detail)
+- **zuka-reviewer — PASS.** All 6 rulings + ADR-015/forward-only/RLS/auto-grant-trap hold;
+  verified the `vendor_credential_fee` partial-unique index makes D1's `SELECT INTO` unambiguous.
+  2 LOW (authz-ordering — since FIXED by the authorize-before-resolve reorder; suite naming) + 1 INFO.
+- **zuka-backend — PASS (ship).** Trackability mapping sound (shared enum); no FOUND/ambiguous-col
+  trap; event after all guards; F-① serialization holds; `create_tier` byte-identical (git-confirmed).
+  LOW-1 (event-type reuse, no consumer), LOW-2 (fee-snapshot TOCTOU, intended), NIT-1/2 (non-issues).
+- **zuka-security — PASS (0 Crit/0 High).** Runtime-verified ownership boundary, ACL (anon=f/auth=t),
+  price authority (no organiser override), trap #2/#3, PII posture, no-UPDATE-policy tamper path.
+  1 LOW (authz-ordering disclosure — FIXED by reorder). **R023 was already discharged by RS023
+  (2026-07-08)** — the S024 prompt's "R023 owed" note was stale; this pass INDEPENDENTLY RE-CONFIRMED
+  S023's three files clean (vendor_feed non-leaky attendance gate, reactivate-never-writes-ledger,
+  toggle membership guard) — a corroborating second pass; 1 harmless LOW on `vendor_status_toggle`
+  (no Person NOT-FOUND check).
+- **zuka-tester — DEFECTS FOUND → fixed.** Caught vacuous [4] + coverage gaps; all addressed in-session.
+- **zuka-reality-checker — SHIP / IN-SCOPE.** Zero creep (grep confirms no order/accrual code).
+  Offcuts logged (below).
+
+## Post-review hardening applied in-session (all re-verified green)
+- Migration reordered to **authorize-before-resolve** (gathering lock + ownership guard now precede
+  the category/fee lookup) — closes the marginal info-disclosure flagged by BOTH zuka-security and
+  zuka-reviewer. F-① serialization preserved (lock still before the cap count).
+- s020 [4] → real `has_function_privilege` ACL assertion (teeth-bearing; catches a re-grant-to-anon);
+  [5]/[7]/[10] message-pinned to the intended guard; [11] no-spurious-event added.
+
+## Backlog offcuts (→ _INDEX)
+- **Future session:** vendor **rate-authoring screen** — the in-app write for `vendor_credential_fee`,
+  removing the manual superuser-seed dependency this RPC leans on.
+- **Launch-checklist item (not a build session):** seed real `vendor_credential_fee` rows before any
+  organiser is expected to create a vendor tier — until then this write-path is **inert by design**
+  (fail-loud on missing fee). `vendor_credential_fee` is currently EMPTY.
+- **Standing owed (F-③, trap #9):** zuka-legal money-routing / NPS-Act aggregator review of the
+  credential-fee collection path (`register_vendor_credential` → Flutterwave) → S025-adjacent session.
+- **Dev-store hygiene (not a violation):** 3 orphan `GatheringTierCreated` events from harness
+  debugging remain in the LOCAL dev store; founder to `supabase db reset` at the next migration
+  refresh. Not enshrined, not gating.
+
+## §7 · HAND-OFF SUMMARY
+```
+SESSION S024 — DONE
+Did:        create_vendor_tier() — organiser in-app crosswalk write-path; vendor tier is
+            now organiser-creatable with a platform-derived price, no hand-seed.
+Changed:    supabase/migrations/20260709100000_fn_create_vendor_tier.sql;
+            supabase/tests/s020_crosswalk_write_path.sql;
+            supabase/tests/s018_concurrency/s018_06_finding_f1_cap_race.sh (+ run_all.sh)
+Commit:     cba53ba (code) + docs-finalize
+Next:       SESSION S025 — "order-fulfilment" (Phase 2 accrual)  → open docs/sessions/NEXT.md
+Audit:      docs/sessions/_INDEX.md updated · RS024 owed · R023 already discharged by RS023
+            (2026-07-08); S024 zuka-security independently re-confirmed S023 clean (corroborating)
+Watch-outs: price-authority = fee-DERIVED (no organiser number), fail-loud on missing fee;
+            separate create_vendor_tier, shared 8-tier cap, create_tier byte-for-byte untouched;
+            F-① serialization proven (s018_06); F-③ zuka-legal money-routing lens DEFERRED ON
+            RECORD (not closed) → S025-adjacent collection session; vendor_credential_fee is EMPTY
+            (write-path inert until fees seeded); no money moved this session.
+```
