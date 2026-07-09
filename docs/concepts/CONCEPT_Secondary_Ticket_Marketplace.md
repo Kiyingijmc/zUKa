@@ -2,11 +2,14 @@
 # Secondary Ticket Marketplace: Verified Ownership Exchange
 
 > **Type:** Feature Concept (commercial / ticketing + payment-rails) · **Tier:** 2
-> **Status:** **Proposed — reality-checked + architecture-reviewed 2026-07-09
-> (verdicts: TRIM · CONCERNS→resolved).** Concept-capture, no build authorized.
-> `zuka-reviewer` confirmed the specified-vs-built table byte-accurate and every
-> phase correctly axis-gated; fixed the two it raised — an ADR-010 "user"→"Person"
-> slip (§ Phase 3) and the "Flutterwave split" merchant-of-record ambiguity (§5). **Correction from the first draft:** the free-transfer engine
+> **Status:** **Proposed — reality-checked + architecture-reviewed + security-audited
+> 2026-07-09 (verdicts: TRIM · CONCERNS→resolved · risk LOW / build-requirements
+> captured).** Concept-capture, no build authorized. `zuka-reviewer` confirmed the
+> specified-vs-built table byte-accurate and every phase correctly axis-gated (fixed
+> the two it raised — an ADR-010 "user"→"Person" slip and the "Flutterwave split"
+> merchant-of-record ambiguity, §5). `zuka-security` rated live risk **LOW** (unbuilt,
+> `transfer_policy = none` default) and its 2C/3H/2M/1L findings are captured in **§11**
+> as binding requirements for the eventual build. **Correction from the first draft:** the free-transfer engine
 > is **specified in Vol 14 but unbuilt** (no transfer RPC, no transfer events,
 > `TRANSFERRING` is a bare CHECK value) — so the free-transfer slice is a full
 > subsystem, **post-launch + demand-gated, not MVP** (§2a, §4). The **paid**
@@ -280,6 +283,86 @@ ZUKA has no such standalone OSes; each maps to an existing home:
   + `zuka-security`. Blocked until then.
 - **Phase 3 waitlist auto-allocation:** rides Phase 2.
 - **Reseller detection:** **DRL 2+** — dormant until data readiness earns it.
+
+---
+
+## 11. Security requirements for the eventual build (binding — `zuka-security` audit, 2026-07-09)
+
+*Risk posture as it stands: **LOW** — unbuilt, correctly dormant, `transfer_policy =
+none` default = non-transferable today. All risk is latent in the build. These are
+**requirements the transfer/resale subsystem MUST meet** when it is authorized; the
+build re-audits actual RPCs against the S021 concurrency harness. Ranked by Crown
+Jewel priority.*
+
+**The one invariant that defeats most of the threat surface:** *at every instant
+exactly one valid credential exists and it belongs to the current owner.* Credential
+revocation and owner reassignment must be a **single atomic act under a `FOR UPDATE`
+ticket-row lock.* This one property simultaneously kills the transfer-race
+double-admission, the transfer-twice race, and the online replay of a pre-transfer
+screenshot.
+
+- **[CRITICAL] Atomic revoke + reassign under row lock.** The transfer RPC must
+  `SELECT … FOR UPDATE` the ticket, assert `status='ISSUED'` **and** current
+  ownership inside the lock, rotate `qr_token = gen_random_uuid()`, and transition
+  status — all in one tx, serializing on the **same** lock `check_in_ticket` already
+  takes (`20260703100000_qr_token_rotation.sql:238-242`). Threat: seller+buyer both
+  check in → double `AttendanceSeedRecord` → **unrebuildable Trust-Graph pollution**.
+  Avoid the event-then-`RAISE` trap ([[project_domain_event_rollback_trap]]): emit
+  `TicketTransfer*` only once state settles; signal rejection via return value. Prove
+  under the S021 harness ([[project_concurrency_harness]]).
+- **[CRITICAL] Ownership proven from `auth.uid()`, never a client arg; REVOKE the
+  auto-grant.** Inside SECURITY DEFINER, `current_user` = function owner
+  ([[project_security_definer_current_user_trap]]) — resolve seller via
+  `auth.uid() → person.id`, compare to `ticket.owner_id` read under the same
+  `FOR UPDATE`. Every transfer/resale RPC needs `REVOKE EXECUTE … FROM PUBLIC, anon;
+  GRANT … TO authenticated`, verified via `has_function_privilege`
+  ([[project_supabase_auto_grant]]). `resale_listing` is created **only** through a
+  DEFINER RPC binding seller = caller — never client-INSERTable with a spoofable
+  `owner_id`. Threat: a non-owner lists/transfers another Person's ticket (theft).
+- **[HIGH] New tables ship RLS-enabled default-deny; no PII / ownership-history /
+  trust-state leak.** `resale_listing`, `resale_transaction`, `waitlist_entry`,
+  and the `gathering.transfer_policy`/`resale_policy` columns: model on `rls_ticket`
+  (`20260630160002`). Public listing view = minimal projection (gathering + price +
+  opaque listing id) — **never** seller `person_id`, MoMo, PII, or any join to
+  `trust_profile`. `resale_transaction` SELECT limited to the two counterparties (it
+  links seller↔buyer↔ticket↔price — a private economic graph). `waitlist_entry`
+  owner-scoped. Ownership chain stores `person_id` by reference (§9).
+- **[HIGH] Offline lane must not admit a pre-transfer screenshot.** Online, a rotated
+  token makes the old screenshot resolve NOT_FOUND — but a **stale offline manifest**
+  cached before the transfer still holds the old token's hash (and lacks the new
+  owner's). Bound manifest staleness (short re-download TTL near door-open),
+  regenerate/mark manifests on transfer, and have `sync_offline_scans` flag an
+  admission whose token was superseded by a transfer as a **conflict for human
+  review** (ADR-014), not silent `ALREADY_IN`. Transfer must never degrade the
+  offline door below single-use. Keep the offline lane admitting on cache so a
+  no-signal gate still works.
+- **[HIGH · dormant Phase 2] Seller-direct money path atomicity — ZUKA must not
+  inherit liability.** Payment (buyer→seller MoMo) and transfer (ZUKA DB) are not
+  atomic. Three holes ADR-029 must close: (1) **pay-but-no-ticket** — reserve the
+  ticket at purchase-initiation (a `resale-pending` status mirroring
+  `PAYMENT_PENDING`), re-verify ownership `FOR UPDATE` at settlement; (2)
+  **list-then-transfer-elsewhere / list-what-you-no-longer-own** — invalidate the
+  listing the instant the ticket transfers or checks in by any path; verify ownership
+  at settlement, not at listing; (3) **fee evasion** vs the collector-of-record
+  tension — coupling issuance to a ZUKA-confirmed multi-leg settlement is the
+  "aggregator in disguise" posture; this is the §9(b) legal question. Define
+  chargeback/refund-after-check-in as a seller↔buyer dispute ZUKA is **not** party to.
+- **[MED] Anti-scalp caps are only as strong as Person-uniqueness, and must be
+  race-safe.** Person-keyed caps are bypassed by multi-account creation; at DRL 1
+  (no Smile Identity binding) they are soft. Implement with the S010 advisory-lock +
+  `FOR UPDATE` TOCTOU pattern (`20260702110001:143-154`), prove no burst-past-cap on
+  the S021 harness, and gate **open-market** resale readiness on verified-Person
+  coverage. Tune thresholds to real Kampala group-buying so friend hand-offs aren't
+  false-blocked. No new scoring at DRL 1.
+- **[MED] No seller trust/reputation cue on listings.** A "trusted seller" badge or a
+  raw-dimension-derived ranking rendered client-side breaches the trust-state
+  non-exposure invariant. Listings show at most the sanctioned human-readable state —
+  never a number, never a raw-dimension-derived sort. Risk levers stay server-side /
+  human-in-the-loop (ADR-014).
+- **[LOW] Seller/buyer MoMo + settlement identifiers stay by-reference.** Never in
+  `domain_events` payloads or log lines (consistent with `qr_token` never entering
+  events, `qr_token_rotation.sql:26`). Right-to-erasure resolves by reference without
+  breaking chain integrity (§9).
 
 ---
 
