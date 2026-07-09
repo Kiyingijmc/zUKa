@@ -120,15 +120,22 @@ ordered oldest → newest. Then set the target:
 State the full debt queue and the locked target before continuing. From here on,
 `[TARGET]` means the **locked** target.
 
-> **Chain state (as of 2026-07-08, verify — don't trust; re-run the grep):**
-> · **S-track** — `RS001–RS020` done in order; `RS021` (concurrency-harness) is
-> the open head (S021 DONE, review owed).
-> · **F-track** — `RF001` done; `RF002` owed (F002 Go-Live flow DONE).
+> **Chain state (as of 2026-07-09, verify — don't trust; re-run the grep):**
+> · **S-track** — `RS001–RS023` done in order; **caught up, no review debt**
+> (S001–S023 all DONE and reviewed; S024+ not yet DONE).
+> · **F-track** — `RF001`, `RF002`, `RF004` done; **reviews caught up.** Note two
+> chain irregularities: **F003 never ran** (planned as auth-provisioning, skipped —
+> the track went F002 → F004), so there is no `RF003` gap to pay; and **F004 is
+> reviewed but UNFINALIZED** — code merged to `main`, `RF004` DONE (→ CONCERNS), but
+> still `docs/sessions/F004-DRAFT-discovery-cheap-wins.md` with **no `_INDEX` build
+> row and not archived** (R016-J1 finalize gate — this, not a missing review, is the
+> live F-track debt).
 > · **NDS-track** — no NDS session has run yet; queue empty.
-> Standing open items for the next S-review to carry: R018-F1 PSP-amount assert
-> (→ the future settlement-webhook session), the vendor-table REVOKE-retrofit
-> hygiene item, and the crosswalk write-path gap (S020). This note is a pointer,
-> not truth — the per-track grep above is authoritative.
+> Standing items to carry: the **F004 finalization gap** above (R016-J1); and the
+> money/settlement carries queued for the future settlement-webhook session (e.g.
+> R018-F1 PSP-amount assert, the vendor-table REVOKE-retrofit hygiene item) — status
+> unverified here, confirm against each R-doc before relying on them. This note is a
+> pointer, not truth — the per-track grep above is authoritative.
 
 ### 1b · Ground truth for the locked target
 
