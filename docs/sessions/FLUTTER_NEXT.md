@@ -230,6 +230,22 @@ needs a Mapbox/geolocation ADR; or **organiser account depth**). Set
 `session_id`=F004, `parent_session`=F003, `date`=today. **Do NOT touch
 `docs/sessions/NEXT.md`.** Use this file (`FLUTTER_NEXT.md`) for the pointer.
 
+> **When the F-track builds any ticket / Smart-Bucket / check-in UI** (the 3-tap
+> ticket candidate above, or a later scanner-facing screen), it MUST follow the
+> client reveal-discipline hardened on 2026-07-09:
+> - `docs/concepts/CONCEPT_Smart_Bucket_Reconciliation.md` **§8** — the QR
+>   freshness cue is a **cosmetic, constant-rate** animation: **no countdown, no
+>   next-rotation time, no manual-rotate control**; "QR-optional" (ambient/device
+>   access) is allowed **only for low-stakes self-reads**, never for admission or
+>   any value-bearing action; **presence** shown to the holder is **cosmetic-only**
+>   (the client never treats a proximity signal as a check-in).
+> - `docs/concepts/CONCEPT_Scanner_Pro_Capability_Model.md` **§11** — the scanner
+>   app is a **thin client of the server-side resolver**: it asks, the server
+>   decides context and authority; the app must **never** decide which credential
+>   kind it may inspect or render a "wrong kind" distinction (one bit out:
+>   admit-here / not-for-you). The backend `authorized_kinds` enforcement is the
+>   queued S-track candidate in `_INDEX.md`.
+
 ---
 
 ## 7 · HAND-OFF SUMMARY (last thing you print)
