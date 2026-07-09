@@ -430,7 +430,9 @@ DATE        ITEM                              GRADUATED TO
             ownership-transfer marketplace     (Proposed). Resale was a latent gap:
             (organizer resale policy, paid      Vol 14 has the transfer engine but no
             listings, waitlist, anti-scalp)     resale policy / market / waitlist.
-                                                MVP = free transfer + organizer policy;
+                                                Reality-checked (TRIM): transfer engine
+                                                is spec-only/unbuilt → free-transfer slice
+                                                is post-launch + demand-gated, NOT MVP;
                                                 paid path dormant (ADR-029 + zuka-legal).
 ```
 

@@ -2,9 +2,12 @@
 # Secondary Ticket Marketplace: Verified Ownership Exchange
 
 > **Type:** Feature Concept (commercial / ticketing + payment-rails) · **Tier:** 2
-> **Status:** **Proposed.** Concept-capture with an explicit MVP cut-line. The
-> free ownership-transfer slice is near-buildable (reuses V4's existing transfer
-> engine); the **paid** marketplace is **dormant** behind an ADR + `zuka-legal`.
+> **Status:** **Proposed — reality-checked 2026-07-09 (verdict: TRIM).** Concept-capture,
+> no build authorized. **Correction from the first draft:** the free-transfer engine
+> is **specified in Vol 14 but unbuilt** (no transfer RPC, no transfer events,
+> `TRANSFERRING` is a bare CHECK value) — so the free-transfer slice is a full
+> subsystem, **post-launch + demand-gated, not MVP** (§2a, §4). The **paid**
+> marketplace stays **dormant** behind ADR-029 + `zuka-legal` (§5).
 > **Authority:** Subordinate to ZukaBibleV4 and SOUL.md. A concept does not amend
 > the Bible; it proposes, the ADR process disposes.
 > **Provenance:** Founder-directed brainstorm, 2026-07-09 (Ying). Consolidated from
@@ -50,21 +53,28 @@ The proposal's **core mechanic is already ZUKA canon** — it invents almost not
 Its one genuinely new-and-dangerous element is **paid** resale, which collides with
 the money posture. Both facts are established here so nothing below drifts.
 
-### 2a · What already exists (reuse-first — do not re-invent)
+### 2a · Specified vs. built (the trap to avoid — verified against `supabase/` 2026-07-09)
 
-| Proposal claim | Already in the constitution |
-|---|---|
-| Tickets are digital assets with persistent identity | Vol 14 Ch 1 (Provenance Doctrine) + Ch 3 (lifecycle) |
-| Ownership transfers, not copies | Vol 14 Ch 3: `ISSUED → TRANSFERRING → ISSUED (new owner)` |
-| New QR each transfer; previous QR permanently invalid | Vol 14 Ch 4: token rotated on every significant state change, invalidated on escrow, nulled after check-in |
-| No screenshots / external tickets enter the system | Vol 14 Ch 1: origin-constraint trigger — "the bucket cannot be poisoned" |
-| Immutable ownership chain | ADR-015 append-only Event Store; `TicketTransferInitiated` / `TicketTransferCompleted` events already defined (Vol 14 Ch, event catalogue) |
-| Scanner validates only the latest active credential | Scanner Pro model + Vol 14 Ch 6 (session binding) |
-| Smart Bucket holds the current credential; change → regen + revoke | Vol 14 Ch 5 (Smart Bucket QR) |
+The proposal's transfer mechanic is **specified in the Bible but almost entirely
+unbuilt.** Distinguishing the two is the whole game — treating a Vol 14 chapter as
+if it were a shipped migration is how a "small addition" balloons into a subsystem.
 
-The transfer engine, the QR regeneration, the revocation of old credentials, and
-the audit chain are **already built or specified**. This concept adds **policy,
-market, and allocation on top of that engine** — not a new QR system.
+| Proposal claim | Specified in | Built? (code truth) |
+|---|---|---|
+| Tickets are digital assets with persistent identity | Vol 14 Ch 1 + Ch 3 | ✅ ticket entity exists (`20260630130003_ticket.sql`) |
+| Ownership transfers, not copies (`ISSUED → TRANSFERRING → ISSUED`) | Vol 14 Ch 3 | ❌ **spec-only** — `TRANSFERRING` is a bare CHECK value + comment (`ticket.sql:51,58`); **no transfer/gift RPC exists** in `supabase/` |
+| New QR each transfer; previous QR permanently invalid | Vol 14 Ch 4 | ⚠️ QR-rotation *mechanism* built but wired **only** to payment-confirm (`ISSUED`) + check-in (`CHECKED_IN`) (`20260703100000_qr_token_rotation.sql:144,217`); **nothing rotates on transfer** |
+| No screenshots / external tickets enter the system | Vol 14 Ch 1 | ✅ origin-constraint enforced |
+| Immutable ownership chain | ADR-015 + Vol 14 catalogue | ❌ `TicketTransferInitiated/Completed` are **never emitted** by any migration — catalogue-only; no transfer ⇒ no chain to be immutable *of* |
+| Scanner validates only the latest active credential | Scanner Pro + Vol 14 Ch 6 | ✅ latest-token validation built |
+| Smart Bucket holds the current credential; change → regen + revoke | Vol 14 Ch 5 | ⚠️ mechanism exists; transfer-triggered regen does not (no transfer path) |
+
+**Correction to an earlier draft of this doc:** it claimed QR-regen-on-transfer and
+the ownership chain were "already built." They are **not.** What exists is a
+reusable QR-rotation mechanism (purchase + check-in only) and a `ticket` table with
+`TRANSFERRING` as an unreachable status value. This concept therefore adds **policy,
+market, allocation — and the entire free-transfer engine itself**. It is a new
+transfer subsystem (peer of the also-unbuilt gift flow), not a policy toggle.
 
 ### 2b · The hard collision: paid resale vs. money posture
 
@@ -86,52 +96,67 @@ until a formal ADR (candidate **ADR-029**) + a `zuka-legal` money-routing review
 
 ---
 
-## 3. The MVP cut-line — *the money engine is the wall*
+## 3. Two walls, not one — *money is the outer wall; the missing engine is the inner one*
 
-Everything **money-free** and reusing the existing transfer engine is buildable now;
-**everything that moves money, prices a ticket, or runs a market is dormant.** The
-line is drawn exactly at the constitutional fault line.
+An earlier draft claimed a single wall ("money") with a fat money-free slice
+buildable now. That was wrong: the **free-transfer engine itself does not exist**
+(§2a), so the money-free slice is not a toggle — it is a whole subsystem to build.
+There are two walls:
 
 ```
-  BUILDABLE NOW (MVP)                    │  DORMANT (Proposed — ADR + legal gated)
-  ─────────────────────────────────────┼──────────────────────────────────────────
-  organizer transfer policy toggle       │  paid resale listings + pricing policy
-  free owner→owner transfer (reuse V4)    │  platform fee + organizer commission
-  QR regen + old-QR revoke (already built)│  seller-direct settlement (money)
-  immutable ownership chain (already built)│  waitlist auto-allocation-to-purchase
-  organizer "no transfer" lock (anti-scalp)│  markup caps / cooldowns / listing caps
-                                          │  suspicious-reseller detection (DRL 2+)
-                        ▲ money · pricing · market = the wall ▲
+  INNER WALL (engineering reality)          OUTER WALL (constitution)
+  the free-transfer engine is UNBUILT       money · pricing · market
+  ─────────────────────────────────────────┼──────────────────────────────────────
+  POST-LAUNCH BACKLOG (money-free, but a     │  DORMANT (Proposed — ADR-029 + legal)
+  full subsystem — demand-gated):            │  paid resale listings + pricing policy
+   · ISSUED→TRANSFERRING→ISSUED transition   │  platform fee + organizer commission
+   · owner reassignment + acceptance         │  seller-direct settlement (money)
+   · QR rotation-on-transfer (extend mech.)  │  waitlist auto-allocation-to-purchase
+   · TicketTransferInitiated/Completed emit  │  markup caps / cooldowns / listing caps
+   · DPPA by-reference ownership chain        │  suspicious-reseller detection (DRL 2+)
+   · gathering.transfer_policy gate           │
+  ─────────────────────────────────────────┴──────────────────────────────────────
+  BUILDABLE / NEEDED NOW (pre-launch):  nothing. See §4.
 ```
+
+The only near-term "value" the concept markets — anti-scalping — is **already
+delivered by building nothing**: with no transfer path, tickets are non-transferable
+today, which is exactly the `transfer_policy = none` default.
 
 ---
 
-## 4. MVP slice (Option B — buildable now, no ADR needed; money-free)
+## 4. The first buildable slice — a POST-LAUNCH, demand-gated transfer-engine session (not MVP)
 
-Two small additions, both reusing the existing `TRANSFERRING` path:
+*Reality-checked 2026-07-09 (`zuka-reality-checker`): the free-transfer slice is
+neither on the launch critical path nor a small addition. It is reclassified from
+"buildable-now MVP" to a named post-launch backlog session, demand-gated.*
 
-1. **Organizer transfer policy** — a new field on the gathering:
-   `transfer_policy ∈ {none, transfer_only}`.
-   - `none` (default) — tickets are locked to the original buyer. This is
-     **anti-scalping by default** and preserves current behaviour.
-   - `transfer_only` — free owner→owner reassignment is permitted (no money).
-2. **Enforce the policy on the existing transfer state machine.** The only new
-   backend logic is the **policy gate** in front of `ISSUED → TRANSFERRING`, plus
-   surfacing the organizer control and the transfer action in the UI. QR
-   regeneration, old-credential revocation, and the ownership-chain event are the
-   **existing** mechanics — unchanged.
+**Why it is not MVP.** It serves none of the three proofs (60-second Go Live ·
+zero-login discovery · 3-tap ticket) — the concept itself concedes transfer is "not
+the 3-tap buy or zero-login path." Launch revenue is the **primary-sale** commission
+(Vol 14 Ch 13); resale fees are a Phase-2 nice-to-have. And its only pre-launch
+value (anti-scalping) is already free via the no-transfer default (§3).
 
-**Explicitly out of the MVP slice:** any price on a transfer, any listing/browse
-surface, any fee, any waitlist, any market. Free transfer only.
+**Its honest size** (all money-free, but built from zero — a peer of the unbuilt
+gift flow, NOT a policy toggle):
 
-**Constitutional check for the MVP slice:** money posture — N/A (no money). Trust —
-uses ticket authenticity, no scoring. Terminology — "Gathering", "Person", trust as
-a state. Three MVP proofs — untouched (transfer is an owner action, not the 3-tap
-buy or zero-login discovery path). Schema change → `zuka-reviewer` + forward-only
-migration. **Nothing here needs an ADR.**
+1. `gathering.transfer_policy ∈ {none, transfer_only}` field + the policy gate.
+2. The `ISSUED → TRANSFERRING → ISSUED (new owner)` transition + owner reassignment.
+3. Recipient-acceptance semantics (who can receive; verified-Person check).
+4. **QR rotation on transfer** — extend the existing purchase/check-in rotation
+   mechanism to the transfer transition + revoke the old credential.
+5. `TicketTransferInitiated` / `TicketTransferCompleted` event emission.
+6. The DPPA by-reference ownership chain (`person_id` refs, no PII in events).
+7. Tests: transition integrity, RLS, QR-revocation-on-transfer, policy enforcement.
 
-> Even this slice is a **separate, later, founder-scheduled build session** — it is
-> not authorized by this concept doc. Concept capture ≠ build authorization.
+**Gating & readiness.** No ADR (money-free), but **do not schedule pre-launch.**
+Build only if organiser/attendee demand appears — the settling signal is one
+pre-launch venue saying *"I won't list without transfer control,"* or attendees
+asking to hand off tickets. Until then: **build nothing.** Depends on a
+transfer-engine session that does not yet exist.
+
+> This concept authorizes **no build**. Concept capture ≠ build authorization; and
+> the reality check says even the first slice waits for post-launch demand.
 
 ---
 
@@ -174,7 +199,7 @@ available now: no transfer, no scalp.
 
 | Entity / field | Phase | Notes |
 |---|---|---|
-| `gathering.transfer_policy` | **MVP** | `{none, transfer_only}`; default `none` |
+| `gathering.transfer_policy` | **Backlog** (post-launch, money-free; §4) | `{none, transfer_only}`; default `none` |
 | `gathering.resale_policy` | Phase 2 | `{none, face_value, capped_markup, open_market}` |
 | `resale_listing` | Phase 2 | seller-owned offer of an owned ticket |
 | `resale_transaction` | Phase 2 | the settled resale (fees, seller-direct split) |
@@ -209,16 +234,21 @@ ZUKA has no such standalone OSes; each maps to an existing home:
 | Trust | Vol 11 (Trust OS / Anti-Fraud) | ticket **authenticity**; DRL-gated abuse detection |
 | Payment | Flutterwave + Vol 14 | **seller-direct** split, ZUKA holds nothing |
 | Settlement | Settlement ruling / Vendor §9B | payment-blind; **no ZUKA-held funds** |
-| Scanner Pro | `CONCEPT_Scanner_Pro_Capability_Model` | validates **only the latest** active credential (already true) |
-| Smart Bucket | Vol 14 Ch 5 | holds current credential; transfer → regen + revoke (already true) |
+| Scanner Pro | `CONCEPT_Scanner_Pro_Capability_Model` | validates **only the latest** active credential (built) |
+| Smart Bucket | Vol 14 Ch 5 | holds current credential; QR-rotation mechanism exists — but transfer-triggered regen is **unbuilt** (no transfer path; §2a) |
 
 ---
 
 ## 9. Compliance notes
 
-- **NPS Act 2020:** the entire money design hinges on **not** becoming an aggregator.
-  Seller-direct split is the compliance spine; any drift toward holding principal
-  re-opens the aggregator question. **This is the `zuka-legal` gate on Phase 2.**
+- **NPS Act 2020:** seller-direct split narrows the aggregator risk but does **not**
+  self-evidently clear it. The open legal question is broader than fund custody:
+  **operating a resale venue and matching buyer→seller for a fee is marketplace
+  *facilitation*, which may carry obligations even when ZUKA never touches the
+  principal.** Not-holding-funds is necessary, not sufficient. So the Phase-2
+  `zuka-legal` gate must answer two questions, not one: (a) do we hold principal?
+  (seller-direct: no), and (b) does intermediating a paid resale market trigger
+  regulatory obligations at all? Treat (b) as unresolved until counsel rules.
 - **DPPA 2019:** the ownership chain names Persons across multiple transfers →
   personal data. The chain MUST store `person_id` **by reference**, per
   `CONCEPT_EventStore_PII_Erasure` — **no PII embedded** in `domain_events` payloads.
@@ -229,8 +259,11 @@ ZUKA has no such standalone OSes; each maps to an existing home:
 
 ## 10. Readiness gates & implied ADRs
 
-- **MVP slice (§4):** no ADR. Schema change → forward-only migration + `zuka-reviewer`.
-  Founder-scheduled build session, not authorized by this doc.
+- **First slice — free-transfer engine (§4):** no ADR (money-free), but **post-launch
+  and demand-gated**, not MVP. It is a full transfer subsystem built from zero
+  (not a policy toggle), a peer of the unbuilt gift flow → forward-only migration +
+  `zuka-reviewer` + `zuka-tester`. Do not schedule pre-launch; build nothing until
+  organiser/attendee demand appears (§4). Not authorized by this doc.
 - **Phase 2 paid marketplace:** **candidate ADR-029** (secondary-marketplace money
   routing: seller-direct split, fee collection, no ZUKA-held principal) + `zuka-legal`
   + `zuka-security`. Blocked until then.

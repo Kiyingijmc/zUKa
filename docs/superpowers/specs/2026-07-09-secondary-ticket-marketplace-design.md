@@ -57,3 +57,26 @@ integration with Identity/Trust/Payment/Settlement/Scanner Pro/Smart Bucket.
 **Process note:** because we explicitly chose *not* to build (dormant/proposal
 capture), the terminal deliverable is the committed concept doc — **not** an
 implementation plan. `writing-plans` is intentionally not invoked.
+
+---
+
+## Post-hoc correction — `zuka-reality-checker`, 2026-07-09 (verdict: TRIM)
+
+The reality-checker caught a **false premise** in Decision 2 above (and in the first
+committed draft of the concept): it assumed V4's transfer engine was *already built*,
+making the free-transfer slice "a small policy toggle." **Verified against `supabase/`:
+it is not.** No transfer/gift RPC exists; `TRANSFERRING` is a bare CHECK value +
+comment (`ticket.sql:51,58`); `TicketTransfer*` events are never emitted (catalogue-
+only); QR rotation is wired only to purchase-confirm + check-in
+(`20260703100000_qr_token_rotation.sql:144,217`), not transfer.
+
+Consequences, applied to the concept doc:
+- The free-transfer slice is a **full transfer subsystem built from zero** (peer of
+  the unbuilt gift flow), **reclassified from "buildable-now MVP" to post-launch +
+  demand-gated.** It serves none of the three proofs; anti-scalping is already free
+  via the no-transfer default.
+- The NPS caveat strengthened: **market *facilitation* may carry obligations even
+  without holding principal** — seller-direct is necessary, not sufficient.
+- "Already built" claims for transfer QR-regen and the ownership chain removed.
+
+Decision 3 (seller-direct over escrow) and Decision 1 (concept, not build) stand.
