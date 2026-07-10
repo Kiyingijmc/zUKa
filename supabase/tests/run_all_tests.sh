@@ -61,7 +61,9 @@ done
 # --- 2. two-session bash concurrency suite ---------------------------
 cb="s018_concurrency/run_all.sh"
 if out=$(timeout 320 bash "$HERE/s018_concurrency/run_all.sh" 2>&1); then
-  n=$(grep -cE '^\s+S0.* PASS' <<<"$out" || true)
+  # Count proof rows by shape ("PASS  <n> assertions"), not by a label prefix —
+  # the F003 register_person race row starts with F0, not S0, and was miscounted.
+  n=$(grep -cE 'PASS[[:space:]]+[0-9]+ assertions' <<<"$out" || true)
   rows+=$(printf '  %-46s %-9s %3s proofs\n' "$cb" "PASS" "$n")$'\n'
 else
   fails=$((fails+1))
