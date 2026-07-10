@@ -252,6 +252,15 @@ The task is done only when every box is genuinely checkable:
       states its threat model and ships an **abuse control** (rate-limit / lockout) or
       an explicit justified deferral **with a test exercising the abuse case**; every
       anon-reachable read **caps its result set** (row cap + section caps) — cap stated.
+- [ ] **Shared-table read-surface sweep (PRE-build, if you add or gate a row class on a
+      shared table).** BEFORE writing the migration, enumerate **every** reader of the
+      table — RPCs, views, AND the table's own SELECT-RLS policies + direct client grants
+      — and classify each **attendee / organiser / back-office**; state which need the new
+      predicate and record the inventory in the archive. A leak on a surface you never
+      inventoried is the failure mode: a new row class (e.g. a vendor tier) that a WHERE
+      clause adds but no reader excludes silently surfaces on attendee paths
+      (RS024-F1 / RS026-F4). The direct-table RLS read and pg_graphql are readers too —
+      don't stop at the RPCs.
 - [ ] **Money settles cleanly (if `touches_money`).** State **where the funds settle**
       and confirm it keeps ZUKA **out of NPS-Act aggregator status** (vendor money
       vendor-direct). For any **TTL/timeout on a payment**, state the TTL and justify it
