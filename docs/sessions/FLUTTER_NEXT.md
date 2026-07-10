@@ -5,7 +5,9 @@ last_session:   "F003B"             # organiser-identity-finalize (finalized F00
 last_status:    "DONE"
 date:           "2026-07-10"
 next_mode:      "founder-directed"  # the next F-session is founder-directed
-review_owed:    "RF003B"            # F003B has not yet been reviewed
+review_owed:    "none"              # RF003B CLEARED 2026-07-10: F1 landed (guard
+                                    # unit-tested, teeth-proven) + independent
+                                    # zuka-security + zuka-reviewer pass, both CONCUR
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
@@ -24,7 +26,11 @@ review_owed:    "RF003B"            # F003B has not yet been reviewed
   confirmed sign-in provisions via the idempotent `register_person`), F2
   (password policy + pre-deploy checklist), F4 (`40001` mapped + retry-once).
   Archived record for the parent task: `archive/F003-2026-07-08-organiser-identity-provisioning.md`.
-  **RF003B owed.**
+  **RF003B CLEARED** (2026-07-10) — the builder-authored review's two conditions
+  are discharged: F1 (the DPPA consent guard) landed with 8 direct unit tests
+  (teeth-proven, 21/21 green), and an independent `zuka-security` + `zuka-reviewer`
+  pass both **CONCUR**. Open carry: **RF003B-F2** (wire `s018_07` onto the s018
+  master runner once S025 lands `run_all.sh`; commit living-doc §5D once FDES lands).
 - **F003** · organiser-identity-provisioning · **DONE** (finalized by F003B) —
   the `register_person` RPC + §5D sign-up + auth hardening.
 - **F002** · go-live-organiser-flow · DONE (`archive/F002-...`).
@@ -38,6 +44,13 @@ review_owed:    "RF003B"            # F003B has not yet been reviewed
 - **Organiser account depth** — profile edit, reset, multi-organiser (F003 kept
   this OUT of scope by design).
 - **Nearby/Map** — needs a Mapbox/geolocation ADR first.
+- **Consent-recovery screen (RF003B-F3)** — before hosted email-confirmation
+  launch, add a lightweight screen on the personless-sign-in path that re-collects
+  DPPA consent → `register_person`, so the honest dead-end becomes a recovery.
+  Harmless to defer today (zero hosted accounts → the no-stashed-consent population
+  is empty); the population becomes non-empty the moment email confirmation is
+  enabled with any pre-consent-stash account. The recovery MUST re-collect fresh
+  consent, never reuse stale metadata (`zuka-security` carry). DRL-0, no ADR.
 
 > Reveal-discipline carry-forward (from F003 §6): any ticket / Smart-Bucket /
 > check-in UI MUST follow `CONCEPT_Smart_Bucket_Reconciliation.md §8` (cosmetic
