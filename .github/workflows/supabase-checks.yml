@@ -5,12 +5,35 @@ name: Supabase checks (ADR-027)
 # checks via scripts/check-migrations.sh, plus the full pgTAP-style test
 # suite on a clean Ubuntu runner (no WSL2/Docker-Desktop health-check
 # flakiness — see CLAUDE.md's "Watch out" section, which does not apply here).
+#
+# It also runs the Flutter client gate (analyze + unit tests). The integration
+# tests are NOT run here — they need a real/emulated device (they measure the
+# sacred proofs on hardware) and stay a local/manual gate.
 
 on:
   push:
     branches: ["**"]
 
 jobs:
+  flutter-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.9"
+          channel: stable
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Static analysis (fails on any issue)
+        run: flutter analyze
+
+      - name: Unit tests (test/ only — integration_test needs a device)
+        run: flutter test test/
+
   check-and-test:
     runs-on: ubuntu-latest
     steps:
