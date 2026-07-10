@@ -30,12 +30,17 @@ Exit criteria — every box, no waivers:
       (b) organiser subaccount onboarding build (Vol 14 Ch 13). **Free/RSVP
       ticketing is explicitly unblocked** — M1 can launch on free gatherings
       while (a)/(b) proceed.
-- [ ] **F003 finalized + auth hardening honest** (02 §B1) — confirm-then-
-      provision built or the promise deleted; password policy aligned.
-- [ ] **CI enforcement** (02 §E1) — from-scratch migration apply + full suite
-      sweep + flutter analyze/test on push.
-- [ ] **ADR-024 tooling ratification** (02 §A1) — one session, closes the
-      oldest governance debt.
+- [x] **F003 finalized + auth hardening honest** (02 §B1) — DONE (F003B,
+      2026-07-10): confirm-then-provision built, DPPA guard unit-tested,
+      RF003B CLEARED with independent security+reviewer concurrence.
+- [x] **CI enforcement** (02 §E1) — from-scratch migration apply + full suite
+      sweep + flutter analyze/test on push, all present and **green** as of
+      2026-07-10 (`6faedad` fixed the s014 drift that had kept every run red
+      since 2026-07-05; `c8fcc54` added the Flutter job). Follow-on: fold the
+      s018 concurrency harness into the CI loop.
+- [x] **ADR-024 tooling ratification** (02 §A1) — DONE (`bd60637`,
+      2026-07-10): agents trimmed 232→16, Ruflo retired, sanctioned menu of
+      record. (Graduates to RATIFIED once a post-reinstall re-trim is confirmed.)
 - [ ] **DPPA go-live minimum:** consent capture exists (register_person);
       add the data-subject-request runbook (who does what within the DPPA
       clock) — a document, not a system. ADR-025 ratified.

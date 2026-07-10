@@ -61,15 +61,17 @@ de-facto; write it into `_REVIEW_TEMPLATE.md`.
 
 ## B · Engineering
 
-**B1 — Confirm-then-provision asserted but unbuilt. `OPEN` — F003-F1 HIGH.**
-`auth_repository.dart` comments promise provisioning on first confirmed
-sign-in; `signIn` never calls `registerPerson`. Latent only because local auth
-keeps `enable_confirmations=false`; enabling confirmation (F003's own
-hardening goal!) would strand every hosted sign-up.
-**Fix:** F003-finalize session: implement provision-on-first-sign-in (the RPC
-is idempotent — call it cheap), or delete the promise from the comments and
-gate `enable_confirmations` on the missing piece. Also close F2 (config.toml
-password policy vs UI copy) and F3 (clean staging).
+**B1 — Confirm-then-provision asserted but unbuilt. `FIXED (F003B, ed9d68a/0f0d8d2;
+RF003B CLEARED a9b7adc)`.** Original defect: `auth_repository.dart` comments promised
+provisioning on first confirmed sign-in while `signIn` never called `registerPerson`
+— latent only because local auth kept `enable_confirmations=false`; enabling it (F003's
+own hardening goal) would have stranded every hosted sign-up. F003B **built it**:
+sign-up stashes DPPA consent+name in auth metadata → first confirmed `signIn` returns a
+null person → `OrganiserSession.signIn` reads the pending registration and calls the
+idempotent `register_person`. "Never fabricate consent" is enforced in code; the DPPA
+guard is now exercised by 8 direct unit tests (typo-proof via shared `static const`
+keys), teeth-proven, 21/21 green; independent `zuka-security` + `zuka-reviewer` both
+CONCUR. F2 (password policy) and F3 (clean staging) closed with it.
 
 **B2 — Offline discovery can hang up to 10s on a half-down backend. `OPEN` —
 RF004-F1 MED.** The prompt mandated `eagerError:true`; the code shipped
@@ -144,15 +146,22 @@ globally — *scoping*: what ZUKA sessions may reach for.
 
 ## E · Delivery
 
-**E1 — CI does not enforce what the sessions prove. `OPEN`.** The suites are
-hard-fail but human-invoked; `.github/workflows/supabase-checks.yml` doesn't
-run the full s004–s022 sweep + concurrency smoke + `flutter analyze` +
-`flutter test` on every push. On a shared, multi-session tree, that's the
-missing regression net between sessions.
-**Fix:** one Sonnet session: `supabase start` (service container) → apply all
-migrations from scratch → run `run_all_tests.sh` → Flutter analyze+test.
-Migrations-apply-clean-from-scratch is itself a forward-only invariant no
-suite currently pins.
+**E1 — CI ran the proof but was silently red, and lacked the client gate.
+`MOSTLY FIXED (6faedad + c8fcc54, 2026-07-10)` — correcting this entry's first
+print.** The first print claimed the workflow "doesn't run the full sweep +
+clean migration apply" — **factually wrong**: `.github/workflows/supabase-checks.yml`
+has done a from-scratch `supabase db reset` + the full s004–s024 sweep on every
+push since **2026-07-05**. The real defect the 2026-07-10 audit found was worse:
+**every run since inception was RED and nobody watched it.** Root cause —
+`20260704110000` did `REVOKE ALL … FROM PUBLIC` on both discovery feeds and
+re-granted only anon+authenticated, stripping `service_role`'s implicit grant;
+on a clean apply (CI) `s014[12]` RAISEs. The **local dev DB carried an
+out-of-band `service_role` grant** (in no migration) that masked it — so local
+sweeps were green while CI was red for five days. **Fix landed:** migration
+`20260710130000` restores the grant (+ FORCE-RLS backfill + the R004-F1 REVOKE);
+`c8fcc54` adds a `flutter analyze`+`flutter test` job. **Remaining (still OPEN):**
+the s018 concurrency harness is not in CI (the inline loop runs `*.sql` only),
+and "a red CI is a stop-the-line signal" is not yet a written discipline.
 
 **E2 — Go-live blockers have no single tracking surface.** Webhook sandbox
 verification (R007-F6), ADR-026 settlement ruling, DPPA erasure (ADR-025),

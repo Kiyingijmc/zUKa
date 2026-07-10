@@ -104,8 +104,11 @@ review gate exists (RF004 tooling finding).
   barrier (`pg_blocking_pids`), 7 scenarios incl. the register_person race.
 - Deno: webhook signature verification test.
 - Flutter: unit + real-device integration.
-- CI: `.github/workflows/supabase-checks.yml` exists; it does not yet run the
-  full suite sweep + `flutter analyze`/`flutter test` on every push → 02 §E.
+- CI: `.github/workflows/supabase-checks.yml` runs a from-scratch `db reset` +
+  the full s004–s024 sweep on every push (since 2026-07-05). *Superseded by
+  02 §E1 (2026-07-10): it had been silently RED since inception on an s014
+  service_role-grant drift — fixed in `6faedad`; `flutter analyze`/`test` added
+  in `c8fcc54`; s018 concurrency in CI still owed.*
 
 ## 5 · Documentation
 
