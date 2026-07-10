@@ -17,13 +17,13 @@ The Status Index below shows what's designed and what's pending.
 | City Pulse — Home Feed | DRAFTED | 2026-07-04 | §1 |
 | Nearby / Map | DRAFTED | 2026-07-04 | §2 |
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
-| Saved · Following (secondary) | DRAFTED | 2026-07-10 | §4 |
+| Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
-| Gathering Detail (the 3-tap launchpad) | DRAFTED | 2026-07-10 (free-claim arming) | §6 |
-| Purchase & Pay (MoMo via hosted checkout) | DRAFTED | 2026-07-10 (F1 amendment + §7.2b free claim) | §7 |
-| My Ticket · My Tickets (QR) | DRAFTED | 2026-07-10 (§8.2 tab amendment) | §8 |
-| App Shell & Navigation ("Two Doors") | DRAFTED | 2026-07-10 | §9 |
-| Scanner (M0 check-in) | DRAFTED | 2026-07-10 | §10 |
+| Gathering Detail (the 3-tap launchpad) | REVIEWED (RFDES01/02) | 2026-07-11 (free-claim arming) | §6 |
+| Purchase & Pay (MoMo via hosted checkout) | REVIEWED (RFDES01/02) | 2026-07-11 (F1 amendment + §7.2b free claim) | §7 |
+| My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
+| App Shell & Navigation ("Two Doors") | REVIEWED (RFDES02) | 2026-07-11 | §9 |
+| Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT

@@ -36,6 +36,20 @@ next_prompt_mode: "founder-directed"
 > a single attendee ticket. This is the **M0 blocker** — it runs before the paid
 > purchase prereqs (S029: `gathering_detail` + `my_tickets` + dep-ADR + ZK410).
 
+> **PROMOTION ADDENDUM (2026-07-11, founder-directed — read before §1):**
+> 1. **The free-claim UI spec now exists and cites THIS prompt by line:**
+>    living-doc **§7.2b** (FDES-02; RFDES02 verified all 8 citations). If you
+>    change any §2 semantics here, update §7.2b's citations same-commit.
+> 2. **Your plan-gate item 1 (dedupe) has a UI consumer waiting:** §7.2b's
+>    already-claimed copy is marked **CONTINGENT** on your ruling (global
+>    Open-Questions row, 2026-07-10). Your close must report the ruling back —
+>    update §7.2b's contingent copy + resolve that row same-session.
+> 3. **Suite numbers moved:** S027 consumed `s024` and `s018_09` — the §1
+>    runtime re-derive rule (R017-F1) already covers this; expect `s025` /
+>    `s018_10` or later.
+> 4. **New governance since authoring:** E1a — a red CI is a stop-the-line
+>    signal (`254a7ad`); CI also runs flutter analyze + tests now (`c8fcc54`).
+
 ## §0 · IDENTITY & CONTEXT LOAD (do first, then confirm in one line)
 Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` ·
 `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` (open **Vol 14 Ticketing**
