@@ -23,6 +23,7 @@ The Status Index below shows what's designed and what's pending.
 | Purchase & Pay (MoMo via hosted checkout) | DRAFTED | 2026-07-10 (F1 amendment + §7.2b free claim) | §7 |
 | My Ticket · My Tickets (QR) | DRAFTED | 2026-07-10 (§8.2 tab amendment) | §8 |
 | App Shell & Navigation ("Two Doors") | DRAFTED | 2026-07-10 | §9 |
+| Scanner (M0 check-in) | DRAFTED | 2026-07-10 | §10 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -1157,6 +1158,186 @@ living-doc section, not the Bible.
 
 ---
 
+### §10 — Scanner (M0 check-in)
+
+*The gate on a bad-network night. Grounded in the built rails: scanner
+sessions + PIN (S006, `20260630170000_scanner_session.sql`), the offline
+manifest + sync (S012, `20260703100001/100002_…`), the PIN throttle contract
+(S013, `20260704100000/100002_…`), and `check_in_ticket` (NO-CACHE admission
+authority, ADR-021/ADR-023). Founder rulings 2026-07-10 (FDES-03): entry =
+"two doors, one PIN gate"; result grammar = five states. M0 scope = one
+gate-operator role — staff hierarchy/delegation/Pro tiers are OUT
+(`CONCEPT_Scanner_Pro_Capability_Model.md` is Tier-2 concept space, fenced).*
+
+**1. PURPOSE** Admit real tickets fast, in the dark, with or without signal —
+and tell the operator the truth about every scan in one glance.
+
+**2. THE TWO DOORS (founder ruling — every path lands on the same PIN gate)**
+- *Organiser door:* after go-live, the organiser's gathering surface (§5)
+  gains a quiet **[Set up gate]** → creates the scanner session
+  (`create_scanner_session(p_gathering_id, p_pin)` — authenticated organiser
+  only, PIN is exactly 6 digits, bcrypt-hashed, never stored plain:
+  `20260630170000:88-186`, cost raised `20260704100002:56-61`) → a
+  **hand-off screen** shows the session code + the PIN the organiser chose.
+- *Operator door:* `/scan` — top-level, its OWN stack, outside the person
+  shell (§9.5): any phone, **no ZUKA account** (`download_scanner_manifest`
+  + `sync_offline_scans` are GRANTed to anon: `20260703100002:223-224,
+  441-442`; Vol 14 Ch 8 — "no Zuka account required for the physical
+  scanner"). Cold entry = deep link or a quiet ⋯ row ("Gate scanner") →
+  session-code + PIN form.
+- Organiser auth never skips the PIN — the session PIN is the security
+  control, not the account (contextual-blind, Vol 14 Ch 6).
+- **[Set up gate] generates the manifest at setup** (session + manifest in
+  one flow) so an active session always has a list — otherwise a correct
+  PIN on a manifest-less session returns empty and the operator hits the
+  wrong-PIN copy on a bad-network night (security-gate LOW; the copy must
+  stay neutral, so the flow carries the fix).
+
+**3. THE HAND-OFF SCREEN (a security surface, treated as one)** Shows the
+session code (share affordance) and the PIN **once, on explicit reveal**
+([Show PIN] hold-to-reveal; auto-hides). Copy: *"Give this code and PIN to
+whoever runs your gate. Anyone with both can scan tickets for this gathering
+— share them like keys."* **Revocation honesty (security gate, 2026-07-10):
+at M0 a shared code+PIN CANNOT be revoked mid-event** — no deactivate/
+PIN-rotate RPC exists — so the hand-off is an un-revocable key for the
+gathering's life; the spec says so to the organiser in one plain line
+(*"You can't change these once shared — hand them only to your gate
+person."*). The deactivate/rotate RPC is a **named M0 security dependency**
+(Open Questions), not a nicety — it is the leak-response control. The
+hand-off screen and the operator PIN-entry screen are screenshot-blocked
+(`FLAG_SECURE`) — for the PIN, the controls are the throttle + (future)
+revocation, NOT token rotation (rotation protects ticket QRs, not PINs).
+PIN delivery is manual at M0 — the SMS-PIN delivery of Vol 14 Ch 8 is a
+backend seam, not built (Open Questions).
+
+**4. SESSION ENTRY + THE THROTTLE CONTRACT (S013, founder-confirmed — the
+UX must be honest without aiding brute force):** code + PIN form → on
+submit, `download_scanner_manifest(p_session_id, p_operator_pin)`.
+- *Wrong PIN:* the RPC returns **empty, no error raised** (S013 contract,
+  `20260704100002:13-24`) → UI shows *"That code and PIN don't match an
+  active gate."* — one neutral message for wrong-PIN / unknown-session /
+  expired-session. **Never reveal which part failed, never show remaining
+  attempts.**
+- *Locked (ZK423):* 5 failures / 10 min on this endpoint, assert-before-
+  crypt — while locked even the right PIN is refused
+  (`20260704100002:34-40,49-52`) → *"Too many tries. This gate is paused
+  for a few minutes — it unlocks on its own."* (auto-clear, ADR-014 — no
+  human unlock to design).
+- *Success:* manifest caches locally; scanning starts.
+
+**5. MANIFEST DOWNLOAD (the offline authority, sized for 3G)** One call
+returns the Bloom pre-filter + the exact `ticket_hashes[]` authority set +
+`capacity_snapshot`, `admitted_count`, `generated_at`, `valid_until`
+(default 24 h — `20260703100002:177-221,128-150`). Text-only payload
+(hashes, no PII beyond ticket membership). UI states: downloading (size +
+progress on 3G) · ready (*"Gate list saved — 214 tickets. Works with no
+signal."*) · **ageing** (banner past a freshness threshold: *"List is 3 h
+old — refresh when you have signal"*) · **expired** (`valid_until` passed:
+scanning stops accepting offline; online scans still work). The organiser
+can regenerate (`generate_scanner_manifest`, organiser-only upsert
+`20260703100002:25-172`); the scanner re-downloads on demand — no silent
+auto-refresh over the gate's own data budget. **At-rest posture (security
+gate):** the cached manifest and the offline queue live in platform-
+encrypted storage (Keystore/Keychain-backed) — never plaintext prefs or a
+world-readable file; the manifest is the full valid-ticket index and the
+queue holds raw tokens, so a lost gate phone must leak neither.
+
+**6. SCAN SCREEN (operator-first: big, glanceable, night-legible)** Camera
+full-screen, torch toggle, one result card per scan — colour + one line +
+`ticket_ref` in SpaceMono. **The five states (founder ruling):**
+| State | When (online) | When (offline) | Colour · copy |
+|---|---|---|---|
+| **VALID — admit** | `check_in_ticket` succeeds (token burns: `qr_token` → NULL + fp, `20260703100000:23-27`) | hash ∈ `ticket_hashes[]` and not locally seen → queue | **success green** · *"Go ahead. ZKA-…"* |
+| **ALREADY CHECKED IN** | ERRCODE `23505` — the migration itself says "scanner shows AMBER + escalate" (`20260630170001:65-66`) | locally-seen duplicate; on sync: `ALREADY_IN`/`DUPLICATE` (`20260703100002:386-412`) | **warning amber** · *"Already in — checked in at 21:14. If that wasn't them, call the organiser."* (ADR-014: the system flags, the human acts) |
+| **NOT IN THIS GATE'S LIST** | `no_data_found` (`20260630170001:59-60`) | hash ∉ manifest | **error red** · *"Not on this gate's list."* + the honest next line (see stale, below) |
+| **STALE LIST / STALE TICKET** | n/a (online is authoritative) | miss + manifest ageing/expired | **warning amber** · *"The gate list is 3 h old — their ticket may be newer. Ask them to open their ticket fresh, or refresh the list."* (§8's cached-QR posture agreed: a stale displayed token simply fails the live scan and re-syncs — §8.4) |
+| **OFFLINE-ACCEPTED — pending sync** | n/a | the queued VALID | **success green + quiet sync chip** · *"In — will confirm when you're back online."* |
+NOT-IN-LIST never accuses (*no "fake ticket"* — it may be a just-issued
+ticket the manifest predates); the stale line is the honest fork. **Coral
+never appears on a scan result** — coral is a live *gathering* state, not a
+scan verdict (Vol 25 Ch 4).
+
+**7. OFFLINE QUEUE + SYNC** Queued admissions persist locally
+(scan-log shape mirrors `offline_scan_log`); a quiet counter chip shows
+*"4 waiting to sync."* On reconnect: `sync_offline_scans` batches, and the
+UI reconciles each row by the server's own outcome enum — `CONFIRMED`
+(with `capacity_overrun` **surfaced, never blocked** — the banner says
+*"Over the venue count by 6 — worth a look,"* it never locks the gate:
+`20260703100002:281-350`, ADR-014) · `ALREADY_IN`/`DUPLICATE` (revealed
+double — amber, listed for the organiser) · `INVALID_STATE` (expired —
+or refunded/cancelled — **after the list was made**: admitted offline,
+flagged on sync, `:325-330`; forward-note: when refunds ever land, a
+refunded ticket can still admit offline until the organiser regenerates
+the manifest — a control the refund builder must own) ·
+`TOKEN_NOT_FOUND`. Clock honesty: `scanned_at`
+is recorded but the server clamps/degrades bad client timestamps
+(`:291-298`) — client clocks never decide admission (capsule trap 10).
+Sync failures keep the queue; nothing is dropped silently.
+
+**8. CHECK-IN THROTTLE (online path — different knob, by design)**
+`check_in_ticket` is CRYPT-FIRST: a correct PIN is never throttle-gated
+(10 / 10 min keyed on the shared `gathering_id` — one bad phone must not
+lock every gate at the venue: `20260704100002:41-52`). The operator UX is
+identical to §10.4's lockout copy if ZK423 ever fires; mistypes get the
+neutral mismatch line.
+
+**9. 2GB/3G BUDGET** The camera is the only heavy surface. The manifest is
+text (hashes); no imagery anywhere; result cards are colour + type. QR
+decode runs on-device (the pure-Dart decode/painter dep is the same
+ADR-030 candidate as §8's — Open Questions). Cache posture stated exactly:
+**`check_in_ticket` is NO-CACHE (ADR-021, in `kNoCacheRpcs`) — the ONLY
+admission authority; the manifest is the sanctioned offline exception**
+(ADR-023's whole point), reconciled by sync.
+
+**10. UX RULES** One result at a time, full-attention (no scan-while-
+showing). Torch + brightness controls one tap. Every reject shows
+`ticket_ref` entry as the fallback (type the code a person reads out —
+mirrors §8.5). No counts of remaining attempts, ever. No admit/deny sounds
+that shame (a quiet distinct tone pair is fine; the screen is the verdict).
+**Response hygiene (security gate, Identity-Graph MED):** the client treats
+the `check_in_ticket` response as write-once-to-screen — **`person_id` is
+never logged, persisted, or written to the offline queue/scan-log**; only
+`ticket_ref` + the verdict are retained (a gate phone must never accumulate
+a scan→Person presence map; backend follow-up logged to drop `person_id`
+from the anon-facing return entirely).
+Session exit = [Close this gate] → confirms, clears the local manifest +
+queue only after a successful final sync (or an explicit *"discard 4
+unsynced admissions"* double-confirm — never silent loss). **[Close this
+gate] is device-local** — the server session stays downloadable until
+`expires_at` (revocation gap above; the deactivate RPC closes this).
+
+**11. OPEN QUESTIONS (backend/build dependencies)**
+- **Camera + QR-decode package** — new dependency → fold into the ADR-030
+  candidate (`url_launcher` + QR painter, §7.7/§8.7). **Blocks §10 build.**
+- **Session deactivate/PIN-rotate RPC — NAMED M0 SECURITY DEPENDENCY
+  (security gate, MED):** `is_active` + `expires_at` exist
+  (`20260630170000:41-43`) but no RPC toggles them — a leaked code+PIN
+  cannot be revoked mid-event. This is the leak-response control, not a
+  nicety. Until it lands, §10.3 carries the un-revocable-key honesty line
+  and [Close this gate] is device-local only.
+- **Drop `person_id` from `check_in_ticket`'s anon-facing return** (backend
+  follow-up; security gate, Identity-Graph MED) — the spec-side discard
+  rule (§10.10) holds the line meanwhile.
+- **SMS PIN delivery** (Vol 14 Ch 8): manual hand-off at M0; Africa's
+  Talking wiring is a later backend seam.
+- **Manifest freshness threshold** for the "ageing" banner (design suggests
+  2 h; tune against real gate practice).
+- **ZK423 client mapping:** register the lockout copy in the RPC contract's
+  error map same-build (`ZUKA_FLUTTER_RPC_CONTRACT.md`).
+
+**12. CHANGELOG** *2026-07-10 (FDES-03):* created — two-doors/one-PIN-gate
++ five-state result grammar (founder rulings); throttle UX per the S013
+wrong-PIN contract; capacity-overrun surfaced-never-blocked (ADR-014);
+manifest ageing honesty; Pro-tier scope fenced out. *Same day:* zuka-security
+gate (real subagent, PASS-WITH-NOTES — 0 CRIT/0 HIGH, 3 MED/4 LOW) and all
+spec-side fixes applied: person_id write-once-to-screen discard rule ·
+revocation honesty (un-revocable key at M0; deactivate RPC = named M0
+security dependency) · manifest/queue at-rest encryption · manifest-at-setup
+flow fix · FLAG_SECURE on hand-off + PIN entry · INVALID_STATE broadened to
+refund/cancel-after-generation.
+
+---
+
 ## Bible Deviations Register
 | Date | Bible rule | What we did instead | UX reason | Ying's call |
 |------|-----------|---------------------|-----------|-------------|
@@ -1188,3 +1369,7 @@ living-doc section, not the Bible.
 | 2026-07-10 | `follow_target`/`unfollow_target` RPCs (venue + organiser) + following read (entity + live/next state) — nothing exists | §4 build (Following) | backend |
 | 2026-07-10 | "Went live" push fan-out on `go_live` + FCM token storage + push-consent record (DPPA consent, F003-style; grant/revoke ledger; FCM cross-border disclosure — counsel wording) | §4 push moment | backend + zuka-legal |
 | 2026-07-10 | **Dedupe ruling (S028 plan-gate):** per-gathering (recommended) vs per-tier — §7.2b already-claimed copy is CONTINGENT on it | §7.2b free-claim copy | founder (S028 plan-gate) |
+| 2026-07-10 | Camera + QR-decode package (scanner) — new dep, fold into the ADR-030 candidate with `url_launcher`/QR-painter | §10 build | founder + backend (ADR-030) |
+| 2026-07-10 | **Scanner session deactivate/PIN-rotate RPC — M0 SECURITY DEPENDENCY** (security gate MED: a leaked code+PIN cannot be revoked mid-event; [Close this gate] is device-local until this lands) | §10 leak response | backend (M0) |
+| 2026-07-10 | Drop `person_id` from `check_in_ticket`'s anon-facing return (security gate MED; §10.10 client discard rule holds the line meanwhile) | §10 build · Identity Graph | backend |
+| 2026-07-10 | ZK423 (PIN lockout) copy → register in the RPC-contract error map at the §10 build | §10 build | backend + design |
