@@ -138,6 +138,30 @@ class _FlakyRpc extends ZukaRpcClient {
   }
 }
 
+/// Exercises the REAL [AuthRepository.readPendingRegistration] (RF003B-F1). Unlike
+/// [FakeAuthSU] it does NOT override that method — it only injects a live
+/// `userMetadata` map through the [currentUser] getter, so the actual DPPA
+/// "never fabricate consent" guard runs against real metadata. `null` models a
+/// signed-out / no-metadata state.
+class _MetaAuth extends AuthRepository {
+  _MetaAuth(this._meta) : super(_dummy);
+
+  final Map<String, dynamic>? _meta;
+
+  @override
+  User? get currentUser {
+    final m = _meta;
+    if (m == null) return null;
+    return User.fromJson(<String, dynamic>{
+      'id': 'u1',
+      'app_metadata': <String, dynamic>{},
+      'user_metadata': m,
+      'aud': 'authenticated',
+      'created_at': '2026-07-08T00:00:00Z',
+    })!;
+  }
+}
+
 Future<ProviderContainer> _container(
     FakeAuthSU auth, FakeOrgRepoSU repo) async {
   final c = ProviderContainer(overrides: [
@@ -382,6 +406,82 @@ void main() {
       expect(find.text('That email’s already registered — sign in instead.'),
           findsOneWidget);
       expect(repo.registerCount, 0);
+    });
+  });
+
+  // RF003B-F1: the DPPA "never fabricate consent" guard was exercised by NO test
+  // — every other test in this file fakes the whole readPendingRegistration
+  // method, so the load-bearing line (`consent != true || name.isEmpty`) and the
+  // metadata-key contract shipped untested. These exercise the REAL guard against
+  // a real metadata map via [_MetaAuth].
+  group('readPendingRegistration (RF003B-F1 · DPPA consent guard)', () {
+    test('consent=true + name → provisions, carrying the stashed marketing flag',
+        () {
+      final auth = _MetaAuth(<String, dynamic>{
+        AuthRepository.metaDisplayName: 'Ann Organiser',
+        AuthRepository.metaConsentData: true,
+        AuthRepository.metaConsentMarketing: true,
+      });
+      final p = auth.readPendingRegistration();
+      expect(p, isNotNull);
+      expect(p!.displayName, 'Ann Organiser');
+      expect(p.consentMarketing, isTrue);
+    });
+
+    test('consent key MISSING → null (never fabricates consent — DPPA §12)', () {
+      final auth = _MetaAuth(<String, dynamic>{
+        AuthRepository.metaDisplayName: 'Ann Organiser',
+      });
+      expect(auth.readPendingRegistration(), isNull,
+          reason: 'a missing consent key must never provision');
+    });
+
+    test('consent=false → null', () {
+      final auth = _MetaAuth(<String, dynamic>{
+        AuthRepository.metaDisplayName: 'Ann Organiser',
+        AuthRepository.metaConsentData: false,
+      });
+      expect(auth.readPendingRegistration(), isNull);
+    });
+
+    test('consent="true" (string, not bool) → null — no truthy coercion', () {
+      final auth = _MetaAuth(<String, dynamic>{
+        AuthRepository.metaDisplayName: 'Ann Organiser',
+        AuthRepository.metaConsentData: 'true',
+      });
+      expect(auth.readPendingRegistration(), isNull,
+          reason: 'only an explicit bool true counts, never a truthy value');
+    });
+
+    test('consent=true + blank name → null', () {
+      final auth = _MetaAuth(<String, dynamic>{
+        AuthRepository.metaDisplayName: '   ',
+        AuthRepository.metaConsentData: true,
+      });
+      expect(auth.readPendingRegistration(), isNull);
+    });
+
+    test('consent=true, no marketing key → marketing defaults false', () {
+      final auth = _MetaAuth(<String, dynamic>{
+        AuthRepository.metaDisplayName: 'Ann Organiser',
+        AuthRepository.metaConsentData: true,
+      });
+      final p = auth.readPendingRegistration();
+      expect(p, isNotNull);
+      expect(p!.consentMarketing, isFalse);
+    });
+
+    test('no signed-in user / no metadata → null', () {
+      expect(_MetaAuth(null).readPendingRegistration(), isNull);
+    });
+
+    // The metadata keys are a WIRE contract: they live in already-stashed auth
+    // accounts, so renaming a key *value* silently strands every account that
+    // stashed under the old name (the RF003-F1 dead-end). Pin the values.
+    test('metadata key values are frozen (read side == write side == wire)', () {
+      expect(AuthRepository.metaDisplayName, 'display_name');
+      expect(AuthRepository.metaConsentData, 'consent_data_processing');
+      expect(AuthRepository.metaConsentMarketing, 'consent_marketing');
     });
   });
 }

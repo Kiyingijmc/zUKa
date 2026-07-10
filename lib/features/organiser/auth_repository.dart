@@ -20,6 +20,17 @@ class AuthRepository {
 
   final SupabaseClient _supabase;
 
+  // The confirm-then-provision metadata carrier contract (§5D). [signUp] WRITES
+  // these exact keys into the auth user's metadata; [readPendingRegistration]
+  // READS them back on the first confirmed sign-in. They are shared constants so
+  // the write side and the read side cannot silently diverge — a rename is a
+  // compile error, not the RF003-F1 "every confirmed sign-in hits the dead-end"
+  // failure (the typo half of RF003B-F1).
+  static const metaDisplayName = 'display_name';
+  static const metaConsentData = 'consent_data_processing';
+  static const metaConsentMarketing = 'consent_marketing';
+  static const metaConsentAt = 'consent_at';
+
   /// The signed-in auth user, or null.
   User? get currentUser => _supabase.auth.currentUser;
 
@@ -91,12 +102,12 @@ class AuthRepository {
         email: email.trim(),
         password: password,
         data: {
-          'display_name': displayName.trim(),
+          metaDisplayName: displayName.trim(),
           // Persist the just-given consent so a confirm-then-provision sign-in
           // has it (never re-defaulted to true; the sign-in path re-reads these).
-          'consent_data_processing': consentDataProcessing,
-          'consent_marketing': consentMarketing,
-          'consent_at': DateTime.now().toUtc().toIso8601String(),
+          metaConsentData: consentDataProcessing,
+          metaConsentMarketing: consentMarketing,
+          metaConsentAt: DateTime.now().toUtc().toIso8601String(),
         },
       );
       return SignUpResult(hasSession: res.session != null);
@@ -149,14 +160,18 @@ class AuthRepository {
   /// the caller surfaces an honest "not set up to host yet" rather than a
   /// default-true provision.
   PendingRegistration? readPendingRegistration() {
-    final meta = _supabase.auth.currentUser?.userMetadata;
+    // Read via the [currentUser] getter (identical to `_supabase.auth.currentUser`)
+    // so the guard below is exercisable by a fake that injects a real metadata map
+    // — the whole point of RF003B-F1 (the guard was untestable while it reached
+    // straight into the sealed Supabase client).
+    final meta = currentUser?.userMetadata;
     if (meta == null) return null;
-    final name = (meta['display_name'] as String?)?.trim() ?? '';
+    final name = (meta[metaDisplayName] as String?)?.trim() ?? '';
     // Only an explicit stashed `true` counts — never coerce a missing/other value.
-    if (meta['consent_data_processing'] != true || name.isEmpty) return null;
+    if (meta[metaConsentData] != true || name.isEmpty) return null;
     return PendingRegistration(
       displayName: name,
-      consentMarketing: meta['consent_marketing'] == true,
+      consentMarketing: meta[metaConsentMarketing] == true,
     );
   }
 
