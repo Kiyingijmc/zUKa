@@ -3,7 +3,7 @@ session_id:    "F003B"
 date:          "2026-07-10"
 slug:          "organiser-identity-finalize"
 parent_session: "F003"
-status:        "PLANNED"
+status:        "DONE"               # finalized 2026-07-10; RF003B owed
 task_domain:   "identity"            # auth + Person provisioning → careful gate
 touches_money: false
 touches_trust_or_identity: true
