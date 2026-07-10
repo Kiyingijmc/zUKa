@@ -60,9 +60,12 @@ One session = one task; frontmatter provenance; plan-gate before ambiguous
 design; gates per CLAUDE.md routing (zuka-backend/tester/security/reviewer/
 reality-checker; legal on personal data/money). Money/trust/identity/event-
 store changes: plan first, wait for confirmation. Finalize or record
-UNFINALIZED — never limbo. Commits: explicit paths only (shared tree —
-name foreign files you are NOT staging), no AI trailer, docs straight to
-main. Reviews: `_REVIEW_TEMPLATE.md`, oldest-debt-first.
+UNFINALIZED — never limbo. **Worktree isolation is MANDATORY when any
+sibling session is live** (`git worktree add .claude/worktrees/<id> -b
+session/<id>`; ff-only merge back — ratified 2026-07-10 after five
+shared-index collisions in one night). Commits: explicit paths only (name
+foreign files you are NOT staging), no AI trailer, docs straight to main.
+Reviews: `_REVIEW_TEMPLATE.md`, oldest-debt-first.
 
 ## Where truth lives
 `SOUL.md` → `docs/architecture/bible-v4/` → ADRs (`docs/architecture/`) →

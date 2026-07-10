@@ -27,6 +27,8 @@ PROOFS=(
   "s018_04_s009_expire.sh|S009 expire-vs-confirm FOR UPDATE"
   "s018_05_finding_b_double_issue.sh|S020 Finding B no-double-issue index"
   "s018_06_finding_f1_cap_race.sh|S024 Finding F1 shared 8-cap race"
+  "s018_07_register_person_race.sh|F003 register_person concurrent-provisioning race"
+  "s018_08_vendor_order_accrual_race.sh|S025 collect_vendor_order accrual FOR UPDATE"
 )
 
 fails=0; rows=""

@@ -38,13 +38,17 @@ end its context window without either finalizing or writing a
 review template already treats finalize-gaps as findings; make the session
 side symmetric.
 
-**A3 — Mixed working tree across concurrent sessions. `PARTIALLY MITIGATED`
-(RF003-F3; memory: shared-worktree).** F003 identity files sat co-resident
-with unrelated S026 vendor work; explicit-path staging is currently a
-convention held in memory, not a rule in the template.
-**Fix:** add to `_TEMPLATE §3`: *stage by explicit path only; before commit,
-`git status` and name every foreign file you are NOT staging.* Better: run
-parallel tracks in worktrees (`.claude/worktrees/` exists and is unused).
+**A3 — Mixed working tree across concurrent sessions.
+`RATIFIED (2026-07-10)` — worktree isolation is now MANDATORY for parallel
+sessions (`_TEMPLATE §1a` + §3 tree-discipline rule + capsule), after the
+2026-07-10 night proved the failure mode five times in ~two hours: S025's
+commit swept FDES-01's staged blobs (then amended them out), S025's own
+ledger row was displaced, FDES-01's row landed twice, and F003B's rows rode
+a dedupe commit — three sessions, one git index, content swept in BOTH
+directions. All repaired forward, nothing lost — but only because every
+collision was noticed. History: RF003-F3 flagged the class; explicit-path
+staging alone proved insufficient (it protects your commit's content, not
+your index from siblings).**
 
 **A4 — Builder-authored review. `MITIGATED, keep watching` (RS026).** The
 S026 review was written by S026's builder; it compensated with live

@@ -62,6 +62,22 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   `zukabible` planning repo (that one is reference-only, never the code repo).
 - If `git rev-parse` fails (no repo yet) that is acceptable ONLY if this task's
   explicit job is to initialise the project repo. Otherwise flag it.
+- **WORKTREE ISOLATION IS MANDATORY when any other session is live
+  (ratified 2026-07-10 — fable-bible 02 §A3, escalated after five shared-index
+  collisions in one night: content swept both directions across three
+  sessions' commits, a displaced ledger row, and a duplicated row).** Check for
+  siblings: uncommitted files you don't recognise, `.git/index.lock`
+  appearing, or the founder saying another track is running. If ANY sign →
+  create/enter a worktree before touching a file:
+  ```bash
+  git worktree add .claude/worktrees/{{session_id}} -b session/{{session_id}}
+  cd .claude/worktrees/{{session_id}}
+  ```
+  Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
+  the root, or rebase the branch first — never a merge commit on main).
+  Solo-session runs at the root remain fine. A session that finds itself
+  mid-collision anyway: stop, record, repair forward — never rewrite a
+  sibling's landed commit.
 
 ### 1b · Arsenal is installed GLOBALLY (user scope, not just this project)
 Claude Code plugins install at **user scope** by default — verify that's true,
@@ -209,6 +225,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
   (2GB Android / 3G / offline / SMS fallback).
 - **Small, reviewable steps.** Show your reasoning and trade-offs. Use
   `zuka-reviewer` to audit risky changes; `zuka-designer` for any UI surface.
+- **Tree discipline (mandatory, 2026-07-10):** parallel sessions run in
+  isolated worktrees (§1a). Commits stage by **explicit path only**; before
+  every commit, `git status --short` and NAME each foreign file you are NOT
+  staging. A session that touched `main` may not end without finalizing or
+  recording an UNFINALIZED row (R016-J1).
 - **Own uncertainty.** If you're unsure or something's wrong, say so plainly.
 
 ---

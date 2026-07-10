@@ -362,7 +362,10 @@ A single quiet organiser affordance in the City Pulse chrome — *"Hosting
 something?"* (not a competing nav tab; discovery stays the front door). Tapping it
 requires an authenticated organiser session → routes to Sign-in (§5A) if not
 signed in, else straight to Create (§5B). Deep link `zuka://host` lands the same
-way. There is deliberately NO self-serve sign-up entry.
+way. **(F003 update)** Sign-in now offers a secondary route to **Sign up (§5D)** —
+self-serve organiser provisioning is live; the F002 "NO self-serve sign-up" gate is
+lifted. First-time hosts create an account, are provisioned a Person, and land in
+Create — no dev seed.
 
 **3. FLOW (tap budget marked)**
 ```
@@ -389,6 +392,8 @@ discoverable, not yet live) for organisers scheduling ahead. Rationale below.
 - **§5B Create Gathering** — one scrollable form, six fields, one primary button.
 - **§5C Ready (single-gathering)** — the just-created DRAFT with the Go-Live
   actions and a plain summary. Not a "my gatherings" list (out of scope).
+- **§5D Sign up (F003)** — display name + email + password + DPPA consent, one
+  primary button. Self-serve provisioning; siblings §5A. (Detailed spec below.)
 - **LiveConfirmation** overlay → City Pulse (§1) with a forced fresh feed fetch.
 
 **5. COMPONENTS**
@@ -519,12 +524,109 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
   state is a mitigation, not a fix. An idempotency key or a reconcile/"my
   gatherings" view would close it. Dependency.
 
+**§5D — SIGN UP (self-serve organiser provisioning · F003)**
+
+*The write side of organiser identity. F002 proved a seeded organiser can go live;
+F003 lets a real first-time host create their own account and be provisioned a
+Person — retiring the dev seed. Scope stays hard-gated (ADR-027): one sign-up
+screen mapped to Supabase Auth + `register_person`, nothing more. No profile edit,
+no avatar, no password reset, no OAuth.*
+
+- **PURPOSE.** Turn "I want to host" into a real, self-provisioned organiser
+  identity in one short screen — then drop them straight into Create (§5B).
+
+- **ENTRY / EXIT.** A secondary text link on **§5A Sign-in** — *"New here? Create an
+  account"* → §5D. §5D carries the mirror link back — *"Already have an account?
+  Sign in"* → §5A. On success, the session flips (same host gate as sign-in) and
+  routes to Create (§5B). No separate confirmation screen in the local/no-confirm
+  posture; **coral is still reserved for `go_live`**, never for account creation.
+
+- **FIELDS (top→bottom, `register_person` param order).**
+  | Field | Component | Rule | Maps to |
+  |---|---|---|---|
+  | Display name | ZukaTextField | required, trimmed non-empty, ≤ 80 | `p_display_name` |
+  | Email | ZukaTextField (email kbd) | required, valid email | Supabase Auth |
+  | Password | ZukaTextField (show/hide) | required, ≥ policy min (8) | Supabase Auth |
+  | Data-processing consent | Checkbox | **REQUIRED** — submit blocked until ticked | `p_consent_data_processing` |
+  | Marketing consent | Checkbox | optional, **default OFF** (never pre-ticked) | `p_consent_marketing` |
+
+- **FLOW (2 steps behind one intent).** Fill → **[Create account]** →
+  `supabase.auth.signUp(email, password, data:{display_name})` → then
+  `register_person(display_name, consentData, consentMarketing)` → resolve
+  `person.id` → session flips → **Create (§5B)**. The two backend calls are ONE
+  organiser intent; disable-on-submit guards the whole chain (a double-tap must not
+  double-provision — `register_person` is idempotent, but the UI still serialises).
+
+- **EMAIL-CONFIRMATION POSTURE (build note).** Local dev has
+  `enable_confirmations=false`, so `signUp` returns a **session immediately** →
+  `register_person` fires right away with the in-hand display name → straight to
+  Create. Under a hosted posture with confirmations ON, `signUp` returns **no
+  session** → §5D shows a **check-your-email** state and provisioning is deferred to
+  the **first confirmed sign-in**, where the idempotent `register_person` is called
+  with the `display_name` stashed in the auth user's metadata at sign-up. Same RPC,
+  same idempotency — only *when* it fires differs. F003 builds the local immediate
+  path + the metadata stash; the confirmation interstitial is a hardening-posture
+  follow-on.
+
+- **STATES (every one reachable — §1 rigour).**
+  - **form** — clean; typed values persist in local screen state (3G reality).
+  - **submitting** — button loading + fields disabled across the whole
+    signUp→register_person chain (one in-flight write; no double-provision).
+  - **success** — session flips → auto-route to Create (§5B). No coral.
+  - **validation-error** — field-level FieldError (table above); consent-required
+    is a field error on the checkbox, not a banner.
+  - **email-already-registered** — Supabase Auth returns the duplicate signal →
+    FormBanner: *"That email's already registered — sign in instead."* + a nudge
+    back to §5A. (Never leak whether an email exists beyond this deliberate,
+    standard sign-up affordance.)
+  - **RPC-error** — `register_person` raises STANDARD SQLSTATEs, surfaced via
+    `ZukaRpcClient.mapPostgrestError` (never the literal PL/pgSQL text): `23514`
+    check_violation (consent refused / blank name — client validates first, so this
+    is a backstop) → *"That's not something you can do right now."*; `42501` (no
+    auth) → generic + Sentry (should not happen post-signUp).
+  - **offline** — Supabase Auth needs the network; 10s timeout → calm offline
+    banner, values kept, no fake "account created".
+  - **provision-ambiguity (signUp ok, register_person dropped)** — the account
+    exists but the Person may not. Because `register_person` is **idempotent**, the
+    safe recovery is to retry it (not re-signUp): the banner offers a retry that
+    calls `register_person` alone. On the next authenticated session the idempotent
+    ensure also closes this. NEVER a duplicate account.
+
+- **COLOUR LOGIC.** Primary **[Create account]** = `emberGold` (an action). Consent
+  checkboxes + links = neutral `ink` ramp. `error` red for field errors. **No
+  `liveCoral`** anywhere on §5D — coral belongs to `go_live` alone.
+
+- **CONTENT / COPY.** Header *"Host on ZUKA."* Sub *"Create your organiser
+  account."* Display-name hint *"Your name, or your venue's."* Consent line, plain
+  and honest (DPPA §12): *"I agree ZUKA can process my account data to run my
+  events."* Marketing (unticked): *"Send me occasional ZUKA updates."* Primary
+  **Create account**. Terminology: **gathering**/**host**, never "user".
+
+- **UX RULES (F003).**
+  - **Data-processing consent is a hard gate** — the DPPA §12 requirement is made
+    visible; submit is blocked until ticked and `register_person` refuses without
+    it. This is the consent-before-processing invariant expressed in the UI.
+  - **Marketing consent is OFF by default and never pre-ticked** (anti-dark-pattern,
+    SOUL red line 8; DPPA freely-given consent).
+  - One in-flight write across the whole signUp→provision chain.
+  - Typed values survive error/offline/background — never cleared on failure.
+  - No PII beyond name + email + consent; no phone (separately-gated verification,
+    Vol 08 Ch10); text-first, low-memory, 10s timeout → honest offline.
+
 **13. CHANGELOG**
 - *2026-07-07:* Section created for Flutter F002 — the 60-second Go Live organiser
   flow (Sacred Proof #1). Drafted §5A sign-in, §5B create form (mapped 1:1 to the
   post-S011 7-arg `create_gathering`), §5C ready + `publish_gathering`→`go_live`
   chaining, and the LiveConfirmation loop-close to City Pulse. Added eight shared
   form/confirmation components. Scope hard-gated per the F002 brief.
+- *2026-07-08 (F003):* Added **§5D Sign up** — self-serve organiser provisioning
+  mapped to Supabase Auth + the new `register_person` RPC (display name + email +
+  password + DPPA data-processing consent (required) + marketing consent (optional,
+  off by default)). Lifted the F002 "no self-serve sign-up" gate in §2, added §5D to
+  the screen inventory (§4), and documented the email-confirmation posture fork
+  (local immediate provision vs hosted confirm-then-provision, both via the same
+  idempotent RPC). Resolves the §5 Person-id-resolution + Person-provisioning open
+  questions below. No coral on §5D — coral stays reserved for `go_live`.
 
 ---
 
@@ -786,7 +888,7 @@ push on ISSUED (FCM wiring — M0 item, not this build).
 | 2026-07-04 | Signal ingestion: per-source ToS + DPPA + misinformation clearance | Signal engine Phase 1 (feed seam is unblocked) | zuka-legal |
 | 2026-07-04 | `Feed*` interaction event schema (append-only, anon-aggregate) | DRL-3 personalisation/fairness substrate | backend |
 | 2026-07-04 | Exposure-fairness cards-per-organiser cap (N) | first-screen ranking | backend + design |
-| 2026-07-07 | Person-id resolution after sign-in — how the client learns its own `person.id` for `p_organiser_id` (returned at sign-in vs lookup RPC) | §5 Create → Go Live | backend |
-| 2026-07-07 | Person-record provisioning — `create_gathering` raises 42501 if the authed account has no `person` row; no provisioning UI in scope | §5 whole flow | founder + backend |
+| 2026-07-07 | ~~Person-id resolution after sign-in~~ **RESOLVED (F003)**: the client resolves its own `person.id` via a `person_select_own` lookup on session establish (`AuthRepository._resolvePersonId`), and `register_person` returns it directly at sign-up | §5 Create → Go Live | ~~backend~~ done |
+| 2026-07-07 | ~~Person-record provisioning — 42501 if no `person` row~~ **RESOLVED (F003)**: self-serve `register_person` RPC provisions a linked Person at sign-up (§5D); the F002 dev seed is now a convenience, not a requirement | §5 whole flow | ~~founder + backend~~ done |
 | 2026-07-07 | Venue list source for VenuePicker (no venue-creation UI in scope); behaviour when organiser's venue isn't listed | §5B Create form | backend |
 | 2026-07-07 | Idempotency key (or reconcile/"my gatherings" view) for `create_gathering` — closes the submit-ambiguity gap on 3G timeouts | §5 create safety | backend |
