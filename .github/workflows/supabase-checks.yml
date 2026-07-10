@@ -3,8 +3,9 @@ name: Supabase checks (ADR-027)
 # Defense-in-depth backstop for the pre-commit hook (bypassable with
 # --no-verify, or simply absent after a fresh clone) — runs the same three
 # checks via scripts/check-migrations.sh, plus the full pgTAP-style test
-# suite on a clean Ubuntu runner (no WSL2/Docker-Desktop health-check
-# flakiness — see CLAUDE.md's "Watch out" section, which does not apply here).
+# suite AND the two-session concurrency harness on a clean Ubuntu runner (no
+# WSL2/Docker-Desktop health-check flakiness — see CLAUDE.md's "Watch out"
+# section, which does not apply here).
 #
 # It also runs the Flutter client gate (analyze + unit tests). The integration
 # tests are NOT run here — they need a real/emulated device (they measure the
@@ -61,6 +62,9 @@ jobs:
               -v ON_ERROR_STOP=1 -f "$f"
             echo "::endgroup::"
           done
+
+      - name: Run the two-session concurrency harness (advisory-lock / FOR UPDATE / TOCTOU proofs)
+        run: bash supabase/tests/s018_concurrency/run_all.sh
 
       - name: Stop Supabase
         if: always()
