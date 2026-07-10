@@ -19,6 +19,9 @@ The Status Index below shows what's designed and what's pending.
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
 | Saved · Following (secondary) | PLANNED | 2026-07-04 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
+| Gathering Detail (the 3-tap launchpad) | DRAFTED | 2026-07-10 | §6 |
+| Purchase & Pay (MoMo via hosted checkout) | DRAFTED | 2026-07-10 | §7 |
+| My Ticket · My Tickets (QR) | DRAFTED | 2026-07-10 | §8 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -104,6 +107,45 @@ instead of redefining.
   Live flow: a full-bleed coral confirmation shown only AFTER `go_live` succeeds,
   because the gathering IS now live. Auto-routes to City Pulse. Not a generic green
   success — a live state wears coral (Vol 25 Ch4; see §5 colour logic).
+- **PriceText** (2026-07-10) — THE money renderer, defined once. `price_ugx`
+  is whole shillings (BIGINT; the Edge Function passes it to Flutterwave
+  unconverted) → render `UGX 25,000` (thousands-separated, no decimals — UGX
+  has no working subunit). `0` → **Free** (neutral pill, never "UGX 0"). No
+  strikethroughs, no "was/now" theater (Vol 16). Server prices only — the
+  client NEVER computes or edits an amount.
+- **TierRow** (2026-07-10) — one selectable tier on §6: name · PriceText ·
+  capacity state (plain words: *"Selling fast"* only if backend-derived,
+  else nothing — no fake scarcity) · trailing radio-select. Sold-out variant:
+  dimmed, "Sold out" neutral pill, not tappable. Vendor tiers never appear
+  (S026 read-surface isolation — the backend guarantees it; the client never
+  filters).
+- **AccountSheet** (2026-07-10) — §5D's fields as a modal bottom sheet for the
+  attendee auth moment (§7): display name · email · password · DPPA consent
+  (required) · marketing consent (default OFF) · [Create account] + "Have an
+  account? Sign in" swap. Same validation, same `register_person` chain, same
+  states as §5D — ONE identity surface, two skins. Copy is attendee-context
+  ("to hold your ticket"), not organiser-context.
+- **CheckoutHandoff** (2026-07-10) — the honest bridge to Flutterwave's hosted
+  checkout: what happens next in three short lines, the amount (PriceText),
+  [Continue to payment] (gold), and the trust line naming Flutterwave. ZUKA
+  never renders card/MoMo input fields itself.
+- **PendingMeter** (2026-07-10) — the waiting state after checkout handoff:
+  calm progress (indeterminate, no fake %), *"Approve the payment on your
+  phone"* guidance, elapsed time in plain words, and a quiet [I've paid —
+  check now] manual poke. Never a countdown clock (no urgency theater); TTL
+  honesty appears only as the deadline approaches (§7 states).
+- **QRCard** (2026-07-10) — the admission surface: full-brightness, max-size
+  QR of the CURRENT `qr_token`, `ticket_ref` beneath in `SpaceMono` (the
+  human-readable fallback a gate can type), gathering name + venue + start.
+  Offline: renders from cache with a stale ribbon (*"Saved Xh ago — refresh
+  when you're online"*). After check-in the token is NULL → QRCard swaps to
+  the CHECKED_IN state, never a dead QR.
+- **TicketStatusBanner** (2026-07-10) — one strip on §8 carrying the ticket
+  state in words + state colour: PAYMENT_PENDING (gold, "Waiting for
+  payment") · ISSUED (success green, "You're going") · CHECKED_IN (success,
+  "You're in") · EXPIRED (error red, honest next step). Coral appears on §8
+  ONLY as the gathering's own live pill (the gathering is live — the ticket
+  state never wears coral).
 
 ---
 
@@ -483,6 +525,249 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
   post-S011 7-arg `create_gathering`), §5C ready + `publish_gathering`→`go_live`
   chaining, and the LiveConfirmation loop-close to City Pulse. Added eight shared
   form/confirmation components. Scope hard-gated per the F002 brief.
+
+---
+
+### §6 — Gathering Detail (the 3-tap launchpad)
+
+*Sacred Proof #3 starts here. The feed said "this looks alive"; Detail answers
+"do I go?" and carries the only Buy affordance in the app (§3: no Buy on any
+feed card). FDES-01, 2026-07-10.*
+
+**1. PURPOSE** Give a person everything needed to commit in one screen-length:
+what, where, when, who's hosting, what it costs — then one gold action.
+
+**2. ENTRY POINTS** Feed card tap (§1) · map pin sheet (§2) · deep link /
+shared card `zuka://g/<id>` · push. Zero-login: Detail renders fully without
+an account (proof 2 extends here); identity enters only at the Get-ticket
+write (§7).
+
+**3. FLOW** Card tap → Detail renders (hero + facts + tiers) → person taps
+**[Get ticket — UGX 25,000]** (or **[Count me in — Free]**) → §7 takes over.
+Single-tier gatherings preselect the tier — the primary button IS the tier.
+Multi-tier: TierRows select (1 tap), primary button reflects the selection.
+
+**4. SCREEN INVENTORY** Detail (scroll) · tier selection inline (no separate
+screen — a screen would spend a tap).
+
+**5. COMPONENTS** StatusPill · PriceText · TierRow · ZukaButton ·
+ProvenanceRibbon (Signal variant only) · ActionRow (§3 secondary actions:
+Share · Save · Going · Follow).
+
+**6. STRUCTURE (top→bottom)** Hero block (title, StatusPill live/soon/tonight,
+venue + distance, start–end in local words: *"Tonight · 9 PM – late"*) →
+organiser line (name + trust STATE in words when it exists — never a number,
+never a placeholder score) → description (organiser text, read-more fold) →
+**Tiers** (TierRow list or the single price) → sticky footer: primary
+**[Get ticket — <PriceText>]** + the ActionRow. Signal items (§3) show
+**Corroborate** here instead of any ticket affordance — a Signal sells nothing.
+
+**7. STATES**
+- *Default* · *Loading:* skeleton (hero + three ghost rows), <1.5s/4G.
+- *Offline:* render from feed-cached fields + quiet ribbon; tiers need the
+  network → tier area shows *"Connect to see tickets"*; Get-ticket disabled.
+- *Sold out (all tiers):* primary swaps to **Notify/waitlist** posture (§3
+  row) — backend seam, see Open Questions.
+- *Ended/cancelled:* honest banner, actions collapse to Share.
+- *Paid-gated (ADR-026 gates still open):* see §7.6 — tiers visible, price
+  shown, primary disabled with *"Paid tickets open soon — free entry works
+  now."* **Founder ruling logged (recommended: visible-but-gated, because
+  hiding prices trains distrust; hiding is one config flip if counsel says
+  otherwise).**
+- *2GB/3G budget:* one image max (hero, low-res first, suppressed on
+  low-data); everything else text. Target: interactive <2.5s on 3G from a
+  warm feed.
+
+**8. CONTENT / COPY** Facts before adjectives. *"Hosted by <name>"*, *"2.1 km
+· Kabalagala"*. Never "Hurry", never "Only X left" unless X is a true
+backend-derived count AND X ≤ 10 (then: *"8 tickets left"* — a fact, not a
+push). Terminology: UI may say "ticket/event"; semantics stay Gathering.
+
+**9. COLOUR LOGIC** Pills per the hard rule (coral only if live now). Primary
+button gold always — buying is an action, not a state.
+
+**10. UX RULES** No Buy on feed (pinned) — Detail is the only purchase
+surface. One image budget. No comment thread this pass (§3 posture). Signal
+detail never shows tiers.
+
+**11. OPEN QUESTIONS (backend dependencies)**
+- **Detail read RPC missing (API law 10):** rendering Detail today would
+  compose `discovery_feed*` fields + a direct `gathering_tier` read (RLS
+  public branch, S026). One `gathering_detail(p_gathering_id)` RPC returning
+  gathering + venue + public tiers in one round-trip is the ask — one call,
+  one screen, 3G-honest. **Blocks §6 build.**
+- **Waitlist/notify:** §3 promises it for sold-out; no backend exists. Design
+  degrades to Share until it does.
+
+**12. CHANGELOG** *2026-07-10 (FDES-01):* created.
+
+---
+
+### §7 — Purchase & Pay (the 3-tap proof · MoMo via hosted checkout)
+
+*The money moment. Grounded in the real rails: `initiate_ticket_purchase
+(p_gathering_id, p_tier_id)` → `(ticket_id, ticket_ref, amount_ugx, tx_ref)`
+→ Edge `initiate-flutterwave-payment` → **Flutterwave HOSTED checkout link**
+(`mobilemoneyuganda,card`) → webhook → `confirm_ticket_payment` → the client
+learns ISSUED by reading its own ticket (`ticket_select_own`). ZUKA never
+touches card/MoMo credentials — the hosted page does (correct posture, keep).*
+
+**1. THE AUTH MOMENT (decision).** Discovery is zero-login;
+`initiate_ticket_purchase` is authenticated. **Decision: lazy account — the
+soft-wall's write-moment, honoured exactly as §3 already promises.** Tapping
+[Get ticket] without a session raises the **AccountSheet** (§5D's fields,
+attendee copy) over the Detail screen — the gathering never leaves the
+background, the tap is never lost. `register_person` (F003) provisions the
+Person inline; sheet dismiss returns to a still-armed [Get ticket].
+*Rejected:* sign-in-before-Detail (walls proof 2) and guest checkout (a
+ticket must bind to a Person for check-in, transfer, DPPA rights — there is
+no honest guest).
+**Tap counts (stated, per the FDES-01 gate):**
+- **Returning buyer (proof 3): 3 taps** — ① [Get ticket] on Detail →
+  ② approve in Flutterwave checkout → ③ [See my ticket] on the confirmed
+  screen. (Multi-tier adds the tier tap; single-tier is the pure proof.)
+- **First-time buyer: 4 taps + one short form** — AccountSheet (form +
+  ① [Create account]) → ② [Get ticket] re-tap is NOT required (the armed
+  action fires on sheet success) → checkout approve → [See my ticket].
+- **Free (once the backend path exists): 1 tap returning** — ① [Count me
+  in] → issued → ticket.
+
+**2. FLOW (paid)**
+```
+[Get ticket] → (no session? AccountSheet → register_person → resume)
+→ initiate_ticket_purchase            ← PENDING ticket + tx_ref exists NOW
+→ CheckoutHandoff screen              "You'll pay UGX 25,000 with Mobile
+                                       Money or card, on Flutterwave."
+→ [Continue to payment] opens the hosted link EXTERNALLY (system browser /
+  custom tab — never an embedded ZUKA-skinned webview: the person must see
+  Flutterwave's real URL; anti-phishing posture + smallest client)
+→ person pays (MoMo push arrives from Flutterwave on this same phone —
+  they may leave the browser to approve; both orders work)
+→ return to app (redirect deep link AND simple foregrounding both land on:)
+→ PendingMeter — poll own ticket every 4s (first 2 min) then 10s
+→ status ISSUED → Confirmed moment (success green, NOT coral) →
+  [See my ticket] → §8
+```
+The PENDING ticket is the anchor: if the app dies anywhere past initiate,
+reopening finds it (§8 list) and resumes the PendingMeter — nothing is lost,
+nothing double-fires (`initiate` is fresh-intent; resume never re-initiates).
+
+**3. STATES & FAILURE SET (each with its copy — reuse the wrapper's
+ZK-language, never parallel copy)**
+- *ZK429 velocity:* wrapper copy (*"You're going a bit fast…"*), Detail
+  stays; retry allowed after a beat.
+- *Sold out between Detail and pay* (`check_violation` today): wrapper copy
+  *"That's not something you can do right now."* — **honest but blunt; see
+  Open Q: a distinct code would let us say "Sold out while you decided —
+  join the waitlist."**
+- *Offline / 10s timeout at initiate:* calm FormBanner (§5 grammar), tap
+  preserved.
+- *Checkout abandoned* (returned, still PENDING, no payment): PendingMeter
+  offers [Try payment again] → re-opens the SAME hosted link (same tx_ref)
+  and [Let it go] → honest release note (*"This hold expires on its own —
+  you won't be charged."*).
+- *TTL pressure:* PENDING holds expire at **30 min** (backend default). At
+  T-5 min the PendingMeter says so, plainly: *"This hold expires in a few
+  minutes. Paid already? We're still confirming — don't pay twice."* **No
+  countdown clock.**
+- *EXPIRED mid-payment (the R009-F2 case — money left the phone, sweep
+  expired the hold):* the poll lands on EXPIRED. Screen says the truth:
+  *"Your hold expired before we could confirm the payment. If money left
+  your phone, it is NOT lost — we're reconciling it. Keep your MoMo SMS;
+  we'll sort it from our side."* + a persistent SUPPORT ribbon on §8. Never
+  "payment failed" (it may have succeeded), never silent. **Backend Open Q:
+  TTL 30 min vs real MoMo confirm latency (~90 min worst) is a live founder
+  ruling — design survives either, but longer TTL shrinks this state.**
+- *Payment declined/failed at Flutterwave:* PendingMeter poll stays PENDING;
+  the [I've paid — check now] poke + eventual TTL closes it; copy offers
+  [Try payment again].
+
+**4. WHAT §7 NEVER DOES** Render a price the server didn't return · retry
+`initiate` automatically (fresh intent = fresh tap) · embed the checkout in
+ZUKA chrome · show urgency theater · touch vendor tiers (S026 wrapper
+rejects them; the client never even sees them, §6).
+
+**5. COLOUR LOGIC** Gold for every action; **success green** for the
+confirmed moment (a ticket is not a live state — coral stays reserved);
+error red only on EXPIRED/declined.
+
+**6. PAID-GATING POSTURE (until ADR-026's counsel + Vol 14 Ch 13 onboarding
+clear):** paid tiers render with true prices, primary disabled, one honest
+line: *"Paid tickets open soon — free entry works now."* Free path fully
+live. **Founder ruling logged; recommended over hiding (§6.7).**
+
+**7. OPEN QUESTIONS (backend/build dependencies — several BLOCK the build)**
+- **FREE / RSVP PATH DOES NOT EXIST (blocker, launch-critical):**
+  `initiate_ticket_purchase` hard-rejects zero-price tiers ("use comp/staff
+  issuance") and `issue_ticket` is deprecated — yet the ADR-026-gated launch
+  is free-first. Ask: `claim_free_ticket(p_gathering_id, p_tier_id)` —
+  authenticated, rate-limited like initiate, capacity-checked, ISSUED
+  immediately, emits the registered events. **Blocks M0.**
+- **Opening the hosted link needs `url_launcher` — a NEW dependency → ADR
+  required before the build session (pubspec is constitutionally bounded).**
+- **Redirect return:** `FLW_CHECKOUT_REDIRECT_URL` must point at a ZUKA deep
+  link (`zuka://payment-return?tx_ref=…`) + Android App Link config.
+  Dependency; foreground-resume polling makes it non-fatal if late.
+- **Ticket polling read:** today = a direct `ticket_select_own` table read —
+  the second non-RPC read after `person_select_own`. Recommend a
+  `my_tickets()` RPC (API law 10) serving both the poll and §8's list;
+  sanction the direct read only as an interim.
+- **Distinct sold-out error code** (ZK-class) so the wrapper can say
+  waitlist-honest copy (API law 6).
+- **TTL ruling:** founder decision, 30 → 60–90 min recommended (R009-F2).
+
+**8. CHANGELOG** *2026-07-10 (FDES-01):* created — auth-moment decision
+(lazy AccountSheet), hosted-checkout handoff grammar, full failure set incl.
+EXPIRED-mid-payment honesty, paid-gating degrade, free-path gap surfaced.
+
+---
+
+### §8 — My Ticket · My Tickets (the QR is the product)
+
+**1. PURPOSE** The thing they paid for: a QR that gets them through a gate on
+a bad-network night, and the honest state of every ticket they hold.
+
+**2. ENTRY POINTS** [See my ticket] after purchase · a "My tickets" affordance
+in the City Pulse chrome (quiet, like "Hosting?"; badge only when a PENDING
+or tonight-relevant ticket exists) · push (payment confirmed) · deep link.
+
+**3. STRUCTURE** *List:* upcoming first (tonight pinned), each row = gathering
+name, start, TicketStatusBanner state; PENDING rows resume the PendingMeter
+on tap. *Ticket:* QRCard full-screen-ish, TicketStatusBanner, gathering
+facts + the gathering's own live pill (coral iff live), [Directions] (map
+seam), Share = the gift seam — **note only** (transfer engine unbuilt;
+no give/refund/resell UI this pass).
+
+**4. STATES**
+- *ISSUED:* QRCard live token, brightness raised while visible.
+- *PENDING:* no QR — PendingMeter resume (§7).
+- *CHECKED_IN:* token is NULL (backend rotation) → success state, *"You're
+  in. Enjoy the night."* — never a dead QR render.
+- *EXPIRED:* error banner + the §7 reconcile copy + support ribbon.
+- *OFFLINE (the state that matters — the gate has no signal):* QRCard renders
+  the **cached** token + stale ribbon (*"Saved 3h ago"*). **Cache posture
+  (ADR-021-consistent, stated explicitly):** the ticket display is cacheable
+  — `check_in_ticket` (scanner side) is the NO-CACHE surface and the ONLY
+  admission authority; a stale displayed token simply fails the live scan and
+  the gate re-syncs. Residual risk (stale token shown after an off-device
+  state change) → **logged for zuka-security review below.**
+- *2GB/3G:* QR is locally generated from the token string — zero images, zero
+  network to render.
+
+**5. COPY** *"Show this at the gate."* · ticket_ref as the spoken fallback:
+*"or give them this code: ZKA-…"* No screenshot scolding — token rotation is
+the control, not user shame.
+
+**6. COLOUR LOGIC** Banner per TicketStatusBanner. Coral only as the
+gathering's live pill. QR always max-contrast on white — readability beats
+brand (scanners at night).
+
+**7. OPEN QUESTIONS** `my_tickets()` RPC (shared with §7) · offline-QR
+stale-token window → zuka-security sign-off · QR local-generation package
+(pure-Dart QR painter — likely a new dep → same ADR as `url_launcher`) ·
+push on ISSUED (FCM wiring — M0 item, not this build).
+
+**8. CHANGELOG** *2026-07-10 (FDES-01):* created.
 
 ---
 

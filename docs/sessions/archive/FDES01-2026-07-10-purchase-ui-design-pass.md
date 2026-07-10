@@ -3,7 +3,8 @@ session_id:    "FDES-01"
 date:          "2026-07-10"
 slug:          "purchase-ui-design-pass"
 parent_session: "none"               # design pass; unblocks the F-track build
-status:        "PLANNED"
+status:        "DONE"                # executed 2026-07-10, Fable 5 inline
+                                     # (founder-directed; exceeds model_intent)
 task_domain:   "ui_ux"               # routing: zuka-designer LEADS (specs only)
 touches_money: true                  # money UX (display/flow) — no rails change
 touches_trust_or_identity: true      # the auth-moment design decision
@@ -95,14 +96,47 @@ the auth moment. Money copy: UGX only, fees honest, no urgency theater.
 Every state must name its copy (reuse the RPC contract's error language —
 do not invent parallel copy).
 
-## 4 · DoD
-- [ ] §6/§7/§8 appended, tokens-consistent, every state enumerated w/ copy
-- [ ] Auth-moment decision made + both tap counts stated; proof 3 exact for
-      returning buyer
-- [ ] Paid-gating + TTL + offline-QR rulings logged as founder/security items
-- [ ] Status Index + Open Questions updated; no code, no new deps implied
-- [ ] Committed (explicit paths: the living doc + this file finalized;
-      no AI trailer)
+## 4 · DoD (filled at close, 2026-07-10)
+- [x] §6/§7/§8 appended (285 lines), tokens-consistent, every state enumerated
+      w/ copy; 7 shared components added (PriceText·TierRow·AccountSheet·
+      CheckoutHandoff·PendingMeter·QRCard·TicketStatusBanner)
+- [x] Auth-moment decided: **lazy AccountSheet** (§5D reuse, attendee copy);
+      tap counts stated — returning **3 taps** (proof 3 exact), first-time
+      4 taps + one short form; guest checkout rejected with reasons
+- [x] Paid-gating (visible-but-gated recommended) + TTL (30→60–90 min
+      recommended) + offline-QR stale-window logged as founder/zuka-security
+      rulings
+- [x] Status Index updated (3 rows). *Deviation, honest:* Open Questions kept
+      per-section (§6.11/§7.7/§8.7) instead of the global table — the global
+      table's tail is inside F003's uncommitted hunk region (shared tree;
+      merge them when F003B finalizes)
+- [x] Committed; living doc **selectively staged via git plumbing** (index =
+      HEAD + FDES-01 hunks only; F003's §5D hunks left unstaged for F003B).
+      No code, no new deps added — two dep NEEDS (`url_launcher`, QR painter)
+      logged as an ADR prerequisite, not implied.
+      **PROVENANCE NOTE (honest record):** the concurrent S025 session
+      committed out-of-band while these blobs sat in the SHARED git index —
+      `5764ae7` therefore carries FDES-01's living-doc §6–§8 + _INDEX row
+      alongside S025's own files (content verified exact: FDES-01 hunks only,
+      F003's excluded; S025's own _INDEX row was displaced unstaged and is
+      landed by THIS session's finalize commit). The RF004-F2 pattern at its
+      sharpest: two sessions, one git index. **Worktree isolation (fable-bible
+      02 §A3) should be MANDATORY for parallel tracks — escalated.**
+
+## 4a · Gates (inline, Fable-5 session)
+- zuka-designer: LED (inline) — §1-format fidelity, colour grammar held
+  (coral never on ticket state; gold action → green confirmed)
+- zuka-reality-checker: PASS — no screen invents a backend; 6 gaps logged as
+  dependencies instead (free path, detail RPC, waitlist, my_tickets, deep
+  link, sold-out code); no gift/transfer/resale creep (seam notes only)
+- zuka-legal (one-liner): DPPA consent placement OK — AccountSheet requires
+  explicit, unticked-by-default consent BEFORE `register_person` fires; same
+  §5D invariant, attendee skin
+- **FINDING (launch-critical, escalate):** no attendee FREE-ticket/RSVP path
+  exists (`initiate_ticket_purchase` rejects zero-price; `issue_ticket`
+  deprecated) while the ADR-026 posture makes launch free-first →
+  `claim_free_ticket()` RPC is an M0 blocker (fable-bible 05 updated? → no,
+  logged here + §7.7; roadmap edit owed with the build prompt pair)
 
 ## 5 · CLOSE
 Filled DoD → 4-line summary (the auth-moment call, the tap counts, the open
