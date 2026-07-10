@@ -83,12 +83,17 @@ build_teeth() {
     src := regexp_replace(src,'PERFORM pg_advisory_xact_lock\\([^;]*\\);','-- [teeth] advisory lock removed','g');
     EXECUTE src;
   END \$outer\$;
-  -- Close the Supabase auto-EXECUTE-grant trap on the twin (zuka-security S021):
-  -- the real engine is revoked from ALL client roles, but the proof drives the twin
-  -- as authenticated, so leave authenticated's auto-grant and revoke only anon/PUBLIC.
-  -- The engine body still guards on auth.uid(), so anon can't use it regardless —
-  -- belt-and-suspenders for the sub-second twin window.
-  REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) FROM anon, PUBLIC;" >/dev/null
+  -- Lock the twin down to exactly the proof driver (authenticated), matching the
+  -- real engine's grant posture. On a clean-apply DB a freshly-created function
+  -- carries ONLY the PostgreSQL default EXECUTE-to-PUBLIC — there is no separate
+  -- per-role grant to authenticated here — so authenticated's access runs THROUGH
+  -- PUBLIC. Revoking PUBLIC alone therefore strips authenticated too, and the proof
+  -- would drive a twin it cannot execute (permission-denied -> aborted txn -> the
+  -- marker never prints -> harness timeout). So revoke anon+PUBLIC, then GRANT
+  -- authenticated back explicitly. The engine body still guards on auth.uid(), so
+  -- anon can't use it regardless.
+  REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) FROM anon, PUBLIC;
+  GRANT  EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) TO authenticated;" >/dev/null
 }
 
 # Emit the auth+call preamble for a session (as authenticated Person p, calling
