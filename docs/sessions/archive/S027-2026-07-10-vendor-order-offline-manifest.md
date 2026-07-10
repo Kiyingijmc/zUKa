@@ -400,7 +400,7 @@ Changed:    supabase/migrations/20260710120000_vendor_order_offline.sql (2 table
             supabase/tests/s018_concurrency/s018_09_vendor_order_offline_sync_race.sh (+ run_all.sh line)
             docs/sessions/archive/S027-*.md (this record) · docs/sessions/_INDEX.md (build row)
             docs/session-reviews/RS025.md (offline-carry addendum)
-Commit:     <sha — see _INDEX build row>
+Commit:     e3a60cf (code + tests + docs, explicit-path staged, no AI trailer)
 Next:       SESSION S028 — founder to pick priority (Flutter vendor-order UI / vendor
             rate-authoring / Scanner-Pro authorized_kinds). NEXT.md refreshed on that pick.
 Audit:      docs/sessions/_INDEX.md updated · RS027 owed (MUST re-run zuka-security +
