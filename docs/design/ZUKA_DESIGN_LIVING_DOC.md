@@ -52,7 +52,9 @@ AI is invisible · no dark patterns · designed for 2GB-RAM Android on 3G.
 ### The Three Sacred Proofs (every relevant flow honours these)
 1. **60-second Go Live** — organiser taps Go Live → discoverable ≤ 60s.
 2. **Zero-friction discovery** — first open shows live events, no signup gate.
-3. **3-tap ticket** — detail → pay (saved method) → confirm.
+3. **3-tap ticket** — detail → pay → confirm. *(Hosted-checkout composition,
+   reconciled per RFDES02-C2: 2 in-app decision taps + the external
+   Flutterwave approve — every button enumerated in §7.1.)*
 
 ### Shared Component Library
 Reusable components catalogued here as designed, so screens reference them
@@ -963,7 +965,9 @@ line: *"Paid tickets open soon — free entry works now."* Free path fully
 live. **Founder ruling logged; recommended over hiding (§6.7).**
 
 **7. OPEN QUESTIONS (backend/build dependencies — several BLOCK the build)**
-- **FREE / RSVP PATH DOES NOT EXIST (blocker, launch-critical):**
+- **FREE-CLAIM PATH DOES NOT EXIST YET (blocker, launch-critical —
+  scheduled as S028; heading renamed per RFDES02-C1: a free claim is never
+  "RSVP", §7.2b severance):**
   `initiate_ticket_purchase` hard-rejects zero-price tiers ("use comp/staff
   issuance") and `issue_ticket` is deprecated — yet the ADR-026-gated launch
   is free-first. Ask: `claim_free_ticket(p_gathering_id, p_tier_id)` —
@@ -1248,9 +1252,9 @@ full-screen, torch toggle, one result card per scan — colour + one line +
 | State | When (online) | When (offline) | Colour · copy |
 |---|---|---|---|
 | **VALID — admit** | `check_in_ticket` succeeds (token burns: `qr_token` → NULL + fp, `20260703100000:23-27`) | hash ∈ `ticket_hashes[]` and not locally seen → queue | **success green** · *"Go ahead. ZKA-…"* |
-| **ALREADY CHECKED IN** | ERRCODE `23505` — the migration itself says "scanner shows AMBER + escalate" (`20260630170001:65-66`) | locally-seen duplicate; on sync: `ALREADY_IN`/`DUPLICATE` (`20260703100002:386-412`) | **warning amber** · *"Already in — checked in at 21:14. If that wasn't them, call the organiser."* (ADR-014: the system flags, the human acts) |
-| **NOT IN THIS GATE'S LIST** | `no_data_found` (`20260630170001:59-60`) | hash ∉ manifest | **error red** · *"Not on this gate's list."* + the honest next line (see stale, below) |
-| **STALE LIST / STALE TICKET** | n/a (online is authoritative) | miss + manifest ageing/expired | **warning amber** · *"The gate list is 3 h old — their ticket may be newer. Ask them to open their ticket fresh, or refresh the list."* (§8's cached-QR posture agreed: a stale displayed token simply fails the live scan and re-syncs — §8.4) |
+| **ALREADY CHECKED IN** | **effectively unreachable online (RFDES03-F1):** check-in NULLs the token, so an online re-scan of a used ticket returns `no_data_found` → lands in NOT-IN-LIST. The `23505` guard ("AMBER + escalate", `20260630170001:65-66`) fires only in a same-moment race. Backend gap logged: an online `redeemed_token_fp` lookup (as sync already does, `20260703100002:394-412`) would restore this state online. | locally-seen duplicate; on sync: `ALREADY_IN`/`DUPLICATE` (`20260703100002:386-412`) | **warning amber** · *"Already in. If that wasn't them, call the organiser."* (no timestamp — the backend returns none on either already-in path, RFDES03-F5; a local-queue duplicate may show its own local scan time) (ADR-014: the system flags, the human acts) |
+| **NOT IN THIS GATE'S LIST** | `no_data_found` (`20260630170001:59-60`) — an unknown token **or an already-used one**, indistinguishable online today (RFDES03-F1) | hash ∉ manifest | **error red** · *"Not on this gate's list."* + the honest next lines: if they say they already used it, their own ticket screen shows "You're in" (§8.4 CHECKED_IN) — the attendee's phone is the disambiguator; otherwise see stale, below |
+| **STALE LIST / STALE TICKET** | `check_violation` (`20260630170001:71-79`) — non-ISSUED status or an expired token: the ticket's state changed since issue (RFDES03-F2) | miss + manifest ageing/expired | **warning amber** · online: *"This ticket isn't valid any more — expired or cancelled."* · offline: *"The gate list is 3 h old — their ticket may be newer. Ask them to open their ticket fresh, or refresh the list."* (§8's cached-QR posture agreed: a stale displayed token simply fails the live scan and re-syncs — §8.4) |
 | **OFFLINE-ACCEPTED — pending sync** | n/a | the queued VALID | **success green + quiet sync chip** · *"In — will confirm when you're back online."* |
 NOT-IN-LIST never accuses (*no "fake ticket"* — it may be a just-issued
 ticket the manifest predates); the stale line is the honest fork. **Coral
@@ -1270,8 +1274,11 @@ flagged on sync, `:325-330`; forward-note: when refunds ever land, a
 refunded ticket can still admit offline until the organiser regenerates
 the manifest — a control the refund builder must own) ·
 `TOKEN_NOT_FOUND`. Clock honesty: `scanned_at`
-is recorded but the server clamps/degrades bad client timestamps
-(`:291-298`) — client clocks never decide admission (capsule trap 10).
+is recorded but the server clamps bad client timestamps into
+`[starts_at, now()]` (in-force sync body: `20260704100002:459-473` —
+re-cited per RFDES03-F3; the degrade-to-now EXCEPTION fallback is
+`20260703100002:291-298`) — client clocks never decide admission
+(capsule trap 10).
 Sync failures keep the queue; nothing is dropped silently.
 
 **8. CHECK-IN THROTTLE (online path — different knob, by design)**
@@ -1324,6 +1331,11 @@ gate] is device-local** — the server session stays downloadable until
   2 h; tune against real gate practice).
 - **ZK423 client mapping:** register the lockout copy in the RPC contract's
   error map same-build (`ZUKA_FLUTTER_RPC_CONTRACT.md`).
+- **Online used-token detection (RFDES03-F1):** `check_in_ticket` cannot
+  distinguish a used token from an unknown one (`no_data_found` for both,
+  token NULLed on check-in) — an online `redeemed_token_fp` lookup
+  (mirroring sync's branch, `20260703100002:394-412`) would restore the
+  amber ALREADY-IN verdict online. Backend item.
 
 **12. CHANGELOG** *2026-07-10 (FDES-03):* created — two-doors/one-PIN-gate
 + five-state result grammar (founder rulings); throttle UX per the S013
@@ -1335,6 +1347,14 @@ revocation honesty (un-revocable key at M0; deactivate RPC = named M0
 security dependency) · manifest/queue at-rest encryption · manifest-at-setup
 flow fix · FLAG_SECURE on hand-off + PIN entry · INVALID_STATE broadened to
 refund/cancel-after-generation.
+*2026-07-11 (RFDES03, fixes applied in-review):* online column of the
+five-state table corrected against independent re-derivation — amber
+ALREADY-IN marked effectively unreachable online (token NULLed; re-scan =
+`no_data_found` → NOT-IN-LIST, with the §8 "You're in" disambiguation copy;
+online `redeemed_token_fp` lookup logged as the backend restore) ·
+`check_violation` given its online home in the STALE/NO-LONGER-VALID row ·
+clock-clamp re-cited to the in-force sync body · amber copy drops the
+timestamp the backend never returns.
 
 ---
 
