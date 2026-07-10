@@ -637,10 +637,15 @@ BEGIN
     SELECT count(*) INTO v_tmpl FROM public.vendor_terms_template;
     SELECT count(*) INTO v_acc  FROM public.vendor_terms_acceptance;
     IF v_cat = 0 AND v_fee = 0 AND v_tmpl = 0 AND v_acc = 0 THEN
-        RAISE NOTICE '[PASS][12a] anon reads see ZERO rows on all four vendor tables (RLS backstops the residual SELECT grant)';
+        RAISE NOTICE '[PASS][12a] anon reads see ZERO rows on all four vendor tables (RLS backstop)';
     ELSE
         RAISE EXCEPTION '[FAIL][12a] anon saw rows: cat=% fee=% tmpl=% acc=% (want all 0 — RLS leak)', v_cat, v_fee, v_tmpl, v_acc;
     END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+    -- Clean-apply truth: no migration grants anon SELECT on the vendor tables
+    -- (the auto-grant trap is EXECUTE-on-functions, not SELECT-on-tables).
+    -- Denied at the privilege level is STRONGER than the RLS-returns-0 backstop.
+    RAISE NOTICE '[PASS][12a] anon denied on the vendor tables at the privilege level (no SELECT grant)';
 END $$;
 
 DO $$

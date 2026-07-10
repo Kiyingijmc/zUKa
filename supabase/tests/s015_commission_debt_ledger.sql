@@ -451,10 +451,15 @@ DECLARE v_rows INT;
 BEGIN
     SELECT count(*) INTO v_rows FROM public.commission_debt_ledger;
     IF v_rows = 0 THEN
-        RAISE NOTICE '[PASS][13] anon sees 0 commission_debt_ledger rows';
+        RAISE NOTICE '[PASS][13] anon sees 0 commission_debt_ledger rows (RLS backstop)';
     ELSE
         RAISE EXCEPTION '[FAIL][13] anon saw % rows (want 0)', v_rows;
     END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+    -- Clean-apply truth: no migration grants anon SELECT on this money table
+    -- (the Supabase auto-grant trap is EXECUTE-on-functions, not SELECT-on-
+    -- tables). Denied at the privilege level is STRONGER than RLS-returns-0.
+    RAISE NOTICE '[PASS][13] anon denied on commission_debt_ledger at the privilege level (no SELECT grant)';
 END $$;
 
 -- =========================================================================

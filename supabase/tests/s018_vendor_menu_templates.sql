@@ -391,10 +391,15 @@ BEGIN
     SELECT count(*) INTO v_i FROM public.vendor_menu_item;
     SELECT count(*) INTO v_e FROM public.vendor_event_menu;
     IF v_t = 0 AND v_i = 0 AND v_e = 0 THEN
-        RAISE NOTICE '[PASS][5d] anon reads see ZERO rows on all three tables (RLS backstops the residual SELECT grant)';
+        RAISE NOTICE '[PASS][5d] anon reads see ZERO rows on all three tables (RLS backstop)';
     ELSE
         RAISE EXCEPTION '[FAIL][5d] anon saw t=% i=% e=% (want 0,0,0 — RLS leak)', v_t, v_i, v_e;
     END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+    -- Clean-apply truth: no migration grants anon SELECT on the menu tables
+    -- (the auto-grant trap is EXECUTE-on-functions, not SELECT-on-tables).
+    -- Denied at the privilege level is STRONGER than the RLS-returns-0 backstop.
+    RAISE NOTICE '[PASS][5d] anon denied on the menu tables at the privilege level (no SELECT grant)';
 END $$;
 
 -- =========================================================================
