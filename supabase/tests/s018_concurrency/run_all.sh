@@ -29,6 +29,7 @@ PROOFS=(
   "s018_06_finding_f1_cap_race.sh|S024 Finding F1 shared 8-cap race"
   "s018_07_register_person_race.sh|F003 register_person concurrent-provisioning race"
   "s018_08_vendor_order_accrual_race.sh|S025 collect_vendor_order accrual FOR UPDATE"
+  "s018_09_vendor_order_offline_sync_race.sh|S027 offline sync accrual FOR UPDATE"
 )
 
 fails=0; rows=""
