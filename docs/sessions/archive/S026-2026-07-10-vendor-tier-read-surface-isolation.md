@@ -97,8 +97,13 @@ their pre-S026 sources except the documented deltas (diffed by zuka-reviewer):
 5. **`gathering_tier` SELECT RLS** (§6) — DROP+CREATE both policies, adding
    `vendor_category_id IS NULL` to the PUBLIC (active+discoverable) branch of each; the
    authenticated policy's **organiser branch is unchanged** (an organiser still sees and
-   manages their own vendor tiers). Vendors discover open vendor tiers via the S019
-   vendor-console RPCs (SECURITY DEFINER, RLS-exempt), not this direct read.
+   manages their own vendor tiers). **Correction (RS026-F2/N1, 2026-07-10):** an earlier
+   draft claimed vendors discover open vendor tiers via the S019 vendor-console RPCs —
+   that is **false** (`vendor_feed` reads `vendor_presence`, not `gathering_tier`; no RPC
+   returns open vendor tiers). Today a vendor gets `tier_id` out-of-band; an "open vendor
+   tiers" read RPC is a vendor-console prerequisite (backlogged). §6 is still correct —
+   it hides vendor tiers from non-organiser attendees; it just closes a path that had no
+   in-app vendor substitute.
 
 Why the guard is un-bypassable: the engine is un-callable by any client role (verified
 by effective ACL, not REVOKE text — Supabase auto-grant trap), and the public RPC

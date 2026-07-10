@@ -717,9 +717,14 @@ GRANT  EXECUTE ON FUNCTION public.discovery_feed_nearby(
 --    Fix: recreate both policies, adding `vendor_category_id IS NULL` to the PUBLIC
 --    (active + discoverable) branch only. The organiser branch of the authenticated
 --    policy is UNCHANGED — an organiser still sees (and manages) their own gathering's
---    vendor tiers. Vendors discover open vendor tiers via the S019 vendor-console
---    RPCs (SECURITY DEFINER, RLS-exempt), not this direct read. Forward-only:
---    DROP + CREATE (Postgres has no CREATE OR REPLACE POLICY).
+--    vendor tiers. NOTE (RS026-F2/N1, corrected 2026-07-10): there is currently NO
+--    client-visible path for a VENDOR to enumerate open vendor tiers — no RPC returns
+--    them (register_vendor_credential requires the caller to already know tier_id, which
+--    comes out-of-band from the organiser today). An earlier draft of this comment
+--    wrongly claimed the S019 vendor-console RPCs surface them; they do not (vendor_feed
+--    reads vendor_presence, not gathering_tier). An "open vendor tiers" read RPC is a
+--    vendor-console PREREQUISITE (backlog) — build it before the vendor Flutter console.
+--    Forward-only: DROP + CREATE (Postgres has no CREATE OR REPLACE POLICY).
 --
 --    Operator-precedence note (authenticated policy): AND binds tighter than OR, so
 --    the shape stays `(public-branch) OR (organiser-branch)`; the new predicate joins
