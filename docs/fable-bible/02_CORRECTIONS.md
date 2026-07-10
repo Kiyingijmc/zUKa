@@ -13,7 +13,11 @@ multiple sessions, which is itself finding A.
 
 ## A · Governance drift
 
-**A1 — The tooling layer was never ADR'd. `OPEN` (since R001-F5, 2026-07-03).**
+**A1 — The tooling layer was never ADR'd. `FIXED (ADR-024, 2026-07-10)` —
+ratified + executed same day: agents trimmed 232→16 (reversible,
+`~/.claude/agents_retired_adr024/`), Ruflo retired from global CLAUDE.md,
+installer header carries the governance notice. Graduates to RATIFIED when a
+reviewer confirms a post-reinstall re-trim actually happens.**
 Red line 7 says every dependency — dev tooling included — needs an ADR.
 gstack, Superpowers, 232 agency-agents, and Ruflo were installed by
 `zuka_orchestration_install.sh` with no decision record. Seven days of
@@ -118,12 +122,14 @@ task-specific truth only. Template §0 shrinks to: capsule + task files.
 ## D · Tooling & context tax (headline numbers in 07)
 
 **D1 — 232 global agency-agents cost >15k tokens of descriptions in every
-session** (memory: agent-description-token-limit) and approximately none of
+session. `FIXED (ADR-024, 2026-07-10)` — trimmed to the 16-agent keep set.**
+(memory: agent-description-token-limit) and approximately none of
 them are used by ZUKA sessions — the 9 project agents lead everything.
 **Fix:** trim `~/.claude/agents/` to the ~15 personas 07 §4 names; the
 installer re-trims after reinstall (it is installer-managed, not git-tracked).
 
-**D2 — Skill/plugin sprawl without a sanctioned menu.** ~57 gstack skills +
+**D2 — Skill/plugin sprawl without a sanctioned menu.
+`RATIFIED (ADR-024, 2026-07-10)` — 07 §4 is now the menu of record.** ~57 gstack skills +
 ~9 plugin families are installed; ZUKA sessions legitimately use perhaps a
 dozen (supabase, superpowers process skills, code-review/pr-review, sentry,
 product-management brainstorm/spec, ui-ux-pro-max, legal DPPA checks).

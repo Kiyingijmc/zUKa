@@ -69,7 +69,7 @@ Edge Functions: `flutterwave-webhook` (+`verify.ts` with its own Deno test),
 | Debt | Source | Severity |
 |---|---|---|
 | Flutterwave field names never verified vs live sandbox | R007-F6 | **Go-live blocker** |
-| Settlement/subaccount posture (ticket revenue lands in ZUKA's account = aggregator risk) | R007-F1 → candidate ADR-026 | **Before real money** |
+| Settlement: **ADR-026 ACCEPTED** (Alt A organiser-direct subaccount split, 2026-07-04) — but counsel sign-off gate OPEN + organiser subaccount onboarding (Vol 14 Ch 13) unbuilt; **paid ticketing gated on both**; free/RSVP unblocked *(edition correction 2026-07-10: first print misstated this as an un-ruled candidate)* | R007-F1 → ADR-026 | **Before paid tickets** |
 | Vendors have no in-app tier-discovery read path (`vendor_feed` reads presence, not open tiers) | RS026-F2 | Vendor-console prerequisite |
 | S025 order-fee accrual not built | vendor design §9B | Phase-2 |
 | EventStore PII erasure not ratified | candidate ADR-025 | Before growth (DPPA) |

@@ -23,9 +23,13 @@ Exit criteria — every box, no waivers:
       state machine.)
 - [ ] **Webhook sandbox verification** (R007-F6) — field names vs live
       Flutterwave sandbox; go-live blocker since 2026-07-03.
-- [ ] **ADR-026 settlement ruling** — subaccount/split posture so ticket
-      revenue is not aggregator-shaped (zuka-legal + zuka-security, founder
-      decision; candidate structures already analyzed in R007).
+- [ ] **ADR-026 gates cleared for PAID ticketing** — the ruling itself is
+      DONE (ACCEPTED Alt A, organiser-direct subaccount split, 2026-07-04 —
+      correcting this doc's first print, which misstated it as un-ruled).
+      Remaining: (a) qualified-counsel sign-off on the NPS-Act conclusion,
+      (b) organiser subaccount onboarding build (Vol 14 Ch 13). **Free/RSVP
+      ticketing is explicitly unblocked** — M1 can launch on free gatherings
+      while (a)/(b) proceed.
 - [ ] **F003 finalized + auth hardening honest** (02 §B1) — confirm-then-
       provision built or the promise deleted; password policy aligned.
 - [ ] **CI enforcement** (02 §E1) — from-scratch migration apply + full suite

@@ -14,6 +14,12 @@
 #     ZUKA_ROOT=~/zuka ./zuka_orchestration_install.sh   # override project path
 #
 # Founder: Kiyingi James (Ying)
+#
+# GOVERNANCE (ADR-024, 2026-07-10): the tooling this script installs is
+# ratified by docs/architecture/ADR-024.md. Any change to the layer set
+# requires an ADR FIRST. After any re-run, RE-APPLY the agency-agents trim
+# (232 -> the 16-agent keep set in ADR-024 / fable-bible 07 §4) — this script
+# manages ~/.claude/agents/ outside git and will restore the full 232.
 # =============================================================================
 set -uo pipefail
 
