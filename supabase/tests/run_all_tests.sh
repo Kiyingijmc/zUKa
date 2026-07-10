@@ -45,7 +45,9 @@ fails=0; rows=""
 for f in $(ls "$HERE"/s0*.sql 2>/dev/null | sort); do
   b=$(basename "$f")
   if out=$("${PSQL[@]}" -f "$f" 2>&1); then
-    n=$(grep -ciE '\[pass\]' <<<"$out" || true)
+    # Count both assertion-tag dialects: the older `[PASS]` and the newer
+    # `[N] PASS` (s023+) — a line carries exactly one, so no double count.
+    n=$(grep -ciE '\[pass\]|\] +pass' <<<"$out" || true)
     rows+=$(printf '  %-46s %-9s %3s assertions\n' "$b" "PASS" "$n")$'\n'
   else
     fails=$((fails+1))
