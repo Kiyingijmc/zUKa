@@ -1,8 +1,9 @@
 ---
-session_id:    "S028"              # renumbered from S027 (2026-07-10): S025's
-                                   # chain refresh claimed S027 for the vendor
-                                   # offline-manifest in NEXT.md — collision
-                                   # caught by the post-mandate verification
+session_id:    "S029"              # was S027→S028 (collision with the vendor
+                                   # offline-manifest), then S028→S029 (2026-07-10):
+                                   # the free-path M0 (claim_free_ticket) was split
+                                   # out and given the lower number S028 (it runs
+                                   # first); this remaining prereqs bundle is now S029.
 date:          "2026-07-10"
 slug:          "purchase-ui-backend-prereqs"
 parent_session: "FDES-01"           # the design pass that surfaced these gaps
@@ -18,15 +19,16 @@ model_intent:  "opus-4.8"            # new issuance state machine + race + new
 next_prompt_mode: "founder-directed"
 ---
 
-# ZUKA — Session S028 · purchase-UI backend prerequisites
+# ZUKA — Session S029 · purchase-UI backend prerequisites
 > **⚠ SCOPE SPLIT (2026-07-10, per RFDES01-F3 + founder):** `claim_free_ticket`
 > — deliverable 1, plan-gate item 1, and its free-tier concurrency proof — has
-> been **carved out into its own single-task session S029**
+> been **carved out into its own single-task session S028**
 > (`NEXT_FREE_TICKET_PATH.md`), because it is the **M0 launch blocker** and must
-> run FIRST. **This session (S028) no longer builds `claim_free_ticket`.** Its
-> live scope is now deliverables **2–5** (`gathering_detail` · `my_tickets` ·
-> ADR-030 · ZK410), which may **assume `claim_free_ticket` already exists** (S029
-> lands before S028). ZK410 (deliverable 5) retrofits the sold-out code onto BOTH
+> run FIRST (it owns the lower number by founder ruling). **This session (S029)
+> no longer builds `claim_free_ticket`.** Its live scope is now deliverables
+> **2–5** (`gathering_detail` · `my_tickets` · ADR-030 · ZK410), which may
+> **assume `claim_free_ticket` already exists** (S028 lands before S029). ZK410
+> (deliverable 5) retrofits the sold-out code onto BOTH
 > `initiate_ticket_purchase` **and** the now-existing `claim_free_ticket`. The TTL
 > ruling (plan-gate item 3) stays here — it is a paid-path (PENDING) concern; free
 > tickets have no hold. Ignore the struck items below; treat them as moved.
@@ -37,7 +39,7 @@ next_prompt_mode: "founder-directed"
 > close them) and `docs/fable-bible/03_API_CONSTITUTION.md` (the 13 laws;
 > laws 3, 7, 9, 10 all bind here).
 > **WORKTREE (mandatory, _TEMPLATE §1a):** other tracks are active in this
-> repo — `git worktree add .claude/worktrees/S028 -b session/S028` before
+> repo — `git worktree add .claude/worktrees/S029 -b session/S029` before
 > touching anything; ff-only merge back at the gate.
 
 ## 1 · PREFLIGHT

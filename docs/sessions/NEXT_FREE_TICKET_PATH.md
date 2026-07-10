@@ -1,10 +1,12 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S029"               # after S027 (vendor-offline) + S028 (purchase-
-                                    # prereqs), both PLANNED. This is the M0 free-path
-                                    # SPLIT OUT of S028 per RFDES01-F3 (its own session).
-                                    # RUN-ORDER: S029 runs BEFORE S028 (S028's
-                                    # gathering_detail/my_tickets assume free tickets exist).
+session_id:    "S028"               # the M0 free-path, SPLIT OUT of the purchase-prereqs
+                                    # bundle per RFDES01-F3 into its own single-task
+                                    # session, and given the LOWER number (founder ruling
+                                    # 2026-07-10) because it RUNS FIRST. The remaining
+                                    # prereqs (gathering_detail/my_tickets/ADR/ZK410) are
+                                    # now S029 and assume this session already landed.
+                                    # (S027 = vendor-offline-manifest, separate track link.)
 date:          "2026-07-10"
 slug:          "attendee-free-ticket-path"
 parent_session: "FDES-01"           # the design pass that surfaced the gap;
@@ -22,7 +24,7 @@ model_intent:  "opus-4.8"           # new issuance path + a price-space partitio
 next_prompt_mode: "founder-directed"
 ---
 
-# ZUKA — Session S029 · "attendee-free-ticket-path" (the M0 launch unblock)
+# ZUKA — Session S028 · "attendee-free-ticket-path" (the M0 launch unblock)
 > Paste this whole file as the first message of a fresh Claude Code session.
 > **One session = one task: ship `claim_free_ticket`. Nothing else.**
 >
@@ -32,7 +34,7 @@ next_prompt_mode: "founder-directed"
 > zero-price tiers (`…rate_limit.sql:191-193`, "use comp/staff issuance") and
 > `issue_ticket` is deprecated. Until this ships, a free-first launch cannot issue
 > a single attendee ticket. This is the **M0 blocker** — it runs before the paid
-> purchase prereqs (S028: `gathering_detail` + `my_tickets` + dep-ADR + ZK410).
+> purchase prereqs (S029: `gathering_detail` + `my_tickets` + dep-ADR + ZK410).
 
 ## §0 · IDENTITY & CONTEXT LOAD (do first, then confirm in one line)
 Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` ·
@@ -43,7 +45,7 @@ Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` 
 ## §1 · PREFLIGHT (hard gate — pass/fail table, stop on any fail)
 - **WORKTREE ISOLATION IS MANDATORY** (_TEMPLATE §1a — other tracks are live in this
   tree; five shared-index collisions ratified this): before touching a file,
-  `git worktree add .claude/worktrees/S029 -b session/S029 && cd .claude/worktrees/S029`.
+  `git worktree add .claude/worktrees/S028 -b session/S028 && cd .claude/worktrees/S028`.
   ff-only merge back at the gate; explicit-path staging; name every foreign file.
 - **DB reachable** (capsule env; warm-up `SELECT 1` — WSL2 cold-connection hangs ~2min,
   not a failure). Gate every psql run on it (R017-F2).
@@ -53,8 +55,8 @@ Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` 
     - the **tier-row lock**: `SELECT … FROM gathering_tier WHERE id = p_tier_id
       **FOR UPDATE**` at `:174-179` — **you must take the SAME lock on the SAME row**
       so free claims and paid intents serialize on one tier's capacity
-      (NOTE: it locks the **tier row**, *not* the gathering — do not copy S028's
-      "gathering FOR UPDATE" phrasing, it is wrong);
+      (NOTE: it locks the **tier row**, *not* the gathering — do not copy the earlier
+      prereqs-bundle's "gathering FOR UPDATE" phrasing, it is wrong);
     - `tickets_sold = tickets_sold + 1` then `INSERT … ticket` (`:215,222`) — your
       capacity-consume + issue shape, except you insert **ISSUED**, not PAYMENT_PENDING;
     - the ticket-type derivation (`:202-208`) and the `provenance_origin` insert (`:228`).
@@ -67,7 +69,7 @@ Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` 
   - `ticket` CHECKs (`20260630130003_ticket.sql:36,63`): the `ticket_type` and
     `provenance_origin` allow-lists — you extend `provenance_origin` only if the
     plan-gate rules a new value (below).
-- **No sibling landed it:** `\df claim_free_ticket` returns nothing; if S027/S028
+- **No sibling landed it:** `\df claim_free_ticket` returns nothing; if S027/S029
   landed first, re-check suite numbers (below).
 - **Suite numbering — re-derive at runtime** (`ls supabase/tests/s0*.sql` +
   `ls supabase/tests/s018_concurrency/`): next-free was `s024` / `s018_09` at
@@ -96,7 +98,7 @@ Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` 
 
 > **NOT in this plan-gate (deliberately):** the PENDING **TTL 30→60–90 min** ruling —
 > free tickets are born `ISSUED` with **no PAYMENT_PENDING hold**, so TTL is irrelevant
-> here. It stays with the paid path (S028). Do not touch the expiry cron.
+> here. It stays with the paid path (S029). Do not touch the expiry cron.
 
 ### Once ruled — exact scope (ONE migration pair + tests):
 - **`claim_free_ticket(p_gathering_id, p_tier_id)` → `(ticket_id, ticket_ref)`**,
@@ -150,10 +152,10 @@ Load, in order: `SOUL.md` · `CLAUDE.md` · `docs/sessions/_CONTEXT_CAPSULE.md` 
 - Prove teeth (deliberate break → exit 3 → revert); run the **full `s004`–`s0NN`
   SQL sweep** (state the file count, not the S-range) **+ the concurrency suite** green.
 
-**Explicitly OUT of scope (resist — these are S028 or later):**
+**Explicitly OUT of scope (resist — these are S029 or later):**
 `gathering_detail()` · `my_tickets()` · the `url_launcher`/QR-painter dep **ADR-030** ·
 the distinct sold-out **ZK410** code + its client-contract mapping (this session keeps
-capacity-reject as `check_violation`, matching initiate today — ZK410 is S028's
+capacity-reject as `check_violation`, matching initiate today — ZK410 is S029's
 cross-cutting client-contract change) · the **TTL** ruling · waitlist/notify · RSVP-as-
 attendance ("Going" ≠ a ticket) · **any Flutter code** · gift/transfer · paid-gating
 config · Realtime · comp/staff issuance (a separate organiser path).
@@ -188,6 +190,6 @@ sweep them in the DoD.** Plan before code (touches_money): state plan → wait f
 ## §5 · CLOSE
 Fill DoD → 4-line summary (the partition invariant, the shared-lock race proof, what
 free-first launch can now issue) → founder confirms DONE → **stop** (founder-directed
-next; the F-track purchase build pair still needs S028's `gathering_detail`/`my_tickets`
+next; the F-track purchase build pair still needs S029's `gathering_detail`/`my_tickets`
 + ADR-030 disposed). Hand-off per _TEMPLATE §7 incl. `context: <model> · <~% window> ·
-escalations: <n>`. **Review owed: RS029.**
+escalations: <n>`. **Review owed: RS028.**
