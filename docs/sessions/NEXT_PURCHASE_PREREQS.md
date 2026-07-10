@@ -1,5 +1,8 @@
 ---
-session_id:    "S027"
+session_id:    "S028"              # renumbered from S027 (2026-07-10): S025's
+                                   # chain refresh claimed S027 for the vendor
+                                   # offline-manifest in NEXT.md — collision
+                                   # caught by the post-mandate verification
 date:          "2026-07-10"
 slug:          "purchase-ui-backend-prereqs"
 parent_session: "FDES-01"           # the design pass that surfaced these gaps
@@ -15,14 +18,14 @@ model_intent:  "opus-4.8"            # new issuance state machine + race + new
 next_prompt_mode: "founder-directed"
 ---
 
-# ZUKA — Session S027 · purchase-UI backend prerequisites
+# ZUKA — Session S028 · purchase-UI backend prerequisites
 > Paste into a fresh session. One session, one task.
 > **§0:** Load `docs/sessions/_CONTEXT_CAPSULE.md`. Then living-doc
 > **§6.11 / §7.7 / §8.7** (FDES-01's dependency lists — this session exists to
 > close them) and `docs/fable-bible/03_API_CONSTITUTION.md` (the 13 laws;
 > laws 3, 7, 9, 10 all bind here).
 > **WORKTREE (mandatory, _TEMPLATE §1a):** other tracks are active in this
-> repo — `git worktree add .claude/worktrees/S027 -b session/S027` before
+> repo — `git worktree add .claude/worktrees/S028 -b session/S028` before
 > touching anything; ff-only merge back at the gate.
 
 ## 1 · PREFLIGHT
@@ -32,8 +35,10 @@ next_prompt_mode: "founder-directed"
   the zero-price rejection at `..110001:192` is the gap this session fills;
   `create_vendor_tier`'s shared `gathering FOR UPDATE` cap pattern (S024);
   the S010 velocity pattern; `ticket_select_own` RLS (20260630160002).
-- Suite numbering: highest SQL suite is `s023` (S025's) → this session writes
-  **`s024_purchase_prereqs.sql`**; concurrency scenario → **`s018_09_*`**.
+- Suite numbering: **re-derive at runtime** (`ls supabase/tests/s0*.sql`) —
+  next-free-number convention (R017-F1). At authoring time that was `s024` /
+  `s018_09`, but the S027 offline-manifest session may land first and claim
+  them; take whatever is free when YOU run.
 - Confirm no sibling landed any of the three RPCs out-of-band
   (`\df claim_free_ticket gathering_detail my_tickets`).
 
