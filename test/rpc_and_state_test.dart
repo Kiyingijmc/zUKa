@@ -40,6 +40,14 @@ void main() {
       expect(map('23505').userMessage, contains('claimed'));
     });
 
+    test('40001 (serialization_failure) → distinct retriable copy, not generic',
+        () {
+      final e = map('40001');
+      expect(e.userMessage, contains('tap again'));
+      expect(e.userMessage, isNot('Something went wrong — try again.'));
+      expect(e.rawCode, '40001');
+    });
+
     test('42501 (RLS denial) never explains itself to the user', () {
       final e = map('42501');
       expect(e.userMessage, 'Something went wrong — try again.');

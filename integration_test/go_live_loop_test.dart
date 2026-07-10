@@ -60,10 +60,13 @@ void main() {
     // calls leave pending real timers (GoTrue auto-refresh, etc.) between them
     // that can stall the next block's HTTP — one block is how real code runs.
     final result = await tester.runAsync(() async {
-      // Sign IN as the seeded dev organiser (A-minimal identity).
-      // signIn throws AuthFailure if the dev organiser isn't seeded/linked.
+      // Sign IN as the seeded dev organiser (A-minimal identity). signIn throws
+      // AuthFailure on bad creds; it returns null only for an authed account with
+      // no linked Person — which the dev seed guarantees against, so assert it.
       final auth = AuthRepository(supabase);
       final personId = await auth.signIn(_devEmail, _devPassword);
+      expect(personId, isNotNull,
+          reason: 'dev organiser must be seeded + linked to a Person');
 
       final repo = OrganiserRepository(container.read(rpcClientProvider), supabase);
       final venues = await repo.fetchVenues();
@@ -72,7 +75,7 @@ void main() {
       // The loop, timed: create → publish → go_live → discoverable.
       final sw = Stopwatch()..start();
       final gatheringId = await repo.createGathering(
-        organiserPersonId: personId,
+        organiserPersonId: personId!,
         venueId: venues.first.id,
         title: title,
         startsAt: now.subtract(const Duration(minutes: 5)),

@@ -19,8 +19,11 @@
 #   email:    organiser.dev@zuka.local
 #   password: ZukaDev!Organiser1
 #
-# Real auth.users -> person provisioning (trigger or signup RPC + zuka-security)
-# is OUT of F002 scope by design and is the logged F003 candidate.
+# SUPERSEDED BY F003: real self-serve provisioning now exists — the
+# `register_person` RPC (20260710090000_fn_register_person.sql) + the §5D sign-up
+# screen provision a linked Person for any fresh auth account. This seed is now a
+# CONVENIENCE (a fixed, reproducible dev login), NOT a requirement — real users
+# self-provision. Kept for fast local iteration and existing tests/tooling.
 #
 # Usage (from repo root, local stack up):  bash supabase/dev_seed/seed_dev_organiser.sh
 # ═══════════════════════════════════════════════════════════════════════════

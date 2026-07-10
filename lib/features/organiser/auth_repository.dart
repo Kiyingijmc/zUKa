@@ -24,8 +24,13 @@ class AuthRepository {
   User? get currentUser => _supabase.auth.currentUser;
 
   /// Sign in with email + password. On success, resolves and returns the
-  /// caller's `person.id`. Throws [AuthFailure] with user-safe copy otherwise.
-  Future<String> signIn(String email, String password) async {
+  /// caller's `person.id`, or **null** when the credentials are valid but no
+  /// linked Person exists yet (the hosted confirm-then-provision posture — the
+  /// first confirmed sign-in). The orchestrator ([OrganiserSession.signIn])
+  /// handles that null by provisioning from the consent stashed at sign-up (see
+  /// [readPendingRegistration]); this layer stays auth + resolve only. Throws
+  /// [AuthFailure] with user-safe copy on any auth/network failure.
+  Future<String?> signIn(String email, String password) async {
     try {
       final res = await _supabase.auth.signInWithPassword(
         email: email.trim(),
@@ -35,15 +40,9 @@ class AuthRepository {
       if (uid == null) {
         throw const AuthFailure('That email and password don’t match.');
       }
-      final personId = await _resolvePersonId(uid);
-      if (personId == null) {
-        // A valid auth account with no linked Person can't organise (the RPCs
-        // 42501). In F002 the dev seed guarantees the link; surface honestly.
-        throw const AuthFailure(
-          'This account isn’t set up to host yet.',
-        );
-      }
-      return personId;
+      // May be null (valid auth account, no Person yet). NOT an error here — the
+      // session orchestrator decides whether it can provision one.
+      return await _resolvePersonId(uid);
     } on AuthException catch (e) {
       // Bad credentials / disabled / etc. — never echo the raw provider text.
       final msg = e.statusCode == '400' || e.statusCode == '401'
@@ -57,6 +56,67 @@ class AuthRepository {
     } on SocketException {
       throw const AuthFailure(
         'You’re offline — reconnect to sign in.',
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const AuthFailure(
+        'The network is slow right now — try again in a moment.',
+        isNetwork: true,
+      );
+    }
+  }
+
+  /// Create an auth account (§5D). Auth-only — this does NOT create the Person
+  /// (that is `register_person`, an RPC; [OrganiserSession.signUp] orchestrates the
+  /// two). [displayName] AND the DPPA consent booleans are stashed in the auth
+  /// user's metadata so the hosted confirm-then-provision posture provisions on
+  /// the first confirmed sign-in: [AuthRepository.signIn] returns a null person,
+  /// [OrganiserSession.signIn] reads [readPendingRegistration] and calls the
+  /// idempotent `register_person`. The server still takes consent as TYPED args —
+  /// metadata is only the carrier across the email-confirmation round-trip, and a
+  /// user editing their own consent flag is self-defeating (they are the data
+  /// subject). Returns whether a session was issued immediately
+  /// ([SignUpResult.hasSession] — true on the local/no-confirm posture, false when
+  /// email confirmation is pending). Throws [AuthFailure] with user-safe copy; the
+  /// duplicate-email case is surfaced specifically so the user is nudged to sign in.
+  Future<SignUpResult> signUp(
+    String email,
+    String password,
+    String displayName, {
+    required bool consentDataProcessing,
+    required bool consentMarketing,
+  }) async {
+    try {
+      final res = await _supabase.auth.signUp(
+        email: email.trim(),
+        password: password,
+        data: {
+          'display_name': displayName.trim(),
+          // Persist the just-given consent so a confirm-then-provision sign-in
+          // has it (never re-defaulted to true; the sign-in path re-reads these).
+          'consent_data_processing': consentDataProcessing,
+          'consent_marketing': consentMarketing,
+          'consent_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+      return SignUpResult(hasSession: res.session != null);
+    } on AuthException catch (e) {
+      final raw = e.message.toLowerCase();
+      if (raw.contains('already registered') ||
+          raw.contains('already been registered') ||
+          raw.contains('user already exists')) {
+        throw const AuthFailure(
+          'That email’s already registered — sign in instead.',
+        );
+      }
+      if (raw.contains('password')) {
+        // Weak/short password rejected by the auth policy.
+        throw const AuthFailure('Pick a stronger password (8+ characters).');
+      }
+      throw const AuthFailure('Couldn’t create your account — try again.');
+    } on SocketException {
+      throw const AuthFailure(
+        'You’re offline — reconnect to create your account.',
         isNetwork: true,
       );
     } on TimeoutException {
@@ -81,6 +141,25 @@ class AuthRepository {
     }
   }
 
+  /// The consent + display name stashed at sign-up ([signUp]), read back from the
+  /// current auth user's metadata to provision a Person on the first confirmed
+  /// sign-in. Returns null unless data-processing consent was explicitly stashed
+  /// as `true` AND a non-blank display name is present — this NEVER fabricates
+  /// consent (DPPA §12): a legacy account with no stashed consent yields null, and
+  /// the caller surfaces an honest "not set up to host yet" rather than a
+  /// default-true provision.
+  PendingRegistration? readPendingRegistration() {
+    final meta = _supabase.auth.currentUser?.userMetadata;
+    if (meta == null) return null;
+    final name = (meta['display_name'] as String?)?.trim() ?? '';
+    // Only an explicit stashed `true` counts — never coerce a missing/other value.
+    if (meta['consent_data_processing'] != true || name.isEmpty) return null;
+    return PendingRegistration(
+      displayName: name,
+      consentMarketing: meta['consent_marketing'] == true,
+    );
+  }
+
   Future<void> signOut() => _supabase.auth.signOut();
 
   /// `person_select_own` RLS returns exactly the caller's own row. Bounded by the
@@ -96,6 +175,31 @@ class AuthRepository {
         .timeout(ZukaRpcClient.kDefaultRpcTimeout);
     return row?['id'] as String?;
   }
+}
+
+/// The outcome of the Supabase Auth sign-up leg (§5D). [hasSession] is true when
+/// the account is immediately usable (local/no-confirm posture) → the caller
+/// provisions the Person now; false means email confirmation is pending →
+/// provisioning defers to the first confirmed sign-in, where
+/// [OrganiserSession.signIn] reads [AuthRepository.readPendingRegistration] and
+/// calls the same idempotent `register_person`.
+class SignUpResult {
+  const SignUpResult({required this.hasSession});
+  final bool hasSession;
+}
+
+/// The consent + display name stashed at sign-up, read back on the first
+/// confirmed sign-in to provision a Person ([AuthRepository.readPendingRegistration]).
+/// Only ever constructed when data-processing consent was explicitly stashed as
+/// `true`, so the caller can pass `consentDataProcessing: true` to `register_person`
+/// without re-defaulting consent.
+class PendingRegistration {
+  const PendingRegistration({
+    required this.displayName,
+    required this.consentMarketing,
+  });
+  final String displayName;
+  final bool consentMarketing;
 }
 
 /// A user-safe auth failure (mirrors [ZukaRpcException]'s shape for the RPC

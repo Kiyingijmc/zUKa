@@ -130,6 +130,15 @@ class ZukaRpcClient {
           userMessage: "That's not something you can do right now.",
           rawCode: e.code,
         );
+      case '40001': // serialization_failure — a contended write the server
+        // explicitly marks retriable (e.g. register_person's extreme-race
+        // branch). Distinct, non-scary copy; a self-healing condition. The
+        // wrapper never auto-retries (ADR-021) — only an idempotent caller may,
+        // once (see OrganiserRepository.registerPerson).
+        return ZukaRpcException(
+          userMessage: 'That didn’t go through — tap again.',
+          rawCode: e.code,
+        );
       case '42501': // RLS / REVOKE denial — should be impossible for a
         // legitimate client call. Treat as an app bug: log, never explain.
         unawaited(

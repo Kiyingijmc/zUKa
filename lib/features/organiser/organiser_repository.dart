@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
+import '../../core/rpc/zuka_rpc_exception.dart';
 import 'models.dart';
 
 /// The organiser write surface. Every state change goes through the three real,
@@ -13,6 +14,46 @@ class OrganiserRepository {
 
   final ZukaRpcClient _rpc;
   final SupabaseClient _supabase;
+
+  /// `register_person(...)` (F003 §5D) → the caller's own `person.id`, provisioning
+  /// it on first call and returning the existing id on any subsequent call
+  /// (idempotent server-side via `ON CONFLICT (auth_user_id)`), so a retry after a
+  /// dropped response can never create a second Person. Called right after Supabase
+  /// Auth sign-up, once a session exists. The backend gates on `auth.uid()` and
+  /// requires data-processing consent (DPPA §12) — a refused consent or blank name
+  /// raises `23514`, mapped by [ZukaRpcClient] to user-safe copy.
+  ///
+  /// A `40001` (serialization_failure) from the extreme-race branch is retried
+  /// ONCE — the only place a retry is safe, because this RPC is idempotent and the
+  /// server explicitly marks 40001 retriable. Not a blanket retry (ADR-021): any
+  /// other error rethrows, and a second 40001 surfaces to the user.
+  Future<String> registerPerson({
+    required String displayName,
+    required bool consentDataProcessing,
+    required bool consentMarketing,
+  }) async {
+    try {
+      return await _callRegisterPerson(
+        displayName, consentDataProcessing, consentMarketing);
+    } on ZukaRpcException catch (e) {
+      if (e.rawCode != '40001') rethrow;
+      return await _callRegisterPerson(
+        displayName, consentDataProcessing, consentMarketing);
+    }
+  }
+
+  Future<String> _callRegisterPerson(
+    String displayName,
+    bool consentDataProcessing,
+    bool consentMarketing,
+  ) async {
+    final id = await _rpc.call('register_person', params: {
+      'p_display_name': displayName.trim(),
+      'p_consent_data_processing': consentDataProcessing,
+      'p_consent_marketing': consentMarketing,
+    });
+    return id as String;
+  }
 
   /// `create_gathering(...)` → the new gathering's id (status DRAFT,
   /// is_discoverable=false). Money-free; no idempotency key server-side, so the
