@@ -314,6 +314,8 @@ DECLARE
     v_uuid         UUID;
     v_result       public.sync_result;
     v_details      JSONB;
+    v_log_team     UUID;   -- team/gathering the log row is attributed to (see RS027-F1 below)
+    v_log_gathering UUID;
     v_now          TIMESTAMPTZ := now();
     c_max_batch CONSTANT INT := 200;   -- RS025 §4a input-bound sweep
     c_uuid_re   CONSTANT TEXT :=
@@ -358,6 +360,8 @@ BEGIN
         v_details := NULL;
         v_fp      := NULL;
         v_result  := NULL;
+        v_log_team      := v_team;        -- default: the manifest's batch context …
+        v_log_gathering := v_gathering;   -- … overridden to the order's own on CONFIRMED (RS027-F1)
 
         -- scanned_at: parse WITHOUT degrade-to-now. A security-relevant client time
         -- is never silently rewritten (Item 1c) — a malformed one is rejected loudly.
@@ -418,6 +422,19 @@ BEGIN
             END IF;
         END IF;
 
+        -- RS027-F1 (independent zuka-tester/zuka-security): a CONFIRMED collection stamps
+        -- the log with the ORDER's true team+gathering, not the manifest's, so the vendor
+        -- reconciliation trail agrees with the authoritative event store even on a
+        -- cross-gathering same-team sync (a G1 manifest collecting a same-team G2 order).
+        -- Leak-safe: CONFIRMED ⇒ collect_vendor_order authorised the order to a team the
+        -- caller owns, so the row can never land under a foreign team. Non-collected
+        -- results keep the manifest's batch context (a foreign/phantom row must NOT be
+        -- attributed to a foreign team — that would leak the attempt to that team).
+        IF v_result = 'CONFIRMED' THEN
+            SELECT vo.vendor_team_id, vo.gathering_id INTO v_log_team, v_log_gathering
+              FROM public.vendor_order vo WHERE vo.order_qr_token = v_uuid;
+        END IF;
+
         IF v_expired THEN
             v_details := COALESCE(v_details, '{}'::jsonb) || jsonb_build_object('manifest_expired', true);
         END IF;
@@ -426,7 +443,7 @@ BEGIN
             vendor_team_id, gathering_id, manifest_id, order_qr_token_fp,
             scanned_at, local_result, server_result, conflict_details, synced_at
         ) VALUES (
-            v_team, v_gathering, p_manifest_id, v_fp,
+            v_log_team, v_log_gathering, p_manifest_id, v_fp,
             v_scanned_at, v_local, v_result, v_details, v_now
         );
 

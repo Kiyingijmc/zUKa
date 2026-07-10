@@ -496,6 +496,99 @@ BEGIN
     RAISE NOTICE '[12] PASS accrual fires once on CONFIRMED, never on replay';
 END $$;
 
+-- =========================================================================
+-- [13] RS027-F1: cross-gathering same-team sync stamps the log with the ORDER's
+--      gathering (matches the event store), NOT the manifest's. A team-A order at
+--      a SECOND gathering (G2), synced via team-A's G1 manifest → CONFIRMED; the
+--      log row's gathering_id = G2 (the order's), and matches VendorOrderCollected.
+-- =========================================================================
+-- G2 fixtures: second gathering, team-A menu there, buyer CHECKED_IN, an order → READY.
+INSERT INTO public.gathering (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type, max_capacity)
+VALUES ('e0000000-0000-0000-0000-0000000000e8','d0000000-0000-0000-0000-0000000000d7','a0000000-0000-0000-0000-0000000000a7',
+        'S027 Gathering 2', now()-interval '1h', now()+interval '6h','LIVE',true,'physical','concert', NULL);
+INSERT INTO public.ticket (id, gathering_id, owner_id, ticket_type, status, price_ugx)
+VALUES ('f0000000-0000-0000-0000-0000000000f8','e0000000-0000-0000-0000-0000000000e8','b0000000-0000-0000-0000-0000000000b7','standard','CHECKED_IN',10000);
+DO $$
+DECLARE v_company_a UUID := current_setting('s027.company_a')::uuid;
+        v_team_a UUID := current_setting('s027.team_a')::uuid; v_tmpl UUID := gen_random_uuid();
+BEGIN
+    INSERT INTO public.menu_template (id, vendor_company_id, name, version, active) VALUES (v_tmpl, v_company_a, 'Menu A G2 S027', 1, true);
+    INSERT INTO public.vendor_event_menu (vendor_team_id, gathering_id, source_template_id, source_template_version, items, imported_by_person_id)
+    VALUES (v_team_a, 'e0000000-0000-0000-0000-0000000000e8', v_tmpl, 1,
+        jsonb_build_array(jsonb_build_object('name','Rolex','price_ugx',5000,'category','food','sort_order',1,'available',true)),
+        'a0000000-0000-0000-0000-0000000000a7');
+END $$;
+DO $$
+DECLARE v_team_a UUID := current_setting('s027.team_a')::uuid;
+        v_mid_g1 UUID := current_setting('s027.manifest_a')::uuid;   -- team A's G1 manifest
+        v_oid UUID; v_tok UUID; v_ready TIMESTAMPTZ; v_res public.sync_result;
+        v_log_g UUID; v_evt_g UUID;
+BEGIN
+    -- place+ready a team-A order at G2
+    PERFORM set_config('request.jwt.claim.sub','b0000000-0000-0000-0000-000000000027', true);
+    SELECT order_id, order_qr_token INTO v_oid, v_tok
+      FROM public.place_vendor_order('e0000000-0000-0000-0000-0000000000e8', v_team_a, jsonb_build_array(jsonb_build_object('name','Rolex','quantity',1)));
+    PERFORM set_config('request.jwt.claim.sub','a0000000-0000-0000-0000-00000000a027', true);
+    PERFORM public.accept_vendor_order(v_oid); PERFORM public.ready_vendor_order(v_oid);
+    SELECT ready_at INTO v_ready FROM public.vendor_order WHERE id = v_oid;
+    -- sync the G2 order through the G1 manifest (same team) → CONFIRMED
+    SELECT result INTO v_res FROM public.sync_vendor_order_collections(
+             v_mid_g1, jsonb_build_array(jsonb_build_object('order_qr_token', v_tok::text, 'scanned_at', v_ready+interval '1 min', 'local_result','ADMITTED')));
+    IF v_res <> 'CONFIRMED' THEN RAISE EXCEPTION '[13] cross-gathering same-team sync expected CONFIRMED, got %', v_res; END IF;
+    SELECT gathering_id INTO v_log_g FROM public.vendor_order_offline_scan_log
+     WHERE order_qr_token_fp = encode(digest(v_tok::text,'sha256'),'hex') AND server_result='CONFIRMED' ORDER BY synced_at DESC LIMIT 1;
+    SELECT (payload->>'gathering_id')::uuid INTO v_evt_g FROM public.domain_events
+     WHERE aggregate_type='VendorOrder' AND aggregate_id=v_oid AND event_type='VendorOrderCollected' LIMIT 1;
+    IF v_log_g <> 'e0000000-0000-0000-0000-0000000000e8' THEN
+        RAISE EXCEPTION '[13] log gathering = % (expected the ORDER''s G2, not the manifest''s G1)', v_log_g; END IF;
+    IF v_log_g IS DISTINCT FROM v_evt_g THEN
+        RAISE EXCEPTION '[13] scan-log gathering (%) disagrees with event store (%)', v_log_g, v_evt_g; END IF;
+    RAISE NOTICE '[13] PASS cross-gathering sync: log gathering = order gathering = event store (RS027-F1)';
+END $$;
+
+-- =========================================================================
+-- [14] Casing-variant token dedups (fp over canonical lowercase uuid::text):
+--      an UPPER-case replay of a CONFIRMED token → DUPLICATE, not a re-collect.
+-- =========================================================================
+DO $$ BEGIN PERFORM pg_temp.s027_make_ready_order('o5'); END $$;
+DO $$
+DECLARE v_mid UUID := current_setting('s027.manifest_a')::uuid;
+        v_tok UUID := current_setting('s027.o5.token')::uuid;
+        v_scan TIMESTAMPTZ := current_setting('s027.o5.ready_at')::timestamptz + interval '1 min';
+        v_r1 public.sync_result; v_r2 public.sync_result;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub','a0000000-0000-0000-0000-00000000a027', true);
+    SELECT result INTO v_r1 FROM public.sync_vendor_order_collections(v_mid, jsonb_build_array(jsonb_build_object('order_qr_token', lower(v_tok::text), 'scanned_at', v_scan, 'local_result','X')));
+    SELECT result INTO v_r2 FROM public.sync_vendor_order_collections(v_mid, jsonb_build_array(jsonb_build_object('order_qr_token', upper(v_tok::text), 'scanned_at', v_scan, 'local_result','X')));
+    IF v_r1 <> 'CONFIRMED' THEN RAISE EXCEPTION '[14] lower expected CONFIRMED, got %', v_r1; END IF;
+    IF v_r2 <> 'DUPLICATE' THEN RAISE EXCEPTION '[14] uppercase re-scan expected DUPLICATE (fp not casing-normalised!), got %', v_r2; END IF;
+    RAISE NOTICE '[14] PASS uppercase-variant re-scan dedups to DUPLICATE (fp casing-normalised)';
+END $$;
+
+-- =========================================================================
+-- [15] SECONDARY (23505) path is money-safe with a LIVE fee: an order collected
+--      ONLINE, then synced (no prior log row) → 23505 net → DUPLICATE, NO 2nd accrual.
+-- =========================================================================
+DO $$ BEGIN PERFORM pg_temp.s027_make_ready_order('o6'); END $$;
+DO $$
+DECLARE v_company_a UUID := current_setting('s027.company_a')::uuid;
+        v_mid UUID := current_setting('s027.manifest_a')::uuid;
+        v_tok UUID := current_setting('s027.o6.token')::uuid;
+        v_scan TIMESTAMPTZ := current_setting('s027.o6.ready_at')::timestamptz + interval '1 min';
+        v_n0 INT; v_n1 INT; v_res public.sync_result; v_det JSONB;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub','a0000000-0000-0000-0000-00000000a027', true);
+    PERFORM public.collect_vendor_order(v_tok, v_scan);   -- ONLINE collect → 1 accrual (fee active from [12])
+    SELECT count(*) INTO v_n0 FROM public.commission_debt_ledger WHERE vendor_company_id=v_company_a AND entry_type='accrual';
+    SELECT result, details INTO v_res, v_det FROM public.sync_vendor_order_collections(
+             v_mid, jsonb_build_array(jsonb_build_object('order_qr_token', v_tok::text, 'scanned_at', v_scan, 'local_result','X')));
+    SELECT count(*) INTO v_n1 FROM public.commission_debt_ledger WHERE vendor_company_id=v_company_a AND entry_type='accrual';
+    IF v_res <> 'DUPLICATE' OR v_det->>'reason' <> 'already_collected_race' THEN
+        RAISE EXCEPTION '[15] expected DUPLICATE/already_collected_race, got %/%', v_res, v_det->>'reason'; END IF;
+    IF v_n1 <> v_n0 THEN RAISE EXCEPTION '[15] SECONDARY 23505 path DOUBLE-ACCRUED with live fee: n0=% n1=%', v_n0, v_n1; END IF;
+    RAISE NOTICE '[15] PASS 23505 secondary path is DUPLICATE with NO second accrual (live fee)';
+END $$;
+
 DO $$ BEGIN RAISE NOTICE '=== s024 ALL GROUPS PASSED ==='; END $$;
 
 ROLLBACK;
