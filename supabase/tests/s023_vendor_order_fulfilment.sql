@@ -742,6 +742,38 @@ BEGIN
     RAISE NOTICE '[17b] PASS scanned_at lower-bound (no fabricated pre-READY time)';
 END $$;
 
+-- =========================================================================
+-- [18] RS025-F1 input bounds: place_vendor_order caps line-item count (≤50)
+--   and per-line quantity (≤99).
+-- =========================================================================
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'b0000000-0000-0000-0000-000000000025';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_team_a UUID := current_setting('s025.team_a')::uuid; v_caught BOOLEAN; v_big JSONB;
+BEGIN
+    -- 51 line items → rejected (Δ1). Build a 51-element array of a valid item.
+    SELECT jsonb_agg(jsonb_build_object('name','Soda','quantity',1))
+      INTO v_big FROM generate_series(1,51);
+    v_caught := false;
+    BEGIN PERFORM public.place_vendor_order('e0000000-0000-0000-0000-0000000000e1', v_team_a, v_big);
+    EXCEPTION WHEN check_violation THEN v_caught := true; END;
+    IF NOT v_caught THEN RAISE EXCEPTION '[18a/F1] 51-line-item order accepted (cap not enforced)'; END IF;
+
+    -- quantity 100 → rejected (Δ2).
+    v_caught := false;
+    BEGIN PERFORM public.place_vendor_order('e0000000-0000-0000-0000-0000000000e1', v_team_a,
+              jsonb_build_array(jsonb_build_object('name','Soda','quantity',100)));
+    EXCEPTION WHEN check_violation THEN v_caught := true; END;
+    IF NOT v_caught THEN RAISE EXCEPTION '[18b/F1] quantity 100 accepted (upper bound not enforced)'; END IF;
+
+    -- boundary: quantity 99 within a small order still succeeds.
+    PERFORM public.place_vendor_order('e0000000-0000-0000-0000-0000000000e1', v_team_a,
+              jsonb_build_array(jsonb_build_object('name','Soda','quantity',99)));
+    RAISE NOTICE '[18] PASS input bounds (≤50 items, quantity 1..99)';
+END $$;
+RESET ROLE;
+
 DO $$ BEGIN RAISE NOTICE '===== S023 vendor-order-fulfilment: ALL ASSERTIONS PASSED ====='; END $$;
 
 ROLLBACK;
