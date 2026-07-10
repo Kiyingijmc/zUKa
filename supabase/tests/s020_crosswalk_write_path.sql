@@ -257,28 +257,46 @@ END $$;
 -- [3] Non-organiser denied. Owner Alpha (a vendor, NOT G1's organiser) tries to
 --     designate a vendor tier on G1 -> insufficient_privilege; no tier created.
 -- =========================================================================
-RESET ROLE;
+-- NOTE (S026): tier counts are read as SUPERUSER (ground truth). Since S026's §6,
+-- the gathering_tier SELECT RLS hides vendor tiers from a non-organiser, so a
+-- non-organiser-role count would (a) return 0 here and (b) fail to detect a leaked
+-- vendor tier — the superuser read keeps the teeth. The DENIAL is still exercised as
+-- the real authenticated non-organiser (create_vendor_tier's SECURITY DEFINER
+-- ownership guard, keyed on auth.uid()).
+RESET ROLE;   -- superuser baseline (ground truth)
+DO $$ BEGIN
+    PERFORM set_config('s020.f3_before',
+        (SELECT count(*)::text FROM public.gathering_tier
+          WHERE gathering_id = '62000000-0000-0000-0000-000000000001'), true);
+END $$;
+
 SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0020';
 SET LOCAL ROLE authenticated;
 DO $$
-DECLARE v_before INT; v_after INT;
 BEGIN
-    SELECT count(*) INTO v_before FROM public.gathering_tier
-     WHERE gathering_id = '62000000-0000-0000-0000-000000000001';
     BEGIN
         PERFORM public.create_vendor_tier(
             '62000000-0000-0000-0000-000000000001',
             'ca200000-0000-0000-0000-0000000000f0','Sneaky Pitch', 1);
-        RAISE EXCEPTION '[FAIL][3] non-organiser CREATED a vendor tier on someone else''s gathering';
-    EXCEPTION WHEN insufficient_privilege THEN NULL;  -- expected
+        PERFORM set_config('s020.f3_denied', 'NO', true);   -- leak: created!
+    EXCEPTION WHEN insufficient_privilege THEN
+        PERFORM set_config('s020.f3_denied', 'YES', true);  -- expected
     END;
-    RESET ROLE;
+END $$;
+
+RESET ROLE;   -- superuser: ground-truth after-count + verdict
+DO $$
+DECLARE
+    v_before INT := current_setting('s020.f3_before')::int;
+    v_after  INT;
+    v_denied TEXT := current_setting('s020.f3_denied');
+BEGIN
     SELECT count(*) INTO v_after FROM public.gathering_tier
      WHERE gathering_id = '62000000-0000-0000-0000-000000000001';
-    IF v_before = v_after THEN
+    IF v_denied = 'YES' AND v_before = v_after THEN
         RAISE NOTICE '[PASS][3] non-organiser denied (insufficient_privilege); no tier created';
     ELSE
-        RAISE EXCEPTION '[FAIL][3] tier count moved %->% (a tier was created!)', v_before, v_after;
+        RAISE EXCEPTION '[FAIL][3] denied=% tier count %->% (want YES, no change)', v_denied, v_before, v_after;
     END IF;
 END $$;
 

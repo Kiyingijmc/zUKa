@@ -2,8 +2,10 @@
 # =====================================================================
 # s018 [1] — S010 velocity advisory-lock contention proof
 # =====================================================================
-# CLAIM (R010-F2 / s010 header note): initiate_ticket_purchase() guards its
-# per-Person velocity COUNT with pg_advisory_xact_lock(hashtext(person)). s010's
+# CLAIM (R010-F2 / s010 header note): the purchase path guards its per-Person
+# velocity COUNT with pg_advisory_xact_lock(hashtext(person)). Since S026 the lock
+# lives in the _issue_pending_ticket engine (initiate_ticket_purchase is now a thin
+# vendor-reject wrapper that delegates to it); the guarantee is unchanged. s010's
 # sequential suite exercises that lock ~11 times but NEVER under real contention
 # — so "two concurrent buys by one Person cannot both clear the boundary" was
 # static-inferred only. This proves the lock actually serialises same-Person
@@ -45,7 +47,7 @@ purge() {
        DELETE FROM public.venue          WHERE id='$VENUE';
        DELETE FROM public.person         WHERE id IN ('$PERSON_A','$PERSON_B','$PERSON_O');
        DELETE FROM auth.users            WHERE id IN ('$AUTH_A','$AUTH_B','$AUTH_O');
-       DROP FUNCTION IF EXISTS public.initiate_ticket_purchase_teeth(uuid,uuid);" >/dev/null 2>&1 || true
+       DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(uuid,uuid);" >/dev/null 2>&1 || true
 }
 
 seed() {
@@ -65,22 +67,28 @@ seed() {
   " >/dev/null
 }
 
-# Build a lock-stripped twin of initiate_ticket_purchase from the LIVE body
-# (faithful — no hand-copied logic; only the advisory-lock line is removed).
+# Build a lock-stripped twin from the LIVE body (faithful — no hand-copied logic;
+# only the advisory-lock line is removed). S026 moved the velocity guard + advisory
+# lock OUT of initiate_ticket_purchase (now a thin vendor-reject wrapper) and INTO
+# _issue_pending_ticket (the engine). The teeth must therefore strip the lock from
+# the ENGINE — where it now lives — or the twin would still serialise via the real
+# lock and prove nothing. The [1a]/[1b] REAL proofs still exercise the public
+# wrapper, which serialises correctly through the engine's lock.
 build_teeth() {
   obs "DO \$outer\$
   DECLARE src text;
   BEGIN
-    src := pg_get_functiondef('public.initiate_ticket_purchase(uuid,uuid)'::regprocedure);
-    src := replace(src,'FUNCTION public.initiate_ticket_purchase(','FUNCTION public.initiate_ticket_purchase_teeth(');
+    src := pg_get_functiondef('public._issue_pending_ticket(uuid,uuid)'::regprocedure);
+    src := replace(src,'FUNCTION public._issue_pending_ticket(','FUNCTION public._issue_pending_ticket_teeth(');
     src := regexp_replace(src,'PERFORM pg_advisory_xact_lock\\([^;]*\\);','-- [teeth] advisory lock removed','g');
     EXECUTE src;
   END \$outer\$;
   -- Close the Supabase auto-EXECUTE-grant trap on the twin (zuka-security S021):
-  -- mirror the original's posture (anon/PUBLIC revoked; the proof calls it as
-  -- authenticated). The original also guards on auth.uid(), so anon can't use it
-  -- regardless — this is belt-and-suspenders for the sub-second twin window.
-  REVOKE EXECUTE ON FUNCTION public.initiate_ticket_purchase_teeth(uuid,uuid) FROM anon, PUBLIC;" >/dev/null
+  -- the real engine is revoked from ALL client roles, but the proof drives the twin
+  -- as authenticated, so leave authenticated's auto-grant and revoke only anon/PUBLIC.
+  -- The engine body still guards on auth.uid(), so anon can't use it regardless —
+  -- belt-and-suspenders for the sub-second twin window.
+  REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) FROM anon, PUBLIC;" >/dev/null
 }
 
 # Emit the auth+call preamble for a session (as authenticated Person p, calling
@@ -132,9 +140,9 @@ s1_rollback; s2_rollback
 # TEETH [1c]: strip the advisory lock -> same-Person calls DO NOT serialise.
 # ---------------------------------------------------------------------
 build_teeth
-s1 "BEGIN;"; s1 "$(call_line "$AUTH_A" initiate_ticket_purchase_teeth "$TIER")"
+s1 "BEGIN;"; s1 "$(call_line "$AUTH_A" _issue_pending_ticket_teeth "$TIER")"
 s2 "BEGIN;"
-if s2 "$(call_line "$AUTH_A" initiate_ticket_purchase_teeth "$TIER2")"; then
+if s2 "$(call_line "$AUTH_A" _issue_pending_ticket_teeth "$TIER2")"; then
   s2bpid=$(_backend_pid "$_S2_APP")
   blk=$(obs "SELECT coalesce(array_length(pg_blocking_pids($s2bpid),1),0)")
   s1_has=$(sx_out 1 | grep -c 'INTENT=' || true)

@@ -345,14 +345,25 @@ END $$;
 -- [5] No double-issue for (team, gathering). Alpha's [1] credential is still
 --     PAYMENT_PENDING; a second register must reject before reserving capacity.
 -- =========================================================================
-RESET ROLE;
+-- NOTE (S026): the vendor tier's tickets_sold is read as SUPERUSER (ground truth).
+-- Since S026's §6, the gathering_tier SELECT RLS hides vendor tiers from a
+-- non-organiser, and Alpha (a vendor) is not the organiser — a non-organiser-role
+-- read of this vendor tier returns NULL. The register attempt still runs as the real
+-- authenticated Alpha.
+RESET ROLE;   -- superuser baseline for the vendor tier's tickets_sold
+DO $$ BEGIN
+    PERFORM set_config('s017.f5_sold_before',
+        (SELECT tickets_sold::text FROM public.gathering_tier
+          WHERE id = '7e170000-0000-0000-0000-0000000000d1'), true);
+END $$;
+
 SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0017';
 SET LOCAL ROLE authenticated;
 DO $$
-DECLARE v_sold_before INT; v_sold_after INT; v_cnt_before INT; v_cnt_after INT;
+DECLARE
+    v_sold_before INT := current_setting('s017.f5_sold_before')::int;
+    v_sold_after INT; v_cnt_before INT; v_cnt_after INT;
 BEGIN
-    SELECT tickets_sold INTO v_sold_before FROM public.gathering_tier
-     WHERE id = '7e170000-0000-0000-0000-0000000000d1';
     SELECT count(*) INTO v_cnt_before FROM public.ticket
      WHERE vendor_team_id = current_setting('s017.team_alpha')::uuid;
     BEGIN
