@@ -17,11 +17,12 @@ The Status Index below shows what's designed and what's pending.
 | City Pulse — Home Feed | DRAFTED | 2026-07-04 | §1 |
 | Nearby / Map | DRAFTED | 2026-07-04 | §2 |
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
-| Saved · Following (secondary) | PLANNED | 2026-07-04 | §4 |
+| Saved · Following (secondary) | DRAFTED | 2026-07-10 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
-| Gathering Detail (the 3-tap launchpad) | DRAFTED | 2026-07-10 | §6 |
-| Purchase & Pay (MoMo via hosted checkout) | DRAFTED | 2026-07-10 | §7 |
-| My Ticket · My Tickets (QR) | DRAFTED | 2026-07-10 | §8 |
+| Gathering Detail (the 3-tap launchpad) | DRAFTED | 2026-07-10 (free-claim arming) | §6 |
+| Purchase & Pay (MoMo via hosted checkout) | DRAFTED | 2026-07-10 (F1 amendment + §7.2b free claim) | §7 |
+| My Ticket · My Tickets (QR) | DRAFTED | 2026-07-10 (§8.2 tab amendment) | §8 |
+| App Shell & Navigation ("Two Doors") | DRAFTED | 2026-07-10 | §9 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -125,10 +126,16 @@ instead of redefining.
   account? Sign in" swap. Same validation, same `register_person` chain, same
   states as §5D — ONE identity surface, two skins. Copy is attendee-context
   ("to hold your ticket"), not organiser-context.
-- **CheckoutHandoff** (2026-07-10) — the honest bridge to Flutterwave's hosted
-  checkout: what happens next in three short lines, the amount (PriceText),
-  [Continue to payment] (gold), and the trust line naming Flutterwave. ZUKA
-  never renders card/MoMo input fields itself.
+- **CheckoutHandoff** (2026-07-10 · amended 2026-07-10 per RFDES01-F1 founder
+  ruling) — the honest bridge to Flutterwave's hosted checkout, now a
+  **transient state, not a decision screen**: the amount (PriceText) and the
+  trust line naming Flutterwave render for a brief beat (~1.5s), then the
+  hosted link opens EXTERNALLY on its own — no tap. Back during the beat
+  cancels to Detail (the PENDING hold releases on its own TTL; nothing is
+  charged) — this answers the review's cancel-point concern. The gold
+  **[Continue to payment]** button exists ONLY in the launch-failure fallback
+  state (browser refused to open). ZUKA never renders card/MoMo input fields
+  itself.
 - **PendingMeter** (2026-07-10) — the waiting state after checkout handoff:
   calm progress (indeterminate, no fake %), *"Approve the payment on your
   phone"* guidance, elapsed time in plain words, and a quiet [I've paid —
@@ -334,12 +341,108 @@ comment is chatter, **not a Memory** (ADR-009).
 
 ---
 
-### §4 — Saved · Following (secondary surfaces) — PLANNED
+### §4 — Saved · Following (secondary surfaces)
 
-The only genuinely separate surfaces (they're personal, post-signup). Both reuse
-the **same FeedItem + ActionRow** system, filtered: **Saved** = bookmarked cards;
-**Following** = cards from followed venues/organisers (powers the "went live" push).
-Reachable from the profile, not the first-open chrome. Full spec in a later pass.
+*Personal shelves: what you kept, and who you want to hear from the moment
+they go live. The only genuinely separate surfaces — personal, post-signup,
+never first-open chrome. FDES-02, 2026-07-10.*
+
+**1. PURPOSE** Saved answers *"what did I mean to come back to?"*; Following
+answers *"tell me the moment the places I care about come alive"* (it powers
+the "went live" push). Neither is a discovery destination — Pulse stays the
+one feed (§1).
+
+**2. ENTRY POINTS** The **⋯ overflow** in Pulse top chrome (§9) opens a small
+sheet: *Saved · Following · Account* (+ the Hosting? affordance stays where
+§5.2 put it). Anon: the sheet still opens; Saved/Following rows show the
+soft-wall empty state (§3's write-moment law — viewing costs nothing, the
+wall was already paid at the first Save/Follow tap). Push ("**<venue> just
+went live**") deep-links straight to the gathering Detail, not to this list.
+
+**3. FLOW** ⋯ → sheet → Saved (list) or Following (list) → tap → Detail (§6).
+Save/Follow themselves happen elsewhere — on ActionRows (§3) and Detail —
+these surfaces only *show* the results and allow removal (unsave/unfollow,
+one tap, undoable inline for a beat).
+
+**4. COMPONENTS** FeedItem + ActionRow, filtered (§0 contract 1 — no new card
+codepath); StatusPill; a plain entity row for Following (name · venue/organiser
+label · its live/next state in words). Nothing new is invented here.
+
+**5. STRUCTURE** *Saved:* upcoming first (tonight pinned, live wearing its
+coral pill), past folds under a quiet "Past" divider (saved history is memory-
+adjacent, not a feed). *Following:* followed venues/organisers as rows; a row
+whose venue is live NOW surfaces its live gathering card directly beneath it.
+
+**6. THE PUSH MOMENT (DPPA-deliberate).** The first successful Follow raises a
+**separate, explicit push opt-in** — its own sheet, its own consent record:
+*"Want to know the moment they go live? We'll only ping you for places you
+follow."* [Yes, tell me] / [Not now]. **Never bundled with account creation**
+(AccountSheet's consents stay what they are); declining still follows —
+Following works in-app without push. FCM wiring is an M0 backend seam — this
+section designs the consent moment, not the plumbing.
+*Legal-gate amendments (2026-07-10, zuka-legal):*
+- **Withdrawal is as easy as grant:** a "go-live pings" toggle lives on the
+  Following surface, **separate from unfollow** (keep following, stop the
+  pings); unfollowing a target implicitly stops that target's pings. The
+  consent store records the *withdrawal* too — an append-only grant/revoke
+  ledger (ADR-015-consistent, F003 pattern).
+- **Processor disclosure:** the push rides FCM — the token is personal data
+  and delivery routes via Google (cross-border). The opt-in sheet's "how
+  this works" line and the privacy notice must name FCM as the delivery
+  processor (counsel drafts the wording).
+- **Basis hygiene:** Saved/Following lists themselves are person-initiated
+  core functionality under the account's data-processing consent; ONLY the
+  proactive push needs this separate consent. If this channel ever carries
+  anything beyond *"a place you follow went live,"* that is marketing — it
+  needs the marketing consent, not this one.
+
+**7. STATES**
+- *Default:* populated lists. *Loading:* skeleton rows.
+- *Empty (direction, not mood):* Saved — *"Nothing saved yet. Tonight's feed
+  has plenty of ideas."* [Back to Pulse]. Following — *"Follow a venue or an
+  organiser and it shows up here — and can tell you when it goes live."*
+- *Anon (soft-wall):* same empties + the sheet's line *"Save and follow with
+  an account — it takes a minute."* (the actual signup still happens at a
+  write tap, §3).
+- *Offline:* cached lists render with the §1 quiet ribbon; unsave/unfollow
+  queue is NOT built (write actions disabled offline — honest, small client).
+- *2GB/3G:* text-first rows, no imagery, one page (no infinite scroll —
+  a person's shelf is short; paginate only if real data ever demands it).
+
+**8. COPY** Present-tense, directional. Removal is quiet: *"Removed."* +
+inline [Undo] for a beat. No guilt copy ever (*"You'll miss out!"* is
+banned — Vol 16).
+
+**9. COLOUR LOGIC** Chrome neutral ink; information colours only on pills
+(a saved live gathering wears coral because it IS live — never decoration).
+
+**10. UX RULES** Never first-open prominence (this section's own law —
+preserved by §9's ⋯ placement). A Save is private (no social exhaust). No
+ranking, no anti-drain math — these are the person's own lists, rendered
+verbatim. Save/Follow stay §3 soft-wall write actions; this pass adds no new
+action semantics. *DPPA (2026-07-10, zuka-legal):* Saved and Following are
+**new personal-data collections** (bookmarks + a follow graph) — they ride
+the F003 data-subject rights path (access/export/erasure; deleting a Person
+deletes their saves and follows), and the follow graph is **purpose-limited**:
+never repurposed into ranking, trust, or social-graph signals without a fresh
+basis and a DRL gate.
+
+**11. OPEN QUESTIONS (backend dependencies — ALL of them; nothing exists)**
+- `save_gathering` / `unsave_gathering` RPCs + a saved-list read (API law 10)
+  — no table, no RPC today. **Blocks §4 build.**
+- `follow_target` / `unfollow_target` RPCs (venue AND organiser targets) + a
+  following read returning each followed entity with its live/next state.
+  **Blocks §4 build.**
+- "Went live" push fan-out (follower query on `go_live`) + FCM token storage
+  + the push-consent record (a DPPA consent, stored like the F003 consents —
+  as an append-only grant/revoke ledger, and the privacy notice naming FCM/
+  Google as the cross-border delivery processor; counsel wording).
+- Push copy budget: one push per follow-target per go-live (no re-ping storms)
+  — backend rule, stated here so the design's promise is honest.
+
+**12. CHANGELOG** *2026-07-10 (FDES-02):* stub → full spec — ⋯-sheet
+placement (per §9 Two Doors ruling), push-consent-at-first-follow moment
+(DPPA-separate), full state set, all backend gaps logged (nothing invented).
 
 ---
 
@@ -648,6 +751,13 @@ write (§7).
 **[Get ticket — UGX 25,000]** (or **[Count me in — Free]**) → §7 takes over.
 Single-tier gatherings preselect the tier — the primary button IS the tier.
 Multi-tier: TierRows select (1 tap), primary button reflects the selection.
+*Free tiers (FDES-02):* a `price_ugx = 0` tier renders its TierRow with the
+**Free** neutral pill (PriceText law — never "UGX 0"); when the selected tier
+is free the primary button reads **[Count me in — Free]** and arms the §7
+free-claim branch (§7.2b) instead of the paid flow. The auth moment is
+identical — no session → the same lazy AccountSheet, the armed claim fires
+on sheet success. Mixed gatherings (free + paid tiers) just work: the button
+follows the selected tier.
 
 **4. SCREEN INVENTORY** Detail (scroll) · tier selection inline (no separate
 screen — a screen would spend a tap).
@@ -701,7 +811,9 @@ detail never shows tiers.
 - **Waitlist/notify:** §3 promises it for sold-out; no backend exists. Design
   degrades to Share until it does.
 
-**12. CHANGELOG** *2026-07-10 (FDES-01):* created.
+**12. CHANGELOG** *2026-07-10 (FDES-01):* created. *2026-07-10 (FDES-02):*
+free-tier arming made explicit — Free pill TierRow, [Count me in — Free]
+primary, §7.2b free-claim branch, same lazy AccountSheet auth moment.
 
 ---
 
@@ -724,25 +836,33 @@ Person inline; sheet dismiss returns to a still-armed [Get ticket].
 *Rejected:* sign-in-before-Detail (walls proof 2) and guest checkout (a
 ticket must bind to a Person for check-in, transfer, DPPA rights — there is
 no honest guest).
-**Tap counts (stated, per the FDES-01 gate):**
-- **Returning buyer (proof 3): 3 taps** — ① [Get ticket] on Detail →
-  ② approve in Flutterwave checkout → ③ [See my ticket] on the confirmed
-  screen. (Multi-tier adds the tier tap; single-tier is the pure proof.)
+**Tap counts (amended 2026-07-10 per RFDES01-F1 founder ruling — every
+in-app button on the path enumerated; the count and the flow now agree):**
+- **Returning buyer (proof 3): 3 taps, arithmetically true** — ① [Get
+  ticket] on Detail → CheckoutHandoff passes as a TRANSIENT beat (zero taps
+  — it auto-opens the hosted link; see the component entry) → ② approve in
+  Flutterwave checkout (the out-of-app pay moment) → ③ [See my ticket] on
+  the confirmed screen. **In-app buttons on the happy path: [Get ticket] ·
+  [See my ticket] — two, plus the external approve = 3 taps.** (Multi-tier
+  adds the tier tap; single-tier is the pure proof. The launch-failure
+  [Continue to payment] fallback is off the happy path by definition.)
 - **First-time buyer: 4 taps + one short form** — AccountSheet (form +
   ① [Create account]) → ② [Get ticket] re-tap is NOT required (the armed
   action fires on sheet success) → checkout approve → [See my ticket].
-- **Free (once the backend path exists): 1 tap returning** — ① [Count me
+- **Free (scheduled as S028): 1 tap returning** — ① [Count me
   in] → issued → ticket.
 
 **2. FLOW (paid)**
 ```
 [Get ticket] → (no session? AccountSheet → register_person → resume)
 → initiate_ticket_purchase            ← PENDING ticket + tx_ref exists NOW
-→ CheckoutHandoff screen              "You'll pay UGX 25,000 with Mobile
+→ CheckoutHandoff (TRANSIENT beat)    "You'll pay UGX 25,000 with Mobile
                                        Money or card, on Flutterwave."
-→ [Continue to payment] opens the hosted link EXTERNALLY (system browser /
+→ the beat auto-opens the hosted link EXTERNALLY — no tap (system browser /
   custom tab — never an embedded ZUKA-skinned webview: the person must see
-  Flutterwave's real URL; anti-phishing posture + smallest client)
+  Flutterwave's real URL; anti-phishing posture + smallest client).
+  Back during the beat cancels to Detail; a failed launch surfaces the gold
+  [Continue to payment] fallback (RFDES01-F1 founder ruling, 2026-07-10)
 → person pays (MoMo push arrives from Flutterwave on this same phone —
   they may leave the browser to approve; both orders work)
 → return to app (redirect deep link AND simple foregrounding both land on:)
@@ -753,6 +873,49 @@ no honest guest).
 The PENDING ticket is the anchor: if the app dies anywhere past initiate,
 reopening finds it (§8 list) and resumes the PendingMeter — nothing is lost,
 nothing double-fires (`initiate` is fresh-intent; resume never re-initiates).
+
+**2b. FLOW (free claim · the S028 contract — FDES-02, 2026-07-10)**
+*Grounded in the scheduled backend session prompt — the S028 contract, now
+promoted to `docs/sessions/NEXT.md` (formerly `NEXT_FREE_TICKET_PATH.md`;
+line refs verified against NEXT.md). This spec pins ONLY what S028 pins; the
+one open plan-gate item is marked contingent below.*
+```
+[Count me in — Free] → (no session? AccountSheet → register_person → resume)
+→ claim_free_ticket(p_gathering_id, p_tier_id)   (S028 §2, :104)
+→ returns (ticket_id, ticket_ref) — the ticket is born ISSUED with a live
+  qr_token (:66-68, :124-126). There is NO payment moment: no PENDING, no
+  TTL, no CheckoutHandoff, no PendingMeter.
+→ Confirmed moment (success green — a ticket is not a live state) →
+  [See my ticket] → §8, QR ready immediately.
+```
+**Tap counts (every in-app button enumerated):** returning — **1 tap**:
+① [Count me in — Free] → confirmed ([See my ticket] is the optional second
+tap to view the QR; issuance itself took one). First-time — **2 taps + one
+short form**: AccountSheet (form + ① [Create account]) → the armed claim
+fires on sheet success → confirmed ② [See my ticket].
+**Failure states (copy reuses the wrapper's ZK-language; S028 guard order
+:107-126):**
+- *ZK429 velocity* (checked first, :108-109): wrapper copy, Detail stays.
+- *Paid tier sent to claim* (the price-space partition, :112-117 — free and
+  paid exactly partition `price_ugx`): honest inverse copy — *"This is a
+  paid ticket — use Get ticket instead."* The client should never trigger
+  this (the button arms by tier price); the state exists because the server
+  is the authority.
+- *Vendor tier* (:118-119, `check_violation`): never presented (S026 read
+  isolation) — generic wrapper copy if it ever fires.
+- *Sold out / capacity full* (:120-122, `check_violation` today): *"That's
+  not something you can do right now."* — blunt; **ZK410 waitlist-honest
+  copy is S029's cross-cutting swap** (§7.7 row). NULL capacity = unlimited,
+  never sold out.
+- *Already claimed (dedupe — CONTINGENT on the S028 plan-gate, :81-87):*
+  recommended per-gathering ruling → *"You already have your ticket — it's
+  in Tickets."* + [Show my ticket]. **If S028 rules per-tier instead, this
+  copy must be revisited** — logged in the global Open Questions table.
+- *Offline / timeout:* calm FormBanner, tap preserved (§5 grammar).
+**Language law (S028 severance, :159-160):** this is a **free ticket claim**.
+The UI never says "RSVP"; **"Going" (§3) remains an attendance signal and
+never issues a ticket** — a person can be Going without a ticket and hold a
+ticket without tapping Going. The two are severed by design.
 
 **3. STATES & FAILURE SET (each with its copy — reuse the wrapper's
 ZK-language, never parallel copy)**
@@ -821,6 +984,13 @@ live. **Founder ruling logged; recommended over hiding (§6.7).**
 **8. CHANGELOG** *2026-07-10 (FDES-01):* created — auth-moment decision
 (lazy AccountSheet), hosted-checkout handoff grammar, full failure set incl.
 EXPIRED-mid-payment honesty, paid-gating degrade, free-path gap surfaced.
+*2026-07-10 (FDES-02, RFDES01-F1 founder ruling):* CheckoutHandoff made a
+transient auto-advance beat (back-cancel during the beat; [Continue to
+payment] only as launch-failure fallback) — returning-buyer 3 taps is now
+arithmetically true; tap counts restated with every in-app button enumerated.
+*2026-07-10 (FDES-02):* §7.2b free-claim branch added against the S028
+contract (born-ISSUED, no payment moment; full failure set incl. the
+contingent dedupe copy; Going ≠ ticket severance stated).
 
 ---
 
@@ -829,9 +999,15 @@ EXPIRED-mid-payment honesty, paid-gating degrade, free-path gap surfaced.
 **1. PURPOSE** The thing they paid for: a QR that gets them through a gate on
 a bad-network night, and the honest state of every ticket they hold.
 
-**2. ENTRY POINTS** [See my ticket] after purchase · a "My tickets" affordance
-in the City Pulse chrome (quiet, like "Hosting?"; badge only when a PENDING
-or tonight-relevant ticket exists) · push (payment confirmed) · deep link.
+**2. ENTRY POINTS** [See my ticket] after purchase/claim · the **Tickets tab**
+(§9 — *amended 2026-07-10, FDES-02 founder ruling:* promoted from a quiet
+chrome affordance to a **quiet permanent tab**; the tab stays neutral and
+un-badged until a true state exists — gold badge on PENDING, coral only while
+the ticket's gathering is live NOW. UX reason: on gate night the QR must be
+one thumb-tap away, and the retained tab spares a 3G feed re-fetch on return.
+The original "appears only when a ticket exists" wording is superseded; the
+*emphasis*-only-on-true-state spirit is preserved) · push (payment confirmed)
+· deep link.
 
 **3. STRUCTURE** *List:* upcoming first (tonight pinned), each row = gathering
 name, start, TicketStatusBanner state; PENDING rows resume the PendingMeter
@@ -869,7 +1045,115 @@ stale-token window → zuka-security sign-off · QR local-generation package
 (pure-Dart QR painter — likely a new dep → same ADR as `url_launcher`) ·
 push on ISSUED (FCM wiring — M0 item, not this build).
 
-**8. CHANGELOG** *2026-07-10 (FDES-01):* created.
+**8. CHANGELOG** *2026-07-10 (FDES-01):* created. *2026-07-10 (FDES-02):*
+§8.2 entry points amended — Tickets promoted to a quiet permanent tab per the
+§9 Two Doors founder ruling (badge-only emphasis; deviation logged in place).
+
+---
+
+### §9 — App Shell & Navigation ("Two Doors")
+
+*The connective tissue. Founder ruling 2026-07-10 (FDES-02): Option B of the
+shell brainstorm — two tabs, everything else stays quiet chrome or a pushed
+route. Discovery remains the sole front door; the paid product gets a
+thumb-reachable home for gate night. FDES-02, 2026-07-10.*
+
+**1. PURPOSE** Give every DRAFTED surface (§1–§8) one navigational skeleton —
+and reserve seats for what comes after M0 — without adding a single
+dependency (ADR-028: go_router's `StatefulShellRoute.indexedStack` + Riverpod
+already adopted; nothing new).
+
+**2. SHELL STRUCTURE**
+```
+┌─────────────────────────────┐
+│ [Hosting?]   ZUKA   [ ⋯ ]   │ ← top chrome: Hosting (§5.2, unchanged)
+│  47 events live in Kampala  │   ⋯ overflow → Saved · Following · Account
+│  … one feed, lenses (§1) …  │
+├─────────────────────────────┤
+│   ◉ Pulse       ○ Tickets   │ ← the only two tabs
+└─────────────────────────────┘
+```
+Two `StatefulShellRoute` branches: **Pulse** (`/`, §1) and **Tickets**
+(`/tickets`, §8). `indexedStack` retains both — returning to Pulse costs no
+re-fetch (on 3G, data is the scarcer resource; two text-first lists are cheap
+RAM). Tab selection renders in **neutral ink** (`ink5` selected / `ink3` dim)
+— information colours are never tab decoration.
+
+**3. TICKETS-TAB BADGE LAW** The tab is permanent but *quiet*: neutral,
+un-badged, until a **true state** earns emphasis — **gold** dot while a
+PENDING payment exists · **coral** only while a held ticket's gathering is
+live NOW (a real live state, the only legal coral in chrome). Never a count,
+never an engagement lure (Vol 16).
+
+**4. ZERO-LOGIN POSTURE (per slot)** Pulse: full browse, no wall (Proof 2).
+Tickets (anon): renders a direction-giving empty state — *"No tickets yet —
+find something for tonight."* [Back to Pulse] — viewing is never walled; the
+wall stays at the write moment (§3/§7 AccountSheet). ⋯ sheet: opens for
+everyone; Saved/Following show §4's soft-wall empties. Hosting: §5A/§5D auth
+(creating is not browsing). *DPPA guardrail (2026-07-10, zuka-legal):* the
+anon browse path collects no personal data — §0 contract 6's "device-
+aggregate" events must stay **non-re-identifying** (a persistent per-device
+identifier would turn anonymous browsing into personal-data processing and
+undercut the posture Proof 2 rests on).
+
+**5. ROUTE MAP (go_router)**
+```
+/                    City Pulse (§1) — branch 0
+/tickets             My Tickets list (§8) — branch 1
+/tickets/:ticketId   one ticket, STATE-driven: PENDING → PendingMeter ·
+                     ISSUED → QRCard · CHECKED_IN/EXPIRED per §8.4
+/g/:id               Gathering Detail (§6), pushed over its opener.
+                     AccountSheet (modal) · CheckoutHandoff (transient beat) ·
+                     purchase states live ON this stack — purchase is never
+                     a tab, never a destination.
+/host                Organiser §5 (unchanged today; joins the shell chrome-
+                     -less — it is a mode, not a tab)
+/scan                RESERVED (FDES-03) — top-level, OUTSIDE the person
+                     shell: the scanner backend admits PIN-only gate
+                     operators (S012/S013), so the shell must not force it
+                     behind person auth. FDES-03 decides; zero spec here.
+Deep links:          zuka://g/<id> · zuka://host ·
+                     zuka://payment-return?tx_ref=… → resolve tx_ref →
+                     /tickets/:ticketId in PENDING state (= the PendingMeter,
+                     §7); late/foreground-resume lands the same place.
+RESERVED (named stubs, zero spec, no shell rework to add):
+  /inbox             Communication OS (announcements/bulletins)
+  /gift/:token       gift-ticket landing (claim over Pulse)
+  /g/:id/vendors     in-event vendor marketplace (off the Detail stack)
+```
+
+**6. BACK-STACK RULES** Cold deep link to `/g/:id` or `/tickets/:id` seeds
+Pulse beneath — Back always → Pulse, never app-exit. CheckoutHandoff: Back
+during the beat cancels to Detail (§7.2; hold releases on TTL). `/scan` is
+its own stack — Back exits the scan session, never falls into person nav.
+`zuka://payment-return` seeds under the Tickets branch → Back → Tickets.
+
+**7. AFRICA-FIRST BUDGET** Only the two branch roots are retained; Detail /
+host / scan / purchase screens are lazy pushed routes, built on demand,
+disposed on pop. The Map lens (§2) stays a lens inside Pulse — Mapbox tiles
+load only while engaged and dispose on exit. Shell chrome is text + two
+glyphs: no imagery, no measurable cost on a 2GB device.
+
+**8. COPY** Tab labels: **Pulse · Tickets** (UI may say "Tickets"; semantics
+stay Gathering/ticket per the dictionary). ⋯ sheet rows: *Saved · Following ·
+Account*. Anon Tickets empty per §9.4.
+
+**9. UX RULES** Discovery is ONE feed — no option ever splits it (§1 ruling,
+pinned). Saved/Following never gain first-open prominence (§4 law — the ⋯
+placement is the enforcement). No third tab without a founder ruling +
+deviation note (the RESERVED surfaces hang off routes precisely so the bar
+never needs to change). Badges only for true state — never engagement bait.
+
+**10. OPEN QUESTIONS** None new — §9 consumes existing seams only. (The
+Tickets badge needs `my_tickets()` (§7.7) to know PENDING/tonight state
+cheaply; already logged.)
+
+**11. CHANGELOG** *2026-07-10 (FDES-02):* created from the shell brainstorm —
+founder ruled Option B "Two Doors" over A "Single Surface" (§8.2-literal,
+lightest RAM, worse gate-night reach + 3G re-fetch) and C "You-anchored
+Three" (strained §4's never-first-open law). §8.2 amended in place (the one
+logged deviation); Bible Deviations Register untouched — this deviates from a
+living-doc section, not the Bible.
 
 ---
 
@@ -892,3 +1176,15 @@ push on ISSUED (FCM wiring — M0 item, not this build).
 | 2026-07-07 | ~~Person-record provisioning — 42501 if no `person` row~~ **RESOLVED (F003)**: self-serve `register_person` RPC provisions a linked Person at sign-up (§5D); the F002 dev seed is now a convenience, not a requirement | §5 whole flow | ~~founder + backend~~ done |
 | 2026-07-07 | Venue list source for VenuePicker (no venue-creation UI in scope); behaviour when organiser's venue isn't listed | §5B Create form | backend |
 | 2026-07-07 | Idempotency key (or reconcile/"my gatherings" view) for `create_gathering` — closes the submit-ambiguity gap on 3G timeouts | §5 create safety | backend |
+| 2026-07-10 | Free path missing → `claim_free_ticket(p_gathering_id, p_tier_id)` **scheduled as S028** (M0 blocker; RFDES01-F3) | §7 free branch · M0 free-first launch | backend (S028) |
+| 2026-07-10 | `gathering_detail(p_gathering_id)` read RPC — gathering + venue + public tiers in one round-trip (API law 10) | §6 build | backend (S029) |
+| 2026-07-10 | `my_tickets()` RPC — serves §7 PendingMeter poll + §8 list; direct `ticket_select_own` read sanctioned interim-only | §7/§8 build | backend (S029) |
+| 2026-07-10 | `url_launcher` + pure-Dart QR painter = NEW dependencies → dep-ADR (ADR-030 candidate) before the Flutter purchase build | §7/§8 Flutter build | founder + backend (S029) |
+| 2026-07-10 | Distinct sold-out ZK code (ZK410) so the wrapper can say waitlist-honest copy; today `check_violation` = blunt copy | §7 sold-out copy | backend (S029) |
+| 2026-07-10 | TTL ruling: PENDING 30 min vs real MoMo confirm latency — 60–90 min recommended (R009-F2) | §7 EXPIRED-mid-payment surface | founder |
+| 2026-07-10 | Paid-gating ruling: visible-but-gated (recommended §6.7/§7.6) vs hidden, until ADR-026 counsel clears | §6/§7 paid tier presentation | founder + zuka-legal |
+| 2026-07-10 | Offline-QR stale-token display window → real zuka-security gate at the §8 BUILD session (RFDES01-F5) | §8 build | zuka-security |
+| 2026-07-10 | `save_gathering`/`unsave_gathering` RPCs + saved-list read — nothing exists | §4 build (Saved) | backend |
+| 2026-07-10 | `follow_target`/`unfollow_target` RPCs (venue + organiser) + following read (entity + live/next state) — nothing exists | §4 build (Following) | backend |
+| 2026-07-10 | "Went live" push fan-out on `go_live` + FCM token storage + push-consent record (DPPA consent, F003-style; grant/revoke ledger; FCM cross-border disclosure — counsel wording) | §4 push moment | backend + zuka-legal |
+| 2026-07-10 | **Dedupe ruling (S028 plan-gate):** per-gathering (recommended) vs per-tier — §7.2b already-claimed copy is CONTINGENT on it | §7.2b free-claim copy | founder (S028 plan-gate) |

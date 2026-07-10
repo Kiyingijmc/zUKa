@@ -88,6 +88,14 @@ the proof honestly; a sacred proof cannot rest on an optimistic count.
   the proof honestly as *"3 in-app decision taps + the external pay approval"* and pin the
   Flutterwave-approve as the out-of-app step. Whichever: the number in §7.1 and the screen
   count in §7.2 must be made to agree, and the hosted-checkout tap-cost stated explicitly.
+- **RESOLVED (2026-07-10 · founder ruling · applied in FDES-02):** option **(a)
+  auto-advance** chosen. CheckoutHandoff is now a transient beat (trust line +
+  amount for ~1.5s, then auto-open); the review's cancel-point concern is answered
+  by **back-during-the-beat cancels to Detail**, and the honest-bridge content still
+  renders — it just no longer costs a tap. [Continue to payment] survives only as
+  the launch-failure fallback. §7.1 (tap counts, every in-app button enumerated),
+  §7.2 (flow), and the component entry amended; returning-buyer 3 taps is now
+  arithmetically true.
 
 ### F2 · MED · lens E/F · CONFIRMED
 **FDES-01's backend dependencies — including the M0 free-path blocker — are absent from the canonical global register; the stated reason is now moot.**
@@ -106,6 +114,10 @@ the proof honestly; a sacred proof cannot rest on an optimistic count.
   `gathering_detail`, `my_tickets`, `url_launcher`+QR-painter dep-ADR, distinct sold-out
   ZK code, TTL ruling, paid-gating ruling, offline-QR security sign-off). Per-section
   detail can stay; the global table is the index.
+- **RESOLVED (2026-07-10 · applied in FDES-02):** all 8 rows merged into the global
+  Open Questions & Backend Dependencies table (dated 2026-07-10), with owners updated
+  to the now-scheduled sessions (free path → S028; `gathering_detail`/`my_tickets`/
+  dep-ADR/ZK410 → S029). Per-section blocks retained as detail.
 
 ### F3 · MED (forward carry, launch-critical) · lens I/E · CONFIRMED
 **The free/RSVP path (`claim_free_ticket`) is correctly surfaced but unscheduled.**
