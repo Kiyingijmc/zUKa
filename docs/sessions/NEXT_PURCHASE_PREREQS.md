@@ -19,6 +19,18 @@ next_prompt_mode: "founder-directed"
 ---
 
 # ZUKA — Session S028 · purchase-UI backend prerequisites
+> **⚠ SCOPE SPLIT (2026-07-10, per RFDES01-F3 + founder):** `claim_free_ticket`
+> — deliverable 1, plan-gate item 1, and its free-tier concurrency proof — has
+> been **carved out into its own single-task session S029**
+> (`NEXT_FREE_TICKET_PATH.md`), because it is the **M0 launch blocker** and must
+> run FIRST. **This session (S028) no longer builds `claim_free_ticket`.** Its
+> live scope is now deliverables **2–5** (`gathering_detail` · `my_tickets` ·
+> ADR-030 · ZK410), which may **assume `claim_free_ticket` already exists** (S029
+> lands before S028). ZK410 (deliverable 5) retrofits the sold-out code onto BOTH
+> `initiate_ticket_purchase` **and** the now-existing `claim_free_ticket`. The TTL
+> ruling (plan-gate item 3) stays here — it is a paid-path (PENDING) concern; free
+> tickets have no hold. Ignore the struck items below; treat them as moved.
+>
 > Paste into a fresh session. One session, one task.
 > **§0:** Load `docs/sessions/_CONTEXT_CAPSULE.md`. Then living-doc
 > **§6.11 / §7.7 / §8.7** (FDES-01's dependency lists — this session exists to
