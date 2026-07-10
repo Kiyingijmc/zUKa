@@ -147,8 +147,8 @@ globally — *scoping*: what ZUKA sessions may reach for.
 ## E · Delivery
 
 **E1 — CI ran the proof but was silently red, and lacked the client gate.
-`MOSTLY FIXED (6faedad + c8fcc54, 2026-07-10)` — correcting this entry's first
-print.** The first print claimed the workflow "doesn't run the full sweep +
+`FIXED (6faedad + c8fcc54 + b9c2714, 2026-07-10/11)` — correcting this entry's
+first print.** The first print claimed the workflow "doesn't run the full sweep +
 clean migration apply" — **factually wrong**: `.github/workflows/supabase-checks.yml`
 has done a from-scratch `supabase db reset` + the full s004–s024 sweep on every
 push since **2026-07-05**. The real defect the 2026-07-10 audit found was worse:
@@ -157,11 +157,26 @@ push since **2026-07-05**. The real defect the 2026-07-10 audit found was worse:
 re-granted only anon+authenticated, stripping `service_role`'s implicit grant;
 on a clean apply (CI) `s014[12]` RAISEs. The **local dev DB carried an
 out-of-band `service_role` grant** (in no migration) that masked it — so local
-sweeps were green while CI was red for five days. **Fix landed:** migration
-`20260710130000` restores the grant (+ FORCE-RLS backfill + the R004-F1 REVOKE);
-`c8fcc54` adds a `flutter analyze`+`flutter test` job. **Remaining (still OPEN):**
-the s018 concurrency harness is not in CI (the inline loop runs `*.sql` only),
-and "a red CI is a stop-the-line signal" is not yet a written discipline.
+sweeps were green while CI was red for five days. Fixing that only exposed the
+next clean-apply-only failure (s015/s017/s018 asserted a non-existent "residual
+anon SELECT grant"; and the s018 concurrency [1c] teeth stripped its own twin's
+authenticated EXECUTE by revoking PUBLIC) — a whole chain the drift had masked.
+**Fixes landed:** migration `20260710130000` (service_role grant + FORCE-RLS
+backfill + R004-F1 REVOKE); `c8fcc54` (flutter analyze/test job); `30726a2`
+(the three anon-denial test corrections); `13dc6f6` (concurrency [1c] re-grant);
+`b9c2714` (the s018 concurrency harness now runs in CI). **First green run in
+the project's history: 2026-07-10.** All five CI enforcements green on the runner.
+
+**E1a — RATIFIED (2026-07-11): a red CI is a stop-the-line signal.** The five-day
+blindness above was not a tooling gap — the workflow worked; nobody *looked*.
+Standing rule, now constitutional to the delivery process: **a session that
+pushes to `main` checks its CI run and does not consider itself finalized while
+that run is RED.** A red run is either fixed forward in the same session or
+recorded as a `status: UNFINALIZED` `_INDEX` row naming the failure (the A2
+finalize-or-limbo rule, applied to CI). "Green locally" is never the finalize
+gate — clean-apply CI is, because the dev DB drifts from it (that drift is the
+root of this entire entry). Reviewers add "did the target's CI go green?" to the
+finalize-gap sweep.
 
 **E2 — Go-live blockers have no single tracking surface.** Webhook sandbox
 verification (R007-F6), ADR-026 settlement ruling, DPPA erasure (ADR-025),
@@ -181,3 +196,7 @@ surface. Keep it updated or it becomes lie-shaped.
    diff the DoD against the diff).
 6. REVOKE text present but effective ACL unverified (use
    `has_function_privilege`; auto-grant trap).
+7. Session pushed to `main` and left its CI run RED (E1a — a red run blocks
+   finalize; fix forward or write an UNFINALIZED `_INDEX` row).
+8. "Green locally" claimed as done while clean-apply CI is untested — the dev DB
+   carries out-of-band grants that mask clean-apply failures (E1 root cause).
