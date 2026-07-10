@@ -234,7 +234,10 @@ PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
 GatheringTierCreated · PaymentIntentExpired · PaymentIntentFailed ·
 ScannerSessionCreated · VendorCompanyLocked · VendorCompanyUnlocked ·
 VendorPresenceActivated · VendorPresenceBlocked · VendorStatusChanged ·
-VendorTermsAccepted · MenuTemplateSaved · MenuTemplateImported
+VendorTermsAccepted · MenuTemplateSaved · MenuTemplateImported ·
+VendorOrderPlaced · VendorOrderPreparing · VendorOrderReady ·
+VendorOrderCollected · VendorOrderRejected · VendorOrderCancelled ·
+VendorOrderExpired
 ```
 
 ---
