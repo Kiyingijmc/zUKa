@@ -910,10 +910,13 @@ fires on sheet success → confirmed ② [See my ticket].
   not something you can do right now."* — blunt; **ZK410 waitlist-honest
   copy is S029's cross-cutting swap** (§7.7 row). NULL capacity = unlimited,
   never sold out.
-- *Already claimed (dedupe — CONTINGENT on the S028 plan-gate, :81-87):*
-  recommended per-gathering ruling → *"You already have your ticket — it's
-  in Tickets."* + [Show my ticket]. **If S028 rules per-tier instead, this
-  copy must be revisited** — logged in the global Open Questions table.
+- *Already claimed (dedupe — RULED per-gathering, S028, 2026-07-11):* the
+  guard is **one free ticket per (Person, Gathering)**, keyed on the immutable
+  `original_purchaser_id`; a repeat claim raises **`ZK409`**. Copy: *"You
+  already have your ticket — it's in Tickets."* + [Show my ticket]. (Per-tier
+  was rejected: a person needs one free entry, not one-per-tier.) The
+  `ZK409` → this-copy client mapping in `ZukaRpcClient` lands with S029's
+  cross-cutting client-contract change (batched with ZK410), not S028.
 - *Offline / timeout:* calm FormBanner, tap preserved (§5 grammar).
 **Language law (S028 severance, :159-160):** this is a **free ticket claim**.
 The UI never says "RSVP"; **"Going" (§3) remains an attendance signal and
@@ -1377,7 +1380,7 @@ timestamp the backend never returns.
 | 2026-07-07 | ~~Person-record provisioning — 42501 if no `person` row~~ **RESOLVED (F003)**: self-serve `register_person` RPC provisions a linked Person at sign-up (§5D); the F002 dev seed is now a convenience, not a requirement | §5 whole flow | ~~founder + backend~~ done |
 | 2026-07-07 | Venue list source for VenuePicker (no venue-creation UI in scope); behaviour when organiser's venue isn't listed | §5B Create form | backend |
 | 2026-07-07 | Idempotency key (or reconcile/"my gatherings" view) for `create_gathering` — closes the submit-ambiguity gap on 3G timeouts | §5 create safety | backend |
-| 2026-07-10 | Free path missing → `claim_free_ticket(p_gathering_id, p_tier_id)` **scheduled as S028** (M0 blocker; RFDES01-F3) | §7 free branch · M0 free-first launch | backend (S028) |
+| 2026-07-10 | ~~Free path missing → `claim_free_ticket(p_gathering_id, p_tier_id)`~~ **SHIPPED (S028, 2026-07-11)**: RPC live, price-space partition proven both ways, cap race + teeth green | §7 free branch · M0 free-first launch | ~~backend~~ done |
 | 2026-07-10 | `gathering_detail(p_gathering_id)` read RPC — gathering + venue + public tiers in one round-trip (API law 10) | §6 build | backend (S029) |
 | 2026-07-10 | `my_tickets()` RPC — serves §7 PendingMeter poll + §8 list; direct `ticket_select_own` read sanctioned interim-only | §7/§8 build | backend (S029) |
 | 2026-07-10 | `url_launcher` + pure-Dart QR painter = NEW dependencies → dep-ADR (ADR-030 candidate) before the Flutter purchase build | §7/§8 Flutter build | founder + backend (S029) |
@@ -1388,7 +1391,7 @@ timestamp the backend never returns.
 | 2026-07-10 | `save_gathering`/`unsave_gathering` RPCs + saved-list read — nothing exists | §4 build (Saved) | backend |
 | 2026-07-10 | `follow_target`/`unfollow_target` RPCs (venue + organiser) + following read (entity + live/next state) — nothing exists | §4 build (Following) | backend |
 | 2026-07-10 | "Went live" push fan-out on `go_live` + FCM token storage + push-consent record (DPPA consent, F003-style; grant/revoke ledger; FCM cross-border disclosure — counsel wording) | §4 push moment | backend + zuka-legal |
-| 2026-07-10 | **Dedupe ruling (S028 plan-gate):** per-gathering (recommended) vs per-tier — §7.2b already-claimed copy is CONTINGENT on it | §7.2b free-claim copy | founder (S028 plan-gate) |
+| 2026-07-10 | ~~**Dedupe ruling (S028 plan-gate):** per-gathering vs per-tier — §7.2b copy CONTINGENT~~ **RULED per-gathering (S028, 2026-07-11)**: one free ticket per (Person, Gathering) keyed on `original_purchaser_id`; repeat = `ZK409`. §7.2b copy de-contingent'd; `ZK409`→copy `ZukaRpcClient` mapping batches with S029 (ZK410) | ~~§7.2b free-claim copy~~ done (map S029) | ~~founder~~ done |
 | 2026-07-10 | Camera + QR-decode package (scanner) — new dep, fold into the ADR-030 candidate with `url_launcher`/QR-painter | §10 build | founder + backend (ADR-030) |
 | 2026-07-10 | **Scanner session deactivate/PIN-rotate RPC — M0 SECURITY DEPENDENCY** (security gate MED: a leaked code+PIN cannot be revoked mid-event; [Close this gate] is device-local until this lands) | §10 leak response | backend (M0) |
 | 2026-07-10 | Drop `person_id` from `check_in_ticket`'s anon-facing return (security gate MED; §10.10 client discard rule holds the line meanwhile) | §10 build · Identity Graph | backend |

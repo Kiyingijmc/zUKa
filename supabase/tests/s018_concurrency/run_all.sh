@@ -30,6 +30,7 @@ PROOFS=(
   "s018_07_register_person_race.sh|F003 register_person concurrent-provisioning race"
   "s018_08_vendor_order_accrual_race.sh|S025 collect_vendor_order accrual FOR UPDATE"
   "s018_09_vendor_order_offline_sync_race.sh|S027 offline sync accrual FOR UPDATE"
+  "s018_10_free_claim_cap_race.sh|S028 free-claim cap race + free/paid partition"
 )
 
 fails=0; rows=""

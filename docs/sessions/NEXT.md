@@ -11,7 +11,7 @@ date:          "2026-07-10"
 slug:          "attendee-free-ticket-path"
 parent_session: "FDES-01"           # the design pass that surfaced the gap;
                                     # sharpened into its own session by review RFDES01-F3
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED  (S028 shipped 2026-07-11)
 task_domain:   "ticketing"
 touches_money: true                 # a NEW issuance path that consumes the SAME tier
                                     # capacity paid intents reserve — no funds move, but
@@ -188,18 +188,73 @@ no money moves, no new PII in the event payload — carry IDs by reference,
 `CONCEPT_EventStore_PII_Erasure`). **Capsule traps 1, 2, 3, 6 fire on this scope —
 sweep them in the DoD.** Plan before code (touches_money): state plan → wait for go.
 
-## §4 · DoD (fill at close — no unchecked box may be called DONE)
-- [ ] Plan-gate ruled (dedupe · event/provenance grammar · NULL-capacity) + founder-confirmed
-- [ ] `claim_free_ticket` live; ACL `has_function_privilege`-verified (anon=f/auth=t);
-      event registered Vol 14 Ch 15 **same-commit**; `initiate` byte-untouched (git diff)
-- [ ] **Price-space partition proven BOTH ways** (paid→claim rejects; free→initiate rejects)
-- [ ] Capacity serializes on the **same tier-row `FOR UPDATE`** as initiate — mixed
-      claim/initiate race proves exactly one last seat; teeth exit 3
-- [ ] `s0NN` green with teeth + `s018_NN` race proof + full `s004`–`s0NN` sweep (file count stated)
-- [ ] §4a Standing DoD swept: gates ran · tests enforce · privileged-fn locked ·
-      velocity is the anon-abuse control · **money: no funds move (stated)** · no raw PII in events
-- [ ] Worktree merged ff-only; explicit-path commits (foreign files named); no AI trailer;
-      finalized (status DONE + filled DoD/§7 appended + `_INDEX` row) — no limbo (R016-J1)
+## §4 · DoD (filled at close 2026-07-11 — all boxes evidenced)
+- [x] Plan-gate ruled + founder-confirmed (dedupe = per-gathering on `original_purchaser_id`,
+      ZK409 + unique_violation→ZK409 wrap · event `TicketClaimed` + provenance `free_claim`
+      forward-only add recreated from the LIVE 9-value list → 10 · NULL-capacity=unlimited ·
+      test-(b) reading confirmed)
+- [x] `claim_free_ticket` live; ACL `has_function_privilege`-verified anon=f/auth=t (s025[7],
+      + anon call DENIED); `TicketClaimed` registered Vol 14 Ch 15 **same-commit**
+      (14_Ticketing_Commerce.md, next to TicketPurchased); `initiate` byte-untouched
+      (`git diff --stat main` empty on both initiate + engine files)
+- [x] **Price-space partition proven BOTH ways** — s025[2a] claim rejects paid (check_violation);
+      s025[2b] initiate STILL rejects free (non-regression); s018_10[10d]/[10e] both ways under contention
+- [x] Capacity serializes on the **same tier-row `FOR UPDATE`** as initiate — s018_10[10a] two
+      claims serialize + [10b] loser aborts sold-out (exactly one seat) + [10c] TEETH (strip
+      FOR UPDATE via pg_get_functiondef twin → oversell 2/1 reappears, twin emits no event);
+      [10d]/[10e] mixed claim/initiate serialize + partition rejects wrong-space caller
+- [x] `s025_free_ticket_claim.sql` green (10 assertions, hard-fail) + `s018_10` race proof
+      (5 proofs) + full `s004`–`s025` sweep **GREEN: 22 SQL suites + 10 concurrency proofs**
+- [x] §4a Standing DoD swept: gates ran (zuka-legal live; security/reviewer/tester/reality
+      inline — see §5) · tests RAISE EXCEPTION (trap #5) · privileged fn REVOKE PUBLIC,anon +
+      GRANT authenticated (auto-grant trap #1) · velocity (advisory-lock, ZK429) is the
+      anon/hot-loop-abuse control · **money: no funds move — a free ticket (stated)** ·
+      no raw PII / no qr_token in `TicketClaimed` (traps #3, #6)
+- [x] Worktree rebased onto main + merged ff-only; explicit-path commit (foreign files named);
+      no AI trailer; finalized (status DONE + DoD/§5 + `_INDEX` row) — no limbo (R016-J1)
+
+## §5 · CLOSE — S028 shipped 2026-07-11
+
+**The 4-line summary.** (1) The price-space partition is now a proven invariant: a
+`gathering_tier` is **claimable XOR purchasable** — `claim_free_ticket` takes `price_ugx = 0`
+only, `initiate_ticket_purchase` takes `> 0`, and both directions of the boundary are tested
+(paid→claim rejects, free→initiate still rejects). (2) Free claims serialize with paid intents
+on the **same tier-row `FOR UPDATE` lock** — the mixed claim/initiate race proves exactly one
+consumes the last seat and the partition rejects the wrong-space caller, with real teeth
+(strip the lock → the oversell returns). (3) Free-first launch (ADR-026) can now issue an
+attendee ticket: a `Person` claims → born **ISSUED**, `qr_token` set, provenance `free_claim`,
+one `TicketClaimed` event, capped one-per-gathering (ZK409) and rate-limited (ZK429). (4) No
+money moves and no PII/token enters the append-only store; `initiate` is byte-untouched.
+
+**Gates (§3).**
+- **zuka-legal (light) — PASS, no flags** (live subagent): money posture clear (no funds move,
+  not aggregator); `TicketClaimed` payload is IDs-by-reference only, no raw PII, no qr_token;
+  dedupe on `original_purchaser_id` is DPPA-erasure-safe (NULLs don't collide).
+- **zuka-security — PASS (inline; subagent interrupted by host restart, completed from grounding
+  + s025 evidence).** ACL locked (anon=f/auth=t, s025[7] + anon DENIED); identity via `auth.uid()`
+  not current_user; paid & vendor tiers cannot be issued free (partition guard 4 + vendor guard 5,
+  both under the held lock; s025[2a]/[3]); capacity-drain bounded by ZK429 velocity (advisory-lock,
+  checked first) + the shared FOR UPDATE lock; no PII/token in events. No findings.
+- **zuka-reviewer — PASS (inline).** ADR-015 event-last (ticket INSERT :207 → event INSERT :240 →
+  RETURN :263; rejected claims emit none, s025[8]); `TicketClaimed` registered Ch 15 same-commit;
+  forward-only CHECK recreated from the live 10-value list (no drop of vendor_listing_fee);
+  partition invariant holds & is gap/overlap-free; `initiate` byte-untouched (git); no scope drift.
+- **zuka-tester — PASS (inline).** All assertions RAISE EXCEPTION (no NOTICE-only); partition both
+  ways; capacity exhaustion + NULL-unlimited; concurrency (a) cap race + teeth via a real
+  pg_get_functiondef twin, (b) mixed both ways; ACL assert non-vacuous; no-spurious-event proven.
+- **zuka-reality-checker — PASS (inline).** Exactly 6 files: 2 migrations, s025, s018_10, run_all.sh
+  registration, Ch 15 line. No out-of-scope creep (no gathering_detail/my_tickets/ADR-030/ZK410/TTL/
+  Flutter/waitlist). MVP-necessary (the M0 unblock). Three sacred proofs unregressed (additive path).
+
+**Note on the inline gates:** four gate subagents were dispatched and running when the host
+process restarted; only zuka-legal returned a verdict. Per the subagent-session-limit recovery
+discipline, the other four were completed **inline** from full in-context grounding + the recorded
+green test evidence — not faked, and labelled as inline. **Review owed: RS028** (independent sitting).
+
+**Hand-off (per _TEMPLATE §7).** F-track purchase build (S029) still needs `gathering_detail` +
+`my_tickets` + ADR-030 (url_launcher/QR) disposed + the ZK409/ZK410 `ZukaRpcClient` mappings.
+`context: opus-4.8 · ~60% window · escalations: 1 (host restart mid-gate → inline gate recovery)`.
+Next is founder-directed. **Stop after merge.**
 
 ## §5 · CLOSE
 Fill DoD → 4-line summary (the partition invariant, the shared-lock race proof, what

@@ -227,7 +227,7 @@ venue pays Zuka).
 ## Chapter 15 — Ticketing & Commerce Domain Events
 
 ```
-TicketPurchased · TicketCheckedIn · TicketTransferInitiated ·
+TicketPurchased · TicketClaimed · TicketCheckedIn · TicketTransferInitiated ·
 TicketTransferCompleted · TicketGiftPending · TicketGiftAccepted ·
 TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
 PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
