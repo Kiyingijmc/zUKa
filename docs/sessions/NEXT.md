@@ -7,7 +7,10 @@ session_id:    "S029"              # was S027→S028 (collision with the vendor
 date:          "2026-07-10"
 slug:          "purchase-ui-backend-prereqs"
 parent_session: "FDES-01"           # the design pass that surfaced these gaps
-status:        "PLANNED"
+status:        "DONE"               # S029 shipped 2026-07-11 (deliverables 2–5;
+                                    # claim_free_ticket was S028). Frozen record:
+                                    # archive/S029-2026-07-11-purchase-ui-backend-prereqs.md
+                                    # Next is founder-directed — founder promotes NEXT.md.
 task_domain:   "ticketing"
 touches_money: true                  # free tickets consume PAID-adjacent capacity
                                      # + a new issuance path; no funds move
