@@ -38,7 +38,7 @@
 --   [4b] DEDUPE index TEETH: a raw duplicate free_claim ISSUED ticket for
 --        (A, G1) -> unique_violation (the backstop has teeth, function-independent).
 --   [5]  CAPACITY: on a capacity=1 free tier, one claim ISSUED, a second (other
---        Person) -> check_violation sold out; tickets_sold=1, exactly one ticket.
+--        Person) -> ZK410 sold out (S029 code); tickets_sold=1, exactly one ticket.
 --   [6]  UNLIMITED: on a capacity=NULL free tier, THREE distinct Persons all
 --        claim successfully (NULL capacity is never sold out); tickets_sold=3.
 --   [7]  GRANT hygiene: has_function_privilege anon=f / authenticated=t (real ACL
@@ -307,7 +307,7 @@ BEGIN
     BEGIN
         PERFORM public.claim_free_ticket('02510000-0000-0000-0000-000000000002', current_setting('s025.g2_cap1')::uuid);  -- B: sold out
         PERFORM set_config('s025.cap_msg', 'CLAIM SUCCEEDED (OVERSOLD)', true);
-    EXCEPTION WHEN check_violation THEN
+    EXCEPTION WHEN SQLSTATE 'ZK410' THEN   -- S029: sold-out code changed check_violation -> ZK410
         PERFORM set_config('s025.cap_msg', SQLERRM, true);
     END;
 END $$;
@@ -318,7 +318,7 @@ BEGIN
     SELECT tickets_sold INTO v_sold FROM public.gathering_tier WHERE id = current_setting('s025.g2_cap1')::uuid;
     SELECT count(*) INTO v_tk FROM public.ticket WHERE (attributes->>'tier_id') = current_setting('s025.g2_cap1');
     IF v_msg LIKE '%sold out%' AND v_sold = 1 AND v_tk = 1 THEN
-        RAISE NOTICE '[PASS][5] capacity=1 free tier: one ISSUED, second claim sold out (check_violation); tickets_sold=1, exactly one ticket';
+        RAISE NOTICE '[PASS][5] capacity=1 free tier: one ISSUED, second claim sold out (ZK410, S029); tickets_sold=1, exactly one ticket';
     ELSE
         RAISE EXCEPTION '[FAIL][5] msg=% sold=% tickets=% (want sold-out,1,1)', v_msg, v_sold, v_tk;
     END IF;

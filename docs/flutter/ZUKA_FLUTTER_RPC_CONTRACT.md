@@ -61,6 +61,8 @@ to a generic error:
 |---|---|---|
 | `ZK429` | Velocity/rate-limit rejection (HTTP-429-flavoured) — e.g. `initiate_ticket_purchase`'s purchase-rate limit (S010) | "You're going a bit fast — try again in a moment." |
 | `ZK423` | Locked out (HTTP-423-flavoured) — the PIN-throttle primitive (S013), e.g. scanner PIN entry | "Locked for a few minutes after too many tries — wait and try again." |
+| `ZK409` | Already claimed (HTTP-409-flavoured) — one free ticket per Person per gathering (`claim_free_ticket` dedupe, S028) | "You already have a free ticket for this gathering." |
+| `ZK410` | Sold out (HTTP-410-flavoured) — a tier's capacity is exhausted; raised by BOTH `claim_free_ticket` and the paid engine behind `initiate_ticket_purchase` (S029). The backend message carries no raw count — render this copy, never the message. | "That ticket type just sold out." |
 
 Standard Postgres/PostgREST codes that will show up regardless of ZUKA-
 specific ones — map these generically, don't invent ZUKA-flavoured meaning

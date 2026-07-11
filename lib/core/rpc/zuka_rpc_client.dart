@@ -113,6 +113,20 @@ class ZukaRpcClient {
               'Locked for a few minutes after too many tries — wait and try again.',
           rawCode: e.code,
         );
+      case 'ZK409': // Already claimed — one free ticket per Person per gathering
+        // (S028 claim_free_ticket dedupe). A friendly, non-error state: they
+        // already hold this ticket. The UI routes to the held ticket.
+        return ZukaRpcException(
+          userMessage: 'You already have a free ticket for this gathering.',
+          rawCode: e.code,
+        );
+      case 'ZK410': // Sold out — a tier's capacity is exhausted (S029, raised by
+        // both claim_free_ticket and the paid engine). Waitlist-honest copy;
+        // never a raw count (the backend message carries none either).
+        return ZukaRpcException(
+          userMessage: 'That ticket type just sold out.',
+          rawCode: e.code,
+        );
       case 'P0001': // Deliberate RAISE EXCEPTION — message is already human.
         return ZukaRpcException(
           userMessage: e.message.isNotEmpty

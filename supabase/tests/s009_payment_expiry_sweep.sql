@@ -362,10 +362,12 @@ BEGIN
     SELECT count(*), max(schedule), max(command), bool_and(active)
       INTO v_rows, v_schedule, v_command, v_active
       FROM cron.job WHERE jobname = 'expire-pending-tickets';
+    -- S029 (ruling ①): the canonical cron command now passes the 90-minute TTL
+    -- override (R009-F2 — webhook retry tail). Was expire_pending_tickets() (30).
     IF v_rows = 1 AND v_schedule = '*/5 * * * *'
-       AND v_command = 'SELECT public.expire_pending_tickets();'
+       AND v_command = 'SELECT public.expire_pending_tickets(90);'
        AND v_active THEN
-        RAISE NOTICE '[PASS][9] pg_cron job "expire-pending-tickets" registered: schedule=%, active=true', v_schedule;
+        RAISE NOTICE '[PASS][9] pg_cron job "expire-pending-tickets" registered: schedule=%, command carries 90-min TTL (S029), active=true', v_schedule;
     ELSE
         RAISE EXCEPTION '[FAIL][9] rows=% schedule=% command=% active=%', v_rows, v_schedule, v_command, v_active;
     END IF;

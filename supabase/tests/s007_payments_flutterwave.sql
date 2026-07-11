@@ -186,13 +186,13 @@ BEGIN
         '44444444-4444-4444-4444-444444440007',
         '88888888-8888-8888-8888-888888880007'
     );
-    RAISE EXCEPTION '[FAIL][5] sold-out tier purchase SUCCEEDED (should raise check_violation)';
+    RAISE EXCEPTION '[FAIL][5] sold-out tier purchase SUCCEEDED (should raise ZK410)';
 EXCEPTION
-    WHEN check_violation THEN
-        RAISE NOTICE '[PASS][5] sold-out tier raised check_violation as expected';
+    WHEN SQLSTATE 'ZK410' THEN
+        RAISE NOTICE '[PASS][5] sold-out tier raised ZK410 as expected (S029 sold-out code, was check_violation)';
     -- any OTHER error propagates → hard-fail (wrong rejection mechanism is a regression);
     -- the deliberate [FAIL] SUCCEEDED exception above is raise_exception (P0001), not
-    -- check_violation, so it too propagates and aborts the suite.
+    -- ZK410, so it too propagates and aborts the suite.
 END $$;
 
 -- =====================================================================
