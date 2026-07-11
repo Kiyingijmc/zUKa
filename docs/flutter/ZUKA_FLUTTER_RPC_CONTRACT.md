@@ -106,3 +106,16 @@ ADR-023's job, a separate, larger piece of work scoped to the scanner
 screen, not this wrapper). It is not a state-management library — it sits
 underneath Riverpod providers (ADR-028), which call it and handle loading/
 error/data state on top.
+
+## 5. Read-RPC output bounds (the ceilings the UI must design around)
+
+Every ZUKA read RPC is **bounded** (API law 3 — no unbounded anon/authenticated
+read). The purchase/ticket build must treat these caps as part of the contract,
+not surprises:
+
+| RPC | Cap | What the UI must know |
+|---|---|---|
+| `gathering_detail(uuid)` | **≤ 8 attendee tiers** (the 8 *cheapest* active non-vendor tiers, ordered `price_ugx, tier_name`) | A gathering with >8 attendee tiers renders only its cheapest 8 on the Detail screen — a 9th+ tier is **silently absent**. This is a deliberate MVP bound (S029); if a real gathering ever needs >8 visible tiers, that is a backend change (raise the LIMIT / paginate), not a client workaround. Vendor tiers are excluded entirely (reader-sweep, law 9). |
+| `gathering_detail(uuid)` — sold-out shape | per tier: `is_sold_out` BOOLEAN **always**; `remaining` present **only** as a true count in **1..10**, else `NULL` | Render "sold out" from `is_sold_out`; render "N left" **only** when `remaining` is non-null (a real 1..10 fact). `NULL remaining` means either >10 left, unlimited capacity, or sold out — never infer a number from its absence. The backend never puts a raw inventory count on the wire (founder ruling ②); do not reconstruct one. |
+| `my_tickets()` | **≤ 100 tickets** (PAYMENT_PENDING/ISSUED/CHECKED_IN only; upcoming-first) | The Tickets tab shows at most 100 active/held tickets. Terminal/transfer states (EXPIRED/REFUNDED/GIFT_*/…) are intentionally not returned yet (a later feature). |
+| `gathering_detail(uuid)` — visibility | returns a row **only** when the gathering is discoverable **and not a DRAFT** | An unpublished/DRAFT gathering returns **zero rows** to anon (RS029-F2 floor). All post-publish statuses (PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED) **are** returned so the client can render the honest ENDED/CANCELLED banner — branch on `status`, don't assume a returned row is purchasable. |

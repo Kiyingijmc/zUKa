@@ -58,14 +58,31 @@ unreachable DB is a DB problem, not a code regression).
 | `s017_vendor_organiser_setup.sql` | .sql | **S020** |
 | `s018_vendor_menu_templates.sql` | .sql | **S022** |
 | `s018_concurrency/` | bash | **S021** |
+| `s019_vendor_feed_and_console.sql` | .sql | **S023** |
+| `s020_crosswalk_write_path.sql` | .sql | **S024** |
+| `s021_vendor_tier_read_surface_isolation.sql` | .sql | **S026** |
+| `s022_register_person.sql` | .sql | **F003** (Flutter track) |
+| `s023_vendor_order_fulfilment.sql` | .sql | **S025** |
+| `s024_vendor_order_offline_manifest.sql` | .sql | **S027** |
+| `s025_free_ticket_claim.sql` | .sql | **S028** |
+| `s026_purchase_prereqs.sql` | .sql | **S029** |
 
 `s018_vendor_menu_templates.sql` also carries the RS022-F1 snapshot-cap
 assertions (`[10]–[13]`, migration `20260708100002`).
 
+> **The file↔session mapping has fully DECOUPLED — resolve only by this table
+> (RS029-F5).** The offset is no longer monotonic: `s021` = **S026**, but `s023`
+> = **S025** and `s024` = **S027**. Worse, several suite **headers self-mislabel**
+> their session (e.g. `s021_vendor_tier_read_surface_isolation.sql`'s header says
+> "S021", but its slug and RS026 confirm it is **S026**). When a header and this
+> table disagree, **this table wins** — it is reconciled against the `_INDEX.md`
+> ledger by slug. `s022_register_person.sql` belongs to the **Flutter track**
+> (F003), not the S-chain.
+
 ## Adding a suite
 
-The next free file number is **`s019`** (both `s018` slots are taken). Name it
-`s019_<slug>.sql`, add a header comment naming **your session id** (not just the
+The next free file number is **`s027`** (`s019`–`s026` are taken). Name it
+`s027_<slug>.sql`, add a header comment naming **your session id** (not just the
 file number), keep the `ON_ERROR_STOP` + `BEGIN…ROLLBACK` + enforcing-`[FAIL]`
-convention, add the row above, and confirm `run_all_tests.sh` picks it up (the
-`s0*.sql` glob is automatic).
+convention, add the row above (session resolved by slug against `_INDEX.md`), and
+confirm `run_all_tests.sh` picks it up (the `s0*.sql` glob is automatic).

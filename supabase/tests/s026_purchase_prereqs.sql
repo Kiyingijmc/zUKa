@@ -38,6 +38,8 @@
 --        check_violation (price guard, NOT ZK410); initiate on a FREE tier still
 --        rejects check_violation — ZK410 did not bleed into the price partition.
 --   [10] TTL cron: the 'expire-pending-tickets' job command carries the 90.
+--   [11] DRAFT FLOOR (RS029-F2): a forced-discoverable DRAFT is still invisible
+--        to the anon reader (defense-in-depth); PUBLISHED discoverable unaffected.
 --
 -- CLEANUP: one ROLLBACK transaction; all fixtures disposed by it.
 -- =====================================================================
@@ -378,5 +380,35 @@ BEGIN
         RAISE EXCEPTION '[FAIL][10] cron command = % (want SELECT public.expire_pending_tickets(90);)', v_cmd;
     END IF;
 END $$;
+
+-- =========================================================================
+-- [11] DRAFT FLOOR (RS029-F2) — a DRAFT gathering that is PATHOLOGICALLY
+--      discoverable (is_discoverable forced true out-of-band, bypassing the
+--      atomic publish that would also set status=PUBLISHED) must STILL be
+--      invisible to the anon reader. Pins the defense-in-depth floor added by
+--      20260712100000; without it the row would leak (is_discoverable alone
+--      would pass). Also asserts a PUBLISHED discoverable row is unaffected.
+-- =========================================================================
+-- G4: a DRAFT, forced-discoverable (superuser fixture — never a client path).
+INSERT INTO public.gathering
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
+     gathering_medium, gathering_type, max_capacity)
+VALUES
+    ('02610000-0000-0000-0000-000000000004','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
+     'S029 G4 draft-discoverable', now()+interval '2h', now()+interval '6h','DRAFT',true,'physical','concert', NULL);
+
+SET LOCAL ROLE anon;
+DO $$
+DECLARE v_draft_rows INT; v_pub_rows INT;
+BEGIN
+    SELECT count(*) INTO v_draft_rows FROM public.gathering_detail('02610000-0000-0000-0000-000000000004');  -- DRAFT+discoverable
+    SELECT count(*) INTO v_pub_rows   FROM public.gathering_detail('02610000-0000-0000-0000-000000000001');  -- PUBLISHED+discoverable
+    IF v_draft_rows = 0 AND v_pub_rows = 1 THEN
+        RAISE NOTICE '[PASS][11] DRAFT floor: a forced-discoverable DRAFT -> 0 rows (unpublished never leaks); PUBLISHED discoverable still visible';
+    ELSE
+        RAISE EXCEPTION '[FAIL][11] draft_rows=% pub_rows=% (want 0,1) — DRAFT leaked or PUBLISHED regressed', v_draft_rows, v_pub_rows;
+    END IF;
+END $$;
+RESET ROLE;
 
 ROLLBACK;

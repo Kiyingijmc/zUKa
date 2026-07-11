@@ -273,6 +273,11 @@ The task is done only when every box is genuinely checkable:
       states its threat model and ships an **abuse control** (rate-limit / lockout) or
       an explicit justified deferral **with a test exercising the abuse case**; every
       anon-reachable read **caps its result set** (row cap + section caps) — cap stated.
+- [ ] **Bounded read → cap echoed to the client contract (RS029-F3).** If this session
+      ships or changes a **read RPC the Flutter build consumes** and that read is bounded
+      (a `LIMIT`, a top-N slice, a clamped/omitted field), **echo the ceiling into
+      `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`** so the UI designs around it. A cap the
+      backend knows but the client doesn't is a silent "why is my 9th tier missing" bug.
 - [ ] **Shared-table read-surface sweep (PRE-build, if you add or gate a row class on a
       shared table).** BEFORE writing the migration, enumerate **every** reader of the
       table — RPCs, views, AND the table's own SELECT-RLS policies + direct client grants
@@ -286,6 +291,12 @@ The task is done only when every box is genuinely checkable:
       and confirm it keeps ZUKA **out of NPS-Act aggregator status** (vendor money
       vendor-direct). For any **TTL/timeout on a payment**, state the TTL and justify it
       against the provider's real confirmation+retry window (MoMo is not instant).
+- [ ] **Scheduled command actually resolves (if you add/rewrite a `cron.job`).**
+      `cron.schedule` stores its command as an **unvalidated string** — a bad command
+      schedules silently and fails every tick in production, invisibly. The suite must
+      not only assert the command *string* (`SELECT … FROM cron.job`) but also **execute
+      that exact command once (rolled back)** to prove it resolves to a callable target
+      (RS029: `expire_pending_tickets(90)` was smoke-tested this way).
 - [ ] **No raw PII in the immutable store.** No raw personal data written to
       `domain_events.payload/metadata` — the event store is append-only and cannot
       honour DPPA erasure by deletion; carry PII **by reference** (see
