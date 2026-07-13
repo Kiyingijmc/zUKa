@@ -43,7 +43,9 @@ GATH='d0000000-0000-5030-0000-000000000001'
 TIER='e0000000-0000-5030-0000-000000000001'      # capacity 1, sold 0 (post-sweep shape)
 TKT='f0000000-0000-5030-0000-000000000001'       # EXPIRED, tx_ref ZKA-CONC5030
 TXREF='ZKA-CONC5030'
-MIG="$HERE/../../migrations/20260713100001_fn_confirm_ticket_payment_expired_recovery.sql"
+# NOTE (S031): the old MIG pin to 20260713100001 was REMOVED. The [12d] teeth
+# case now snapshots the LIVE function and restores from that snapshot, so this
+# harness never reverts a newer migration (trap-9 corollary / _TEMPLATE §4a).
 
 purge() {
   obs "DELETE FROM public.ticket WHERE id='$TKT';
@@ -145,7 +147,63 @@ reset_slot
 
 # --- [12d] TEETH: strip the recovery's tier FOR UPDATE from the LIVE function
 #     → the identical [12b] sequence decides on a stale read and mis-issues
-#     past capacity. Twin reverted from the migration file afterwards. ---
+#     past capacity. The LIVE function is snapshotted first and restored from
+#     that snapshot afterwards (see [12d-restore]). ---
+#
+# S031 FIX (trap-9 corollary / _TEMPLATE §4a): this harness used to restore the
+# stripped function by re-applying a HARD-CODED historical migration file
+# (20260713100001, S030). That silently REVERTED any newer migration to
+# confirm_ticket_payment — S031's gathering-terminal guard was stripped from the
+# live DB by every run of this suite, and the old check ("is FOR UPDATE back?")
+# could not detect it. The restore is now derived from the LIVE function, never
+# from a cited file, and is verified by md5 equality. This keeps the harness
+# correct for every future session that touches this function (S032 included).
+# PRECONDITION (fail-fast): never snapshot an ALREADY-STRIPPED body. If a prior
+# run died between the strip and the restore, the live function still lacks the
+# tier FOR UPDATE — and without this assert the next run would snapshot that
+# broken body as its "known-good" baseline, then faithfully restore it and print
+# [12d-restore] ... byte-identical PASS. The md5 check would agree with itself
+# and the suite would certify a corrupt money function. Refuse to run instead.
+# (zuka-security S031 MED.)
+#
+# The assert matches the EXACT tier-lock anchor the strip below removes — NOT a
+# bare `position('FOR UPDATE' …)`. That weaker form is VACUOUS here: this
+# function holds TWO FOR UPDATE clauses (the ticket lock and the tier lock), so
+# a body with its tier lock stripped still contains the string 'FOR UPDATE' and
+# the check would pass on a corrupt body. (The old [12d-restore] check had
+# exactly this flaw.) Anchor on the tier lock or the assert proves nothing.
+PRE_HAS_LOCK=$(obs "SELECT position('WHERE gt.id = v_tier_id' || E'\n' || '               FOR UPDATE' in prosrc) > 0 FROM pg_proc WHERE oid='public.confirm_ticket_payment(TEXT,TEXT,TEXT,BIGINT,TEXT)'::regprocedure")
+if [[ "$PRE_HAS_LOCK" != "t" ]]; then
+  fail "[12d-pre] live confirm_ticket_payment is ALREADY stripped of its tier FOR UPDATE — refusing to snapshot a corrupt body as the restore baseline. A previous run likely died mid-teeth: re-apply the newest confirm_ticket_payment migration, then re-run."
+  exit 1
+fi
+
+PRE_MD5=$(obs "SELECT md5(prosrc) FROM pg_proc WHERE oid='public.confirm_ticket_payment(TEXT,TEXT,TEXT,BIGINT,TEXT)'::regprocedure")
+SNAP="$(mktemp)"
+"${_PSQL_OBS[@]}" -tA -c "SELECT pg_get_functiondef('public.confirm_ticket_payment(TEXT,TEXT,TEXT,BIGINT,TEXT)'::regprocedure);" > "$SNAP"
+printf '\n;\n' >> "$SNAP"
+
+# Crash-safety: if this run dies between the strip and the restore, the live
+# function would otherwise be left STRIPPED — the same live-DB corruption class
+# this fix exists to eliminate, entering through a different door.
+#
+# CHAINED into the harness trap, not registered as a second one: bash REPLACES a
+# trap for a given signal, it does not chain, so a bare `trap … EXIT` here would
+# silently disable `harness_teardown; purge` (line 101) and leak this suite's
+# committed fixtures into the dev DB after every run. Registered for INT/TERM as
+# well, so a Ctrl-C between the strip and the restore cannot leave a money
+# function stripped either. Follows the house pattern in this directory
+# (cf. s018_03 `restore_trigger`, s018_08/09 `restore_policy`).
+#
+# The happy path rm's $SNAP after a verified restore, so on a clean run this is a
+# no-op and only harness_teardown/purge do work.
+restore_stripped_fn() {
+  [[ -n "${SNAP:-}" && -f "$SNAP" ]] || return 0
+  "${_PSQL_OBS[@]}" -f "$SNAP" >/dev/null 2>&1
+  rm -f "$SNAP"
+}
+trap 'restore_stripped_fn; harness_teardown; purge' EXIT INT TERM
+
 obs "DO \$\$
 DECLARE v_def TEXT; v_new TEXT;
 BEGIN
@@ -182,11 +240,19 @@ else fail "[12d] stripped recovery never queued on the winner's row lock"; RC=1;
 s2_rollback
 reset_slot
 
-# Revert the twin from the committed migration file and verify restoration.
-"${_PSQL_OBS[@]}" -f "$MIG" >/dev/null
-RESTORED=$(obs "SELECT position('FOR UPDATE' in pg_get_functiondef('public.confirm_ticket_payment(TEXT,TEXT,TEXT,BIGINT,TEXT)'::regprocedure)) > 0")
-if [[ "$RESTORED" == "t" ]]; then
-  pass "[12d-restore] live confirm_ticket_payment restored from the migration file (tier FOR UPDATE present again)"
-else fail "[12d-restore] RESTORATION FAILED — re-apply 20260713100001 manually"; RC=1; fi
+# Restore the twin from the LIVE-function snapshot taken before the strip (NOT
+# from a migration file — trap-9 corollary) and verify EXACT restoration by md5.
+# md5 equality proves the whole body came back, not merely that 'FOR UPDATE'
+# reappeared — the weaker substring check could not see a reverted migration.
+"${_PSQL_OBS[@]}" -f "$SNAP" >/dev/null
+POST_MD5=$(obs "SELECT md5(prosrc) FROM pg_proc WHERE oid='public.confirm_ticket_payment(TEXT,TEXT,TEXT,BIGINT,TEXT)'::regprocedure")
+if [[ "$POST_MD5" == "$PRE_MD5" ]]; then
+  rm -f "$SNAP"
+  pass "[12d-restore] live confirm_ticket_payment restored EXACTLY from its pre-strip snapshot (md5 ${PRE_MD5:0:12}… — byte-identical, no migration reverted)"
+else
+  # Keep $SNAP and say where it is: it holds the only copy of the good body.
+  fail "[12d-restore] RESTORATION FAILED — live md5 ${POST_MD5:0:12}… != pre-strip ${PRE_MD5:0:12}…. The live confirm_ticket_payment may still be STRIPPED. Good body preserved at: $SNAP  (psql -f it, or re-apply the newest confirm_ticket_payment migration)"
+  RC=1
+fi
 
 exit $(( RC | _H_FAILED ))
