@@ -58,6 +58,9 @@ jobs:
       - name: Reset the database (applies every migration from clean)
         run: supabase db reset
 
+      - name: Snapshot function bodies (drift-guard baseline — post clean-apply)
+        run: bash supabase/tests/fn_drift_guard.sh snapshot "$RUNNER_TEMP/fn_baseline.txt"
+
       - name: Run the full test suite (fails the job on any RAISE EXCEPTION)
         run: |
           set -e
@@ -70,6 +73,13 @@ jobs:
 
       - name: Run the two-session concurrency harness (advisory-lock / FOR UPDATE / TOCTOU proofs)
         run: bash supabase/tests/s018_concurrency/run_all.sh
+
+      - name: Assert no function body drifted during the sweep (RS031 drift guard)
+        # A test that mutates a function and fails to restore it (the s018_12
+        # class) leaves the LIVE db out of sync with the newest migration. This
+        # goes RED on exactly that. Runs AFTER the concurrency harness, which
+        # legitimately strips-and-restores within a run.
+        run: bash supabase/tests/fn_drift_guard.sh check "$RUNNER_TEMP/fn_baseline.txt"
 
       - name: Stop Supabase
         if: always()
