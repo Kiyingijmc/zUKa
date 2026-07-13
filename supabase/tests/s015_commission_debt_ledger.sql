@@ -38,6 +38,15 @@
 --   [7]  A partial DIRECT settlement (less than the outstanding balance)
 --        leaves fee_cleared FALSE — "other unsettled accrual remains ->
 --        stays false" (DoD-mandated case), no premature Unlocked event.
+--   S030 RECONCILE (2026-07-13, same pattern as S021's s016 reconcile):
+--   settle_commission_debt(UUID) became a hard-fail deprecation stub — the
+--   live surface is settle_commission_debt(UUID, payment_ref, amount) with
+--   the R018-F1 proof assert. [8]/[9] now settle via the 3-arg form (same
+--   scenario intent: full settlement of the remaining balance, then
+--   idempotent replay); [10] denies on the LIVE 3-arg surface and checks
+--   both signatures' effective ACLs. The proof-assert semantics themselves
+--   (under-payment, cross-company ref, replay) are s027's job.
+--
 --   [8]  settle_commission_debt() on the remaining balance flips
 --        fee_cleared true, returns the correct settled_amount_ugx, fires
 --        exactly one VendorCompanyUnlocked.
@@ -308,7 +317,8 @@ DECLARE v_fee_cleared BOOLEAN; v_settled BIGINT; v_already BOOLEAN; v_unlocked_c
 BEGIN
     SELECT fee_cleared, settled_amount_ugx, already_cleared
       INTO v_fee_cleared, v_settled, v_already
-      FROM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid);
+      FROM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid,
+                                          'FLW-S015-RECON-8', 10000);
 
     SELECT count(*) INTO v_unlocked_count FROM public.domain_events
      WHERE aggregate_id = current_setting('s015.company_alpha')::uuid
@@ -332,7 +342,8 @@ DECLARE
 BEGIN
     SELECT fee_cleared, settled_amount_ugx, already_cleared
       INTO v_fee_cleared, v_settled, v_already
-      FROM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid);
+      FROM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid,
+                                          'FLW-S015-RECON-8', 10000);
 
     SELECT count(*) INTO v_unlocked_count FROM public.domain_events
      WHERE aggregate_id = current_setting('s015.company_alpha')::uuid
@@ -360,7 +371,8 @@ SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0015';
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-    PERFORM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid);
+    PERFORM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid,
+                                          'FLW-S015-10A', 10000);
     RAISE EXCEPTION '[FAIL][10a] authenticated called settle_commission_debt SUCCESSFULLY (must be service_role-only)';
 EXCEPTION
     WHEN insufficient_privilege THEN
@@ -372,7 +384,8 @@ SELECT set_config('request.jwt.claim.sub', NULL, true);
 SET LOCAL ROLE anon;
 DO $$
 BEGIN
-    PERFORM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid);
+    PERFORM public.settle_commission_debt(current_setting('s015.company_alpha')::uuid,
+                                          'FLW-S015-10B', 10000);
     RAISE EXCEPTION '[FAIL][10b] anon called settle_commission_debt SUCCESSFULLY (must be service_role-only)';
 EXCEPTION
     WHEN insufficient_privilege THEN
@@ -385,11 +398,13 @@ DECLARE v_has_priv BOOLEAN;
 BEGIN
     SELECT has_function_privilege('service_role',
         'public.settle_commission_debt(uuid)', 'EXECUTE')
+       AND has_function_privilege('service_role',
+        'public.settle_commission_debt(uuid,text,bigint)', 'EXECUTE')
       INTO v_has_priv;
     IF v_has_priv THEN
-        RAISE NOTICE '[PASS][10c] service_role retains EXECUTE on settle_commission_debt';
+        RAISE NOTICE '[PASS][10c] service_role retains EXECUTE on both settle_commission_debt signatures';
     ELSE
-        RAISE EXCEPTION '[FAIL][10c] service_role does NOT have EXECUTE on settle_commission_debt';
+        RAISE EXCEPTION '[FAIL][10c] service_role does NOT have EXECUTE on both settle_commission_debt signatures';
     END IF;
 END $$;
 

@@ -66,6 +66,7 @@ unreachable DB is a DB problem, not a code regression).
 | `s024_vendor_order_offline_manifest.sql` | .sql | **S027** |
 | `s025_free_ticket_claim.sql` | .sql | **S028** |
 | `s026_purchase_prereqs.sql` | .sql | **S029** |
+| `s027_settlement_webhook_expired_recovery.sql` | .sql | **S030** |
 
 `s018_vendor_menu_templates.sql` also carries the RS022-F1 snapshot-cap
 assertions (`[10]–[13]`, migration `20260708100002`).
@@ -81,8 +82,8 @@ assertions (`[10]–[13]`, migration `20260708100002`).
 
 ## Adding a suite
 
-The next free file number is **`s027`** (`s019`–`s026` are taken). Name it
-`s027_<slug>.sql`, add a header comment naming **your session id** (not just the
+The next free file number is **`s028`** (`s019`–`s027` are taken). Name it
+`s028_<slug>.sql`, add a header comment naming **your session id** (not just the
 file number), keep the `ON_ERROR_STOP` + `BEGIN…ROLLBACK` + enforcing-`[FAIL]`
 convention, add the row above (session resolved by slug against `_INDEX.md`), and
 confirm `run_all_tests.sh` picks it up (the `s0*.sql` glob is automatic).

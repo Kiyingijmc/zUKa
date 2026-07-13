@@ -32,6 +32,7 @@ PROOFS=(
   "s018_09_vendor_order_offline_sync_race.sh|S027 offline sync accrual FOR UPDATE"
   "s018_10_free_claim_cap_race.sh|S028 free-claim cap race + free/paid partition"
   "s018_11_engine_cap_zk410_race.sh|S029 paid-engine cap race, loser code ZK410"
+  "s018_12_recovery_last_slot_race.sh|S030 EXPIRED-recovery vs live claim, last slot"
 )
 
 fails=0; rows=""

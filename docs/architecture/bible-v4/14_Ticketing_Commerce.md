@@ -237,7 +237,8 @@ VendorPresenceActivated · VendorPresenceBlocked · VendorStatusChanged ·
 VendorTermsAccepted · MenuTemplateSaved · MenuTemplateImported ·
 VendorOrderPlaced · VendorOrderPreparing · VendorOrderReady ·
 VendorOrderCollected · VendorOrderRejected · VendorOrderCancelled ·
-VendorOrderExpired
+VendorOrderExpired · TicketResurrected · PaidTicketRefundQueued ·
+TicketRefundExecuted
 ```
 
 ---
