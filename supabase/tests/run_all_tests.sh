@@ -41,8 +41,9 @@ fi
 
 fails=0; rows=""
 
-# --- 1. single-transaction .sql suites (s004..s018) ------------------
-for f in $(ls "$HERE"/s0*.sql 2>/dev/null | sort); do
+# --- 1. single-transaction .sql suites (s004..s018 + f0NN client-track
+#        verify suites, e.g. f006 skip-default-tier claimability) ------
+for f in $(ls "$HERE"/s0*.sql "$HERE"/f0*.sql 2>/dev/null | sort); do
   b=$(basename "$f")
   if out=$("${PSQL[@]}" -f "$f" 2>&1); then
     # Count both assertion-tag dialects: the older `[PASS]` and the newer

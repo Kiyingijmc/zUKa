@@ -67,6 +67,12 @@ class FakeTierRepo extends OrganiserRepository {
     }
     return 'tier-${_idSeq++}';
   }
+
+  // Publish/go-live succeed silently (the R1 post-live path drives them).
+  @override
+  Future<void> publishGathering(String gatheringId) async {}
+  @override
+  Future<void> goLive(String gatheringId) async {}
 }
 
 GatheringDraft _validDraft() => GatheringDraft()
@@ -292,6 +298,67 @@ void main() {
       }
       expect(c.read(goLiveControllerProvider).tiers.length,
           kMaxTiersPerGathering);
+    });
+  });
+
+  // R1 recovery: a gathering that went LIVE with no committed tier can still be
+  // made claimable — reopenTierStep must re-open the editor and a post-live
+  // create_tier must commit. (RF006 post-build coverage gap: reopenTierStep had
+  // no test; the DoD claim rested on code-exists.)
+  group('reopenTierStep — post-live tier recovery (R1)', () {
+    /// Drive the controller to LIVE with ZERO committed tiers (Skip failed / was
+    /// never taken): finish the tier step with nothing, then go live.
+    Future<(ProviderContainer, GoLiveController, FakeTierRepo)> liveNoTier()
+        async {
+      final t = await _atTierStep();
+      final (c, ctrl, repo) = t;
+      expect(ctrl.finishTierStep(), isTrue); // zero committed is allowed (R1)
+      await ctrl.goLiveNow();
+      final s = c.read(goLiveControllerProvider);
+      expect(s.phase, GoLivePhase.live);
+      expect(s.hasCommittedTier, isFalse,
+          reason: 'live but un-ticketable — the R1 truth state');
+      expect(s.tierStepDone, isTrue);
+      return t;
+    }
+
+    test('reopen re-opens the tier step after go-live', () async {
+      final (c, ctrl, _) = await liveNoTier();
+      ctrl.reopenTierStep();
+      final s = c.read(goLiveControllerProvider);
+      expect(s.tierStepDone, isFalse,
+          reason: 'the editor pane renders again (gatheringId != null && '
+              '!tierStepDone), even though phase is still live');
+      expect(s.phase, GoLivePhase.live, reason: 'go-live is not undone');
+    });
+
+    test('a tier added post-live commits and makes it claimable', () async {
+      final (c, ctrl, repo) = await liveNoTier();
+      ctrl.reopenTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'General entry', priceText: '0');
+      await ctrl.submitTier(key);
+
+      final s = c.read(goLiveControllerProvider);
+      expect(s.hasCommittedTier, isTrue,
+          reason: 'the live gathering is now ticketable (create_tier accepts '
+              'LIVE server-side)');
+      expect(repo.createTierCount, 1);
+    });
+
+    test('reopen is a no-op with no gathering', () async {
+      final repo = FakeTierRepo();
+      final c = ProviderContainer(overrides: [
+        authRepositoryProvider.overrideWithValue(_FakeAuth()),
+        organiserRepositoryProvider.overrideWithValue(repo),
+      ]);
+      addTearDown(c.dispose);
+      await c.read(organiserSessionProvider.future);
+      final ctrl = c.read(goLiveControllerProvider.notifier);
+      ctrl.reopenTierStep(); // gatheringId is null
+      expect(c.read(goLiveControllerProvider).tierStepDone, isFalse);
+      expect(c.read(goLiveControllerProvider).gatheringId, isNull);
     });
   });
 }

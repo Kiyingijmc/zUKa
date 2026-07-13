@@ -55,6 +55,17 @@ next_prompt_mode: "founder-directed"
   re-used it, and the purchase/claim screens will need the same 2⁵³+1-teeth
   integer parse. One tested primitive beats three re-derivations. Do it when the
   next money-input screen lands.
+- **`create_tier` server-side idempotency key (RF006 independent N-1 — BACKEND
+  session)** — the real fix for the network-ambiguous duplicate-tier residual (a
+  Skip whose write lands but response is lost, then retried, makes two free tiers
+  server-side). The client commit-once guard is the mitigation, not a fix
+  (`create_tier` has no conflict key, unlike `register_person`). Backend `Sxxx`.
+- **Skip-button ambiguity warning (RF006 independent N-1 nuance — small F)** — the
+  Skip affordance should reflect a network-ambiguous failed `General entry` row
+  (like the manual retry path), not only show the banner on the row.
+- **RF006 advisory polish (N-2, N-3 — small F)** — move `finishTierStep`'s
+  busy-guard from the widget into the controller; make the leading-zero rejection
+  copy mention leading zeros.
 - **RF003B-F3** — the personless/no-consent account dead-end needs a
   consent-recovery screen **before hosted email-confirmation launch**. Not urgent
   while that population is empty.
@@ -82,9 +93,13 @@ next_prompt_mode: "founder-directed"
 
 ## Note for the finalizing/reviewing session
 
-- **RF006 is POST_BUILD-closed as a fix-verification written by the F006 build
-  session** (transparently flagged in that file). If you want a **fully independent
-  RF006 post-build sitting**, it is not precluded — say so and run it.
+- **RF006 is fully reviewed.** A builder-authored fix-verification **and** a
+  **founder-requested independent post-build audit** (three fresh `zuka-*`
+  reviewers, 2026-07-14) both live in `docs/session-reviews/RF006.md`. Independent
+  verdict: **PASS-WITH-CONCERNS, 0 Crit/High, F1–F5 confirmed landed**; two tester
+  gaps were closed in response (+3 `reopenTierStep` tests → 136 pass/1 skip; a
+  committed `f006_skip_default_tier_claimable.sql` suite). New carries (N-1 server
+  idempotency key, Skip ambiguity warning, N-2/N-3 polish) are in the list above.
 
 ---
 

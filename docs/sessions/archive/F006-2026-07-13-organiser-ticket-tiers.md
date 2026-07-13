@@ -352,9 +352,12 @@ authored/build date, 2026-07-13, per §6's named archive path).
       and re-tapped/failed **Skip** all prove exactly one tier. Skip runs the same
       commit-once `submitTier` path.
 - [x] **Skip creates exactly one `price_ugx=0`/`capacity NULL` tier**, and the
-      gathering is genuinely claimable — live-DB proof: 1 tier (`all_free=t`,
+      gathering is genuinely claimable — **committed re-runnable suite**
+      `supabase/tests/f006_skip_default_tier_claimable.sql` (4 sections, all PASS,
+      wired into `run_all_tests.sh` via the `f0*.sql` glob): 1 tier (`all_free=t`,
       `all_unlimited=t`), 1 `GatheringTierCreated` event, `claim_free_ticket`
-      returned a ticket (`claim_succeeded=t`; organiser self-claim, permitted — N1).
+      issues a ticket (organiser self-claim, permitted — N1), `General entry` →
+      `standard` class. (Was a one-time psql pass; pinned per RF006 post-build lens-F.)
 - [x] **Skip is honest, not silent** — button copy "Skip — free entry, anyone can
       claim a ticket"; `PriceText` renders **"Free"**, never "UGX 0".
 - [x] **No silent un-ticketable LIVE gathering (RF006 G-1 / R1).** Go-live is never
@@ -362,7 +365,10 @@ authored/build date, 2026-07-13, per §6's named archive path).
       `_LiveButUnticketable` (no coral, no auto-route) + an add-tier path that works
       post-live (`create_tier` accepts LIVE); the §5C Ready pane shows the same
       no-tier warning + add-tier. Verified in unit tests (`finishTierStep` allows
-      zero-committed; `reopenTierStep` post-live).
+      zero-committed; **`reopenTierStep` post-live re-open + a post-live tier
+      committing — 3 tests added at RF006 post-build**, closing the coverage gap
+      the independent tester flagged; the earlier "verified" claim had rested on
+      code-exists, now genuinely tested).
 - [~] **Proof #1 (60-second Go Live) non-regression through the client —
       ENVIRONMENT-BLOCKED.** `integration_test/go_live_loop_test.dart` was extended
       (auto-tier on the timed path; prints `create_only_ms` / `after_tier_ms`) and
@@ -375,7 +381,8 @@ authored/build date, 2026-07-13, per §6's named archive path).
       round-trip to a loop that already clears 60 s with large headroom. The full
       client E2E number is a **carry** (run on-device / when the box has RAM).
 - [x] `flutter analyze` clean (lib + integration test) · `flutter test`
-      **133 passed, 1 skipped** (env-gated integration test).
+      **136 passed, 1 skipped** (env-gated integration test; +3 `reopenTierStep`
+      tests added at RF006 post-build).
 - [x] `create_tier` row added to `ZUKA_FLUTTER_RPC_CONTRACT.md` (§6: params, 8-cap,
       the seven magic `tier_name`→`ticket_type` names (R2), error codes,
       listed-price-only posture).
