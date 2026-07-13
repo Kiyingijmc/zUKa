@@ -51,11 +51,22 @@ class DiscoveryRepository {
     // Both RPCs are anon-callable (zero-login) and already bounded server-side
     // (S014). They share no inputs, so fire them together — this halves the
     // network wait on the zero-login discovery path (a sacred MVP proof).
-    // Venue enrichment below still awaits both. On failure the same
-    // ZukaRpcException propagates to CityPulseController's offline path;
-    // because Future.wait awaits both, a combined failure surfaces once both
-    // settle (bounded by the 10s per-call timeout). All-or-nothing is
-    // deliberate — a coherent offline state beats a half-populated feed.
+    //
+    // `eagerError: true` is deliberate and load-bearing. Future.wait is
+    // all-or-nothing under BOTH modes — it never returns partial data, so a
+    // failure in either leg fails the whole load either way, and the same
+    // ZukaRpcException propagates to CityPulseController's offline path
+    // regardless. What eagerError changes is only WHEN it surfaces: with it,
+    // the load fails the instant the FIRST leg errors; without it, Future.wait
+    // waits for BOTH legs to settle. On a half-down backend (one RPC 500s in
+    // ~ms while the other hangs to the 10s kDefaultRpcTimeout) the plain
+    // default would delay the offline last-cached ribbon up to ~10s on the
+    // 3G/2GB devices this is built for — a latency regression on the sacred
+    // zero-login proof (RF004-F1). eagerError: true fast-fails it. (A trailing
+    // leg that errors AFTER the wait already completed is consumed by
+    // Future.wait's own error handler — it never reaches the Zone handler, so
+    // it adds no Sentry noise; both facts are pinned by the offline-fast-fail
+    // test in discovery_composition_test.dart.)
     final results = await Future.wait([
       _rpc.call(
         'discovery_feed_nearby',
@@ -65,7 +76,7 @@ class DiscoveryRepository {
         'discovery_feed',
         params: {'p_limit_n': limit, 'p_offset_n': 0},
       ),
-    ]);
+    ], eagerError: true);
     final nearbyRaw = results[0] as List<dynamic>;
     final feedRaw = results[1] as List<dynamic>;
 

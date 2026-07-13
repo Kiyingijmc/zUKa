@@ -2,9 +2,12 @@
 // (dedup-by-id, section routing, band priority order, totalCount). Feeds canned
 // RPC rows through the REAL DiscoveryRepository.loadCityPulse and asserts the
 // bands. Venue ids are null so no venue enrichment network call happens.
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/core/rpc/zuka_rpc_client.dart';
+import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/features/discovery/discovery_repository.dart';
 import 'package:zuka/features/discovery/models.dart';
 
@@ -141,6 +144,49 @@ void main() {
     expect(snap.bands.single.items.single.id, 'T');
     expect(snap.totalCount, 1);
   });
+
+  // RF004-H / RF004-F1 — the highest-leverage missing test: it pins the exact
+  // invariant `eagerError: true` exists for. A half-down backend where
+  // discovery_feed_nearby fails fast while discovery_feed hangs to its 10s
+  // timeout must surface the offline path the INSTANT the fast leg errors —
+  // not wait ~10s for the slow leg. TEETH: revert `eagerError: true` in
+  // discovery_repository.dart and Future.wait waits for BOTH legs; the slow
+  // leg (a Completer left pending) never settles, the 2s bound below fires a
+  // TimeoutException, and `throwsA(isA<ZukaRpcException>())` reddens.
+  test('offline path fast-fails the instant one leg errors, without waiting on '
+      'the slow leg (RF004-F1 eagerError)', () async {
+    final slowLeg = Completer<dynamic>(); // the leg that hangs to the timeout
+    final repo = DiscoveryRepository(
+      _ControlledRpc(
+        onNearby: () => Future<dynamic>.error(
+          const ZukaRpcException(
+            userMessage: "You're offline — showing what we can.",
+            isNetwork: true,
+          ),
+        ),
+        onFeed: () => slowLeg.future,
+      ),
+      SupabaseClient('http://localhost', 'k'),
+    );
+
+    // With the fix, this throws at microtask time — far under the 2s bound.
+    await expectLater(
+      repo
+          .loadCityPulse(lat: 0, lng: 0, nowOverride: DateTime(2026, 7, 6, 19, 0))
+          .timeout(const Duration(seconds: 2)),
+      throwsA(isA<ZukaRpcException>()
+          .having((e) => e.isNetwork, 'isNetwork', isTrue)),
+    );
+
+    // RF004-F1 "watch" note (deliverable 4): a TRAILING leg that errors AFTER
+    // the wait already completed is consumed by Future.wait's own onError
+    // handler — it never reaches the current Zone's error handler. If it did,
+    // flutter_test would fail this test on the unhandled async error below.
+    slowLeg.completeError(
+      const ZukaRpcException(userMessage: 'late failure', isNetwork: true),
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  });
 }
 
 class _CannedRpc extends ZukaRpcClient {
@@ -153,4 +199,29 @@ class _CannedRpc extends ZukaRpcClient {
           bool allowCache = false,
           Duration? timeout}) async =>
       byFn[fn] ?? const [];
+}
+
+// Dispatches each discovery RPC to a caller-supplied Future factory, so a test
+// can make one leg fail fast and the other hang. NOT `async` — it returns the
+// factory's future verbatim so a pending Completer stays genuinely pending.
+class _ControlledRpc extends ZukaRpcClient {
+  _ControlledRpc({required this.onNearby, required this.onFeed})
+      : super(SupabaseClient('http://localhost', 'k'));
+  final Future<dynamic> Function() onNearby;
+  final Future<dynamic> Function() onFeed;
+
+  @override
+  Future<dynamic> call(String fn,
+      {Map<String, dynamic>? params,
+      bool allowCache = false,
+      Duration? timeout}) {
+    switch (fn) {
+      case 'discovery_feed_nearby':
+        return onNearby();
+      case 'discovery_feed':
+        return onFeed();
+      default:
+        return Future<dynamic>.value(const <dynamic>[]);
+    }
+  }
 }

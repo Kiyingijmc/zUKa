@@ -148,5 +148,34 @@ void main() {
         GatheringState.scheduled,
       );
     });
+
+    test('a …Z UTC start buckets identically to the same instant as local '
+        '(toLocal normalization — RF004-F4)', () {
+      // The backend returns ISO-8601 with a `Z` (UTC) offset; _parse yields a
+      // UTC-flagged DateTime, and _toItem hands it to deriveGatheringState.
+      // This pins that a UTC start is bucketed by the SAME absolute instant as
+      // its local-equivalent form — a Kampala (UTC+3) nightlife start must not
+      // mis-bucket just because it arrived as `…Z`.
+      //
+      // Host-timezone-independent BY CONSTRUCTION: utcStart is derived from
+      // localStart via .toUtc(), so both name the identical instant on ANY CI
+      // machine (a literal "UTC 3h before 4am ⇒ tonight" assertion would be
+      // TZ-dependent — deriveGatheringState compares instants via
+      // difference()/isBefore(), which ignore the isUtc flag, and its only
+      // wall-clock boundary (the 4am cutoff) is derived from `now`, not from
+      // startsAt; so this equivalence is the real, deterministic invariant).
+      final localStart = DateTime(2026, 7, 6, 23, 0); // 11pm local → Tonight
+      final utcStart = localStart.toUtc();
+      expect(utcStart.isUtc, isTrue, reason: 'guard: startsAt arrives as …Z');
+
+      final fromUtc =
+          DiscoveryRepository.deriveGatheringState('PUBLISHED', utcStart, false, now);
+      final fromLocal = DiscoveryRepository.deriveGatheringState(
+          'PUBLISHED', localStart, false, now);
+
+      expect(fromUtc, fromLocal,
+          reason: 'a …Z start and its local equivalent must bucket the same');
+      expect(fromUtc, GatheringState.tonight);
+    });
   });
 }
