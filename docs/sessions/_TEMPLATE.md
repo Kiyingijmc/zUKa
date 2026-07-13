@@ -322,6 +322,13 @@ After you believe the task is done:
      §4/§4a checklist + §7 hand-off are appended into it (an empty-checklist archive is
      un-auditable — R001-F2).
    - **(c) indexed** — a build-session row exists in `docs/sessions/_INDEX.md`.
+   - **(d) (a)–(c) apply to THIS session, not only its target.** A followup/"B"
+     session (F003B/F004B class) that finalizes ANOTHER session must also archive
+     its **own** prompt (a prompt living in `NEXT.md`/`FLUTTER_NEXT.md` moves to
+     `archive/<ID>-<date>-<slug>.md`, frontmatter `DONE`) and add its **own**
+     `_INDEX` build row. The review-debt gate greps `_INDEX` for DONE rows — an
+     unfinalized B-session is invisible to it, so its owed review silently drops
+     out of the queue (RF004B-F1: "RF004B owed" survived only as prose).
    > This gate exists because **S013 and S016 both stalled at `PLANNED`/uncommitted
    > with the work done** (R013-F, R016-F1) — a real loss window and an inconsistent
    > audit chain. Do not repeat it. A `DONE` frontmatter with no commit and no `_INDEX`

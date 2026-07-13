@@ -33,6 +33,11 @@ jobs:
         run: flutter analyze
 
       - name: Unit tests (test/ only — integration_test needs a device)
+        # TZ pinned to Kampala (UTC+3): on a UTC host a UTC≡local equivalence
+        # assertion is vacuous (toUtc() is value-identical), so wall-clock
+        # tests only have teeth on a non-UTC runner (RF004B-F2).
+        env:
+          TZ: "Africa/Kampala"
         run: flutter test test/
 
   check-and-test:
