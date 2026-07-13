@@ -10,7 +10,11 @@ date:          "2026-07-08"
 slug:          "discovery-cheap-wins"
 parent_session: "F001"             # grounded on F001's discovery feature; consumes
                                    #   the RSPEC-discovery-triage review + RF001-F2
-status:        "PLANNED"           # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"              # PLANNED → IN_PROGRESS → DONE | BLOCKED
+                                   # Executed on feat/discovery-cheap-wins, merged
+                                   # to main f186019; reviewed RF004 (CONCERNS);
+                                   # finalized + all RF004 findings closed by F004B
+                                   # 2026-07-13 (see §8 Finalization Record).
 task_domain:   "event_discovery"   # client refactor + tests over lib/features/discovery/
 touches_money: false               # pure client presentation logic; no money
 touches_trust_or_identity: false   # no auth/trust/identity surface
@@ -308,3 +312,82 @@ Then stop. Do not begin the next task in this session.
 *including the review's corrections. Subordinate to SOUL.md and ZukaBibleV4.*
 *The vendor S-chain runs in parallel and untouched. The city just came alive —*
 *this keeps its heartbeat fast.*
+
+---
+
+## 8 · FINALIZATION RECORD — appended by F004B (2026-07-13)
+
+> F004 shipped its code to `main` but was never finalized, and its review **RF004
+> (CONCERNS)** left one real defect open on `main`. Session **F004B**
+> (`discovery-offline-fastfail-and-f004-finalize`) discharges RF004 in full and
+> finalizes F004. This record is the honest close.
+
+### What F004 actually shipped (verified in RF004 against source)
+- **§3.1** parallelized the two feed RPCs with `Future.wait`
+  (`discovery_repository.dart`).
+- **§3.3** centralized the 4am cutoff as the `_tonightCutoff` const; band priority
+  left imperative (no order-as-data creep).
+- **§4** the five deferred triggers as an in-code `DEFERRED:` decision block.
+- **§3.2** temporal-edge + where-reject-consumption tests (enforcing, not NOTICE).
+- Merged to `main` at `f186019` (hand-resolved 8-commit merge); `flutter analyze`
+  clean, suite 62/1/0 at review time.
+
+### RF004 findings — disposition (all closed by F004B)
+- **RF004-F1 (MED) — CLOSED by F004B.** F004 shipped deliverable 1 **without** the
+  mandatory `eagerError: true`, so on a half-down backend the sacred zero-login
+  offline path could wait up to the full 10s `kDefaultRpcTimeout` before failing
+  over. F004B added `eagerError: true` at the `Future.wait` and **rewrote the
+  `:51-69` comment** to state the true trade-off (`Future.wait` is all-or-nothing
+  under *both* modes — it never returns partial data; `eagerError: true` exists
+  only to **fast-fail the offline-path latency**). The old "a coherent offline
+  state beats a half-populated feed" rationale was a non-sequitur and was deleted.
+  Pinned by a new **offline-fast-fail** test with teeth (see below).
+- **RF004-F2 (LOW) — provenance recorded here.** F004's deliverable 4 (fix the
+  RF001-F2 live-drop + add a regression guard) was **not authored by F004**. The
+  fold-in (`discovery_repository.dart` Live-Now composition) and its guard
+  (`discovery_composition_test.dart`, "feed-only LIVE folds into Live Now") were
+  authored **on `main` by `e1c40e7`** (an F-track cleanup) and only *united* with
+  F004 by the review session's merge. The merged tree is correct and RF001-F2 is
+  closed and guarded — but **F004 does not own that fix**. No future session should
+  assume it does. No code action required.
+- **RF004-F3 (LOW) — CLOSED by F004B.** This draft is flipped `status: DONE`,
+  archived as `archive/F004-2026-07-08-discovery-cheap-wins.md`, and given a build
+  row in `_INDEX.md` (the `RF004` ledger row already existed and was not
+  duplicated).
+- **RF004-F4 (ADVISORY) — CLOSED by F004B, with a correction to its premise.** The
+  review asked for a test proving a `…Z` UTC start ~3h before the local 4am cutoff
+  buckets as `tonight` by Kampala (UTC+3) time. On close analysis, **`.toLocal()`
+  at `deriveGatheringState` (`:243`) is effectively a no-op for output**: every
+  downstream use of the converted value goes through `DateTime.difference` and
+  `DateTime.isBefore`, both of which Dart computes on the absolute instant
+  (independent of the `isUtc` flag), and the only wall-clock boundary (the 4am
+  `cutoff`) is derived from `now`, not from `startsAt`. A literal "UTC 3h before
+  4am ⇒ tonight" assertion is therefore **host-timezone-dependent** (passes on a
+  UTC CI box, fails on a Kampala box) and has no teeth against removing
+  `.toLocal()`. F004B instead added a **deterministic, host-independent** test
+  (`discovery_edges_test.dart`) asserting a `…Z` UTC start and the same instant
+  expressed as local bucket **identically** (and as `tonight`) — the real invariant
+  that protects Kampala users, and one that has teeth against a refactor that
+  starts reading wall-clock components instead of instants. `.toLocal()` was left
+  in place (harmless; documents intent) — removing it is unrequested scope.
+
+### F004B verification (2026-07-13)
+- `flutter analyze` on the touched files — **clean** (No issues found).
+- Two new tests added: **offline-fast-fail** (`discovery_composition_test.dart`) —
+  fast-failing `discovery_feed_nearby` + a never-completing `discovery_feed`,
+  asserting the network exception surfaces under a 2s bound; **teeth proven** —
+  reverting `eagerError: true` reddens it with the predicted `TimeoutException`.
+  Plus the **UTC≡local** toLocal test (`discovery_edges_test.dart`).
+- Full suite: **97 passed / 1 skipped** (skip = Supabase-only `live_zero_login`,
+  CI-run). Zero `pubspec.yaml` change; no ADR.
+- Gates (F004B): **`zuka-reviewer` PASS** (real subagent — independently confirmed
+  the offline-path fix + corrected comment are truthful about `Future.wait`
+  semantics, ADR-028 untouched, finalization bookkeeping correct, and re-derived
+  the `.toLocal()` no-op reasoning from source; 2 non-blocking advisories, A1 folded
+  in), **`zuka-reality-checker` CLEAN** (real subagent — no scope creep, client-only,
+  resisted both temptations: removing `.toLocal()` and touching the F005 shell;
+  endorsed the RF004-F4 substitution as narrowing-toward-correctness),
+  **`zuka-tester` MET inline** (the RF004-H Flutter-aware verification the SQL-first
+  gates can't give: mutation-proven teeth — reverting `eagerError` reddens the
+  offline-fast-fail test with the predicted `TimeoutException`; restored → green;
+  full suite **97 pass / 1 skip**). **Review owed: RF004B.**
