@@ -82,6 +82,17 @@
 --   [20] BOUNDARY: PUBLISHED is NOT terminal → still resurrects to ISSUED
 --        (with [1] on a LIVE gathering, bounds the guard on both sides)
 --
+-- ── S032 (closes the RS031 "Next build" in-flight hole): PAYMENT_PENDING path ─
+--   [21] ENDED + in-flight successful → REFUND_QUEUED (reason=gathering_
+--        terminal_at_payment); the still-held slot is RELEASED (1→0); PIV
+--        emitted, NO TicketPurchased
+--   [22] CLOSED and CANCELLED route identically (parameterized)
+--   [23] PRECEDENCE: wrong-amount into ENDED → MISMATCH, no transition, no
+--        release, NO refund queued (MISMATCH > gathering-terminal)
+--   [24] BOUNDARY: PUBLISHED and ACTIVE are NOT terminal → still ISSUED
+--   [25] CORRECTNESS PIN: FAILED payment into ENDED → FAILED + release, NOT
+--        REFUND_QUEUED (guard fires on 'successful' only)
+--
 -- auth.uid() on this stack = current_setting('request.jwt.claim.sub', true)::uuid
 --
 -- CLEANUP POSTURE: entire suite runs inside ONE ROLLBACK transaction.
@@ -1144,7 +1155,7 @@ BEGIN
         RAISE EXCEPTION '[FAIL][16] PaymentIntentVerified count=% on the terminal route (expect exactly 1 — payment-layer truth + single-emitter non-drift)', v_piv;
     END IF;
 
-    RAISE NOTICE '[PASS][16] ENDED + room → REFUND_QUEUED (reason=gathering_terminal_at_recovery); not resurrected; capacity untouched; payload human-executable; PaymentIntentVerified armed';
+    RAISE NOTICE '[PASS][16] ENDED + room → REFUND_QUEUED (reason=gathering_terminal_at_recovery); not resurrected; capacity untouched; payload human-executable; PaymentIntentVerified emitted (payment-layer truth, NOT HIGH-1 arming — RS031-F1)';
 END $$;
 
 -- =========================================================================
@@ -1223,7 +1234,8 @@ BEGIN
 END $$;
 
 -- =========================================================================
--- [19] Replay after terminal routing → no-op (A2 set); replay guard armed
+-- [19] Replay after terminal routing → no-op; replay SHORT-CIRCUITS in the
+--      idempotent set (NOT HIGH-1 — RS031-F1 repair)
 -- =========================================================================
 DO $$
 DECLARE v_status TEXT; v_already BOOLEAN; v_before INT; v_after INT;
@@ -1286,6 +1298,293 @@ BEGIN
     END IF;
 
     RAISE NOTICE '[PASS][20] boundary: PUBLISHED gathering is NOT terminal — recovery still resurrects to ISSUED and re-reserves the slot ([1] LIVE + [20] PUBLISHED bound the guard on both sides)';
+END $$;
+
+-- =========================================================================
+-- S032 — in-flight gathering-terminal routing on the PAYMENT_PENDING path
+-- (closes the RS031 "Next build: S032" hole). Migration under test:
+-- 20260714090000_fn_confirm_ticket_payment_inflight_gathering_terminal_guard.sql
+--
+--   [21] ENDED gathering + in-flight PAYMENT_PENDING successful → REFUND_QUEUED
+--        with reason='gathering_terminal_at_payment'; the still-held reserved
+--        slot is RELEASED (tickets_sold decremented, read back from the row);
+--        payload human-executable; PaymentIntentVerified emitted; NO
+--        TicketPurchased (never purchased into a live gathering)
+--   [22] CLOSED and CANCELLED route identically (parameterized)
+--   [23] PRECEDENCE: wrong-amount (MISMATCH) into an ENDED gathering → status
+--        MISMATCH, ticket stays PAYMENT_PENDING, slot NOT released, NO
+--        PaidTicketRefundQueued (we do not queue a refund for a sum we do not
+--        trust — RS031-F4 posture; proves we did NOT over-route)
+--   [24] BOUNDARY non-regression: PUBLISHED and ACTIVE gatherings are NOT
+--        terminal → in-flight successful still ISSUED, slot consumed
+--        (tickets_sold stays 1); the S031 [20] boundary class, on this path
+--   [25] CORRECTNESS PIN (founder): a FAILED payment into an ENDED gathering
+--        still goes FAILED + releases the slot — NOT REFUND_QUEUED (no refund
+--        is owed on a failed payment; the guard fires on 'successful' only)
+--
+-- Fixtures are PAYMENT_PENDING (from initiate — NO sweep; this is the in-flight
+-- path, not the TTL-swept recovery path). The gatherings are flipped terminal
+-- AFTER initiate — the confirm rides in while the organiser ended/cancelled.
+-- Fresh buyers (7/8/9) so the S010 rate budget (5/10min/Person) is untouched.
+-- =========================================================================
+
+INSERT INTO auth.users (id) VALUES
+    ('eeeeeeee-0032-0000-0000-000000000007'),
+    ('eeeeeeee-0032-0000-0000-000000000008'),
+    ('eeeeeeee-0032-0000-0000-000000000009');
+
+INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
+VALUES
+    ('aaaaaaaa-0032-0000-0000-000000000007', 'eeeeeeee-0032-0000-0000-000000000007', 'Buyer7 S032', '+256700003207', true),
+    ('aaaaaaaa-0032-0000-0000-000000000008', 'eeeeeeee-0032-0000-0000-000000000008', 'Buyer8 S032', '+256700003208', true),
+    ('aaaaaaaa-0032-0000-0000-000000000009', 'eeeeeeee-0032-0000-0000-000000000009', 'Buyer9 S032', '+256700003209', true);
+
+-- g1-g5 born LIVE (purchase happens while live); g6 PUBLISHED, g7 ACTIVE stay
+-- non-terminal for the boundary test.
+INSERT INTO public.gathering
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+VALUES
+    ('44444444-0032-0000-0000-000000000001'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight ENDED S032',     now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
+    ('44444444-0032-0000-0000-000000000002'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight CLOSED S032',    now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
+    ('44444444-0032-0000-0000-000000000003'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight CANCELLED S032', now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
+    ('44444444-0032-0000-0000-000000000004'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight MISMATCH S032',  now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
+    ('44444444-0032-0000-0000-000000000005'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight FAILEDpin S032', now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
+    ('44444444-0032-0000-0000-000000000006'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight PUBLISHED S032', now() + interval '3d', now() + interval '3d' + interval '4h', 'PUBLISHED', true, 'physical', 'concert'),
+    ('44444444-0032-0000-0000-000000000007'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight ACTIVE S032',    now() + interval '12h', now() + interval '16h', 'ACTIVE',    true, 'physical', 'concert');
+
+INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
+VALUES
+    ('55555555-0032-0000-0000-000000000001'::uuid, '44444444-0032-0000-0000-000000000001'::uuid, 'EndT',  5000, 10, true),
+    ('55555555-0032-0000-0000-000000000002'::uuid, '44444444-0032-0000-0000-000000000002'::uuid, 'CloT',  5000, 10, true),
+    ('55555555-0032-0000-0000-000000000003'::uuid, '44444444-0032-0000-0000-000000000003'::uuid, 'CanT',  5000, 10, true),
+    ('55555555-0032-0000-0000-000000000004'::uuid, '44444444-0032-0000-0000-000000000004'::uuid, 'MisT',  5000, 10, true),
+    ('55555555-0032-0000-0000-000000000005'::uuid, '44444444-0032-0000-0000-000000000005'::uuid, 'FailT', 5000, 10, true),
+    ('55555555-0032-0000-0000-000000000006'::uuid, '44444444-0032-0000-0000-000000000006'::uuid, 'PubT',  5000, 10, true),
+    ('55555555-0032-0000-0000-000000000007'::uuid, '44444444-0032-0000-0000-000000000007'::uuid, 'ActT',  5000, 10, true);
+
+-- Buyer7 → g1/g2/g3 ; Buyer8 → g4/g5 ; Buyer9 → g6/g7. Each ≤3 initiations.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'eeeeeeee-0032-0000-0000-000000000007';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_txref TEXT;
+BEGIN
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000001'::uuid,'55555555-0032-0000-0000-000000000001'::uuid); PERFORM set_config('s032.tEnd', v_txref, true);
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000002'::uuid,'55555555-0032-0000-0000-000000000002'::uuid); PERFORM set_config('s032.tClo', v_txref, true);
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000003'::uuid,'55555555-0032-0000-0000-000000000003'::uuid); PERFORM set_config('s032.tCan', v_txref, true);
+END $$;
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'eeeeeeee-0032-0000-0000-000000000008';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_txref TEXT;
+BEGIN
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000004'::uuid,'55555555-0032-0000-0000-000000000004'::uuid); PERFORM set_config('s032.tMis', v_txref, true);
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000005'::uuid,'55555555-0032-0000-0000-000000000005'::uuid); PERFORM set_config('s032.tFail', v_txref, true);
+END $$;
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'eeeeeeee-0032-0000-0000-000000000009';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_txref TEXT;
+BEGIN
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000006'::uuid,'55555555-0032-0000-0000-000000000006'::uuid); PERFORM set_config('s032.tPub', v_txref, true);
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase('44444444-0032-0000-0000-000000000007'::uuid,'55555555-0032-0000-0000-000000000007'::uuid); PERFORM set_config('s032.tAct', v_txref, true);
+END $$;
+
+-- All seven tickets are now PAYMENT_PENDING with their slot reserved
+-- (tickets_sold=1). NO sweep — this is the in-flight path. Flip g1-g5 terminal
+-- (g6/g7 stay PUBLISHED/ACTIVE). This is the confirm-arrives-after-the-flip race.
+RESET ROLE;
+UPDATE public.gathering SET status = 'ENDED'     WHERE id = '44444444-0032-0000-0000-000000000001';
+UPDATE public.gathering SET status = 'CLOSED'    WHERE id = '44444444-0032-0000-0000-000000000002';
+UPDATE public.gathering SET status = 'CANCELLED' WHERE id = '44444444-0032-0000-0000-000000000003';
+UPDATE public.gathering SET status = 'ENDED'     WHERE id = '44444444-0032-0000-0000-000000000004';
+UPDATE public.gathering SET status = 'ENDED'     WHERE id = '44444444-0032-0000-0000-000000000005';
+
+DO $$
+DECLARE v_bad INT; v_sold INT;
+BEGIN
+    SELECT count(*) INTO v_bad FROM public.ticket t
+     WHERE t.attributes->>'tx_ref' IN (current_setting('s032.tEnd'), current_setting('s032.tClo'),
+           current_setting('s032.tCan'), current_setting('s032.tMis'), current_setting('s032.tFail'),
+           current_setting('s032.tPub'), current_setting('s032.tAct'))
+       AND t.status <> 'PAYMENT_PENDING';
+    IF v_bad > 0 THEN
+        RAISE EXCEPTION '[FAIL][SETUP-32] % S032 fixture tickets not PAYMENT_PENDING (a sweep leaked?)', v_bad;
+    END IF;
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt WHERE gt.id = '55555555-0032-0000-0000-000000000001';
+    IF v_sold <> 1 THEN
+        RAISE EXCEPTION '[FAIL][SETUP-32] EndT tickets_sold=% after initiate (expect 1 — slot reserved, held)', v_sold;
+    END IF;
+    RAISE NOTICE '[SETUP-32] 7 in-flight PAYMENT_PENDING tickets, slots reserved (held); g1-g5 flipped ENDED/CLOSED/CANCELLED, g6/g7 stay PUBLISHED/ACTIVE';
+END $$;
+
+-- =========================================================================
+-- [21] ENDED + in-flight successful → REFUND_QUEUED, slot RELEASED
+-- =========================================================================
+RESET ROLE;
+DO $$
+DECLARE v_status TEXT; v_already BOOLEAN; v_sold INT; v_payload JSONB; v_piv INT; v_tp INT;
+BEGIN
+    SELECT cp.status, cp.already_processed INTO v_status, v_already
+      FROM public.confirm_ticket_payment(current_setting('s032.tEnd'), 'flw-s032-end', 'successful', 5000, 'UGX') cp;
+    IF v_status <> 'REFUND_QUEUED' OR v_already THEN
+        RAISE EXCEPTION '[FAIL][21] ENDED in-flight expected (REFUND_QUEUED,false), got (%,%) — a paid ticket was ISSUED into a dead Gathering on the every-purchase path', v_status, v_already;
+    END IF;
+
+    SELECT t.status INTO v_status FROM public.ticket t WHERE t.attributes->>'tx_ref' = current_setting('s032.tEnd');
+    IF v_status <> 'REFUND_QUEUED' THEN
+        RAISE EXCEPTION '[FAIL][21] ticket row status=% (expect REFUND_QUEUED)', v_status;
+    END IF;
+
+    -- the still-held slot must be RELEASED (founder Q1): 1 → 0
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt WHERE gt.id = '55555555-0032-0000-0000-000000000001';
+    IF v_sold <> 0 THEN
+        RAISE EXCEPTION '[FAIL][21] reserved slot NOT released: tickets_sold=% (expect 0 — phantom reservation on a dead tier)', v_sold;
+    END IF;
+
+    SELECT de.payload INTO v_payload FROM public.domain_events de
+     WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting('s032.tEnd'))
+       AND de.event_type = 'PaidTicketRefundQueued';
+    IF v_payload IS NULL THEN RAISE EXCEPTION '[FAIL][21] PaidTicketRefundQueued not persisted'; END IF;
+    IF v_payload->>'reason' <> 'gathering_terminal_at_payment' THEN
+        RAISE EXCEPTION '[FAIL][21] wrong reason: % (expect gathering_terminal_at_payment)', v_payload->>'reason';
+    END IF;
+    IF v_payload->>'flw_transaction_id' IS NULL OR v_payload->>'amount_ugx' IS NULL
+       OR v_payload->>'currency' IS NULL OR v_payload->>'queued_at' IS NULL
+       OR v_payload->>'ticket_ref' IS NULL OR v_payload->>'gathering_id' IS NULL THEN
+        RAISE EXCEPTION '[FAIL][21] flag payload not human-executable: %', v_payload;
+    END IF;
+
+    -- PaymentIntentVerified emitted (payment-layer truth); NO TicketPurchased
+    SELECT count(*) INTO v_piv FROM public.domain_events de
+     WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting('s032.tEnd'))
+       AND de.event_type = 'PaymentIntentVerified';
+    SELECT count(*) INTO v_tp FROM public.domain_events de
+     WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting('s032.tEnd'))
+       AND de.event_type = 'TicketPurchased';
+    IF v_piv <> 1 OR v_tp <> 0 THEN
+        RAISE EXCEPTION '[FAIL][21] event grammar wrong: PIV=% TP=% (expect 1/0 — refund route emits no TicketPurchased)', v_piv, v_tp;
+    END IF;
+
+    RAISE NOTICE '[PASS][21] ENDED in-flight → REFUND_QUEUED (reason=gathering_terminal_at_payment); slot RELEASED (1→0); payload human-executable; PIV emitted, no TicketPurchased';
+END $$;
+
+-- =========================================================================
+-- [22] CLOSED and CANCELLED route identically (parameterized)
+-- =========================================================================
+DO $$
+DECLARE r RECORD; v_status TEXT; v_sold INT; v_payload JSONB;
+BEGIN
+    FOR r IN SELECT * FROM (VALUES
+        ('CLOSED',    's032.tClo', 'flw-s032-clo', '55555555-0032-0000-0000-000000000002'),
+        ('CANCELLED', 's032.tCan', 'flw-s032-can', '55555555-0032-0000-0000-000000000003')
+    ) AS v(gstatus, txref_key, flw, tier_id)
+    LOOP
+        SELECT cp.status INTO v_status FROM public.confirm_ticket_payment(current_setting(r.txref_key), r.flw, 'successful', 5000, 'UGX') cp;
+        IF v_status <> 'REFUND_QUEUED' THEN
+            RAISE EXCEPTION '[FAIL][22] % in-flight expected REFUND_QUEUED, got %', r.gstatus, v_status;
+        END IF;
+        SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt WHERE gt.id = r.tier_id::uuid;
+        IF v_sold <> 0 THEN
+            RAISE EXCEPTION '[FAIL][22] % slot not released: tickets_sold=%', r.gstatus, v_sold;
+        END IF;
+        SELECT de.payload INTO v_payload FROM public.domain_events de
+         WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting(r.txref_key))
+           AND de.event_type = 'PaidTicketRefundQueued';
+        IF v_payload->>'reason' <> 'gathering_terminal_at_payment' THEN
+            RAISE EXCEPTION '[FAIL][22] % wrong reason: %', r.gstatus, v_payload->>'reason';
+        END IF;
+    END LOOP;
+    RAISE NOTICE '[PASS][22] CLOSED and CANCELLED in-flight route identically → REFUND_QUEUED, reason=gathering_terminal_at_payment, slot released';
+END $$;
+
+-- =========================================================================
+-- [23] PRECEDENCE: wrong-amount into ENDED → MISMATCH, NOT refund-queued
+-- =========================================================================
+DO $$
+DECLARE v_status TEXT; v_sold INT; v_rq INT;
+BEGIN
+    -- amount 9999 <> the 5000 charged → MISMATCH must fire BEFORE the terminal guard
+    SELECT cp.status INTO v_status FROM public.confirm_ticket_payment(current_setting('s032.tMis'), 'flw-s032-mis', 'successful', 9999, 'UGX') cp;
+    IF v_status <> 'MISMATCH' THEN
+        RAISE EXCEPTION '[FAIL][23] wrong-amount into ENDED expected MISMATCH, got % — the terminal guard over-routed a sum we do not trust', v_status;
+    END IF;
+    -- ticket must NOT transition (MISMATCH posture) and the slot must NOT be released
+    SELECT t.status INTO v_status FROM public.ticket t WHERE t.attributes->>'tx_ref' = current_setting('s032.tMis');
+    IF v_status <> 'PAYMENT_PENDING' THEN
+        RAISE EXCEPTION '[FAIL][23] MISMATCH transitioned the ticket to % (expect PAYMENT_PENDING)', v_status;
+    END IF;
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt WHERE gt.id = '55555555-0032-0000-0000-000000000004';
+    IF v_sold <> 1 THEN
+        RAISE EXCEPTION '[FAIL][23] MISMATCH moved capacity: tickets_sold=% (expect 1 — no transition, no release)', v_sold;
+    END IF;
+    SELECT count(*) INTO v_rq FROM public.domain_events de
+     WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting('s032.tMis'))
+       AND de.event_type = 'PaidTicketRefundQueued';
+    IF v_rq <> 0 THEN
+        RAISE EXCEPTION '[FAIL][23] MISMATCH into a dead gathering queued a refund (% events) — we must NOT queue a refund for an untrusted sum', v_rq;
+    END IF;
+    RAISE NOTICE '[PASS][23] precedence: wrong-amount into ENDED → MISMATCH, no transition, no release, NO refund queued (MISMATCH > gathering-terminal; RS031-F4 boundary)';
+END $$;
+
+-- =========================================================================
+-- [24] BOUNDARY: PUBLISHED and ACTIVE are NOT terminal → still ISSUED
+-- =========================================================================
+DO $$
+DECLARE r RECORD; v_status TEXT; v_sold INT; v_tp INT;
+BEGIN
+    FOR r IN SELECT * FROM (VALUES
+        ('PUBLISHED', 's032.tPub', 'flw-s032-pub', '55555555-0032-0000-0000-000000000006'),
+        ('ACTIVE',    's032.tAct', 'flw-s032-act', '55555555-0032-0000-0000-000000000007')
+    ) AS v(gstatus, txref_key, flw, tier_id)
+    LOOP
+        SELECT cp.status INTO v_status FROM public.confirm_ticket_payment(current_setting(r.txref_key), r.flw, 'successful', 5000, 'UGX') cp;
+        IF v_status <> 'ISSUED' THEN
+            RAISE EXCEPTION '[FAIL][24] % (non-terminal) in-flight expected ISSUED, got % — the guard over-reached a not-yet-ended gathering', r.gstatus, v_status;
+        END IF;
+        -- ISSUED consumes the reservation: slot stays held (1), not released
+        SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt WHERE gt.id = r.tier_id::uuid;
+        IF v_sold <> 1 THEN
+            RAISE EXCEPTION '[FAIL][24] % ISSUED but slot wrong: tickets_sold=% (expect 1 — consumed, not released)', r.gstatus, v_sold;
+        END IF;
+        SELECT count(*) INTO v_tp FROM public.domain_events de
+         WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting(r.txref_key))
+           AND de.event_type = 'TicketPurchased';
+        IF v_tp <> 1 THEN
+            RAISE EXCEPTION '[FAIL][24] % ISSUED but TicketPurchased count=% (expect 1)', r.gstatus, v_tp;
+        END IF;
+    END LOOP;
+    RAISE NOTICE '[PASS][24] boundary: PUBLISHED and ACTIVE are NOT terminal → in-flight successful still ISSUED, slot consumed, TicketPurchased fired (guard does not over-reach)';
+END $$;
+
+-- =========================================================================
+-- [25] CORRECTNESS PIN: FAILED payment into ENDED → FAILED + release, NOT refund
+-- =========================================================================
+DO $$
+DECLARE v_status TEXT; v_sold INT; v_rq INT;
+BEGIN
+    SELECT cp.status INTO v_status FROM public.confirm_ticket_payment(current_setting('s032.tFail'), 'flw-s032-fail', 'failed', 5000, 'UGX') cp;
+    IF v_status <> 'FAILED' THEN
+        RAISE EXCEPTION '[FAIL][25] failed payment into ENDED expected FAILED, got % — the terminal guard must NOT fire on a failed payment', v_status;
+    END IF;
+    SELECT t.status INTO v_status FROM public.ticket t WHERE t.attributes->>'tx_ref' = current_setting('s032.tFail');
+    IF v_status <> 'FAILED' THEN
+        RAISE EXCEPTION '[FAIL][25] ticket row status=% (expect FAILED)', v_status;
+    END IF;
+    -- failed branch releases the slot as always
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt WHERE gt.id = '55555555-0032-0000-0000-000000000005';
+    IF v_sold <> 0 THEN
+        RAISE EXCEPTION '[FAIL][25] failed branch did not release: tickets_sold=%', v_sold;
+    END IF;
+    SELECT count(*) INTO v_rq FROM public.domain_events de
+     WHERE de.aggregate_id = (SELECT id FROM public.ticket WHERE attributes->>'tx_ref' = current_setting('s032.tFail'))
+       AND de.event_type = 'PaidTicketRefundQueued';
+    IF v_rq <> 0 THEN
+        RAISE EXCEPTION '[FAIL][25] a FAILED payment into a dead gathering queued a refund (% events) — no refund is owed on a failed payment', v_rq;
+    END IF;
+    RAISE NOTICE '[PASS][25] correctness pin: FAILED payment into ENDED → FAILED + slot released, NO refund queued (guard fires on successful only)';
 END $$;
 
 ROLLBACK;
