@@ -164,13 +164,21 @@ s2 "BEGIN;"; s2_async "$(recovery_line)"
 # The stripped recovery no longer blocks at the DECISION point — it reads the
 # stale tickets_sold=0, decides "room", and only its slot UPDATE queues on the
 # row lock. Once the winner commits, it mis-issues.
-s1_commit
-if poll_out 2 'RES='; then
-  s2 "SELECT 'SOLD='||tickets_sold::text FROM public.gathering_tier WHERE id='$TIER';"
-  if sx_out 2 | grep -q 'RES=ISSUED' && sx_out 2 | grep -q 'SOLD=2'; then
-    pass "[12d] TEETH: without the tier FOR UPDATE the same race mis-resurrects — recovery returned ISSUED on a stale read and tickets_sold hit 2 past capacity 1. The lock is load-bearing."
-  else fail "[12d] teeth inconclusive: $(sx_out 2 | grep -E 'RES=|SOLD=' | tail -2 | tr '\n' ' ')"; RC=1; fi
-else fail "[12d] stripped recovery never completed"; RC=1; fi
+# DETERMINISM (harness law — no timing luck): wait until s2 has actually
+# QUEUED on the winner's row lock BEFORE committing. Without this barrier a
+# fast s1_commit lands before s2's stale decision read, s2 then reads the
+# committed sold=1 and correctly REFUND_QUEUEs — the teeth case degenerates
+# into [12b] and fails "inconclusive" (the 2026-07-13 CI flake, run
+# 29250859449). By the time s2 blocks, its stale read has already happened.
+if wait_blocked_by 2 1; then
+  s1_commit
+  if poll_out 2 'RES='; then
+    s2 "SELECT 'SOLD='||tickets_sold::text FROM public.gathering_tier WHERE id='$TIER';"
+    if sx_out 2 | grep -q 'RES=ISSUED' && sx_out 2 | grep -q 'SOLD=2'; then
+      pass "[12d] TEETH: without the tier FOR UPDATE the same race mis-resurrects — recovery returned ISSUED on a stale read and tickets_sold hit 2 past capacity 1. The lock is load-bearing."
+    else fail "[12d] teeth inconclusive: $(sx_out 2 | grep -E 'RES=|SOLD=' | tail -2 | tr '\n' ' ')"; RC=1; fi
+  else fail "[12d] stripped recovery never completed"; RC=1; fi
+else fail "[12d] stripped recovery never queued on the winner's row lock"; RC=1; s1_rollback; fi
 s2_rollback
 reset_slot
 
