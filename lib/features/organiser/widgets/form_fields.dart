@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/zuka_colors.dart';
 import '../../../core/theme/zuka_spacing.dart';
@@ -51,6 +52,7 @@ class ZukaTextField extends StatelessWidget {
     this.enabled = true,
     this.maxLength,
     this.keyboardType,
+    this.inputFormatters,
     this.suffix,
     this.onChanged,
   });
@@ -63,6 +65,7 @@ class ZukaTextField extends StatelessWidget {
   final bool enabled;
   final int? maxLength;
   final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
   final Widget? suffix;
   final ValueChanged<String>? onChanged;
 
@@ -84,6 +87,7 @@ class ZukaTextField extends StatelessWidget {
           obscureText: obscure,
           maxLength: maxLength,
           keyboardType: keyboardType,
+          inputFormatters: inputFormatters,
           onChanged: onChanged,
           style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
           decoration: InputDecoration(

@@ -49,6 +49,13 @@ void main() {
       url: Env.supabaseUrl,
       // ignore: deprecated_member_use
       anonKey: Env.supabaseAnonKey,
+      // This test runs in ~15s, well under any token lifetime. Disable GoTrue's
+      // background auto-refresh timer so it can't fire a "Refresh Token Not
+      // Found" AFTER the test body completes and get reported as a failure —
+      // that async teardown throw is not a proof failure, but Flutter's test
+      // zone treats any escaped exception as one.
+      authOptions:
+          const FlutterAuthClientOptions(autoRefreshToken: false),
     );
     final supabase = Supabase.instance.client;
     final container = ProviderContainer();
@@ -64,7 +71,21 @@ void main() {
       // AuthFailure on bad creds; it returns null only for an authed account with
       // no linked Person — which the dev seed guarantees against, so assert it.
       final auth = AuthRepository(supabase);
-      final personId = await auth.signIn(_devEmail, _devPassword);
+      // On this WSL2 box a cold GoTrue can be slow after the ~40s debug build,
+      // so the FIRST sign-in may hit a network timeout that is environmental,
+      // not a proof failure. Retry the sign-in (only) a few times on a network
+      // failure — sign-in is safe to retry — before giving up. This does NOT
+      // touch the measured create→discoverable window below.
+      String? personId;
+      for (var attempt = 1; attempt <= 4; attempt++) {
+        try {
+          personId = await auth.signIn(_devEmail, _devPassword);
+          break;
+        } on AuthFailure catch (e) {
+          if (!e.isNetwork || attempt == 4) rethrow;
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
       expect(personId, isNotNull,
           reason: 'dev organiser must be seeded + linked to a Person');
 
@@ -72,7 +93,11 @@ void main() {
       final venues = await repo.fetchVenues();
       final now = DateTime.now();
 
-      // The loop, timed: create → publish → go_live → discoverable.
+      // The loop, timed. F006 puts the auto-tier (ruling (A) Skip default) on
+      // this critical path — measure it, don't assume it. First measure create
+      // WITHOUT the tier (the pre-F006 baseline), then the tier, then the rest,
+      // so we can print both numbers (DoD: real create_to_discoverable_ms before
+      // and after the auto-tier).
       final sw = Stopwatch()..start();
       final gatheringId = await repo.createGathering(
         organiserPersonId: personId!,
@@ -83,6 +108,17 @@ void main() {
         gatheringType: 'music',
         gatheringMedium: 'physical',
       );
+      final createOnlyMs = sw.elapsedMilliseconds; // pre-tier baseline
+
+      // Skip's default free tier (ruling (A)): General entry, price 0, unlimited.
+      final autoTierId = await repo.createTier(
+        gatheringId: gatheringId,
+        tierName: 'General entry',
+        priceUgx: 0,
+        capacity: null,
+      );
+      final afterTierMs = sw.elapsedMilliseconds;
+
       await repo.publishGathering(gatheringId);
       await repo.goLive(gatheringId);
 
@@ -97,14 +133,61 @@ void main() {
           const Duration(seconds: 45));
       sw.stop();
       final feed = (feedRaw as List).cast<Map<String, dynamic>>();
+
+      // ── F006 live-DB proofs (ruling (A)): the auto-tier is a REAL, claimable,
+      //    free/unlimited tier — verified against the DB, not the client's
+      //    optimistic state. Exactly one tier, price 0, capacity NULL, one
+      //    GatheringTierCreated event, and claim_free_ticket actually succeeds. ──
+      final tierRows = (await supabase
+              .from('gathering_tier')
+              .select('id,price_ugx,capacity,tier_name')
+              .eq('gathering_id', gatheringId) as List)
+          .cast<Map<String, dynamic>>();
+
+      final eventRows = (await supabase
+              .from('domain_events')
+              .select('event_type')
+              .eq('aggregate_id', autoTierId)
+              .eq('event_type', 'GatheringTierCreated') as List)
+          .cast<Map<String, dynamic>>();
+
+      // The organiser self-claims (permitted — no organiser≠claimer guard):
+      // proves the gathering is genuinely ticket-claimable end to end.
+      final claim = await supabase.rpc('claim_free_ticket', params: {
+        'p_gathering_id': gatheringId,
+        'p_tier_id': autoTierId,
+      });
+
       return (
         gatheringId: gatheringId,
         feed: feed,
-        elapsedMs: sw.elapsedMilliseconds
+        elapsedMs: sw.elapsedMilliseconds,
+        createOnlyMs: createOnlyMs,
+        afterTierMs: afterTierMs,
+        tierRows: tierRows,
+        eventRows: eventRows,
+        claim: claim,
       );
     });
 
     final gatheringId = result!.gatheringId;
+
+    // F006 · exactly one free unlimited tier, one event.
+    expect(result.tierRows, hasLength(1),
+        reason: 'the auto-tier must be the only tier on this gathering');
+    expect(result.tierRows.single['price_ugx'], 0,
+        reason: 'ruling (A): the default tier is free');
+    expect(result.tierRows.single['capacity'], isNull,
+        reason: 'ruling (A): the default tier is unlimited');
+    expect(result.eventRows, hasLength(1),
+        reason: 'exactly one GatheringTierCreated event (ADR-015)');
+    // claim_free_ticket returns a row {ticket_id, ticket_ref} — a truthy result.
+    expect(result.claim, isNotNull,
+        reason: 'the gathering must be genuinely claimable');
+    // ignore: avoid_print
+    print('F006-PROOF create_only_ms=${result.createOnlyMs} '
+        'after_tier_ms=${result.afterTierMs} '
+        '(auto-tier cost ≈ ${result.afterTierMs - result.createOnlyMs}ms)');
 
     // The just-created gathering must be discoverable and LIVE.
     final mine =

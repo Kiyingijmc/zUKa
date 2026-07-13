@@ -91,6 +91,39 @@ class OrganiserRepository {
     await _rpc.call('go_live', params: {'p_gathering_id': gatheringId});
   }
 
+  /// `create_tier(gid, name, price_ugx, capacity)` → the new `gathering_tier`'s
+  /// id (F006). Server-side: SECURITY DEFINER, auth-bound + ownership-guarded,
+  /// 8-tier-capped (Vol 14 Ch2), emits `GatheringTierCreated` (ADR-015). It
+  /// accepts DRAFT/PUBLISHED/ACTIVE/LIVE — so a tier can legally be added even
+  /// AFTER go-live (the R1 post-live retry path).
+  ///
+  /// **NOT idempotent** — unlike `register_person`, `create_tier` has no
+  /// conflict key. A dropped response + a re-tap would create a DUPLICATE tier.
+  /// The caller (GoLiveController) MUST enforce commit-once: a row that has
+  /// returned an id is never resubmitted, and there is no blanket retry
+  /// (ADR-021 — the `40001` retry-once is specific to the idempotent
+  /// `register_person`, it does not generalise here).
+  ///
+  /// [priceUgx] is BIGINT integer UGX (SOUL.md) — the caller parses to `int`
+  /// with `parseIntField`; no `double` ever touches this path. [capacity] null
+  /// = unlimited. This sets a LISTED price only: no funds move, no payment rail
+  /// is touched (ticket money settles via Flutterwave; ZUKA is not an
+  /// aggregator — NPS Act 2020).
+  Future<String> createTier({
+    required String gatheringId,
+    required String tierName,
+    required int priceUgx,
+    required int? capacity,
+  }) async {
+    final id = await _rpc.call('create_tier', params: {
+      'p_gathering_id': gatheringId,
+      'p_tier_name': tierName.trim(),
+      'p_price_ugx': priceUgx,
+      'p_capacity': capacity,
+    });
+    return id as String;
+  }
+
   /// VenuePicker source (§5B). Reads the anon/auth-readable `venue` table
   /// (`venue_select_active` RLS: is_active=true). A table read, not an RPC, so
   /// it does not use [ZukaRpcClient]; bounded with the same 10s ceiling so a

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
+import '../../core/widgets/price_text.dart';
 import '../discovery/discovery_providers.dart';
 import 'models.dart';
 import 'organiser_providers.dart';
@@ -14,6 +15,7 @@ import 'sign_in_screen.dart';
 import 'widgets/form_banner.dart';
 import 'widgets/form_fields.dart';
 import 'widgets/live_confirmation.dart';
+import 'widgets/tier_editor.dart';
 import 'widgets/venue_picker.dart';
 import 'widgets/zuka_button.dart';
 
@@ -101,53 +103,89 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(goLiveControllerProvider);
+    final submitting = state.phase == GoLivePhase.submitting;
 
-    // LIVE — the coral moment, then auto route-back. Schedule exactly once.
-    if (state.phase == GoLivePhase.live) {
-      if (!_liveHandled) {
-        _liveHandled = true;
-        _liveTimer = Timer(const Duration(milliseconds: 1600), _closeLoop);
-      }
-      return LiveConfirmation(title: state.title, onSeeItLive: _closeLoop);
+    // ── Render precedence (R4: the tier step outranks the LIVE view, so a
+    //    post-live "add a tier" reopen — tierStepDone=false, phase still live —
+    //    lands back in the editor rather than the confirmation). ──
+
+    // 1 · No gathering yet → §5B create form.
+    if (state.gatheringId == null) {
+      return _scaffold(
+        title: 'What are you putting on?',
+        child: _CreateForm(
+          draft: _draft,
+          titleController: _title,
+          errors: _errors,
+          submitting: submitting,
+          banner: state.bannerError,
+          bannerOffline: state.isOfflineError,
+          onChanged: () => setState(() {}),
+          onSubmit: _submitCreate,
+        ),
+      );
     }
 
-    final submitting = state.phase == GoLivePhase.submitting;
-    final onCreateForm = state.gatheringId == null;
+    // 2 · Tier step (F006) — after create, before publish/go-live, AND the R1
+    //     post-live recovery path. Precedes the LIVE view on purpose.
+    if (!state.tierStepDone) {
+      return _scaffold(title: 'Tickets', child: const TierEditor());
+    }
 
-    return Scaffold(
-      backgroundColor: ZukaColors.midnight,
-      appBar: AppBar(
-        backgroundColor: ZukaColors.midnight,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: ZukaColors.ink4),
-        title: Text(
-          onCreateForm ? 'What are you putting on?' : 'Ready',
-          style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
+    // 3 · LIVE. Happy path (a tier is committed) → the coral moment + auto
+    //     route-back, scheduled exactly once. If it went live with NO committed
+    //     tier, DON'T celebrate or auto-route: tell the truth and keep the
+    //     add-tier path open (R1).
+    if (state.phase == GoLivePhase.live) {
+      if (state.hasCommittedTier) {
+        if (!_liveHandled) {
+          _liveHandled = true;
+          _liveTimer = Timer(const Duration(milliseconds: 1600), _closeLoop);
+        }
+        return LiveConfirmation(title: state.title, onSeeItLive: _closeLoop);
+      }
+      return _scaffold(
+        title: 'Live',
+        child: _LiveButUnticketable(
+          title: state.title,
+          onAddTier: () =>
+              ref.read(goLiveControllerProvider.notifier).reopenTierStep(),
+          onSeeItLive: _closeLoop,
         ),
-      ),
-      body: SafeArea(
-        child: onCreateForm
-            ? _CreateForm(
-                draft: _draft,
-                titleController: _title,
-                errors: _errors,
-                submitting: submitting,
-                banner: state.bannerError,
-                bannerOffline: state.isOfflineError,
-                onChanged: () => setState(() {}),
-                onSubmit: _submitCreate,
-              )
-            : _ReadyView(
-                draft: _draft,
-                title: state.title,
-                phase: state.phase,
-                submitting: submitting,
-                banner: state.bannerError,
-                bannerOffline: state.isOfflineError,
-              ),
+      );
+    }
+
+    // 4 · §5C Ready — DRAFT/PUBLISHED, offer Go Live / Publish only.
+    return _scaffold(
+      title: 'Ready',
+      child: _ReadyView(
+        draft: _draft,
+        title: state.title,
+        phase: state.phase,
+        tiers: state.tiers,
+        hasCommittedTier: state.hasCommittedTier,
+        submitting: submitting,
+        banner: state.bannerError,
+        bannerOffline: state.isOfflineError,
+        onAddTier: () =>
+            ref.read(goLiveControllerProvider.notifier).reopenTierStep(),
       ),
     );
   }
+
+  Scaffold _scaffold({required String title, required Widget child}) => Scaffold(
+        backgroundColor: ZukaColors.midnight,
+        appBar: AppBar(
+          backgroundColor: ZukaColors.midnight,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: ZukaColors.ink4),
+          title: Text(
+            title,
+            style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
+          ),
+        ),
+        body: SafeArea(child: child),
+      );
 }
 
 /// §5B — the create form. One vertical stack in `create_gathering` param order.
@@ -271,28 +309,38 @@ class _CreateForm extends ConsumerWidget {
 }
 
 /// §5C — the just-created DRAFT (or a published-not-live gathering). Neutral
-/// summary (NO coral — not live yet) + the Go-Live actions.
+/// summary (NO coral — not live yet) + the committed-tier list + the Go-Live
+/// actions. When no tier is committed it tells the truth (R1) and keeps an
+/// add-tier path — but does NOT block go-live (never gate the 60s proof on a
+/// flaky RPC).
 class _ReadyView extends ConsumerWidget {
   const _ReadyView({
     required this.draft,
     required this.title,
     required this.phase,
+    required this.tiers,
+    required this.hasCommittedTier,
     required this.submitting,
     required this.banner,
     required this.bannerOffline,
+    required this.onAddTier,
   });
 
   final GatheringDraft draft;
   final String? title;
   final GoLivePhase phase;
+  final List<TierEntry> tiers;
+  final bool hasCommittedTier;
   final bool submitting;
   final String? banner;
   final bool bannerOffline;
+  final VoidCallback onAddTier;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final published = phase == GoLivePhase.publishedNotLive;
     final controller = ref.read(goLiveControllerProvider.notifier);
+    final committed = tiers.where((t) => t.isCommitted).toList();
 
     return Column(
       children: [
@@ -316,6 +364,11 @@ class _ReadyView extends ConsumerWidget {
               _summaryRow('Ends', _fmt(draft.endsAt)),
               _summaryRow('Type', draft.type?.label ?? '—'),
               _summaryRow('Medium', draft.medium.label),
+              const SizedBox(height: ZukaSpacing.md),
+              _TicketSummary(
+                committed: committed,
+                onAddTier: submitting ? null : onAddTier,
+              ),
               const SizedBox(height: ZukaSpacing.md),
               Text(
                 published
@@ -380,6 +433,154 @@ class _ReadyView extends ConsumerWidget {
     final m = l.minute.toString().padLeft(2, '0');
     final ap = l.hour < 12 ? 'am' : 'pm';
     return '${months[l.month - 1]} ${l.day}, $h:$m$ap';
+  }
+}
+
+/// The ticket-tier summary on §5C. Lists the committed tiers, or — when none is
+/// committed — states the truth plainly (R1: this gathering can't sell/give a
+/// ticket) and offers an add-tier path. It never blocks Go Live.
+class _TicketSummary extends StatelessWidget {
+  const _TicketSummary({required this.committed, required this.onAddTier});
+
+  final List<TierEntry> committed;
+  final VoidCallback? onAddTier;
+
+  @override
+  Widget build(BuildContext context) {
+    if (committed.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(ZukaSpacing.md),
+        decoration: BoxDecoration(
+          color: ZukaColors.ink1,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: ZukaColors.warning),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.warning_amber_rounded,
+                    color: ZukaColors.warning, size: 18),
+                const SizedBox(width: ZukaSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'No ticket tier yet — nobody can claim a ticket.',
+                    style: ZukaTypography.body
+                        .copyWith(color: ZukaColors.ink5),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: ZukaSpacing.sm),
+            TextButton.icon(
+              onPressed: onAddTier,
+              icon: const Icon(Icons.add, color: ZukaColors.emberGold),
+              label: Text('Add a ticket tier',
+                  style: ZukaTypography.body
+                      .copyWith(color: ZukaColors.emberGold)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tickets',
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink3)),
+        const SizedBox(height: ZukaSpacing.xs),
+        for (final t in committed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: ZukaSpacing.xs),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(t.name.trim(),
+                      style: ZukaTypography.body
+                          .copyWith(color: ZukaColors.ink5)),
+                ),
+                PriceText(t.priceUgx ?? 0),
+              ],
+            ),
+          ),
+        if (onAddTier != null)
+          TextButton.icon(
+            onPressed: onAddTier,
+            icon: const Icon(Icons.add,
+                color: ZukaColors.emberGold, size: 18),
+            label: Text('Add another tier',
+                style: ZukaTypography.caption
+                    .copyWith(color: ZukaColors.emberGold)),
+          ),
+      ],
+    );
+  }
+}
+
+/// R1 truth state: the gathering went LIVE with NO committed tier. It is live
+/// (a real state — but NOT the celebratory coral moment) and un-ticketable. We
+/// say so and keep the add-tier path (`create_tier` legally accepts LIVE), and
+/// let the organiser proceed to the feed if they choose. No auto-route.
+class _LiveButUnticketable extends StatelessWidget {
+  const _LiveButUnticketable({
+    required this.title,
+    required this.onAddTier,
+    required this.onSeeItLive,
+  });
+
+  final String? title;
+  final VoidCallback onAddTier;
+  final VoidCallback onSeeItLive;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(ZukaSpacing.lg),
+            children: [
+              _StatusChip('LIVE'),
+              const SizedBox(height: ZukaSpacing.md),
+              Text(title ?? '',
+                  style: ZukaTypography.h2.copyWith(color: ZukaColors.ink5)),
+              const SizedBox(height: ZukaSpacing.md),
+              Container(
+                padding: const EdgeInsets.all(ZukaSpacing.md),
+                decoration: BoxDecoration(
+                  color: ZukaColors.ink1,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: ZukaColors.warning),
+                ),
+                child: Text(
+                  'It’s live and on the feed — but it has no ticket tier, so '
+                  'nobody can claim a ticket yet. Add one now and people can '
+                  'start claiming.',
+                  style:
+                      ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(ZukaSpacing.lg),
+          child: Column(
+            children: [
+              ZukaButton(label: 'Add a ticket tier', onPressed: onAddTier),
+              const SizedBox(height: ZukaSpacing.sm),
+              ZukaButton(
+                label: 'See it live anyway',
+                secondary: true,
+                onPressed: onSeeItLive,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 

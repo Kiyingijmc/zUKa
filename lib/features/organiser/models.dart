@@ -105,6 +105,219 @@ class GatheringDraft {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// TICKET TIERS (F006) — the organiser side of Vol 14 Ch2 (≤8 tiers per
+// gathering: name · price · capacity). The attendee side (TierRow/PriceText)
+// already exists in the living doc; this is what fills it.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Vol 14 Ch2's eight-tier ceiling, mirrored client-side. The server raises
+/// `check_violation` at 8 (`create_tier`); the client never lets you get there.
+/// `gathering_detail` also returns only the 8 cheapest tiers — since the cap IS
+/// 8, nothing an organiser creates here can be silently invisible.
+const kMaxTiersPerGathering = 8;
+
+/// **These seven names are magic, not labels.** `claim_free_ticket` (and the
+/// paid path's `_issue_pending_ticket`) derive the ticket's class from the tier
+/// name: `ticket_type := lower(tier_name)`, kept when it lands in this set,
+/// otherwise coerced to `standard`. So a tier literally named "Comp" or "Staff"
+/// mints comp/staff tickets. This is the S007/S008 `ticket_type`-FK gap, left
+/// deliberately open — the client does not fight it, it just must not be
+/// surprised by it. `General entry` → `standard`, which is why the default free
+/// tier is safe.
+const kMagicTierNames = <String>{
+  'standard', 'group', 'table', 'vip', 'streaming', 'comp', 'staff',
+};
+
+/// The default tier a skipped tier-step creates (founder ruling (A)): free,
+/// unlimited. Named so it does NOT collide with [kMagicTierNames] — it derives
+/// `ticket_type = 'standard'`, the intended class.
+const kDefaultTierName = 'General entry';
+
+/// Same ceiling as the title field (§5B) — `gathering_tier.tier_name` is
+/// `TEXT NOT NULL` with NO length cap and NO non-empty check in the schema, and
+/// `create_tier` never validates it. There is no edit RPC, so a blank or absurd
+/// name would be permanent on the attendee's Detail screen. The client is the
+/// only line of defence here, not a backstop.
+const kMaxTierNameLength = 120;
+
+/// **THE integer parser for every number on the money path** — price AND
+/// capacity. Returns null for anything that is not a clean non-negative integer.
+///
+/// Deliberately NOT `double`/`num` anywhere: `price_ugx` is BIGINT integer UGX
+/// (SOUL.md), and a `double` that round-trips 5,000 today silently mangles a
+/// bigger price later. Capacity is the same class of bug, so it shares this
+/// parser rather than getting its own.
+///
+/// Rejects: empty · negatives · decimals · thousands separators · exponents ·
+/// whitespace-inside · leading zeros · anything that overflows int64. The
+/// `toString()` round-trip is what makes the last two impossible AND is what
+/// makes a float regression detectable: a `double` cannot represent 2^53+1, so
+/// swapping this for `double.parse(...).toInt()` changes the value and the
+/// committed test goes red.
+int? parseIntField(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  if (!RegExp(r'^\d+$').hasMatch(s)) return null; // no - . , space e +
+  final v = int.tryParse(s); // int, never double, never num
+  if (v == null) return null; // int64 overflow
+  if (v.toString() != s) return null; // leading zeros / any lossy round-trip
+  return v;
+}
+
+/// Where a tier row is in its (non-idempotent) lifecycle. `create_tier` has NO
+/// idempotency key — unlike `register_person` — so a dropped response plus a
+/// re-tap would create a DUPLICATE tier. [committed] is therefore terminal: a
+/// row that has a `tier_id` is never resubmitted, by anything.
+enum TierStatus {
+  /// Being typed. Not yet sent.
+  editing,
+
+  /// `create_tier` is in flight for this row. A second submit is a no-op.
+  committing,
+
+  /// `create_tier` returned a `tier_id`. **Never resubmitted.**
+  committed,
+
+  /// `create_tier` rejected it (or the network ate it — see
+  /// [TierEntry.errorIsNetwork]). The typed values survive.
+  failed,
+}
+
+/// One tier row in the organiser's editor. Immutable — the controller replaces
+/// it wholesale, so the commit-once guard can never be defeated by a mutation.
+@immutable
+class TierEntry {
+  const TierEntry({
+    required this.key,
+    this.name = '',
+    this.priceText = '',
+    this.capacityText = '',
+    this.status = TierStatus.editing,
+    this.tierId,
+    this.error,
+    this.errorIsNetwork = false,
+    this.nameError,
+    this.priceError,
+    this.capacityError,
+  });
+
+  /// The default free tier a skipped step creates (ruling (A)). It is an
+  /// ordinary [TierEntry] on purpose: Skip runs through the SAME commit-once
+  /// submit path as a hand-typed tier, so a re-tapped Skip cannot produce two
+  /// "General entry" rows — there is one guard, not two.
+  const TierEntry.defaultFree({required this.key})
+      : name = kDefaultTierName,
+        priceText = '0',
+        capacityText = '', // blank = NULL = unlimited
+        status = TierStatus.editing,
+        tierId = null,
+        error = null,
+        errorIsNetwork = false,
+        nameError = null,
+        priceError = null,
+        capacityError = null;
+
+  /// Stable local identity (NOT the server's `tier_id`, which only exists once
+  /// committed). Rows are addressed by this so an await can't land on a shifted
+  /// index.
+  final int key;
+
+  final String name;
+  final String priceText;
+  final String capacityText;
+
+  final TierStatus status;
+
+  /// The server's `gathering_tier.id`. Non-null ⟺ [TierStatus.committed].
+  final String? tierId;
+
+  /// A mapped, user-safe row-level failure (RPC or network), or null.
+  final String? error;
+
+  /// True when [error] is a network failure — the write MAY have committed and
+  /// we cannot know (no idempotency key). Same submit-ambiguity posture as
+  /// `create_gathering` (§8): honest copy, no auto-retry, human-gated.
+  final bool errorIsNetwork;
+
+  final String? nameError;
+  final String? priceError;
+  final String? capacityError;
+
+  bool get isCommitted => status == TierStatus.committed;
+  bool get isBusy => status == TierStatus.committing;
+
+  /// The parsed price, or null if the typed text isn't a clean integer.
+  int? get priceUgx => parseIntField(priceText);
+
+  /// The parsed capacity: blank is LEGAL and means NULL = unlimited. A non-blank
+  /// value must still parse cleanly.
+  int? get capacity =>
+      capacityText.trim().isEmpty ? null : parseIntField(capacityText);
+
+  bool get hasFieldErrors =>
+      nameError != null || priceError != null || capacityError != null;
+
+  /// Client validation, run BEFORE the RPC fires. `create_tier` checks the sign
+  /// of price/capacity but NEVER the name, and the table permits `capacity = 0`
+  /// — a tier sold out from birth (ZK410 on the first claim). With no edit RPC
+  /// in existence, a bad row here is permanent. So this is the first line of
+  /// defence, not a backstop.
+  TierEntry validated() {
+    final n = name.trim();
+    final cap = capacityText.trim();
+    return copyWith(
+      nameError: n.isEmpty
+          ? 'Name this ticket.'
+          : (n.length > kMaxTierNameLength
+              ? 'Keep the name under $kMaxTierNameLength characters.'
+              : null),
+      priceError: priceText.trim().isEmpty
+          ? 'Set a price. Enter 0 for free.'
+          : (parseIntField(priceText) == null
+              ? 'Whole shillings only — no decimals, commas or minus.'
+              : null),
+      capacityError: cap.isEmpty
+          ? null // blank = unlimited. Legal.
+          : (parseIntField(cap) == null
+              ? 'Whole number of tickets, or leave blank for unlimited.'
+              : (parseIntField(cap) == 0
+                  ? 'A capacity of 0 sells nothing. Leave blank for unlimited.'
+                  : null)),
+      clearRowError: true,
+    );
+  }
+
+  TierEntry copyWith({
+    String? name,
+    String? priceText,
+    String? capacityText,
+    TierStatus? status,
+    String? tierId,
+    String? error,
+    bool? errorIsNetwork,
+    String? nameError,
+    String? priceError,
+    String? capacityError,
+    bool clearRowError = false,
+    bool clearFieldErrors = false,
+  }) {
+    return TierEntry(
+      key: key,
+      name: name ?? this.name,
+      priceText: priceText ?? this.priceText,
+      capacityText: capacityText ?? this.capacityText,
+      status: status ?? this.status,
+      tierId: tierId ?? this.tierId,
+      error: clearRowError ? null : (error ?? this.error),
+      errorIsNetwork: clearRowError ? false : (errorIsNetwork ?? this.errorIsNetwork),
+      nameError: clearFieldErrors ? null : nameError,
+      priceError: clearFieldErrors ? null : priceError,
+      capacityError: clearFieldErrors ? null : capacityError,
+    );
+  }
+}
+
 /// The phase the Go-Live flow is in (drives which sub-screen §5B/§5C/confirm
 /// renders). A single screen switches on this rather than three routes.
 enum GoLivePhase {
@@ -134,6 +347,8 @@ class GoLiveState {
     this.title,
     this.bannerError,
     this.isOfflineError = false,
+    this.tiers = const [],
+    this.tierStepDone = false,
   });
 
   final GoLivePhase phase;
@@ -151,6 +366,25 @@ class GoLiveState {
   /// stays enabled) vs a hard RPC rejection.
   final bool isOfflineError;
 
+  /// The organiser's tier rows (F006). Lives on the state, not in widget state,
+  /// because the commit-once guard is an RPC-layer invariant that must be
+  /// testable without pumping a widget. **A default (`const []`), NOT a
+  /// `copyWith` survivor** — `createGathering` rebuilds `GoLiveState` wholesale
+  /// (see the controller), so a fresh create always starts with no tiers.
+  final List<TierEntry> tiers;
+
+  /// True once the organiser has left the tier step for the §5C Ready summary
+  /// (via "Done" or "Skip"). Also a constructor default so a fresh create
+  /// re-opens the tier step.
+  final bool tierStepDone;
+
+  /// At least one tier row has a `tier_id`. This is the honest "is this
+  /// gathering actually ticketable" signal the R1 Ready-pane truth-state keys
+  /// off — never client-optimistic, only set when the server returned an id.
+  bool get hasCommittedTier => tiers.any((t) => t.isCommitted);
+
+  int get committedTierCount => tiers.where((t) => t.isCommitted).length;
+
   GoLiveState copyWith({
     GoLivePhase? phase,
     String? gatheringId,
@@ -158,6 +392,8 @@ class GoLiveState {
     String? bannerError,
     bool clearBanner = false,
     bool? isOfflineError,
+    List<TierEntry>? tiers,
+    bool? tierStepDone,
   }) {
     return GoLiveState(
       phase: phase ?? this.phase,
@@ -165,6 +401,8 @@ class GoLiveState {
       title: title ?? this.title,
       bannerError: clearBanner ? null : (bannerError ?? this.bannerError),
       isOfflineError: isOfflineError ?? this.isOfflineError,
+      tiers: tiers ?? this.tiers,
+      tierStepDone: tierStepDone ?? this.tierStepDone,
     );
   }
 }

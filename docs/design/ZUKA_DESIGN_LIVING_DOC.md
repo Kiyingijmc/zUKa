@@ -19,6 +19,7 @@ The Status Index below shows what's designed and what's pending.
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
+| Ticket Tiers — Organiser editor (Tickets step) | BUILT (F006) | 2026-07-13 | §5E |
 | Gathering Detail (the 3-tap launchpad) | REVIEWED (RFDES01/02) | 2026-07-11 (free-claim arming) | §6 |
 | Purchase & Pay (MoMo via hosted checkout) | REVIEWED (RFDES01/02) | 2026-07-11 (F1 amendment + §7.2b free claim) | §7 |
 | My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
@@ -733,6 +734,195 @@ no avatar, no password reset, no OAuth.*
   (local immediate provision vs hosted confirm-then-provision, both via the same
   idempotent RPC). Resolves the §5 Person-id-resolution + Person-provisioning open
   questions below. No coral on §5D — coral stays reserved for `go_live`.
+- *2026-07-13 (F006):* Added **§5E Ticket tiers (organiser editor)** — the
+  create-side surface that fills the attendee-side TierRow/PriceText already
+  specced in §6. A "Tickets" pane inside the Go-Live flow at `GoLivePhase.ready`
+  (after `create_gathering`, before publish/go-live). Encodes founder ruling (A)
+  (honest Skip = one `General entry` free tier), the PriceText Free law, the R1
+  live-but-unticketable truth state, and the seven-magic-tier-name hazard. No
+  coral on §5E — the tier step is pre-live; coral still belongs to `go_live` alone.
+
+**§5E — TICKET TIERS (organiser editor · F006)**
+
+*The organiser side of Vol 14 Ch2 (≤ 8 tiers per Gathering: name · price ·
+capacity). §6 designed how a person BUYS/CLAIMS a tier (TierRow, PriceText, the
+Free pill); this designs how an organiser CREATES one. Scope stays hard-gated:
+create-only — there is no edit or delete RPC this session, so a committed tier is
+permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).*
+
+- **PURPOSE.** Between "it exists" and "it's live", let the organiser say what
+  people can buy or claim — one to eight tiers — or take the honest one-tap
+  default (free entry). Never a gate: an organiser who skips or fails still goes
+  live; the flow just tells the truth about what that means.
+
+- **ENTRY / EXIT.** A pane in the existing single-screen Go-Live flow (no new
+  route — ADR-028). Reached when `gatheringId != null && !tierStepDone`, i.e.
+  immediately after §5B's `create_gathering` returns the DRAFT, BEFORE §5C Ready.
+  Exits forward to §5C Ready via **[Done — continue]** or **[Skip …]**. It is
+  ALSO re-enterable after go-live (`reopenTierStep`) from the R1 truth state and
+  the §5C add-tier affordance — `create_tier` legally accepts a LIVE gathering.
+
+- **FLOW (tap budget).**
+  ```
+  create_gathering returns DRAFT  →  Tickets pane (§5E)
+    add a tier:   [Add a ticket tier] → type name · price · capacity
+                  → [Add this tier] ①   (create_tier → committed, locked card)
+                  → repeat up to 8, or
+    footer:       [Done — continue] → §5C Ready
+    honest skip:  [Skip — free entry, anyone can claim a ticket] ①
+                  → creates ONE "General entry" free tier → §5C Ready
+  ```
+  A committed tier costs 1 tap ([Add this tier]); Skip is 1 tap. The whole step
+  is optional to interact with — the tap budget for Go Live (§5 §3) is unchanged.
+
+- **STRUCTURE (top→bottom).** Header *"Ticket tiers"* + one caption line
+  (*"Set what people can buy or claim. Enter 0 for a free tier. Up to 8 tiers."*)
+  → committed tiers as locked cards (top) → editable rows below → an
+  **[Add a ticket tier]** / **[Add another tier]** text button (hidden at the
+  8-tier cap) → sticky footer: primary **[Done — continue]** and, only while
+  nothing is committed, secondary **[Skip — free entry, anyone can claim a
+  ticket]**.
+
+- **COMPONENTS** (organiser-local; reuse the shared **PriceText**,
+  **ZukaTextField**, **ZukaButton**, **FormBanner** — do not redefine).
+  - **TierEditor** — the pane. Owns the row list, the add/cap logic, the footer,
+    and a transient hint banner (*"Add or remove the tier you're still editing
+    first."*) when Done is refused with a dirty draft row.
+  - **EditableTierRow** — one uncommitted tier: **Ticket name** (ZukaTextField,
+    ≤ 120 chars) · **Price (UGX)** (number keyboard, digits-only IME, `0` = free)
+    · **Capacity** (number keyboard, digits-only, blank = unlimited) · a row
+    FormBanner for row-level RPC/offline failure · **[Add this tier]** primary
+    (becomes **[Try again]** after a failure) + **[Remove]** text button. Failed
+    rows wear an `error`-red border.
+  - **CommittedTierCard** — a locked, non-editable tier: check glyph · name ·
+    capacity in words (*"Unlimited"* / *"N tickets"*) · **PriceText**. NO edit,
+    NO delete (no backend RPC exists — the client must not pretend one tier can
+    be un-created).
+  - **TicketSummary** (renders on §5C) — the committed tiers as name + PriceText
+    rows, plus an add-tier link; OR the R1 no-tier warning card (below).
+  - **LiveButUnticketable** (the R1 truth pane) — specced under STATES.
+
+- **FIELD VALIDATION (client-side, BEFORE `create_tier`).** The client is the
+  FIRST line of defence here, not a backstop: `create_tier` never checks the
+  name, permits `capacity = 0`, and there is no edit RPC — so a bad row would be
+  permanent on the attendee's §6 Detail. All numbers go through ONE integer
+  parser (price AND capacity) — money is integer UGX (SOUL.md).
+  | Field | Rule | Error copy |
+  |---|---|---|
+  | Ticket name | required, trimmed non-empty, ≤ 120 | "Name this ticket." / "Keep the name under 120 characters." |
+  | Price (UGX) | required; clean non-negative **integer**; `0` legal (= free) | "Set a price. Enter 0 for free." / "Whole shillings only — no decimals, commas or minus." |
+  | Capacity | blank = unlimited (legal); else clean integer **> 0** | "Whole number of tickets, or leave blank for unlimited." / "A capacity of 0 sells nothing. Leave blank for unlimited." |
+  The parser rejects decimals · thousands separators · negatives · exponents ·
+  leading zeros · int64 overflow. A digits-only IME formatter is a belt; the
+  parser is the authority. Invalid fields block that row's submit and mark the
+  offending field; the RPC does not fire until clean.
+
+- **STATES (every one reachable — §1/§5 rigour).**
+  - **empty** — no rows yet: only the **[Add a ticket tier]** button and the
+    footer (Done + Skip). Never a blank pane.
+  - **editing** — one or more EditableTierRows; values live in flow state (not
+    widget state), so a backgrounded app or a failed submit never loses them.
+  - **committing** — the tapped row's **[Add this tier]** spins and its fields
+    disable; the Add-another and footer buttons disable (`anyBusy`). **Exactly
+    one in-flight tier write at a time.** `create_tier` has NO idempotency key,
+    so [committed] is terminal — a row with a `tier_id` is NEVER resubmitted, by
+    any path (including Skip). This is the whole non-idempotency guard.
+  - **committed** — the row becomes a locked CommittedTierCard. No edit/delete.
+  - **row RPC-error** — a hard `create_tier` rejection maps via
+    `ZukaRpcClient` (never literal PL/pgSQL text); the row goes `failed`, keeps
+    its typed values, shows the mapped line, and offers **[Try again]** (safe —
+    the write did not land).
+  - **row offline / submit-ambiguity** — a network failure MAY have committed
+    (no idempotency key). Same posture as §5's `create_gathering`: honest copy
+    (*"We couldn't confirm that saved — reconnect and check before adding it
+    again."*), NO auto-retry, human-gated. Never a duplicate tier silently.
+  - **dirty-draft-on-Done** — Done with a non-empty uncommitted row is refused
+    with the hint banner; empty draft rows are dropped silently. Zero committed
+    tiers IS allowed to proceed (R1 — do not block go-live).
+  - **at-cap** — at 8 tiers the add button is hidden (Vol 14 Ch2 ceiling,
+    mirrored client-side; the server also raises at 8).
+  - **R1 live-but-unticketable** — the honest failure state (see UX RULES R1).
+
+- **CONTENT / COPY.** Header *"Ticket tiers."* Price hint *"0 = free."* Capacity
+  hint *"blank = ∞."* Primary **Add this tier** → **Try again** on failure.
+  Footer **Done — continue**; Skip reads, in full, **"Skip — free entry, anyone
+  can claim a ticket"** — never a bare "Skip" (ruling (A): the affordance must
+  SAY what it does). Committed capacity in words: *"Unlimited"* / *"120 tickets."*
+  Terminology: this is a semantic creation surface, so copy is **tier** /
+  **ticket** / **claim**, never "user".
+
+- **COLOUR LOGIC.**
+  - Primary **[Add this tier]** and **[Done — continue]** = **`emberGold`** —
+    actions, never live states.
+  - Add-tier text links = gold (an action affordance).
+  - Committed card = neutral `ink` ramp + a `success` check glyph (a settled
+    fact, not a live state).
+  - Failed row border + field errors = `error` red (system, not coral).
+  - R1 warning cards = `warning` amber border.
+  - **NO `liveCoral` anywhere on §5E.** The tier step is entirely pre-live (or a
+    post-live recovery) — coral stays reserved for the `go_live` moment (§5 §10).
+
+- **PriceText law (hard, restated for the builder).** A `0` price renders **"Free"**
+  (neutral pill), NEVER "UGX 0". No strikethroughs, no "was/now", no fake
+  scarcity (Vol 16). The organiser types `0`; every downstream render (the
+  committed card, the §5C summary, the attendee §6 TierRow) is PriceText —
+  defined once, never recomputed client-side.
+
+- **⚠ THE SEVEN MAGIC TIER NAMES (a build hazard the copy must respect).**
+  `claim_free_ticket` (and the paid path) derive the ticket's CLASS from the tier
+  name: `ticket_type := lower(tier_name)`, kept when it lands in the set
+  **{standard · group · table · vip · streaming · comp · staff}**, else coerced to
+  `standard`. So a tier literally named **"Comp"** or **"Staff"** MINTS comp/staff
+  tickets — a real financial/access consequence, not a label. Design rule:
+  - The Skip default is **`General entry`** on purpose — it derives `standard`
+    (safe), and does not collide with the magic set.
+  - Placeholders/examples must NOT casually suggest "Comp" or "Staff" as if they
+    were ordinary names (current hint uses *"Early bird, VIP, General entry"* —
+    VIP is deliberate and understood; Comp/Staff are not offered as examples).
+  - This is the S007/S008 `ticket_type`-FK gap, left open server-side. The client
+    does not fight it — it just must not surprise the organiser into it. Flagged
+    as an open question below for a future "this name grants comp tickets — sure?"
+    confirmation once an edit RPC exists.
+
+- **UX RULES.**
+  - **R1 — Skip is honest, not silent (founder ruling (A)).** Skipping does NOT
+    create a blank/tier-less gathering. It creates EXACTLY ONE tier —
+    `General entry`, price 0, unlimited — through the SAME commit-once submit
+    path (so a re-tapped Skip cannot mint two). The affordance's copy states this
+    outright.
+  - **R1 — the live-but-unticketable truth state.** If Skip's `create_tier`
+    fails (e.g. on 3G) and the organiser proceeds to go-live anyway, the flow
+    must NOT show the celebratory coral LiveConfirmation and must NOT auto-route.
+    It renders the **LiveButUnticketable** pane: a neutral LIVE chip (not coral)
+    + *"It's live and on the feed — but it has no ticket tier, so nobody can
+    claim a ticket yet. Add one now and people can start claiming."* + primary
+    **[Add a ticket tier]** (reopens §5E — valid post-live) + secondary **[See it
+    live anyway]**. The add-tier path stays reachable AFTER go-live.
+  - **R1 — §5C Ready also tells the truth.** With no committed tier, the Ready
+    pane's TicketSummary shows a `warning`-amber card — *"No ticket tier yet —
+    nobody can claim a ticket."* + **[Add a ticket tier]** — and STILL offers
+    **[Go Live now]**. Go-live is never blocked on the tier RPC.
+  - **Commit-once.** Exactly one in-flight tier write; a committed row is
+    terminal and never resubmitted (protects against `create_tier`'s missing
+    idempotency key on a re-tap).
+  - **No edit/delete this session.** A committed tier is a locked card. Corrections
+    would be a future append-style flow, not an in-place mutation (ADR-015 posture).
+  - **Africa-first.** Text-first rows, native number keyboards, no imagery, values
+    survive error/offline/background, 10s timeout → honest offline copy.
+
+- **OPEN QUESTIONS (backend dependencies).**
+  - **No edit/update tier RPC.** A typo in a permanent tier name (with the magic-
+    name hazard above) cannot be corrected in-app. An edit/append RPC — plus a
+    "this name grants comp/staff tickets — confirm?" guard — would close both.
+  - **`ticket_type`-FK gap (S007/S008).** The seven magic names are derived, not
+    validated; a future backend fix (explicit tier→class mapping) would let the
+    UI stop depending on organiser name-hygiene. Flagged, not owned here.
+  - **`create_tier` idempotency.** No key — the submit-ambiguity state is a
+    mitigation, not a fix; a key or a reconcile view (server tier list for this
+    gathering) would close it and let a re-open show already-created tiers.
+  - **No server tier read on re-open.** `reopenTierStep` shows only tiers created
+    in THIS session's state; a post-restart re-open would not list prior tiers
+    until a `gathering_tiers(gathering_id)` read exists (organiser-scoped).
 
 ---
 

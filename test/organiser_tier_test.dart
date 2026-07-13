@@ -1,0 +1,297 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zuka/core/rpc/zuka_rpc_client.dart';
+import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
+import 'package:zuka/features/organiser/auth_repository.dart';
+import 'package:zuka/features/organiser/models.dart';
+import 'package:zuka/features/organiser/organiser_providers.dart';
+import 'package:zuka/features/organiser/organiser_repository.dart';
+
+/// F006 commit-once teeth. `create_tier` is NOT idempotent (no conflict key),
+/// so the controller is the only thing standing between a dropped response /
+/// re-tap and a DUPLICATE tier. These tests hard-fail if a committed row is
+/// ever resubmitted — INCLUDING on the Skip path (ruling (A) puts a
+/// non-idempotent `create_tier` on the default path).
+final _dummy = SupabaseClient('http://localhost', 'k');
+
+class _FakeAuth extends AuthRepository {
+  _FakeAuth() : super(_dummy);
+  @override
+  Future<String?> resolveCurrentPersonId() async => 'person-1';
+}
+
+class FakeTierRepo extends OrganiserRepository {
+  FakeTierRepo() : super(ZukaRpcClient(_dummy), _dummy);
+
+  int createTierCount = 0;
+  final createdNames = <String>[];
+  final createdArgs = <(int price, int? cap)>[];
+  int _idSeq = 0;
+
+  /// When set, createTier waits on this before completing (double-tap race).
+  Completer<void>? gate;
+
+  /// When set, the NEXT createTier throws this (then clears).
+  ZukaRpcException? nextError;
+
+  @override
+  Future<String> createGathering({
+    required String organiserPersonId,
+    required String? venueId,
+    required String title,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    required String gatheringType,
+    required String gatheringMedium,
+  }) async =>
+      'gid-1';
+
+  @override
+  Future<String> createTier({
+    required String gatheringId,
+    required String tierName,
+    required int priceUgx,
+    required int? capacity,
+  }) async {
+    createTierCount++;
+    createdNames.add(tierName);
+    createdArgs.add((priceUgx, capacity));
+    if (gate != null) await gate!.future;
+    final err = nextError;
+    if (err != null) {
+      nextError = null;
+      throw err;
+    }
+    return 'tier-${_idSeq++}';
+  }
+}
+
+GatheringDraft _validDraft() => GatheringDraft()
+  ..title = 'Nyege Warmup'
+  ..medium = GatheringMedium.physical
+  ..venue = const VenueOption(id: 'v1', name: 'Guvnor Kampala')
+  ..startsAt = DateTime(2026, 7, 8, 20)
+  ..endsAt = DateTime(2026, 7, 8, 23)
+  ..type = kGatheringTypes.first;
+
+/// A container advanced through the real `createGathering` to the ready phase,
+/// so tests start exactly at the tier step — no protected-state poking.
+Future<(ProviderContainer, GoLiveController, FakeTierRepo)> _atTierStep() async {
+  final repo = FakeTierRepo();
+  final c = ProviderContainer(overrides: [
+    authRepositoryProvider.overrideWithValue(_FakeAuth()),
+    organiserRepositoryProvider.overrideWithValue(repo),
+  ]);
+  addTearDown(c.dispose);
+  await c.read(organiserSessionProvider.future);
+  final ctrl = c.read(goLiveControllerProvider.notifier);
+  await ctrl.createGathering(_validDraft());
+  assert(c.read(goLiveControllerProvider).phase == GoLivePhase.ready);
+  return (c, ctrl, repo);
+}
+
+void main() {
+  group('submitTier — commit-once', () {
+    test('a valid tier commits with its server id', () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000', capacityText: '20');
+
+      await ctrl.submitTier(key);
+
+      final row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.isCommitted, isTrue);
+      expect(row.tierId, isNotNull);
+      expect(repo.createTierCount, 1);
+      expect(repo.createdArgs.single, (50000, 20));
+    });
+
+    test('a committed row is NEVER resubmitted (re-tap after success)',
+        () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000');
+      await ctrl.submitTier(key);
+      expect(repo.createTierCount, 1);
+
+      // Re-tap the same row.
+      await ctrl.submitTier(key);
+      await ctrl.submitTier(key);
+      expect(repo.createTierCount, 1, reason: 'no duplicate tier on re-tap');
+    });
+
+    test('a double-tap while in flight fires create_tier ONCE', () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000');
+      repo.gate = Completer<void>();
+
+      final first = ctrl.submitTier(key); // hangs on the gate
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(goLiveControllerProvider).tiers.single.isBusy, isTrue);
+
+      await ctrl.submitTier(key); // must early-return
+      expect(repo.createTierCount, 1, reason: 'in-flight row not resubmitted');
+
+      repo.gate!.complete();
+      await first;
+      expect(c.read(goLiveControllerProvider).tiers.single.isCommitted, isTrue);
+    });
+
+    test('a hard rejection leaves the row failed and safely resubmittable',
+        () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000');
+      repo.nextError = const ZukaRpcException(
+          userMessage: "That's not something you can do right now.",
+          rawCode: '23514');
+
+      await ctrl.submitTier(key);
+      var row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.status, TierStatus.failed);
+      expect(row.errorIsNetwork, isFalse);
+      expect(repo.createTierCount, 1);
+
+      // The write did NOT land — resubmitting is safe and does commit.
+      await ctrl.submitTier(key);
+      row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.isCommitted, isTrue);
+      expect(repo.createTierCount, 2);
+    });
+
+    test('a network failure surfaces the ambiguity banner, no auto-retry',
+        () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000');
+      repo.nextError =
+          const ZukaRpcException(userMessage: 'net', isNetwork: true);
+
+      await ctrl.submitTier(key);
+      final row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.status, TierStatus.failed);
+      expect(row.errorIsNetwork, isTrue);
+      expect(row.error, contains('couldn’t confirm'));
+      expect(repo.createTierCount, 1, reason: 'must not auto-retry');
+    });
+
+    test('an invalid row fires NO RPC and shows field errors', () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: '', priceText: '50.5');
+
+      await ctrl.submitTier(key);
+      final row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.hasFieldErrors, isTrue);
+      expect(row.isCommitted, isFalse);
+      expect(repo.createTierCount, 0, reason: 'invalid row fires no RPC');
+    });
+  });
+
+  group('skipTierStep — ruling (A): exactly one free unlimited tier', () {
+    test('Skip creates one General entry tier (0, NULL) and finishes the step',
+        () async {
+      final (c, ctrl, repo) = await _atTierStep();
+
+      await ctrl.skipTierStep();
+
+      expect(repo.createTierCount, 1);
+      expect(repo.createdNames.single, kDefaultTierName);
+      expect(repo.createdArgs.single, (0, null),
+          reason: 'free (price 0), unlimited (capacity null)');
+      final s = c.read(goLiveControllerProvider);
+      expect(s.committedTierCount, 1);
+      expect(s.tierStepDone, isTrue);
+    });
+
+    test('a re-tapped Skip does NOT mint two General entry tiers (in flight)',
+        () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      repo.gate = Completer<void>();
+
+      final first = ctrl.skipTierStep(); // hangs on the gate
+      await Future<void>.delayed(Duration.zero);
+      // Second tap while the first default-free row is committing.
+      await ctrl.skipTierStep();
+      expect(repo.createTierCount, 1, reason: 'one General entry, not two');
+
+      repo.gate!.complete();
+      await first;
+      expect(c.read(goLiveControllerProvider).committedTierCount, 1);
+    });
+
+    test('Skip after a successful Skip is a no-op (already ticketable)',
+        () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      await ctrl.skipTierStep();
+      await ctrl.skipTierStep();
+      await ctrl.skipTierStep();
+      expect(repo.createTierCount, 1, reason: 'still exactly one tier');
+      expect(c.read(goLiveControllerProvider).committedTierCount, 1);
+    });
+
+    test('a failed Skip retries the SAME row, not a second one', () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      repo.nextError =
+          const ZukaRpcException(userMessage: 'net', isNetwork: true);
+
+      await ctrl.skipTierStep(); // fails
+      expect(c.read(goLiveControllerProvider).hasCommittedTier, isFalse);
+      expect(c.read(goLiveControllerProvider).tiers.length, 1);
+
+      await ctrl.skipTierStep(); // retries the same default-free row
+      expect(repo.createTierCount, 2);
+      expect(c.read(goLiveControllerProvider).tiers.length, 1,
+          reason: 'retry reused the row; no second General entry');
+      expect(c.read(goLiveControllerProvider).committedTierCount, 1);
+    });
+  });
+
+  group('finishTierStep — leaving the step', () {
+    test('zero committed tiers may proceed (R1 does not block)', () async {
+      final (c, ctrl, _) = await _atTierStep();
+      expect(ctrl.finishTierStep(), isTrue);
+      expect(c.read(goLiveControllerProvider).tierStepDone, isTrue);
+      expect(c.read(goLiveControllerProvider).hasCommittedTier, isFalse);
+    });
+
+    test('an empty draft row is dropped on finish', () async {
+      final (c, ctrl, _) = await _atTierStep();
+      ctrl.addTierRow();
+      expect(ctrl.finishTierStep(), isTrue);
+      expect(c.read(goLiveControllerProvider).tiers, isEmpty);
+    });
+
+    test('a dirty uncommitted row blocks finish (no silent loss)', () async {
+      final (c, ctrl, _) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000');
+
+      expect(ctrl.finishTierStep(), isFalse);
+      expect(c.read(goLiveControllerProvider).tierStepDone, isFalse);
+      expect(c.read(goLiveControllerProvider).tiers.single.name, 'VIP');
+    });
+  });
+
+  group('the 8-tier cap (Vol 14 Ch2) is mirrored client-side', () {
+    test('addTierRow stops at kMaxTiersPerGathering', () async {
+      final (c, ctrl, _) = await _atTierStep();
+      for (var i = 0; i < 12; i++) {
+        ctrl.addTierRow();
+      }
+      expect(c.read(goLiveControllerProvider).tiers.length,
+          kMaxTiersPerGathering);
+    });
+  });
+}

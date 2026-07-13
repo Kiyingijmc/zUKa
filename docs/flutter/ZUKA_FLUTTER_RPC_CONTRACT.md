@@ -119,3 +119,31 @@ not surprises:
 | `gathering_detail(uuid)` — sold-out shape | per tier: `is_sold_out` BOOLEAN **always**; `remaining` present **only** as a true count in **1..10**, else `NULL` | Render "sold out" from `is_sold_out`; render "N left" **only** when `remaining` is non-null (a real 1..10 fact). `NULL remaining` means either >10 left, unlimited capacity, or sold out — never infer a number from its absence. The backend never puts a raw inventory count on the wire (founder ruling ②); do not reconstruct one. |
 | `my_tickets()` | **≤ 100 tickets** (PAYMENT_PENDING/ISSUED/CHECKED_IN/REFUND_QUEUED; upcoming-first) | The Tickets tab shows at most 100 active/held tickets. **`REFUND_QUEUED` (S030): the buyer's payment was verified but the tier filled before the late webhook landed — a refund is owed and a human is processing it.** Render it as a distinct "refund pending" state (copy says *refund*, never credit/balance/wallet — legal condition); it disappears once the refund is executed (→ REFUNDED, which is not returned). Other terminal/transfer states (EXPIRED/REFUNDED/GIFT_*/…) are intentionally not returned yet (a later feature). |
 | `gathering_detail(uuid)` — visibility | returns a row **only** when the gathering is discoverable **and not a DRAFT** | An unpublished/DRAFT gathering returns **zero rows** to anon (RS029-F2 floor). All post-publish statuses (PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED) **are** returned so the client can render the honest ENDED/CANCELLED banner — branch on `status`, don't assume a returned row is purchasable. |
+
+## 6. Write RPCs the organiser flow calls
+
+The Go-Live flow (`create_gathering` → `create_tier` → `publish_gathering` →
+`go_live`) writes through these. Wrap every one in `ZukaRpcClient` — never a raw
+`supabase.rpc` in a widget/provider.
+
+### `create_tier(p_gathering_id uuid, p_tier_name text, p_price_ugx bigint, p_capacity int) → uuid` — F006
+
+Creates one `gathering_tier` row and returns its id. SECURITY DEFINER,
+auth-bound to `auth.uid()`, **ownership-guarded** (only the gathering's organiser
+may call it), **8-tier-capped** (Vol 14 Ch2 — the 9th raises `23514`), emits
+`GatheringTierCreated` (ADR-015). Grant posture verified live: `authenticated`
+EXECUTE = t, `anon` = f.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **NOT idempotent** | Unlike `register_person` (`ON CONFLICT`), `create_tier` has **no conflict key**. A dropped response + a re-tap creates a **DUPLICATE tier**. The client enforces **commit-once**: a row that has returned a `tier_id` is *never* resubmitted, and N tiers are N separate non-atomic calls (tier 3 can fail after 1–2 land) — track per-row state, never "retry the whole list". **No blanket retry** (ADR-021 — the `40001` retry-once is `register_person`-specific; it does NOT generalise here). |
+| **`p_price_ugx` is BIGINT integer UGX** | Whole shillings (SOUL.md; UGX has no subunit). Parse the field to `int` (`parseIntField`) or reject — **no `double`/`num`/float anywhere on the price path**. The client rejects decimals/separators/negatives/blank BEFORE the call; the RPC's `23514` (`price_ugx >= 0`) is a **backstop, not the first line of defence**. `0` renders **"Free"**, never "UGX 0" (PriceText law). |
+| **`p_capacity` null = unlimited** | Blank field → `NULL`. Same integer parser as price. The schema permits `capacity = 0` (a tier sold out from birth → `ZK410` on first claim) — the **client rejects 0**; `create_tier` does not. |
+| **⚠ `p_tier_name` is LOAD-BEARING, not a label** | `claim_free_ticket` and the paid path's `_issue_pending_ticket` derive the ticket's class: `ticket_type := lower(tier_name)`, kept iff it is one of **`standard · group · table · vip · streaming · comp · staff`**, else coerced to `standard`. So a tier literally named **"Comp"** or **"Staff"** mints comp/staff tickets. This is the deliberately-open S007/S008 `ticket_type`-FK gap — do **not** "fix" it in the client, but any tier-naming UI must know those seven names are magic. `General entry` (the Skip default) → `standard`, the intended safe class. |
+| **Legal states** | Accepts `DRAFT/PUBLISHED/ACTIVE/LIVE`; rejects `CANCELLED/ENDED/CLOSED` (`23514`). So a tier can be added **even after go-live** — the R1 recovery path (a gathering that went live with no tier is still fixable). |
+| **Listed price only — no rail** | This sets a *listed* price; **no funds move, no payment rail is touched**. Ticket money settles via Flutterwave; ZUKA is not an aggregator (NPS Act 2020). |
+| **Error codes** | `insufficient_privilege` (not signed in / not the organiser / no Person) → treat as app-state error, re-auth; `no_data_found` (gathering id unknown); `23514` (`check_violation`: bad price/capacity sign, dead status, or the 8-tier cap) → surface "That's not something you can do right now," never the raw constraint. Network/timeout → the submit-ambiguity posture (honest copy, no auto-retry, human re-checks). |
+
+Consistency note: `gathering_detail` returns only the **8 cheapest** attendee
+tiers (§5) and the cap here is **8**, so nothing an organiser creates through
+`create_tier` can be silently invisible on the attendee Detail screen.

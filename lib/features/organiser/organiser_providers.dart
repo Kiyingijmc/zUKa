@@ -129,6 +129,11 @@ class GoLiveController extends Notifier<GoLiveState> {
 
   OrganiserRepository get _repo => ref.read(organiserRepositoryProvider);
 
+  /// Monotonic local id for tier rows. Persists across [reset]/[createGathering]
+  /// (the Notifier instance is durable), so a key is never reused — an await can
+  /// never land on a row that a shifting list index would mis-identify.
+  int _nextTierKey = 0;
+
   /// Back to a clean create form (new gathering, or after a completed one).
   void reset() => state = const GoLiveState();
 
@@ -175,6 +180,189 @@ class GoLiveController extends Notifier<GoLiveState> {
         isOfflineError: e.isNetwork,
       );
     }
+  }
+
+  // ── TICKET TIERS (F006) ────────────────────────────────────────────────────
+  // The tier step lives inside GoLivePhase.ready (after create, before publish).
+  // Every method addresses a row by its stable [TierEntry.key], never by list
+  // index, so an await can't mutate the wrong row. `create_tier` is NOT
+  // idempotent, so [submitTier] is the single commit-once chokepoint: a row that
+  // has returned a `tier_id` is never resubmitted, by any path — including Skip.
+
+  TierEntry? _tier(int key) {
+    for (final t in state.tiers) {
+      if (t.key == key) return t;
+    }
+    return null;
+  }
+
+  void _replaceTier(TierEntry row) {
+    state = state.copyWith(tiers: [
+      for (final t in state.tiers) t.key == row.key ? row : t,
+    ]);
+  }
+
+  static bool _rowEmpty(TierEntry t) =>
+      t.name.trim().isEmpty &&
+      t.priceText.trim().isEmpty &&
+      t.capacityText.trim().isEmpty;
+
+  /// Append a fresh, empty tier row for the organiser to fill. Capped at
+  /// [kMaxTiersPerGathering] (Vol 14 Ch2) — mirrors the server's own cap.
+  void addTierRow() {
+    if (state.tiers.length >= kMaxTiersPerGathering) return;
+    state = state.copyWith(
+      tiers: [...state.tiers, TierEntry(key: _nextTierKey++)],
+    );
+  }
+
+  /// Edit an uncommitted, not-in-flight row. A committed or committing row is
+  /// immutable (the commit-once invariant is structural, not just guarded at
+  /// submit). Editing clears that row's stale errors.
+  void editTier(int key,
+      {String? name, String? priceText, String? capacityText}) {
+    final row = _tier(key);
+    if (row == null || row.isCommitted || row.isBusy) return;
+    _replaceTier(row.copyWith(
+      name: name,
+      priceText: priceText,
+      capacityText: capacityText,
+      clearRowError: true,
+      clearFieldErrors: true,
+    ));
+  }
+
+  /// Remove an editable/failed row. A committed row cannot be removed — there is
+  /// no delete RPC (deliberately out of scope), so the client must not pretend
+  /// one tier can be un-created. A committing row is left alone.
+  void discardTier(int key) {
+    state = state.copyWith(tiers: [
+      for (final t in state.tiers)
+        if (!(t.key == key &&
+            (t.status == TierStatus.editing || t.status == TierStatus.failed)))
+          t,
+    ]);
+  }
+
+  /// The commit-once submit. Validates, then calls `create_tier` exactly once
+  /// for a row that has never committed. On success the row is [committed] with
+  /// its server `tier_id` and is never sent again. On a hard rejection the row
+  /// is [failed] and safely fixable (the write did not land). On a network
+  /// failure the write MAY have landed and we cannot know (no idempotency key),
+  /// so — exactly like `createGathering` (§8) — we surface honest copy, do NOT
+  /// auto-retry, and leave the human to check before adding again.
+  Future<void> submitTier(int key) async {
+    final gid = state.gatheringId;
+    if (gid == null) return;
+    final row = _tier(key);
+    if (row == null) return;
+    // Commit-once: a committed or in-flight row is NEVER resubmitted. This is
+    // the one guard the whole non-idempotency concern rests on, and Skip runs
+    // through it too.
+    if (row.isCommitted || row.isBusy) return;
+
+    final validated = row.validated();
+    if (validated.hasFieldErrors) {
+      _replaceTier(validated);
+      return;
+    }
+
+    _replaceTier(validated.copyWith(
+      status: TierStatus.committing,
+      clearRowError: true,
+    ));
+
+    try {
+      final tierId = await _repo.createTier(
+        gatheringId: gid,
+        tierName: validated.name,
+        priceUgx: validated.priceUgx!, // validated ⇒ parses cleanly
+        capacity: validated.capacity, // blank ⇒ null ⇒ unlimited
+      );
+      final cur = _tier(key);
+      if (cur == null) return; // row vanished mid-flight (can't happen: busy)
+      _replaceTier(cur.copyWith(
+        status: TierStatus.committed,
+        tierId: tierId,
+        clearRowError: true,
+      ));
+    } on ZukaRpcException catch (e) {
+      final cur = _tier(key);
+      if (cur == null) return;
+      _replaceTier(cur.copyWith(
+        status: TierStatus.failed,
+        error: e.isNetwork
+            ? 'We couldn’t confirm that saved — reconnect and check before '
+                'adding it again.'
+            : e.userMessage,
+        errorIsNetwork: e.isNetwork,
+      ));
+    }
+  }
+
+  /// Ruling (A): a skipped tier step creates EXACTLY ONE free, unlimited tier —
+  /// `create_tier(gid, 'General entry', 0, NULL)` — through the SAME commit-once
+  /// [submitTier] path a hand-typed tier uses. That is why a re-tapped Skip
+  /// cannot mint two "General entry" tiers: the second tap sees the first row
+  /// busy (or already committed) and no-ops. On success the step is done and the
+  /// gathering is claimable; on failure the row stays visible to retry (R1).
+  Future<void> skipTierStep() async {
+    // Already ticketable, or a submit is in flight → nothing to do.
+    if (state.hasCommittedTier || state.tiers.any((t) => t.isBusy)) return;
+
+    // Reuse a prior (failed) default-free row on a retry rather than stacking
+    // duplicates; else create the one row.
+    TierEntry? existing;
+    for (final t in state.tiers) {
+      if (t.name == kDefaultTierName && !t.isCommitted) {
+        existing = t;
+        break;
+      }
+    }
+    final int key;
+    if (existing != null) {
+      key = existing.key;
+    } else {
+      key = _nextTierKey++;
+      state = state.copyWith(
+        tiers: [...state.tiers, TierEntry.defaultFree(key: key)],
+      );
+    }
+
+    await submitTier(key);
+    if (_tier(key)?.isCommitted ?? false) {
+      state = state.copyWith(tierStepDone: true);
+    }
+  }
+
+  /// Leave the tier step for the §5C Ready summary. Empty draft rows are
+  /// dropped. If a NON-empty uncommitted row remains, we refuse to proceed
+  /// (returns false) so the organiser explicitly commits or removes it — never a
+  /// silently-lost tier, never a dirty draft carried into Ready. Zero committed
+  /// tiers IS allowed to proceed (R1: don't block go-live; the Ready pane tells
+  /// the truth instead).
+  bool finishTierStep() {
+    final kept = [
+      for (final t in state.tiers)
+        if (!(t.status == TierStatus.editing && _rowEmpty(t))) t,
+    ];
+    final dirty = kept.any(
+        (t) => !t.isCommitted && !t.isBusy && !_rowEmpty(t));
+    if (dirty) {
+      state = state.copyWith(tiers: kept);
+      return false;
+    }
+    state = state.copyWith(tiers: kept, tierStepDone: true);
+    return true;
+  }
+
+  /// R1 recovery: re-open the tier step to add a tier even AFTER go-live.
+  /// `create_tier` legally accepts DRAFT/PUBLISHED/ACTIVE/LIVE, so a post-live
+  /// add is valid — the UI just has to keep offering it when the gathering went
+  /// live with no committed tier.
+  void reopenTierStep() {
+    if (state.gatheringId == null) return;
+    state = state.copyWith(tierStepDone: false, clearBanner: true);
   }
 
   /// §5C primary — "Go Live now": `publish_gathering` then `go_live`, ONE intent.
