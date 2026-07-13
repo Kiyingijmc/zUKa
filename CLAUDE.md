@@ -182,6 +182,7 @@ assists and never overrides the locked stack or the Bible.
 | research | — | — | zuka-researcher.md |
 | scope_check | — | — | zuka-reality-checker.md |
 | error_triage | — | sentry | zuka-tester.md |
+| flutter_client | — | — | inline verify: `flutter analyze` + `flutter test` + mutation-teeth on the changed invariant · zuka-reviewer.md (ADR-028 conformance) · zuka-designer.md when pixels change (adopted 2026-07-13, RF004→F005→F004B thrice-validated) |
 
 ### Prompt Framework → Domain (reach-for, not mandatory)
 payments→PACT · trust_os→PACT · offline_sync→SOLVE · event_discovery→DREAM

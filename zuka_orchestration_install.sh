@@ -269,6 +269,7 @@ assists and never overrides the locked stack or the Bible.
 | research | — | — | $A_RESEARCHER |
 | scope_check | — | — | $A_REALITY |
 | error_triage | — | sentry | $A_TESTER |
+| flutter_client | — | — | inline verify: \`flutter analyze\` + \`flutter test\` + mutation-teeth on the changed invariant · $A_REVIEWER (ADR-028 conformance) · $A_DESIGNER when pixels change (adopted 2026-07-13, RF004→F005→F004B thrice-validated) |
 
 ### Prompt Framework → Domain (reach-for, not mandatory)
 payments→PACT · trust_os→PACT · offline_sync→SOLVE · event_discovery→DREAM
