@@ -1,140 +1,146 @@
 ---
-session_id:    "S030"
+session_id:    "S031"
 date:          "2026-07-13"            # authored; run when the founder promotes it
-slug:          "settlement-webhook-expired-recovery"
-parent_session: "RS029"                # F1 (R009-F2 half-2) — the deferred money build;
-                                       # also discharges R018-F1 (RS018) and the
-                                       # vendor-table REVOKE-retrofit hygiene carry
-status:        "DONE"                  # ran 2026-07-13 — record of truth:
-                                       # archive/S030-2026-07-13-settlement-
-                                       # webhook-expired-recovery.md (+_INDEX);
-                                       # next prompt is founder-directed
+slug:          "settlement-recovery-gathering-terminal-guard"
+parent_session: "RS030"                # RS030-F1 (MED) — the one finding of the S030
+                                       # review; founder-confirmed scheduling 2026-07-13
+status:        "PLANNED"
 task_domain:   "payment_rails"         # routing: careful + freeze payments surface ·
                                        # zuka-security + zuka-legal LEAD (not just gate)
 touches_money: true
 touches_trust_or_identity: false
 drl_impact:    "none"                  # MVP payment path; no new intelligence
-touches_dormant_capability: "none"
-model_intent:  "opus-4.8"              # money-path state machine + concurrency
-                                       # (fable-bible 06 §1: complex build, security-
-                                       # sensitive surface)
+touches_dormant_capability: "none"     # the CANCELLED-refund machinery (Vol 14 Rule 3)
+                                       # stays dormant — this guard only ROUTES to the
+                                       # existing human queue, it builds no refund flow
+model_intent:  "opus-4.8"              # money-path touch; byte-minimal but gated
 next_prompt_mode: "founder-directed"
 ---
 
-# ZUKA — Session S030 · settlement webhook: EXPIRED recovery + PSP-amount assert
+# ZUKA — Session S031 · recovery guard: no resurrection into a dead Gathering
 
-> Paste into a fresh session. One session, one task.
+> Paste into a fresh session. One session, one task — **the smallest money
+> session in the chain; keep it that way.**
 > **§0:** Load `docs/sessions/_CONTEXT_CAPSULE.md`. Then
-> `docs/fable-bible/03_API_CONSTITUTION.md` (laws 1–3, 6, 7 bind) and the
-> RS018 R018-F1 finding (`docs/session-reviews/RS018.md` §R018-F1) — this
-> session finally pays that MED forward-guard.
+> `docs/session-reviews/RS030.md` §RS030-F1 — this session closes that MED
+> finding, and the finding text IS the design intent.
 > **WORKTREE (mandatory, _TEMPLATE §1a):** `git worktree add
-> .claude/worktrees/S030 -b session/S030`; ff-only merge back at the gate.
+> .claude/worktrees/S031 -b session/S031`; ff-only merge back at the gate.
 > **MONEY GATES (CLAUDE.md §6 + payment_rails routing):** `zuka-security` and
 > `zuka-legal` review the PLAN before code and the DIFF before merge — both,
-> mandatory, no waiver. NPS-Act lens: nothing here may move ZUKA toward
-> aggregator posture; recovery re-issues a ticket or routes to refund/failure —
-> it never touches vendor-direct order money.
+> mandatory, no waiver (S030 set the standard: gates on plan AND diff). Scope
+> is one branch in one function; the gates should be fast — run them anyway.
 
 ## 1 · PREFLIGHT
-- Worktree entered; DB reachable (capsule env; warm-up `SELECT 1` — cold psql
-  hangs ~2 min on this box, warm first).
+- Worktree entered; DB reachable (capsule env; warm-up `SELECT 1` first —
+  cold psql hangs ~2 min on this box).
 - Ground truth (read, don't recall):
-  - `20260630180002_fn_confirm_ticket_payment.sql` — the `:97` guard: any
-    status other than PAYMENT_PENDING (except the ISSUED/FAILED idempotent
-    return at `:92`) hard-RAISEs. **This is the gap:** a verified-successful
-    webhook for a ticket already swept `EXPIRED` errors forever; the paid
-    ticket is lost. Note the in-function MISMATCH posture (`:106-113`) — the
-    house pattern for "flag, don't auto-transition" (ADR-014).
-  - `20260702100000_fn_expire_pending_tickets.sql` — what the sweep does to
-    the row and to capacity when it expires (recovery must exactly invert it).
-  - `20260711110000_schedule_expire_pending_tickets_ttl_90.sql` — TTL is
-    already 90 min (R009-F2 half-1, DONE). This session is **half-2 only**.
-  - `20260705100001_fn_commission_debt_ledger.sql:157-216` —
-    `settle_commission_debt()` clears debt on being called, asserting no PSP
-    amount (R018-F1). The webhook caller must assert confirmed amount ≥
-    outstanding (or the function gains the assert — decide at plan-gate).
-- Suite numbering: re-derive at runtime (`ls supabase/tests/s0*.sql`) — next
-  free was `s027` at authoring (tests/README provenance table is the
-  authority; suite headers self-mislabel).
-- Concurrency harness: reuse `supabase/tests/s018_concurrency/` (two-psql,
-  deterministic barrier — S021 pattern).
+  - `20260713100001_fn_confirm_ticket_payment_expired_recovery.sql:212-316` —
+    the recovery branch this session edits. **The gap (RS030-F1):** it checks
+    tier capacity but never reads `gathering.status` — a verified-successful
+    late webhook resurrects a ticket to ISSUED even when the Gathering is
+    ENDED/CLOSED/CANCELLED. Buyer paid, ticket dead, no human flagged
+    (pre-S030 this delivery RAISEd loud; S030 made it a silent success into a
+    useless state). The REFUND_QUEUED machinery S030 built is the correct
+    route and is simply not taken.
+  - `20260630130002_gathering.sql:45` — the status list:
+    `DRAFT/PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED`.
+  - `pg_get_functiondef('public.confirm_ticket_payment'::regproc)` — **the
+    LIVE body is the byte-preservation baseline, never a migration file**
+    (trap-9 corollary; S030 paid to learn this — its first cut dropped the
+    S012 qr rotation by rebuilding from a cited historical file).
+- Suite numbering: re-derive at runtime (`tests/README.md` provenance table is
+  the authority); the new sections extend `s027` (same capability, same suite).
+- Concurrency harness available (`s018_concurrency/`) — see plan-gate Q3 on
+  whether a new scenario is warranted.
 
-## 2 · THE ONE TASK — the paid-ticket-lost class, closed honestly
+## 2 · THE ONE TASK — RS030-F1: gathering-terminal recovery routing
 
-**Plan-gate first (money session: state findings + recommendation per item,
-then WAIT for the founder's ruling — these are genuine design decisions):**
-1. **Resurrection semantics.** Webhook `successful` arrives for an EXPIRED
-   ticket: re-reserve capacity under the same tier-row `FOR UPDATE` the rest
-   of the engine uses. If the tier still has room → resurrect to ISSUED. If
-   the tier is now full → **never silently drop a paid ticket**: route to the
-   failure/refund path. Recommend: mark a distinct terminal/queue state and
-   emit an event that flags it for HUMAN refund action (ADR-014: systems
-   flag, people act; a wallet/auto-refund is frozen per NPS posture) —
-   confirm with `zuka-legal`.
-2. **Event grammar.** New event type (e.g. `TicketResurrected` /
-   `PaidTicketRefundQueued`) vs existing types with provenance payload —
-   check Vol 14 Ch 15's existing grammar, register same-commit (ADR-015).
-3. **R018-F1 placement.** PSP-amount assert in the webhook caller vs inside
-   `settle_commission_debt()` itself. RS018 allows either; inside the
-   function is tamper-proof against future callers — recommend that, as a
-   forward-only replacement migration.
-4. **Vendor-table REVOKE-retrofit hygiene** (RS029 queued settlement item):
-   enumerate the vendor-side tables/functions that predate the current
-   REVOKE discipline; propose the minimal retrofit migration. Small,
-   mechanical — confirm scope so it doesn't creep.
+**Plan-gate first (money session — state recommendation per item, then WAIT
+for the founder's ruling):**
+1. **Guard placement & precedence.** Recommend: in the EXPIRED+successful
+   recovery path, AFTER the HIGH-1 replay guard and the MISMATCH integrity
+   guard (both byte-unchanged), BEFORE the tier-capacity block — if
+   `gathering.status IN ('ENDED','CLOSED','CANCELLED')` → route to
+   REFUND_QUEUED with `reason='gathering_terminal_at_recovery'`, capacity
+   untouched, no tier lock taken (a dead gathering's room is irrelevant;
+   gathering-terminal takes precedence over tier-full as the recorded reason).
+   Read the status under the already-held ticket lock; decide at the gate
+   whether the gathering row needs its own lock (recommend NO — the
+   organiser-side status TOCTOU is the RS028-F4 advisory class: worst case a
+   just-ended gathering resurrects a usable-seconds-ago ticket; the guard is
+   a routing improvement, not a serialization invariant).
+2. **Event grammar.** Recommend: NO new event type and NO Ch15 edit —
+   `PaidTicketRefundQueued` already carries `reason` as a payload field
+   (`tier_full_at_recovery` / `tier_missing_at_recovery`); this adds a third
+   value. Payload-value addition ≠ registry change (ADR-015 clean). Confirm.
+3. **Concurrency scope.** Recommend: NO new s018 scenario — the guard is a
+   pure pre-capacity routing read; the last-slot race proof (s018_12) is
+   untouched and must stay green as the non-regression. Confirm.
+4. **Bundled template ratification (founder option).** RS030 proposed the
+   `_TEMPLATE §4a` trap-9 corollary (byte-preservation proves against
+   `pg_get_functiondef` of the LIVE fn, never a cited historical file).
+   One paragraph, process-only. Rule at the gate: bundle it into this
+   session's commit (RS029-remediation precedent) or hold it separate.
 
 **Once ruled, exact scope:**
-1. **EXPIRED-recovery branch in `confirm_ticket_payment`** (forward-only
-   replacement migration): on `p_status='successful'` + `v_status='EXPIRED'`,
-   re-check capacity under the tier `FOR UPDATE`; room → ISSUED (+ event,
-   LAST write, no RAISE after — trap 3); full → the ruled refund-queue state
-   (+ flag event). `p_status='failed'` + EXPIRED stays idempotent-terminal.
-   All other statuses keep the `:97` RAISE byte-for-byte.
-2. **R018-F1 assert** per ruling — settle path refuses to clear debt without
-   proof the confirmed PSP amount covers the outstanding.
-3. **Vendor REVOKE-retrofit migration** per ruled scope.
-4. **Tests — next-free suite, hard-fail:** EXPIRED+successful with room →
-   ISSUED, capacity conserved (exactly one slot re-taken) · EXPIRED+successful
-   tier-full → refund-queue state + flag event, NEVER a silent drop ·
-   EXPIRED+failed → terminal, no event storm · idempotent replay of the
-   recovery webhook · settle with amount < outstanding → REJECTED (teeth:
-   old function would have cleared it) · REVOKE retrofit ACL-verified via
-   `has_function_privilege`. **Concurrency:** recovery vs a live claim/intent
-   racing for the LAST slot → exactly one wins, loser routed correctly
-   (harness; teeth via lock strip). Full SQL sweep + concurrency green.
+1. **One forward-only replacement migration** for `confirm_ticket_payment`:
+   the gathering-terminal branch per ruling 1. Everything else — including
+   `:97`, the idempotent set, HIGH-1, MISMATCH, A1 NULL-tier, tier-gone, both
+   event grammars — **byte-preserved, proven by diff against
+   `pg_get_functiondef` of the LIVE function** (trap-9 corollary, applied not
+   just proposed). Events LAST; no RAISE after any INSERT (trap 3). Grants
+   re-stated (REVOKE PUBLIC/anon/authenticated + GRANT service_role — trap 1).
+2. **Tests — extend `s027` (hard-fail, RAISE EXCEPTION only):**
+   · ENDED gathering + room in tier → REFUND_QUEUED with
+     `reason='gathering_terminal_at_recovery'`, capacity untouched, flag
+     payload human-executable (the S030 [2] payload assertions re-applied)
+   · CANCELLED same · CLOSED same (one parameterized section is fine)
+   · precedence: ENDED + tier-full → reason is `gathering_terminal…`, not
+     `tier_full…`
+   · LIVE/ACTIVE gathering recovery still resurrects (non-regression of [1])
+   · replay after the new routing → no-op (the A2 set already covers it —
+     assert it anyway)
+   · full s027 re-run green + `s018_12` green + full sweep (SQL + concurrency).
+3. **No client change:** `my_tickets` already shows REFUND_QUEUED to its
+   owner; the RPC contract §5 copy already covers the "refund pending" render.
+   Confirm zero client-surface diff.
 
 **OUT of scope:** any auto-refund execution (human queue only — ADR-014 +
-frozen wallet) · Flutterwave refund API integration · client/Flutter surface ·
-webhook transport/Edge Function changes (the SQL contract only, unless the
-plan-gate finds the webhook caller must pass the PSP amount through — then the
-minimal Edge Function diff is in, with `zuka-security` on it) · any
-generalization of resurrection beyond the ticket path.
+frozen wallet) · the CANCELLED-gathering bulk-refund machinery (Vol 14 Rule 3 —
+dormant; this guard handles ONE late webhook, not cancellation flows) ·
+Flutterwave refund API · Edge Function changes (it branches only on MISMATCH;
+new routing returns REFUND_QUEUED which it already logs+200s) · RS030-F2
+(refund-amount attestation — recorded by-design, reconciliation surface later)
+· any DRAFT/PUBLISHED handling (a not-yet-live gathering is not terminal;
+resurrection there is correct and stays).
 
 ## 3 · EXECUTION RULES
-Worktree + explicit-path staging. `zuka-backend` builds; `zuka-security` +
-`zuka-legal` lead the gates (plan AND diff); `zuka-tester` (teeth + the
-last-slot race); `zuka-reviewer` (ADR-015 registry same-commit, forward-only,
-no drift); `zuka-reality-checker` (no refund-automation creep). Capsule traps
-1–5, 7 all fire on this scope — sweep them in the DoD. Money invariant: no
-funds move in this session; recovery re-issues or flags — it never pays out.
+Worktree + explicit-path staging (concurrent sessions are active on this
+repo — re-check HEAD before merge; a plain `commit`/`--amend` sweeps other
+sessions' staged files, S030-review incident 2026-07-13). `zuka-backend`
+builds; `zuka-security` + `zuka-legal` lead the gates (plan AND diff);
+`zuka-tester` (the new s027 sections + sweep); `zuka-reviewer` (byte-
+preservation vs LIVE fn, forward-only, no registry drift);
+`zuka-reality-checker` (the OUT-of-scope line above is the creep boundary —
+especially no Rule-3 machinery). Money invariant: no funds move; this session
+only ROUTES an already-verified payment to the existing human queue.
 
 ## 4 · DoD
-- [ ] Plan-gate ruled (resurrection · event grammar · R018-F1 placement ·
-      retrofit scope) + founder-confirmed BEFORE code
-- [ ] EXPIRED-recovery live; `:97` behavior for all other statuses byte-same;
-      event registered same-commit; ACL unchanged and verified
-- [ ] R018-F1 assert live with teeth (under-payment cannot clear debt)
-- [ ] REVOKE retrofit applied + ACL-verified
-- [ ] New suite green with teeth + last-slot concurrency proof + full sweep
-      green (SQL + concurrency)
-- [ ] `zuka-security` + `zuka-legal` sign-offs recorded in-session
+- [ ] Plan-gate ruled (placement/precedence · event grammar · concurrency
+      scope · §4a bundling) + founder-confirmed BEFORE code
+- [ ] Guard live; byte-preservation proven by diff vs `pg_get_functiondef` of
+      the LIVE fn (recorded in the migration header); ACL re-verified
+- [ ] s027 extended sections green + [1]–[15] non-regression + s018_12 green +
+      full sweep green (SQL + concurrency)
+- [ ] `zuka-security` + `zuka-legal` sign-offs recorded in-session (plan AND
+      diff)
+- [ ] RS030-F1 marked CLOSED in `docs/session-reviews/RS030.md` (disposition
+      line, same-commit as finalize)
 - [ ] Worktree merged ff-only; explicit-path commits; no AI trailer;
-      finalized (DONE + archive/S030-*.md + _INDEX row in ONE commit — RS028
-      hardening: archive and index travel together)
+      finalized (DONE + archive/S031-*.md + _INDEX row in ONE commit)
 
 ## 5 · CLOSE
-Fill DoD → 4-line summary (the recovery semantics, the race proof, what debt
-this pays: RS029-F1 = R009-F2 half-2 closed, R018-F1 closed, retrofit done) →
-founder confirms DONE → **stop** (founder-directed next). Hand-off per
-template §7 incl. `context: <model> · <~% window> · escalations: <n>`.
+Fill DoD → 4-line summary (what routing changed, what stayed byte-identical,
+RS030-F1 closed) → founder confirms DONE → **stop** (founder-directed next).
+Hand-off per template §7 incl. `context: <model> · <~% window> · escalations: <n>`.
