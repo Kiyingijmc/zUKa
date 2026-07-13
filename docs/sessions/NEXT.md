@@ -23,8 +23,11 @@ next_prompt_mode: "founder-directed"
 > copy of it. The differences are the whole point; do not paste S031's branch.**
 > **§0:** Load `docs/sessions/_CONTEXT_CAPSULE.md`. Then
 > `docs/session-reviews/RS031.md` — this session builds the S032 candidate that
-> review names, and **RS031-F1 + F4 + the drift-assert innovation are the design
-> intent.** S031's own archive
+> review names: the in-flight `PAYMENT_PENDING→ISSUED` hole (RS031's **"Next
+> build: S032"** item, `:396` — an unnumbered carry, NOT a numbered finding).
+> **RS031-F1 (comment repair) and the drift-assert innovation are folded in as
+> founder options; RS031-F4 is the reason the MISMATCH case is OUT of scope
+> here, not a build item.** S031's own archive
 > (`archive/S031-2026-07-13-settlement-recovery-gathering-terminal-guard.md`) is
 > the pattern; the recovery-path branch it added is the model, not the code.
 > **WORKTREE (mandatory, _TEMPLATE §1a):** `git worktree add
@@ -41,8 +44,10 @@ next_prompt_mode: "founder-directed"
   - **The LIVE body** =
     `20260713110000_fn_confirm_ticket_payment_gathering_terminal_guard.sql`
     (S031's output — the current head of the `confirm_ticket_payment` lineage).
-    **The gap this session closes (RS031-F4 / the S032 carry RS030-F1 was
-    scoped to exclude):** the normal `PAYMENT_PENDING → ISSUED` path (`:451-491`)
+    **The gap this session closes** (the in-flight hole S030 scoped out and S031
+    parked as the S032 carry — RS031's "Next build" item / the S031-diff
+    `zuka-security` MED; **NOT** RS031-F4, which is the separate MISMATCH
+    go-live carry): the normal `PAYMENT_PENDING → ISSUED` path (`:451-491`)
     transitions a verified-successful payment straight to ISSUED **with no
     `gathering.status` read at all.** A gathering that ENDs or is CANCELLED
     while a MoMo confirm is in flight issues a **paid ticket into a dead
@@ -78,7 +83,7 @@ next_prompt_mode: "founder-directed"
 - Suite numbering: re-derive at runtime (`tests/README.md` provenance table is
   the authority); the new sections extend `s027` (same capability, same suite).
 
-## 2 · THE ONE TASK — close the in-flight terminal-gathering hole (RS031-F4)
+## 2 · THE ONE TASK — close the in-flight terminal-gathering hole (RS031 → "Next build: S032"; NOT RS031-F4)
 
 **Plan-gate first (money session — state a recommendation per item, then WAIT
 for the founder's ruling; nothing is built before the ruling):**
@@ -136,8 +141,11 @@ for the founder's ruling; nothing is built before the ruling):**
    revert would have been caught **instantly and loudly** instead of by a gate
    hashing `prosrc` on a hunch. **Recommend: fold a minimal form into CI** (the
    clean-apply grant-truth oracle already runs there) THIS session, since S032
-   is the session that re-proves the harness fix held. Rule: fold in now, or
-   schedule as its own tooling session (it is not itself money code).
+   is the session that re-proves the harness fix held. If folded in, it lands in
+   its **OWN commit**, never the money migration — the money diff gate reviews
+   money and nothing else (S031 ruling ④, same reason the docs stayed separate).
+   Rule: fold in now (own commit), or schedule as its own tooling session (it is
+   not itself money code).
 
 **Once ruled, exact scope:**
 1. **One forward-only replacement migration** for `confirm_ticket_payment`,
@@ -205,14 +213,15 @@ to the existing human queue.
       sweep green (state the file count) — traps cited by NAME (RS031-F2)
 - [ ] Drift assert folded into CI (or scheduled as its own session per ruling 6)
 - [ ] `zuka-security` + `zuka-legal` sign-offs recorded in-session (plan AND diff)
-- [ ] RS031-F4 marked addressed in `docs/session-reviews/RS031.md` (disposition
-      line — the in-flight hole is now closed; the MISMATCH-stream half remains
-      a go-live carry)
+- [ ] The in-flight hole marked closed in `docs/session-reviews/RS031.md`
+      (disposition line on the "Next build: S032" item — the `PAYMENT_PENDING`
+      path is now guarded). **RS031-F4 is NOT closed here** — it is the separate
+      MISMATCH go-live carry and stays open on the ledger.
 - [ ] Worktree merged ff-only; explicit-path commits; no AI trailer;
       finalized (DONE + archive/S032-*.md + _INDEX row in ONE commit — §4a(d))
 
 ## 5 · CLOSE
 Fill DoD → 4-line summary (what routing changed on the PAYMENT_PENDING path,
-what stayed byte-identical, RS031-F1 repaired, RS031-F4 in-flight half closed) →
+what stayed byte-identical, RS031-F1 repaired, the in-flight hole closed) →
 founder confirms DONE → **stop** (founder-directed next). Hand-off per template
 §7 incl. `context: <model> · <~% window> · escalations: <n>`.
