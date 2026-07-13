@@ -28,7 +28,9 @@
 #         on a STALE read: the recovery no longer blocks at the decision
 #         point, returns ISSUED (wrong route) and its snapshot shows
 #         tickets_sold=2 > capacity=1 — the overcommit the lock prevents.
-#         Twin reverted from the migration file; restoration verified.
+#         Twin restored from a snapshot of the LIVE function taken before the
+#         strip (NEVER from a migration file — that silently reverted newer
+#         migrations; S031 / trap-9 corollary), verified by md5 equality.
 # =====================================================================
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

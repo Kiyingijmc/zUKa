@@ -301,6 +301,23 @@ The task is done only when every box is genuinely checkable:
       `domain_events.payload/metadata` — the event store is append-only and cannot
       honour DPPA erasure by deletion; carry PII **by reference** (see
       `docs/concepts/CONCEPT_EventStore_PII_Erasure.md`).
+- [ ] **Byte-preservation proves against the LIVE function (trap-9 corollary).**
+      Any migration that replaces a function body must prove byte-preservation
+      against **`pg_get_functiondef()` / `prosrc` of the LIVE function** at build
+      time — **never** against a historical migration file, *including the one this
+      session's spec cites as "the parent."* Derive the new body **from** the live
+      body (edit it), don't retype it; then diff live-before vs live-after and show
+      that the only hunks are the intended ones.
+      > Ratified 2026-07-13 (RS030 lens G → S031 ruling ④). **S030 paid to learn
+      > it:** its first cut rebuilt `confirm_ticket_payment` from the S007 file its
+      > spec cited and silently dropped the S012 qr rotation — caught only by luck
+      > (`s012[1]` in the sweep). **The rule applies to TEST HARNESSES too, not just
+      > migrations:** S031 found `s018_12` restoring a stripped function from a
+      > hard-coded S030 migration file, which silently **reverted the very migration
+      > under test** from the live DB on every run — a green suite that destroyed
+      > what it was proving. Snapshot the LIVE body, restore from the snapshot,
+      > verify by **md5 equality** (a substring probe cannot see a reverted
+      > migration).
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
 If something is blocked, mark the session `BLOCKED` and explain precisely what's
