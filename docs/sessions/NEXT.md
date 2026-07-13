@@ -5,7 +5,10 @@ slug:          "settlement-webhook-expired-recovery"
 parent_session: "RS029"                # F1 (R009-F2 half-2) — the deferred money build;
                                        # also discharges R018-F1 (RS018) and the
                                        # vendor-table REVOKE-retrofit hygiene carry
-status:        "READY"                 # not started — founder promotes this file
+status:        "DONE"                  # ran 2026-07-13 — record of truth:
+                                       # archive/S030-2026-07-13-settlement-
+                                       # webhook-expired-recovery.md (+_INDEX);
+                                       # next prompt is founder-directed
 task_domain:   "payment_rails"         # routing: careful + freeze payments surface ·
                                        # zuka-security + zuka-legal LEAD (not just gate)
 touches_money: true
