@@ -70,6 +70,18 @@
 --   [15] Non-regression: the plain PAYMENT_PENDING purchase→confirm→ISSUED
 --        path still works end-to-end
 --
+-- ── S031 (closes RS030-F1): gathering-terminal recovery routing ──────────
+--   [16] ENDED gathering + ROOM in tier → REFUND_QUEUED with
+--        reason='gathering_terminal_at_recovery'; NOT resurrected; capacity
+--        untouched; payload human-executable; PaymentIntentVerified emitted
+--        (C4 — arms the HIGH-1 replay guard)
+--   [17] CLOSED and CANCELLED route identically (parameterized)
+--   [18] PRECEDENCE: ENDED + tier FULL → 'gathering_terminal_at_recovery',
+--        NOT 'tier_full_at_recovery'
+--   [19] Replay after terminal routing → no-op, no event storm
+--   [20] BOUNDARY: PUBLISHED is NOT terminal → still resurrects to ISSUED
+--        (with [1] on a LIVE gathering, bounds the guard on both sides)
+--
 -- auth.uid() on this stack = current_setting('request.jwt.claim.sub', true)::uuid
 --
 -- CLEANUP POSTURE: entire suite runs inside ONE ROLLBACK transaction.
@@ -875,6 +887,405 @@ BEGIN
         RAISE EXCEPTION '[FAIL][15] plain PENDING confirm regressed: (%,%)', v_status, v_already;
     END IF;
     RAISE NOTICE '[PASS][15] non-regression: PAYMENT_PENDING → ISSUED path unchanged';
+END $$;
+
+-- =========================================================================
+-- S031 — gathering-terminal recovery routing (closes RS030-F1)
+-- Migration under test: 20260713110000_fn_confirm_ticket_payment_gathering_
+--                       terminal_guard.sql
+--
+--   [16] ENDED gathering + ROOM in tier → REFUND_QUEUED with
+--        reason='gathering_terminal_at_recovery' (NOT resurrected); tier
+--        capacity untouched; flag payload human-executable;
+--        PaymentIntentVerified emitted (zuka-security C4 — arms the HIGH-1
+--        replay guard so a later re-delivery is refused)
+--   [17] CLOSED and CANCELLED behave identically (parameterized)
+--   [18] PRECEDENCE: ENDED + tier FULL → reason is 'gathering_terminal_at_
+--        recovery', NOT 'tier_full_at_recovery'; capacity still untouched
+--   [19] Replay after terminal routing → no-op (A2 set), no event storm
+--   [20] BOUNDARY non-regression: a PUBLISHED gathering is NOT terminal —
+--        recovery still resurrects to ISSUED (DRAFT/PUBLISHED stay out of the
+--        guard by design). Complements [1] (LIVE gathering resurrects).
+--
+-- New buyers (not the [1]-[15] fixtures) so the S010 rate budget (5 purchases
+-- /10min/Person) is nowhere near the limit.
+-- =========================================================================
+
+INSERT INTO auth.users (id) VALUES
+    ('eeeeeeee-eeee-eeee-eeee-eeeeeeee0027'),  -- buyer4 (S031)
+    ('ffffffff-ffff-ffff-ffff-ffffffff0027'),  -- buyer5 (S031)
+    ('eeeeeeee-0031-0000-0000-000000000006');  -- buyer6 (S031 — the [18] filler)
+
+INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
+VALUES
+    ('99999999-9999-9999-9999-999999990027',
+     'eeeeeeee-eeee-eeee-eeee-eeeeeeee0027', 'Buyer4 S031', '+256700002705', true),
+    ('aaaaaaaa-0031-0000-0000-000000000001',
+     'ffffffff-ffff-ffff-ffff-ffffffff0027', 'Buyer5 S031', '+256700002706', true),
+    ('aaaaaaaa-0031-0000-0000-000000000002',
+     'eeeeeeee-0031-0000-0000-000000000006', 'Buyer6 S031', '+256700002707', true);
+
+-- Gatherings are created LIVE and only flipped terminal AFTER the sweep — this
+-- IS the scenario: the gathering ends (or is cancelled) while the webhook is
+-- still riding Flutterwave's retry tail.
+INSERT INTO public.gathering
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+VALUES
+    ('44444444-0031-0000-0000-000000000001'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
+     '11111111-1111-1111-1111-111111110027', 'Terminal ENDED S031',
+     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+    ('44444444-0031-0000-0000-000000000002'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
+     '11111111-1111-1111-1111-111111110027', 'Terminal CLOSED S031',
+     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+    ('44444444-0031-0000-0000-000000000003'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
+     '11111111-1111-1111-1111-111111110027', 'Terminal CANCELLED S031',
+     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+    ('44444444-0031-0000-0000-000000000004'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
+     '11111111-1111-1111-1111-111111110027', 'Not-Yet-Live PUBLISHED S031',
+     now() + interval '3 days', now() + interval '3 days' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert');
+
+INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
+VALUES
+    ('55555555-0031-0000-0000-000000000001'::uuid, '44444444-0031-0000-0000-000000000001'::uuid, 'EndRoom', 5000, 10, true), -- [16]
+    ('55555555-0031-0000-0000-000000000002'::uuid, '44444444-0031-0000-0000-000000000001'::uuid, 'EndFull', 5000,  1, true), -- [18] precedence
+    ('55555555-0031-0000-0000-000000000003'::uuid, '44444444-0031-0000-0000-000000000002'::uuid, 'CloRoom', 5000, 10, true), -- [17]
+    ('55555555-0031-0000-0000-000000000004'::uuid, '44444444-0031-0000-0000-000000000003'::uuid, 'CanRoom', 5000, 10, true), -- [17]
+    ('55555555-0031-0000-0000-000000000005'::uuid, '44444444-0031-0000-0000-000000000004'::uuid, 'PubRoom', 5000, 10, true); -- [20]
+
+-- Buyer4: the three terminal-gathering tickets + the PUBLISHED boundary ticket.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'eeeeeeee-eeee-eeee-eeee-eeeeeeee0027';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_tid UUID; v_txref TEXT;
+BEGIN
+    SELECT ticket_id, tx_ref INTO v_tid, v_txref FROM public.initiate_ticket_purchase(
+        '44444444-0031-0000-0000-000000000001'::uuid, '55555555-0031-0000-0000-000000000001'::uuid);
+    PERFORM set_config('s031.tEnd_txref', v_txref, true);
+    PERFORM set_config('s031.tEnd', v_tid::text, true);
+
+    SELECT ticket_id, tx_ref INTO v_tid, v_txref FROM public.initiate_ticket_purchase(
+        '44444444-0031-0000-0000-000000000002'::uuid, '55555555-0031-0000-0000-000000000003'::uuid);
+    PERFORM set_config('s031.tClo_txref', v_txref, true);
+    PERFORM set_config('s031.tClo', v_tid::text, true);
+
+    SELECT ticket_id, tx_ref INTO v_tid, v_txref FROM public.initiate_ticket_purchase(
+        '44444444-0031-0000-0000-000000000003'::uuid, '55555555-0031-0000-0000-000000000004'::uuid);
+    PERFORM set_config('s031.tCan_txref', v_txref, true);
+    PERFORM set_config('s031.tCan', v_tid::text, true);
+
+    SELECT ticket_id, tx_ref INTO v_tid, v_txref FROM public.initiate_ticket_purchase(
+        '44444444-0031-0000-0000-000000000004'::uuid, '55555555-0031-0000-0000-000000000005'::uuid);
+    PERFORM set_config('s031.tPub_txref', v_txref, true);
+    PERFORM set_config('s031.tPub', v_tid::text, true);
+END $$;
+
+-- Buyer5: the late-webhook ticket on the capacity-1 EndFull tier ([18]) …
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'ffffffff-ffff-ffff-ffff-ffffffff0027';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_tid UUID; v_txref TEXT;
+BEGIN
+    SELECT ticket_id, tx_ref INTO v_tid, v_txref FROM public.initiate_ticket_purchase(
+        '44444444-0031-0000-0000-000000000001'::uuid, '55555555-0031-0000-0000-000000000002'::uuid);
+    PERFORM set_config('s031.tEndFull_txref', v_txref, true);
+    PERFORM set_config('s031.tEndFull', v_tid::text, true);
+END $$;
+
+-- Backdate the S031 fixtures past the TTL and run the REAL sweep (recovery must
+-- invert what the sweep actually does — no hand-forged EXPIRED states).
+RESET ROLE;
+UPDATE public.ticket SET created_at = now() - interval '3 hours'
+ WHERE id IN (current_setting('s031.tEnd')::uuid, current_setting('s031.tClo')::uuid,
+              current_setting('s031.tCan')::uuid, current_setting('s031.tEndFull')::uuid,
+              current_setting('s031.tPub')::uuid);
+
+SELECT public.expire_pending_tickets(90);
+
+-- The sweep has now RELEASED EndFull's only slot. Buyer6 takes it for real
+-- (ISSUED) while tEndFull's webhook is still in flight — so by recovery time the
+-- tier is genuinely full and the slot is legitimately held by SOMEONE ELSE.
+-- This is what makes [18] a real precedence test (both tier-full AND
+-- gathering-terminal hold) rather than a tautology, and it mirrors [2].
+-- Buyer6 is a dedicated S031 fixture, NOT a [1]-[15] buyer: reusing buyer1 here
+-- would silently spend its S010 rate budget (5 purchases/10min) and an added
+-- upstream purchase would then break SETUP-31 (zuka-reviewer S031 nit).
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'eeeeeeee-0031-0000-0000-000000000006';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_txref TEXT;
+BEGIN
+    SELECT tx_ref INTO v_txref FROM public.initiate_ticket_purchase(
+        '44444444-0031-0000-0000-000000000001'::uuid, '55555555-0031-0000-0000-000000000002'::uuid);
+    PERFORM set_config('s031.tFiller_txref', v_txref, true);
+END $$;
+RESET ROLE;
+DO $$
+DECLARE v_status TEXT;
+BEGIN
+    SELECT cp.status INTO v_status FROM public.confirm_ticket_payment(
+        current_setting('s031.tFiller_txref'), 'flw-s031-filler', 'successful', 5000, 'UGX') cp;
+    IF v_status <> 'ISSUED' THEN
+        RAISE EXCEPTION '[FAIL][SETUP-31] EndFull filler expected ISSUED, got %', v_status;
+    END IF;
+END $$;
+
+-- NOW the gatherings go terminal — after the sweep, while the webhook is still
+-- in flight. The PUBLISHED one ([20]) deliberately stays PUBLISHED.
+UPDATE public.gathering SET status = 'ENDED'     WHERE id = '44444444-0031-0000-0000-000000000001';
+UPDATE public.gathering SET status = 'CLOSED'    WHERE id = '44444444-0031-0000-0000-000000000002';
+UPDATE public.gathering SET status = 'CANCELLED' WHERE id = '44444444-0031-0000-0000-000000000003';
+
+DO $$
+DECLARE v_bad INT; v_sold INT;
+BEGIN
+    SELECT count(*) INTO v_bad FROM public.ticket t
+     WHERE t.id IN (current_setting('s031.tEnd')::uuid, current_setting('s031.tClo')::uuid,
+                    current_setting('s031.tCan')::uuid, current_setting('s031.tEndFull')::uuid,
+                    current_setting('s031.tPub')::uuid)
+       AND t.status <> 'EXPIRED';
+    IF v_bad > 0 THEN
+        RAISE EXCEPTION '[FAIL][SETUP-31] % S031 fixture tickets not EXPIRED after sweep', v_bad;
+    END IF;
+
+    -- EndRoom released tEnd's slot → room exists. If the guard were absent,
+    -- [16] would resurrect. That is precisely the RS030-F1 bug.
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt
+     WHERE gt.id = '55555555-0031-0000-0000-000000000001';
+    IF v_sold <> 0 THEN
+        RAISE EXCEPTION '[FAIL][SETUP-31] EndRoom tickets_sold=% after sweep (expect 0 — room)', v_sold;
+    END IF;
+
+    -- EndFull: the filler's slot survives the sweep → genuinely full (1/1).
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt
+     WHERE gt.id = '55555555-0031-0000-0000-000000000002';
+    IF v_sold <> 1 THEN
+        RAISE EXCEPTION '[FAIL][SETUP-31] EndFull tickets_sold=% after sweep (expect 1 — full, held by the live buyer)', v_sold;
+    END IF;
+
+    RAISE NOTICE '[SETUP-31] fixtures EXPIRED by the real sweep; EndRoom has room (0/10); EndFull is full (1/1); gatherings now ENDED/CLOSED/CANCELLED';
+END $$;
+
+-- =========================================================================
+-- [16] ENDED gathering + ROOM in tier → REFUND_QUEUED, never resurrected
+-- =========================================================================
+RESET ROLE;
+DO $$
+DECLARE
+    v_status TEXT; v_already BOOLEAN; v_sold INT; v_payload JSONB; v_piv INT; v_tr INT;
+BEGIN
+    SELECT cp.status, cp.already_processed INTO v_status, v_already
+      FROM public.confirm_ticket_payment(
+          current_setting('s031.tEnd_txref'), 'flw-s031-end', 'successful', 5000, 'UGX') cp;
+    IF v_status <> 'REFUND_QUEUED' OR v_already THEN
+        RAISE EXCEPTION '[FAIL][16] ENDED gathering + room expected (REFUND_QUEUED,false), got (%,%) — a paid ticket was resurrected into a dead Gathering (RS030-F1)', v_status, v_already;
+    END IF;
+
+    SELECT t.status INTO v_status FROM public.ticket t
+     WHERE t.id = current_setting('s031.tEnd')::uuid;
+    IF v_status <> 'REFUND_QUEUED' THEN
+        RAISE EXCEPTION '[FAIL][16] ticket row status=% (expect REFUND_QUEUED)', v_status;
+    END IF;
+
+    -- capacity untouched: no tier lock taken, no slot re-reserved into a dead
+    -- gathering (the terminal route never reaches the tier block).
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt
+     WHERE gt.id = '55555555-0031-0000-0000-000000000001';
+    IF v_sold <> 0 THEN
+        RAISE EXCEPTION '[FAIL][16] terminal route disturbed capacity: EndRoom tickets_sold=% (expect 0)', v_sold;
+    END IF;
+
+    -- the ticket must NOT be resurrected: no TicketResurrected event
+    SELECT count(*) INTO v_tr FROM public.domain_events de
+     WHERE de.aggregate_id = current_setting('s031.tEnd')::uuid
+       AND de.event_type = 'TicketResurrected';
+    IF v_tr <> 0 THEN
+        RAISE EXCEPTION '[FAIL][16] TicketResurrected emitted for a dead Gathering (% events)', v_tr;
+    END IF;
+
+    -- the flag event carries the new reason and stays human-executable
+    SELECT de.payload INTO v_payload FROM public.domain_events de
+     WHERE de.aggregate_id = current_setting('s031.tEnd')::uuid
+       AND de.event_type = 'PaidTicketRefundQueued';
+    IF v_payload IS NULL THEN
+        RAISE EXCEPTION '[FAIL][16] PaidTicketRefundQueued not persisted';
+    END IF;
+    IF v_payload->>'reason' <> 'gathering_terminal_at_recovery' THEN
+        RAISE EXCEPTION '[FAIL][16] wrong reason: % (expect gathering_terminal_at_recovery)', v_payload->>'reason';
+    END IF;
+    IF v_payload->>'flw_transaction_id' IS NULL
+       OR v_payload->>'amount_ugx' IS NULL
+       OR v_payload->>'currency' IS NULL
+       OR v_payload->>'queued_at' IS NULL
+       OR v_payload->>'ticket_ref' IS NULL
+       OR v_payload->>'gathering_id' IS NULL THEN
+        RAISE EXCEPTION '[FAIL][16] flag payload not human-executable: %', v_payload;
+    END IF;
+
+    -- EXACTLY ONE PaymentIntentVerified on the terminal route. Two honest
+    -- reasons it must be here — and one claim deliberately NOT made:
+    --   (a) payment-layer truth: Flutterwave really did verify this payment, and
+    --       the append-only store must record that however we routed the ticket;
+    --   (b) structural non-drift: it comes free from reusing the shared refund
+    --       block (founder ruling ① — no second emitter), so the terminal route
+    --       cannot drift from the tier-full route. count=1 pins that: a future
+    --       session that adds a second emitter breaks this assertion.
+    -- NOT claimed: that this "arms the HIGH-1 replay guard" for this ticket. It
+    -- does not. Once routed, the ticket is REFUND_QUEUED — in the idempotent
+    -- no-op set — so a replay short-circuits there and never reaches HIGH-1
+    -- (see [19], which proves the NO-OP, not the arming). Recorded so a reviewer
+    -- does not mistake [19] for a HIGH-1 proof (zuka-reviewer S031 CONCERN-3).
+    SELECT count(*) INTO v_piv FROM public.domain_events de
+     WHERE de.aggregate_id = current_setting('s031.tEnd')::uuid
+       AND de.event_type = 'PaymentIntentVerified';
+    IF v_piv <> 1 THEN
+        RAISE EXCEPTION '[FAIL][16] PaymentIntentVerified count=% on the terminal route (expect exactly 1 — payment-layer truth + single-emitter non-drift)', v_piv;
+    END IF;
+
+    RAISE NOTICE '[PASS][16] ENDED + room → REFUND_QUEUED (reason=gathering_terminal_at_recovery); not resurrected; capacity untouched; payload human-executable; PaymentIntentVerified armed';
+END $$;
+
+-- =========================================================================
+-- [17] CLOSED and CANCELLED behave identically (parameterized)
+-- =========================================================================
+DO $$
+DECLARE
+    r RECORD; v_status TEXT; v_already BOOLEAN; v_payload JSONB; v_sold INT;
+BEGIN
+    FOR r IN
+        SELECT * FROM (VALUES
+            ('CLOSED',    's031.tClo_txref', 's031.tClo', 'flw-s031-clo', '55555555-0031-0000-0000-000000000003'),
+            ('CANCELLED', 's031.tCan_txref', 's031.tCan', 'flw-s031-can', '55555555-0031-0000-0000-000000000004')
+        ) AS v(gstatus, txref_key, tid_key, flw, tier_id)
+    LOOP
+        SELECT cp.status, cp.already_processed INTO v_status, v_already
+          FROM public.confirm_ticket_payment(
+              current_setting(r.txref_key), r.flw, 'successful', 5000, 'UGX') cp;
+        IF v_status <> 'REFUND_QUEUED' OR v_already THEN
+            RAISE EXCEPTION '[FAIL][17] % gathering expected (REFUND_QUEUED,false), got (%,%)', r.gstatus, v_status, v_already;
+        END IF;
+
+        SELECT t.status INTO v_status FROM public.ticket t
+         WHERE t.id = current_setting(r.tid_key)::uuid;
+        IF v_status <> 'REFUND_QUEUED' THEN
+            RAISE EXCEPTION '[FAIL][17] % ticket row status=%', r.gstatus, v_status;
+        END IF;
+
+        SELECT de.payload INTO v_payload FROM public.domain_events de
+         WHERE de.aggregate_id = current_setting(r.tid_key)::uuid
+           AND de.event_type = 'PaidTicketRefundQueued';
+        IF v_payload->>'reason' <> 'gathering_terminal_at_recovery' THEN
+            RAISE EXCEPTION '[FAIL][17] % wrong reason: %', r.gstatus, v_payload->>'reason';
+        END IF;
+
+        SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt
+         WHERE gt.id = r.tier_id::uuid;
+        IF v_sold <> 0 THEN
+            RAISE EXCEPTION '[FAIL][17] % disturbed capacity: tickets_sold=%', r.gstatus, v_sold;
+        END IF;
+    END LOOP;
+
+    RAISE NOTICE '[PASS][17] CLOSED and CANCELLED route identically to ENDED — REFUND_QUEUED, reason=gathering_terminal_at_recovery, capacity untouched';
+END $$;
+
+-- =========================================================================
+-- [18] PRECEDENCE: ENDED + tier FULL → gathering-terminal wins over tier-full
+-- =========================================================================
+DO $$
+DECLARE v_status TEXT; v_payload JSONB; v_sold INT;
+BEGIN
+    SELECT cp.status INTO v_status
+      FROM public.confirm_ticket_payment(
+          current_setting('s031.tEndFull_txref'), 'flw-s031-endfull', 'successful', 5000, 'UGX') cp;
+    IF v_status <> 'REFUND_QUEUED' THEN
+        RAISE EXCEPTION '[FAIL][18] expected REFUND_QUEUED, got %', v_status;
+    END IF;
+
+    SELECT de.payload INTO v_payload FROM public.domain_events de
+     WHERE de.aggregate_id = current_setting('s031.tEndFull')::uuid
+       AND de.event_type = 'PaidTicketRefundQueued';
+    -- BOTH conditions hold (gathering ENDED *and* tier full). The recorded
+    -- reason must be the gathering one — a dead gathering's room is irrelevant,
+    -- and the human working the queue needs the true cause.
+    IF v_payload->>'reason' <> 'gathering_terminal_at_recovery' THEN
+        RAISE EXCEPTION '[FAIL][18] precedence broken: reason=% (expect gathering_terminal_at_recovery, NOT tier_full_at_recovery)', v_payload->>'reason';
+    END IF;
+
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt
+     WHERE gt.id = '55555555-0031-0000-0000-000000000002';
+    IF v_sold <> 1 THEN
+        RAISE EXCEPTION '[FAIL][18] EndFull capacity moved: tickets_sold=% (expect 1, held by the live buyer)', v_sold;
+    END IF;
+
+    RAISE NOTICE '[PASS][18] precedence: ENDED + tier-full → gathering_terminal_at_recovery (not tier_full_at_recovery); capacity untouched';
+END $$;
+
+-- =========================================================================
+-- [19] Replay after terminal routing → no-op (A2 set); replay guard armed
+-- =========================================================================
+DO $$
+DECLARE v_status TEXT; v_already BOOLEAN; v_before INT; v_after INT;
+BEGIN
+    SELECT count(*) INTO v_before FROM public.domain_events;
+
+    SELECT cp.status, cp.already_processed INTO v_status, v_already
+      FROM public.confirm_ticket_payment(
+          current_setting('s031.tEnd_txref'), 'flw-s031-end', 'successful', 5000, 'UGX') cp;
+    IF v_status <> 'REFUND_QUEUED' OR NOT v_already THEN
+        RAISE EXCEPTION '[FAIL][19] successful replay expected (REFUND_QUEUED,true), got (%,%)', v_status, v_already;
+    END IF;
+
+    SELECT cp.status, cp.already_processed INTO v_status, v_already
+      FROM public.confirm_ticket_payment(
+          current_setting('s031.tEnd_txref'), 'flw-s031-end', 'failed', 5000, 'UGX') cp;
+    IF v_status <> 'REFUND_QUEUED' OR NOT v_already THEN
+        RAISE EXCEPTION '[FAIL][19] failed replay expected (REFUND_QUEUED,true), got (%,%)', v_status, v_already;
+    END IF;
+
+    SELECT count(*) INTO v_after FROM public.domain_events;
+    IF v_after <> v_before THEN
+        RAISE EXCEPTION '[FAIL][19] replay against a terminally-routed ticket emitted % events', v_after - v_before;
+    END IF;
+
+    RAISE NOTICE '[PASS][19] replay after terminal routing is a no-op (REFUND_QUEUED already in the idempotent set); no event storm';
+END $$;
+
+-- =========================================================================
+-- [20] BOUNDARY non-regression: PUBLISHED is NOT terminal → still resurrects
+-- =========================================================================
+DO $$
+DECLARE v_status TEXT; v_already BOOLEAN; v_sold INT; v_tr INT;
+BEGIN
+    SELECT cp.status, cp.already_processed INTO v_status, v_already
+      FROM public.confirm_ticket_payment(
+          current_setting('s031.tPub_txref'), 'flw-s031-pub', 'successful', 5000, 'UGX') cp;
+    IF v_status <> 'ISSUED' OR v_already THEN
+        RAISE EXCEPTION '[FAIL][20] PUBLISHED (not-yet-live) gathering must still resurrect: expected (ISSUED,false), got (%,%) — the guard over-reached', v_status, v_already;
+    END IF;
+
+    SELECT t.status INTO v_status FROM public.ticket t
+     WHERE t.id = current_setting('s031.tPub')::uuid;
+    IF v_status <> 'ISSUED' THEN
+        RAISE EXCEPTION '[FAIL][20] PUBLISHED recovery ticket row status=%', v_status;
+    END IF;
+
+    -- the slot the sweep released is re-reserved, exactly as before S031
+    SELECT gt.tickets_sold INTO v_sold FROM public.gathering_tier gt
+     WHERE gt.id = '55555555-0031-0000-0000-000000000005';
+    IF v_sold <> 1 THEN
+        RAISE EXCEPTION '[FAIL][20] PUBLISHED resurrection did not re-reserve the slot: tickets_sold=% (expect 1)', v_sold;
+    END IF;
+
+    SELECT count(*) INTO v_tr FROM public.domain_events de
+     WHERE de.aggregate_id = current_setting('s031.tPub')::uuid
+       AND de.event_type = 'TicketResurrected';
+    IF v_tr <> 1 THEN
+        RAISE EXCEPTION '[FAIL][20] TicketResurrected count=% on the PUBLISHED path (expect 1)', v_tr;
+    END IF;
+
+    RAISE NOTICE '[PASS][20] boundary: PUBLISHED gathering is NOT terminal — recovery still resurrects to ISSUED and re-reserves the slot ([1] LIVE + [20] PUBLISHED bound the guard on both sides)';
 END $$;
 
 ROLLBACK;
