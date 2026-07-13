@@ -22,7 +22,7 @@ The Status Index below shows what's designed and what's pending.
 | Gathering Detail (the 3-tap launchpad) | REVIEWED (RFDES01/02) | 2026-07-11 (free-claim arming) | §6 |
 | Purchase & Pay (MoMo via hosted checkout) | REVIEWED (RFDES01/02) | 2026-07-11 (F1 amendment + §7.2b free claim) | §7 |
 | My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
-| App Shell & Navigation ("Two Doors") | REVIEWED (RFDES02) | 2026-07-11 | §9 |
+| App Shell & Navigation ("Two Doors") | BUILT (F005) | 2026-07-13 (shell; §4/§6/§7/§8/§10 unchanged) | §9 |
 | Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
 | (more appended as backend grows) | — | — | — |
 
@@ -1161,7 +1161,19 @@ founder ruled Option B "Two Doors" over A "Single Surface" (§8.2-literal,
 lightest RAM, worse gate-night reach + 3G re-fetch) and C "You-anchored
 Three" (strained §4's never-first-open law). §8.2 amended in place (the one
 logged deviation); Bible Deviations Register untouched — this deviates from a
-living-doc section, not the Bible.
+living-doc section, not the Bible. *2026-07-13 (F005 · BUILT):* the shell
+shipped exactly as specced — `StatefulShellRoute.indexedStack` with two
+branches (`/` Pulse · `/tickets`), `/tickets/:ticketId` registered as an
+honest placeholder, the ⋯ sheet (Saved · Following · Account) over §4.7/§5A
+surfaces, and §9.6 back-stack (PopScope → Pulse, never app-exit). Zero new
+dependencies. Tickets-tab badge left a quiet comment-only seam (awaits
+`my_tickets()`/S029). Saved/Following/Account are reached imperatively and
+kept OFF the route map per §9.5 (RF005 nav ruling — a conscious accept within
+ADR-028, gates PASS). Gates: zuka-reviewer PASS · zuka-tester PASS
+(mutation-proven) · zuka-reality-checker CLEAN. Review owed: RF005. (Session
+renumbered F004→F005 at the close gate: F004 was already held by the
+unfinalized "discovery-cheap-wins" draft + its RF004 review — founder ruling
+2026-07-13.)
 
 ---
 

@@ -13,6 +13,7 @@ import 'widgets/city_pulse_strip.dart';
 import 'widgets/feed_item.dart';
 import 'widgets/feed_skeleton.dart';
 import 'widgets/lens_control.dart';
+import 'widgets/overflow_sheet.dart';
 
 /// §1 — City Pulse (Home Feed). The zero-friction-discovery proof made visible:
 /// it renders and scrolls with NO account. One feed, many lenses — never a maze
@@ -109,10 +110,32 @@ class _TopBar extends ConsumerWidget {
           const SizedBox(width: ZukaSpacing.sm),
           // A quiet organiser affordance — NOT a competing nav tab; discovery
           // stays the front door (§5 entry points). Routes to /host, which
-          // gates on an authenticated organiser session.
+          // gates on an authenticated organiser session. §9.4 keeps it EXACTLY
+          // where §5.2 put it — the shell adds the ⋯ beside it, it does not
+          // move it.
           const _HostingAffordance(),
+          const SizedBox(width: ZukaSpacing.sm),
+          // §9.2 ⋯ overflow → Saved · Following · Account. Pulse-only chrome
+          // (the Tickets branch has no ⋯); opens for everyone (§9.4).
+          const _OverflowButton(),
         ],
       ),
+    );
+  }
+}
+
+/// The ⋯ overflow entry (§9.2). Text-first glyph, neutral ink — no badge, no
+/// count (Vol 16). Opens the Saved · Following · Account sheet.
+class _OverflowButton extends StatelessWidget {
+  const _OverflowButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: () => showOverflowSheet(context),
+      visualDensity: VisualDensity.compact,
+      icon: Icon(Icons.more_horiz, color: ZukaColors.ink5),
+      tooltip: 'More',
     );
   }
 }
