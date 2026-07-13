@@ -62,7 +62,7 @@ secondary; the correctness argument is primary."*
 
 ## 3 · What shipped
 
-**Money commit (`e77fb97`) —**
+**Money commit (`1038dbb`) —**
 `supabase/migrations/20260714090000_fn_confirm_ticket_payment_inflight_gathering_terminal_guard.sql`
 + `s027` sections `[21]`–`[25]`. **Byte-preservation (trap-9 corollary applied):**
 body generated programmatically from `prosrc` of the LIVE (S031) function; the
@@ -75,11 +75,14 @@ differing only via `v_refund_reason`. `v_gathering_status`/`v_refund_reason` wer
 already declared (S031) → **no new DECLARE**. ACL re-verified
 `anon=f/auth=f/service_role=t`.
 
-**Drift-guard commit (`1e8be5f`, own commit — ruling ④/Q6) —**
-`supabase/tests/fn_drift_guard.sh` + two CI steps. Snapshots `md5(prosrc)` of all
-55 public plpgsql/sql functions after `db reset`, asserts none drifted after the
+**Drift-guard commit (`4150ccb`, own commit — ruling ④/Q6) —**
+`supabase/tests/fn_drift_guard.sh` + two CI steps. Snapshots a **body + posture**
+fingerprint — `md5(prosrc)` **+ `prosecdef` + `proconfig` + `proacl`** — of all 55
+public plpgsql/sql functions after `db reset`, asserts none drifted after the
 sweep. Catches the s018_12 class (a test mutating a function without restoring)
-**loud and automatic**; no hand-maintained hashes.
+**loud and automatic**, and — via the posture fields (the `zuka-security` diff-gate
+LOW, folded in) — a `SECURITY DEFINER`/`search_path`/grant flip carrying an
+identical body; no hand-maintained hashes.
 
 **RS031-F1 repair (Q5, in the money commit's body):** the overclaim
 *"…PaymentIntentVerified emit, which arms the HIGH-1 replay guard above…"* is
