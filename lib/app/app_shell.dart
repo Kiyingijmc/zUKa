@@ -68,9 +68,13 @@ class _TabBar extends StatelessWidget {
               icon: Icons.explore_outlined,
               label: 'Pulse',
               isSelected: selected == 0,
-              // Standard branch switch — go to the branch's current location,
-              // preserving its state (indexedStack). initialLocation=false so a
-              // re-tap of the active tab does NOT reset its stack.
+              // Switching tabs goes to the branch's current location,
+              // preserving its state (indexedStack). initialLocation is TRUE
+              // exactly on a re-tap of the already-active tab — the
+              // conventional pop-to-root escape hatch (re-tap Tickets from
+              // /tickets/:id → the list). A deliberate behaviour choice
+              // (§9 is silent on re-tap): ruled in RF005-F1 remediation and
+              // pinned by the re-tap test in app_shell_test.dart.
               onTap: () => navigationShell.goBranch(0,
                   initialLocation: selected == 0),
             ),

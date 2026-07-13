@@ -287,6 +287,38 @@ void main() {
     );
   });
 
+  testWidgets('RF005-F1 pin: re-tapping the ACTIVE Tickets tab pops the branch '
+      'to its root (/tickets/:id → the list)', (tester) async {
+    // Deliberate behaviour ruling (§9 is silent on re-tap): the conventional
+    // pop-to-root escape hatch. TEETH: changing goBranch's initialLocation to
+    // a constant false leaves the detail on screen and reddens this test.
+    await tester.pumpWidget(_app(initialLocation: '/tickets/ZKA-abc'));
+    await tester.pumpAndSettle();
+    expect(find.text('ZKA-abc'), findsOneWidget);
+
+    // Tickets is already the active tab (branch 1); re-tap it.
+    await tester.tap(find.text('Tickets'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ZKA-abc'), findsNothing);
+    expect(
+      find.text('No tickets yet — find something for tonight.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('RF005-F2 pin: §9.6 other half — on the Pulse root, system back '
+      'is NOT handled (the app exits)', (tester) async {
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    expect(_labelColor(tester, 'Pulse'), ZukaColors.ink5);
+
+    // Only Pulse itself app-exits: back at the Pulse root must NOT be captured
+    // by the shell (a canPop:false regression would turn Back into a trap).
+    final popped = await tester.binding.handlePopRoute();
+    expect(popped, isFalse, reason: 'Pulse root lets the system handle back');
+  });
+
   testWidgets('proof #2: anon Pulse and /tickets carry NO sign-in wall',
       (tester) async {
     await tester.pumpWidget(_app(personId: null));
