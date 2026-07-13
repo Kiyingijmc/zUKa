@@ -107,9 +107,10 @@ If you believe it needs a change, STOP and say so — that is a different sessio
   units, BIGINT**) · `capacity` (int, **blank = NULL = unlimited**).
 - **`OrganiserRepository.createTier(...)`** wrapping `create_tier` via
   `ZukaRpcClient` — never a raw `supabase.rpc` in widget/provider code.
-- **Skip must remain the default path** — see the plan-gate ruling (§3) for what
-  "skip" means. The 60-second proof runs through the skip path and must not
-  regress.
+- **Skip auto-creates the default free tier** — `create_tier(gid, 'General entry',
+  0, NULL)` (**ruling (A), founder-confirmed 2026-07-13** — see §3a). Skip stays
+  the default path and the 60-second proof runs through it, so this one extra RPC
+  is now **inside the proof window**: measure it, don't assume it.
 - **Echo the contract:** add a `create_tier` row to
   `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` (params, the 8-tier cap, the error
   codes it can raise). The client consumes it; the contract must know it.
@@ -140,26 +141,36 @@ ADR-028 (Flutter state/navigation) · ADR-021 (no blanket retry) · SOUL.md
 
 ## 3 · PLAN GATE (mandatory — `touches_money: true`. Do not write code first.)
 
-State your plan, then **wait for my go-ahead**. Three things must be in it:
+State your plan, then **wait for my go-ahead**. §3a is already ruled — do not
+re-litigate it. §3b and §3c are what your plan must actually answer.
 
-### 3a · The ruling I owe you: what does "Skip" mean?
+### 3a · SETTLED RULING — "Skip" auto-creates the default free tier
+
+**Ruling (A). Founder-confirmed 2026-07-13. Build to it; do not re-open it.**
 
 `claim_free_ticket(p_gathering_id, p_tier_id)` needs a **`price_ugx = 0` tier** to
-hand out a free ticket. So "no tiers" is not "free" — it is **no tickets at all**.
-Two coherent readings; I must choose before you build:
+hand out a free ticket. So "no tiers" is not "free" — it is **no tickets at all**,
+which is why every app-created gathering is currently un-ticketable. Therefore:
 
-- **(A) Skip auto-creates a default free tier** — `create_tier(gid, 'General
-  entry', 0, NULL)`. Every app-created gathering becomes ticket-claimable by
-  default, the 3-tap ticket proof becomes reachable, and "Free" is the honest
-  Kampala default. **Cost:** one extra RPC inside the 60-second window (measure
-  it — it is sub-second, but *measure*, don't assume), and it creates a row the
-  organiser never explicitly asked for.
-- **(B) Skip means genuinely no tiers** — an announcement-only gathering, free at
-  the door, no ticket. Status quo preserved; the un-ticketable hole stays open
-  for anyone who skips.
+> **Skipping the tier step creates exactly one tier: `create_tier(gid, 'General
+> entry', 0, NULL)`** — free, unlimited capacity. Every gathering created in ZUKA
+> is ticket-claimable by default, and the 3-tap ticket proof becomes reachable
+> against app-created gatherings for the first time.
 
-**My recommendation is (A)** — but do not assume it. Put both in your plan with
-the 60s-window measurement for (A), and take my ruling.
+Three obligations this ruling puts on you, all of which land in the DoD:
+
+1. **It is now on the 60-second critical path.** Skip is the default path and the
+   proof runs through it. **Measure** `create_to_discoverable_ms` with the
+   auto-tier in place and report the real number. If it threatens the window, say
+   so plainly rather than shaving the proof.
+2. **It must be honest, not silent.** The organiser did not ask for this row, so
+   the UI must tell them it exists — the skip affordance reads as *free entry,
+   anyone can claim a ticket*, not as a blank "Skip". `zuka-designer` owns the
+   exact copy; the **PriceText law** applies (**"Free"**, never "UGX 0").
+3. **It inherits the non-idempotency problem (§3c), on the proof path.**
+   `create_tier` has no idempotency key, so a re-tapped or retried skip can create
+   **two** "General entry" tiers. The skip path needs the same commit-once guard
+   as a manual tier — and this is the one place a duplicate would be invisible.
 
 ### 3b · Money integrity — the invariant you are defending
 
@@ -223,12 +234,20 @@ Your plan must say how the UI holds this:
       Prove the teeth by **mutation**: break the parse deliberately, show the test
       goes red, restore, show green. A test that cannot fail is not a test.
 - [ ] **Teeth — no duplicate tier on retry:** a committed test proves a committed
-      tier row is never resubmitted after a dropped response / re-tap.
-- [ ] **Proof #1 (60-second Go Live) does not regress.** `integration_test/
-      go_live_loop_test.dart` still passes; **print the measured
-      `create_to_discoverable_ms`** for the skip path (it is measured, not
-      asserted-tight — report the real number). If the ruling is (A), report the
-      with-default-tier number too.
+      tier row is never resubmitted after a dropped response / re-tap. **This test
+      must cover the Skip path too** (ruling (A) puts a non-idempotent
+      `create_tier` on the default path — a re-tapped Skip must not yield two
+      "General entry" tiers).
+- [ ] **Skip creates exactly one `price_ugx = 0` tier** (ruling (A)) — verified
+      against the live DB: one `gathering_tier` row, one `GatheringTierCreated`
+      event, `capacity IS NULL`. And the resulting gathering is genuinely
+      claimable: `claim_free_ticket` succeeds against it.
+- [ ] **Skip is honest, not silent** — the affordance names what it does (free
+      entry / claimable ticket), and PriceText renders **"Free"**, never "UGX 0".
+- [ ] **Proof #1 (60-second Go Live) does not regress *with the auto-tier on the
+      path*.** `integration_test/go_live_loop_test.dart` still passes; **print the
+      measured `create_to_discoverable_ms`** (measured, not asserted-tight —
+      report the real number, before and after the auto-tier).
 - [ ] `flutter analyze` clean · `flutter test` green (state the counts).
 - [ ] `create_tier` row added to `ZUKA_FLUTTER_RPC_CONTRACT.md`.
 - [ ] Organiser tier UI specced into `ZUKA_DESIGN_LIVING_DOC.md` (`zuka-designer`).
