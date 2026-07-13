@@ -169,10 +169,19 @@ data (for the refund/SMS) must run through the existing **consent-gated,
 access-logged** path — a processing-purpose obligation on the human step, not on
 this schema/event change.
 
-**[S033 candidate — observation, not built]** `initiate_ticket_purchase` still
-has **no `gathering.status` gate at all** — a ticket can be *initiated* for an
-already-ENDED gathering. S031/S032 guard the *confirm* side; the *initiate* side
-is unguarded. Adjacent, recorded, not actioned.
+**[CORRECTED 2026-07-14 by RS032-F5 — the original carry here was FALSE.]** This
+section previously claimed `initiate_ticket_purchase` "has no `gathering.status`
+gate at all" and named an initiate-side guard as the S033 candidate. That is wrong,
+and it was asserted without reading the function. The LIVE `initiate_ticket_purchase`
+(`20260709120000_fn_vendor_tier_read_surface_isolation.sql:144-146`) **already**
+rejects any Gathering `NOT IN ('PUBLISHED','ACTIVE','LIVE')` with a `RAISE EXCEPTION`
+— so a purchase cannot be *initiated* against an ENDED/CLOSED/CANCELLED (or DRAFT)
+Gathering, and has not been able to since the `20260702110001` revision. **The
+dead-Gathering door is therefore fully closed:** initiate rejects terminal at the
+door · S031 guards recovery-confirm · S032 guards in-flight-confirm. There is **no
+initiate-side guard to build.** The real next candidate (per RS032) is closing the
+`REFUND_QUEUED` → buyer loop (SMS-first notification) + pinning the operational
+refund carries below — not this.
 
 **[Done this session, was a carry]** RS031-F1 (comment repair) — closed. RS031
 innovation #1 (drift assert) — implemented + teeth-proven in CI.
