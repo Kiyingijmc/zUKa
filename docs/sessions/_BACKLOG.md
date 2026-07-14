@@ -33,7 +33,7 @@
 | anon-revoke-vendor-tables | S | inbox | review-carry | | | 2026-07-05 | Defense-in-depth: explicit `REVOKE SELECT … FROM anon` on the 4 vendor tables so RLS isn't the sole backstop (+ its own test) [S020 LOW] |
 | revoke-retrofit-vendor-company-ledger | S | inbox | review-carry | | | 2026-07-05 | Hygiene: `vendor_company` (S011) + `commission_debt_ledger` (S018) still lack explicit `REVOKE INSERT/UPDATE/DELETE/TRUNCATE FROM anon,authenticated` [S019 SEC-MED] |
 | register-s011-vendor-events | S | promoted | review-carry | | | 2026-07-05 | Backfill Vol 14 Ch15 registry with `VendorCompanyCreated`/`VendorTeamCreated` (S011 emitted them, never registered) [S018] |
-| vendor-presence-event-convention | S | inbox | review-carry | | | 2026-07-05 | Document the `aggregate_id` convention split on `VendorPresenceActivated` (presence row) vs `VendorPresenceBlocked` (ticket id) before F builds projections [S019 LOW] |
+| vendor-presence-event-convention | S | promoted | review-carry | | | 2026-07-05 | Document the `aggregate_id` convention split on `VendorPresenceActivated` (presence row) vs `VendorPresenceBlocked` (ticket id) before F builds projections [S019 LOW] |
 | dppa-vendor-terms-retention | S | inbox | review-carry | | | 2026-07-06 | DPPA retention-register note: `vendor_terms_acceptance` + `VendorTermsAccepted` retain `person_id` permanently (append-only ↔ erasure tension) [S020 zuka-legal] |
 | tx-ref-payments-index | S | inbox | review-carry | | | 2026-07-01 | Small forward-only `tx_ref` payments index; mechanical, no money-logic/legal exposure [R007-F2] |
 | orchestrator-must-stop-headless-build-sessions | S | done | discovered |  |  | 2026-07-14 | DONE (fixed directly in `scripts/zuka/zuka` `525b73f`, not a session): `_orchestrator_preamble` on build+remediation prompts + review constraint stop §5/§6 self-finalize + lifecycle-file writes; `_finalize` idempotent `_INDEX` append + archives the clean run prompt. Surfaced by the S034 real full-template run. |
@@ -47,4 +47,5 @@
 <!-- ZUKA-PROMOTED-LOG -->
 <!-- (none yet) -->
 - register-s011-vendor-events → minted S034 (2026-07-14)
+- vendor-presence-event-convention → minted S035 (2026-07-14)
 <!-- /ZUKA-PROMOTED-LOG -->

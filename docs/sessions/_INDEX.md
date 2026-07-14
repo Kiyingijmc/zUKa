@@ -245,3 +245,4 @@ flag and propose — they never ship the target's feature or edit the constituti
 > To run one: copy `_REVIEW_TEMPLATE.md`, replace `[S0--]` with the target
 > session id, `/model` → Opus 4.8, paste. If context grows large mid-review it
 > self-checkpoints to `_REVIEW_RESUME.md` for a lossless continue.
+| S035 | 2026-07-14 | vendor-presence-event-convention | DONE |  | finalized via zuka (review PASS) | parent: none |
