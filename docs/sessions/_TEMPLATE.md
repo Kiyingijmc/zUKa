@@ -318,6 +318,17 @@ The task is done only when every box is genuinely checkable:
       > what it was proving. Snapshot the LIVE body, restore from the snapshot,
       > verify by **md5 equality** (a substring probe cannot see a reverted
       > migration).
+- [ ] **Carries that name an unbuilt gap cite evidence (RS032-F5).** Any carry,
+      `[NEXT candidate]`, or "next build" note that asserts a specific gap in the
+      code — "`X` has no `Y` gate", "the `Z` side is unguarded" — **cites the
+      `file:line` it inspected** to confirm the gap is real, or is tagged
+      **`UNVERIFIED`**. A carry is a claim about the code like any other; "evidence
+      or it didn't happen" applies to the ledger, not just the diff. A named-but-
+      unverified gap directs the *next* session, so a false one costs a whole build.
+      (RS032-F5: S032 carried "`initiate_ticket_purchase` has no `gathering.status`
+      gate" — the live fn already gated at `20260709120000…:144-146`; the false carry
+      would have mis-scoped S033 and slipped both diff gates, which review only
+      *shipped code*, never the carry claims.)
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
 If something is blocked, mark the session `BLOCKED` and explain precisely what's
@@ -334,7 +345,15 @@ After you believe the task is done:
    claim `DONE`, all three must hold, and you state the **commit sha** in the §7 hand-off:
    - **(a) committed** — the code/records are committed forward-only with a clear
      message (no AI trailer); the work is not left as uncommitted working-tree edits
-     that a `git checkout`/`stash`/fresh-clone would silently destroy.
+     that a `git checkout`/`stash`/fresh-clone would silently destroy. **Record the
+     FINAL `main` commit SHAs** in the archive body and the §7 hand-off — never the
+     pre-merge worktree SHAs. A worktree rebased before its ff-merge (common when
+     `main` advanced) gets **new** SHAs; the mid-flight ones die on the rebase.
+     Verify every SHA you cite is reachable from main —
+     `git merge-base --is-ancestor <sha> main` — before claiming `DONE`, and check
+     the archive's prose describes what those SHAs actually shipped. (RS032-F1: S032's
+     archive §3 cited dead pre-rebase SHAs *and* described the superseded body-only
+     drift guard, pointing a future reader at work that never reached main.)
    - **(b) recorded** — this file's front-matter is `status: DONE` **and** the filled
      §4/§4a checklist + §7 hand-off are appended into it (an empty-checklist archive is
      un-auditable — R001-F2).
