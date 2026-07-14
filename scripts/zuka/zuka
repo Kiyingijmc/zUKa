@@ -431,7 +431,9 @@ _fm() { grep -m1 -E "^$2:" "$1" 2>/dev/null | sed -E "s/^$2:[[:space:]]*\"?([^\"
 _run_job() {
   local role="$1" id="$2" wt="$3" prompt="$4" logf="$5"
   if [ -n "${ZUKA_RUNNER:-}" ]; then "$ZUKA_RUNNER" "$role" "$id" "$wt" "$prompt" "$logf"; return $?; fi
-  ( cd "$wt" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode acceptEdits} "$(cat "$prompt")" ) >"$logf" 2>&1
+  # Feed the prompt on STDIN, not as an argv (session prompts start with '---',
+  # which an argv parser reads as an unknown option — caught by the S900 live run).
+  ( cd "$wt" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode acceptEdits} < "$prompt" ) >"$logf" 2>&1
 }
 
 _make_review_prompt() {  # <track> <id> <slug>
@@ -476,6 +478,12 @@ cmd_run() {
   _run_job build "$id" "$wt" "$STATE_DIR/$id.prompt.md" "$STATE_DIR/$id.build.log"
   local rc=$?
   if [ $rc -ne 0 ]; then _state_set "$id" phase failed; rm -f "$STATE_DIR/$id.running"; die "[$id] build FAILED (rc=$rc) — see $STATE_DIR/$id.build.log"; fi
+  # snapshot the build's work so the INDEPENDENT review always audits COMMITTED
+  # state — a builder that stops without committing must not blind the reviewer
+  # (the S900 live run: uncommitted marker → review read 'missing' → false CHANGES).
+  if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+    git -C "$wt" add -A && git -C "$wt" commit -q -m "chore($id): snapshot build output for review" || true
+  fi
 
   # 2 · REVIEW (independent — fresh job, never the builder)
   _state_set "$id" phase reviewing; log "[$id] independent review…"
