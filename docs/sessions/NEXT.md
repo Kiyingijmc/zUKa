@@ -1,11 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend)"
-last_session:   "S033"                 # refund-queued-buyer-sms-notification — DONE, merged
+last_session:   "S036"                 # revoke-seed-trust-profile-from-public (RNDS001 HIGH) — DONE, merged
 last_status:    "DONE"
-date:           "2026-07-14"
-next_mode:      "founder-directed"      # S033 §5 stops (founder-directed next); pick the next S task
-review_owed:    "none"                  # RS033 filed (five-gate diff review, PASS-WITH-FIXES)
+date:           "2026-07-15"
+next_mode:      "founder-directed"      # pick the next S task (or promote from _BACKLOG.md)
+review_owed:    "none"                  # RS036 filed (PASS). Review debt fully caught up across S/F/NDS.
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
