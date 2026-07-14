@@ -88,7 +88,31 @@ founder marking **ADR-031 ACCEPTED**.
   existing session, so it never disturbs a running one. `ZUKA_TMUX_SESSION` overrides
   the session name.
 
-**Phase 2 (designed, not built):** headless `claude -p` build → **independent**
-review → remediation, with a 10-minute countdown finalize gate that auto-proceeds on
-normal sessions but **holds for an explicit confirm** on `payment_rails`/`trust_os`/
-`smart_bucket_qr`/`schema_change`. See ADR-031 for the full design and rulings.
+**Phase 2 (built — gated headless loop):**
+- `zuka run <track>` runs the track's current pointer as a **headless `claude -p`**
+  job in an isolated worktree, then launches an **independent** review job
+  (`_REVIEW_TEMPLATE.md` → `docs/session-reviews/R<ID>.md`, ending `ZUKA-VERDICT: PASS|
+  CHANGES`); a `CHANGES` verdict triggers a **remediation** job in the same worktree.
+  It then **arms the finalize gate and returns** (non-blocking — the countdown lives
+  in state, so a closed pane never loses it).
+- `zuka tick` drives armed gates once — auto-proceeding the **due, non-risky** ones;
+  run it on a timer in the dashboard pane: `watch -n 30 'scripts/zuka/zuka tick'` (or
+  pg_cron). `zuka confirm/pause/reject <ID>` are the manual controls.
+- **The exemption is enforced:** `task_domain ∈ {payment_rails, trust_os,
+  smart_bucket_qr, schema_change}` arms with **no countdown** — `tick` skips it; only
+  an explicit `zuka confirm` finalizes. Everything else auto-proceeds after
+  `ZUKA_GATE_SECONDS` (default 600).
+- **Finalize** mechanizes `_TEMPLATE §5`: ff-merge the session branch (rebase-if-needed,
+  never a merge commit), set the archive `status: DONE`, append the `_INDEX` row,
+  commit those by **explicit path** (no AI trailer), remove the worktree, record the
+  final `main` SHA.
+- **Runner is injectable:** real mode uses `claude` (`ZUKA_CLAUDE_CMD` /
+  `ZUKA_CLAUDE_FLAGS`, default `-p --permission-mode acceptEdits`); tests/custom
+  drivers set `ZUKA_RUNNER`. A `.claude/state/PAUSE_ALL` sentinel blocks all runs.
+
+> **Live-shakeout caveat:** the loop's orchestration (state machine, gate, exemption,
+> finalize/merge) is verified deterministically via a mock runner. The real
+> model-driven build/review/remediate legs need **one supervised low-risk live run**
+> (a docs/test-only `S` session) before the auto-proceed is trusted unattended.
+
+See ADR-031 for the full design and rulings.

@@ -21,6 +21,7 @@ TODAY="$(date +%F)"
 
 die()  { echo "zuka: $*" >&2; exit 1; }
 warn() { echo "zuka: $*" >&2; }
+log()  { echo "[zuka] $*"; }
 
 # track → pointer filename
 pointer_for() {
@@ -380,12 +381,218 @@ cmd_status() {
   npr="$(_backlog_rows | awk -F'|' '{gsub(/ /,"",$4)} $4=="promoted"{n++} END{print n+0}')"
   echo "  backlog: $nin inbox · $npr promoted   (zuka backlog ls)"
   echo "  next id: S=$(id_next S)  F=$(id_next F)  NDS=$(id_next NDS)"
-  echo "  Phase 2 (headless build→review loop): not yet active (ADR-031 pending ACCEPTED)"
+  # active Phase-2 jobs
+  local shown=0
+  if [ -d "$STATE_DIR" ]; then
+    for f in "$STATE_DIR"/*.json; do
+      [ -e "$f" ] || continue
+      local jid jph; jid="$(basename "$f" .json)"; jph="$(_state_get "$jid" phase)"
+      case "$jph" in ""|done) continue ;; esac
+      [ "$shown" = 0 ] && { echo "──────────────────────────────────────────────"; echo "  active jobs:"; shown=1; }
+      if [ "$jph" = awaiting-gate ]; then
+        local dl now left; dl="$(_state_get "$jid" gate_deadline)"; now="$(date +%s)"
+        if [ "$(_state_get "$jid" risky)" = true ]; then left="HOLD (explicit confirm)"; else left="$(( dl>now ? dl-now : 0 ))s left"; fi
+        printf '    %-8s %-13s verdict=%-7s %s\n' "$jid" "$jph" "$(_state_get "$jid" verdict)" "$left"
+      else
+        printf '    %-8s %-13s\n' "$jid" "$jph"
+      fi
+    done
+  fi
+  [ "$shown" = 0 ] && echo "  Phase 2: idle (no active jobs) — 'zuka run <track>' to start"
+}
+
+# ══ PHASE 2 — gated headless build → review → remediate loop (ADR-031) ════════
+STATE_DIR="$ROOT/.claude/state"
+RISKY_DOMAINS="payment_rails trust_os smart_bucket_qr schema_change"
+GATE_SECONDS="${ZUKA_GATE_SECONDS:-600}"   # 10-min countdown (override for tests)
+GATE_POLL="${ZUKA_GATE_POLL:-5}"
+
+_is_risky() { case " $RISKY_DOMAINS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+
+_state_set() {  # <id> <key> <val>
+  mkdir -p "$STATE_DIR"; local f="$STATE_DIR/$1.json" tmp
+  [ -f "$f" ] || echo '{}' > "$f"
+  tmp="$(mktemp)"; jq --arg k "$2" --arg v "$3" '.[$k]=$v' "$f" > "$tmp" && mv "$tmp" "$f"
+}
+_state_get() { local f="$STATE_DIR/$1.json"; [ -f "$f" ] && jq -r --arg k "$2" '.[$k] // ""' "$f" || echo ""; }
+_fm() { grep -m1 -E "^$2:" "$1" 2>/dev/null | sed -E "s/^$2:[[:space:]]*\"?([^\"]*)\"?.*/\1/"; }
+
+# Single indirection point so tests can inject a mock builder/reviewer.
+# ZUKA_RUNNER (if set) is called: <role> <id> <worktree> <promptfile> <logfile>.
+# Default: run `claude` headless inside the worktree.
+_run_job() {
+  local role="$1" id="$2" wt="$3" prompt="$4" logf="$5"
+  if [ -n "${ZUKA_RUNNER:-}" ]; then "$ZUKA_RUNNER" "$role" "$id" "$wt" "$prompt" "$logf"; return $?; fi
+  ( cd "$wt" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode acceptEdits} "$(cat "$prompt")" ) >"$logf" 2>&1
+}
+
+_make_review_prompt() {  # <track> <id> <slug>
+  cat <<EOF
+You are running the ZUKA independent session review (fresh, adversarial — you did
+NOT build this). Load docs/sessions/_REVIEW_TEMPLATE.md and follow it with
+review_track="$1", review_target="$2" (session $2, "$3"). Audit ONLY the committed
+work on this branch against the locked ADRs, the three-axis readiness inequality,
+and the session's own Definition of Done. Write your report to
+docs/session-reviews/R$2.md. End the report with EXACTLY ONE line:
+  ZUKA-VERDICT: PASS      (no actionable findings)
+  ZUKA-VERDICT: CHANGES   (findings a remediation pass must address)
+EOF
+}
+
+cmd_run() {
+  local track="${1:-}"; valid_track "$track" || die "run <S|F|NDS>"
+  [ -f "$STATE_DIR/PAUSE_ALL" ] && die "global PAUSE_ALL is set ($STATE_DIR/PAUSE_ALL) — remove it to run"
+  local ptr; ptr="$(pointer_for "$track")"; [ -f "$ptr" ] || die "no pointer for $track"
+  local id slug domain
+  id="$(_fm "$ptr" session_id)"; slug="$(_fm "$ptr" slug)"; domain="$(_fm "$ptr" task_domain)"
+  [ -n "$id" ] || die "pointer $(basename "$ptr") has no session_id — is it a filled prompt (not the directed-wait schema)?"
+  local phase; phase="$(_state_get "$id" phase)"
+  case "$phase" in building|reviewing|remediating|awaiting-gate|finalizing) die "$id already active (phase=$phase) — see: zuka status" ;; esac
+
+  local wt="$ROOT/.claude/worktrees/$id" branch="session/$id"
+  if git -C "$ROOT" show-ref --verify -q "refs/heads/$branch"; then
+    [ -d "$wt" ] || git -C "$ROOT" worktree add "$wt" "$branch" >/dev/null 2>&1 || die "worktree attach failed for $branch"
+  else
+    git -C "$ROOT" worktree add "$wt" -b "$branch" >/dev/null 2>&1 || die "worktree add failed"
+  fi
+
+  _state_set "$id" track "$track"; _state_set "$id" slug "$slug"; _state_set "$id" domain "$domain"
+  _state_set "$id" worktree "$wt"; _state_set "$id" branch "$branch"
+  _state_set "$id" risky "$(_is_risky "$domain" && echo true || echo false)"
+  touch "$STATE_DIR/$id.running"
+
+  # 1 · BUILD
+  _state_set "$id" phase building; log "[$id] building ($track/$domain)…"
+  cp "$ptr" "$STATE_DIR/$id.prompt.md"
+  _run_job build "$id" "$wt" "$STATE_DIR/$id.prompt.md" "$STATE_DIR/$id.build.log"
+  local rc=$?
+  if [ $rc -ne 0 ]; then _state_set "$id" phase failed; rm -f "$STATE_DIR/$id.running"; die "[$id] build FAILED (rc=$rc) — see $STATE_DIR/$id.build.log"; fi
+
+  # 2 · REVIEW (independent — fresh job, never the builder)
+  _state_set "$id" phase reviewing; log "[$id] independent review…"
+  _make_review_prompt "$track" "$id" "$slug" > "$STATE_DIR/$id.review-prompt.md"
+  _run_job review "$id" "$wt" "$STATE_DIR/$id.review-prompt.md" "$STATE_DIR/$id.review.log"
+  local revfile="$wt/docs/session-reviews/R$id.md"
+  local verdict; verdict="$(grep -m1 -oE 'ZUKA-VERDICT:[[:space:]]*(PASS|CHANGES)' "$revfile" 2>/dev/null | grep -oE 'PASS|CHANGES')"
+  [ -z "$verdict" ] && verdict="UNKNOWN"
+  _state_set "$id" verdict "$verdict"; log "[$id] review verdict: $verdict"
+
+  # 3 · REMEDIATE (only on CHANGES; in the ORIGINAL track's worktree)
+  if [ "$verdict" = CHANGES ]; then
+    _state_set "$id" phase remediating; log "[$id] remediation pass…"
+    printf 'Read docs/session-reviews/R%s.md in this worktree. Apply EVERY actionable finding, re-run the verification the session prompt (%s.prompt.md context) requires, then commit forward-only by explicit path. Do NOT expand scope beyond the findings.\n' "$id" "$id" > "$STATE_DIR/$id.remediate-prompt.md"
+    _run_job remediate "$id" "$wt" "$STATE_DIR/$id.remediate-prompt.md" "$STATE_DIR/$id.remediate.log"
+  fi
+
+  _arm_gate "$id"
+}
+
+_gate_summary() {
+  local id="$1"
+  echo "──────────────────────────────────────────────"
+  echo "  GATE · $id ($(_state_get "$id" slug))  domain=$(_state_get "$id" domain)  risky=$(_state_get "$id" risky)"
+  echo "  review verdict: $(_state_get "$id" verdict)   report: docs/session-reviews/R$id.md"
+  if [ "$(_state_get "$id" risky)" = true ]; then
+    echo "  ⚠ high-blast-radius — NO auto-proceed. Explicit confirm required:"
+  else
+    echo "  auto-proceeds in ${GATE_SECONDS}s unless you act:"
+  fi
+  echo "    zuka confirm $id   ·   zuka pause $id   ·   zuka reject $id"
+  echo "──────────────────────────────────────────────"
+}
+
+# Arm the gate and RETURN (non-blocking). The countdown lives in state; a periodic
+# `zuka tick` (watch/cron in the dashboard) drives auto-proceed, or the founder
+# runs `zuka confirm`. Survives the run-pane closing — no blocking process to lose.
+_arm_gate() {
+  local id="$1" risky now
+  risky="$(_state_get "$id" risky)"
+  _state_set "$id" phase awaiting-gate
+  _state_set "$id" paused false
+  if [ "$risky" = true ]; then _state_set "$id" gate_deadline 0
+  else now="$(date +%s)"; _state_set "$id" gate_deadline "$((now+GATE_SECONDS))"; fi
+  _gate_summary "$id"
+}
+
+# Process every armed gate ONCE (idempotent, no sleep). Auto-proceeds a non-risky,
+# unpaused gate whose deadline has passed; leaves risky/paused gates for a human.
+cmd_tick() {
+  [ -d "$STATE_DIR" ] || { echo "tick: no jobs"; return 0; }
+  local acted=0 f id ph now dl
+  for f in "$STATE_DIR"/*.json; do
+    [ -e "$f" ] || continue
+    id="$(basename "$f" .json)"; ph="$(_state_get "$id" phase)"
+    [ "$ph" = awaiting-gate ] || continue
+    [ "$(_state_get "$id" risky)" = true ] && continue           # exemption: explicit confirm only
+    [ "$(_state_get "$id" paused)" = true ] && continue
+    now="$(date +%s)"; dl="$(_state_get "$id" gate_deadline)"
+    if [ "$now" -ge "${dl:-0}" ]; then
+      log "[$id] countdown elapsed → auto-proceeding (recommended path)"; _finalize "$id"; acted=1
+    fi
+  done
+  [ "$acted" = 0 ] && echo "tick: nothing due"
+  return 0
+}
+
+cmd_confirm() {
+  local id="${1:-}"; [ -n "$id" ] || die "confirm <ID>"
+  [ "$(_state_get "$id" phase)" = awaiting-gate ] || die "$id is not at a gate (phase=$(_state_get "$id" phase))"
+  log "[$id] confirmed → finalizing"; _finalize "$id"
+}
+cmd_reject() {
+  local id="${1:-}"; [ -n "$id" ] || die "reject <ID>"
+  [ "$(_state_get "$id" phase)" = awaiting-gate ] || die "$id is not at a gate (phase=$(_state_get "$id" phase))"
+  rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase rejected
+  echo "[$id] REJECTED — worktree kept at $(_state_get "$id" worktree) for inspection"
+}
+cmd_pause() {
+  local id="${1:-}"; [ -n "$id" ] || die "pause <ID>"
+  _state_set "$id" paused true; _state_set "$id" gate_deadline 0
+  echo "[$id] paused — countdown stopped; run 'zuka confirm $id' (or 'zuka reject $id') when ready"
+}
+
+_finalize() {
+  local id="$1" wt branch slug domain
+  wt="$(_state_get "$id" worktree)"; branch="$(_state_get "$id" branch)"
+  slug="$(_state_get "$id" slug)"; domain="$(_state_get "$id" domain)"
+  _state_set "$id" phase finalizing; log "[$id] finalizing…"
+  # isolated branch → safe to sweep any uncommitted worktree remainder onto it
+  if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+    git -C "$wt" add -A && git -C "$wt" commit -q -m "chore($id): finalize remaining worktree changes ($slug)" || true
+  fi
+  # ff-merge; rebase onto main first if main advanced (never a merge commit)
+  if ! git -C "$ROOT" merge --ff-only "$branch" >/dev/null 2>&1; then
+    git -C "$wt" rebase main >/dev/null 2>&1 || { _state_set "$id" phase blocked; rm -f "$STATE_DIR/$id.running"; die "[$id] cannot rebase onto main — resolve manually; worktree kept"; }
+    git -C "$ROOT" merge --ff-only "$branch" >/dev/null 2>&1 || { _state_set "$id" phase blocked; rm -f "$STATE_DIR/$id.running"; die "[$id] ff-merge failed post-rebase — resolve manually; worktree kept"; }
+  fi
+  # mark archive DONE + append the audit-index row (append-only), then COMMIT to main
+  local arch parent; arch="$(ls "$ARCHIVE/$id"-*.md 2>/dev/null | head -1)"
+  parent="$( [ -n "$arch" ] && _fm "$arch" parent_session || echo "" )"
+  [ -n "$arch" ] && sed -i -E 's/^status:.*/status:        "DONE"/' "$arch"
+  printf '| %s | %s | %s | DONE | %s | finalized via zuka (review %s) | parent: %s |\n' \
+    "$id" "$TODAY" "$slug" "$domain" "$(_state_get "$id" verdict)" "$parent" >> "$INDEX"
+  # explicit-path stage (never a blanket add near sibling sessions); no AI trailer
+  git -C "$ROOT" add "$INDEX" >/dev/null 2>&1 || true
+  [ -n "$arch" ] && git -C "$ROOT" add "$arch" >/dev/null 2>&1 || true
+  git -C "$ROOT" commit -q -m "chore($id): finalize — status DONE + _INDEX row ($slug)" >/dev/null 2>&1 || true
+  local sha; sha="$(git -C "$ROOT" rev-parse HEAD)"
+  rm -f "$STATE_DIR/$id.running"
+  _state_set "$id" phase done; _state_set "$id" final_sha "$sha"
+  git -C "$ROOT" worktree remove "$wt" --force >/dev/null 2>&1 || true
+  git -C "$ROOT" merge-base --is-ancestor "$sha" main 2>/dev/null && log "[$id] sha $sha verified on main"
+  echo "SESSION $id — DONE (zuka)  ·  final main sha: $sha  ·  _INDEX + archive committed"
+}
+
+_gate_signal() {  # <verb> <id>
+  local verb="$1" id="${2:-}"; [ -n "$id" ] || die "$verb <ID>"
+  local phase; phase="$(_state_get "$id" phase)"
+  [ "$phase" = awaiting-gate ] || die "$id is not at a gate (phase=${phase:-none})"
+  touch "$STATE_DIR/$id.$verb"; echo "[$id] $verb signal sent"
 }
 
 usage() {
   cat <<'EOF'
-zuka — ZUKA session-chain orchestrator (Phase 1)
+zuka — ZUKA session-chain orchestrator
 
   zuka status                         board: each track's next session + backlog + next ids
   zuka backlog add "<desc>" [--track S|F|NDS] [--source ..] [--needs slug] [--unblocks slug]
@@ -398,7 +605,20 @@ zuka — ZUKA session-chain orchestrator (Phase 1)
   zuka next <S|F|NDS>                recommend the next backlog item for a track
   zuka up | down | attach            manage the 'zuka-app' tmux session (0:supabase 1:flutter 2:brainstorming)
 
-Adoption: ADR-031 (PROPOSED). No model runs autonomously in Phase 1.
+ Phase 2 — gated headless loop (build → independent review → remediate → gate → finalize):
+  zuka run <S|F|NDS>                 build → review → remediate → ARM the gate, then return
+  zuka tick                          drive armed gates once (auto-proceed the due ones); run on a timer:
+                                       watch -n 30 'scripts/zuka/zuka tick'   (or pg_cron)
+  zuka confirm <ID>                  proceed through the gate now → finalize
+  zuka pause <ID>                    stop the countdown; hold for an explicit confirm/reject
+  zuka reject <ID>                   abort at the gate; keep the worktree for inspection
+
+ Env: ZUKA_RUNNER (mock/custom runner) · ZUKA_CLAUDE_CMD (default 'claude') ·
+      ZUKA_CLAUDE_FLAGS (default '-p --permission-mode acceptEdits') ·
+      ZUKA_GATE_SECONDS (default 600) · ZUKA_TMUX_SESSION · PAUSE_ALL sentinel in .claude/state/
+ Gate exemption: payment_rails/trust_os/smart_bucket_qr/schema_change never auto-proceed.
+
+Adoption: ADR-031 (ACCEPTED 2026-07-14).
 EOF
 }
 
@@ -416,6 +636,11 @@ main() {
     up)      cmd_up "$@" ;;
     down)    cmd_down "$@" ;;
     attach)  cmd_attach "$@" ;;
+    run)     cmd_run "$@" ;;
+    tick)    cmd_tick "$@" ;;
+    confirm) cmd_confirm "$@" ;;
+    pause)   cmd_pause "$@" ;;
+    reject)  cmd_reject "$@" ;;
     help|-h|--help) usage ;;
     *) usage; exit 1 ;;
   esac
