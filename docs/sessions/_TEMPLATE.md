@@ -187,6 +187,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 > work as a candidate for a future session (it goes in the next-session prompt,
 > §6). One session, one task.
 
+**Premise check (blocking — do this BEFORE any edit).** This task asserts a gap or
+defect ("X is missing", "Y is unregistered", "Z has no guard"). Backlog items and
+carries go **stale** — a later session may already have closed it. Before you change
+anything, **read the LIVE file(s) the task points at and confirm the gap still exists**,
+citing `file:line`. Then:
+- **Gap confirmed present** → proceed with the task as scoped.
+- **Gap already closed / premise false** → **STOP. Do NOT build, and above all do NOT
+  invert the task** — never delete or alter the thing that is correctly already there to
+  "make the diff match the prompt". Mark the session `BLOCKED` (or `DONE — no-op`) with the
+  `file:line` proving the premise is stale, and report it at the §5 gate. A stale item is a
+  normal, honest outcome — retiring it is the win, not forcing an edit.
+
+> Same "evidence or it didn't happen" discipline §4a already requires of **outgoing**
+> carries (RS032-F5), applied to the **incoming** premise. Ratified 2026-07-14 after a
+> headless build on the "register the two missing vendor events" item produced a **harmful
+> registry edit — it removed vendor events instead of adding the missing ones** — because it
+> never checked the registry's actual state first; the independent review caught it as
+> CRITICAL. Verify the gap against the live tree before editing; never trust the prompt's
+> claim alone, and never invert an edit to force the diff to match the prompt.
+
 ### 2a · Before proposing any new architecture/engine/abstraction (ADR-027)
 
 If this task's scope tempts you to introduce a new subsystem, "engine,"
@@ -256,6 +276,11 @@ The task is done only when every box is genuinely checkable:
 > unchecked, the session is **not done**. A skipped guard here is exactly the class
 > of gap those reviews kept finding.
 
+- [ ] **Premise verified live (§2 premise check) — always applies.** The gap/defect this
+      task asserts was confirmed to still exist in the LIVE code/docs (cite `file:line`)
+      **before** any edit — or, if it proved stale, the session stopped and recorded that
+      with evidence instead of forcing/inverting an edit (the S034 lesson: a headless build
+      produced a harmful registry edit because it never verified the live state first).
 - [ ] **Gates ran.** The `CLAUDE.md` routing-table gates for this task's domain
       actually ran — **name each agent + its verdict** — or I explicitly waived each
       by name. (No silent skip: an unreviewed money/trust session is the R009 failure.)
