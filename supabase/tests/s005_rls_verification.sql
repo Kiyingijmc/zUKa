@@ -466,6 +466,23 @@ BEGIN
 END $$;
 
 -- ---------------------------------------------------------------------
+-- ---------------------------------------------------------------------
+-- [S036] seed_trust_profile is OWNER-ONLY (RNDS001 HIGH; PUBLIC leak closed by
+-- 20260715100000). No client role may forge a trust_profile / TrustProfileSeeded
+-- event. Effective-ACL check, never the REVOKE text (project_supabase_auto_grant).
+-- ---------------------------------------------------------------------
+RESET ROLE;
+DO $s036$
+DECLARE a bool; au bool; s bool;
+BEGIN
+    a  := has_function_privilege('anon',         'public.seed_trust_profile(uuid)', 'EXECUTE');
+    au := has_function_privilege('authenticated', 'public.seed_trust_profile(uuid)', 'EXECUTE');
+    s  := has_function_privilege('service_role',  'public.seed_trust_profile(uuid)', 'EXECUTE');
+    IF a OR au OR s THEN
+        RAISE EXCEPTION '[FAIL][S036] seed_trust_profile EXECUTE reachable by a client role (anon=% auth=% service_role=%) — PUBLIC leak open', a, au, s;
+    END IF;
+    RAISE NOTICE '[PASS][S036] seed_trust_profile owner-only (anon/auth/service_role EXECUTE denied)';
+END $s036$;
 -- TEARDOWN — ROLLBACK is the cleanup (see header note).
 -- ---------------------------------------------------------------------
 RESET ROLE;
