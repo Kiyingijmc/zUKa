@@ -436,14 +436,50 @@ _run_job() {
   ( cd "$wt" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode acceptEdits} < "$prompt" ) >"$logf" 2>&1
 }
 
+# Prepended to the build + remediation jobs: the orchestrator — not the session —
+# owns ALL lifecycle bookkeeping. Without this, a full-template session runs §5/§6
+# and writes its own _INDEX row / archive / next-prompt, which collides with the
+# orchestrator's finalize (duplicate ledger rows, clobbered pointer — the S034 run).
+_orchestrator_preamble() {
+  cat <<'EOF'
+━━━ ZUKA ORCHESTRATOR CONTEXT — READ FIRST (overrides §5–§7 of the prompt below) ━━━
+You are running HEADLESS under the `zuka` orchestrator (ADR-031), not an interactive
+session. The orchestrator — NOT you — owns all session bookkeeping. Therefore:
+• DO the ONE task (§2) and its verification (§4) in this worktree, COMMIT your work
+  here (forward-only, explicit paths), then STOP.
+• DO NOT run §5's finalize, §6 (write the next-session prompt), or §7. There is no
+  human here to confirm — the orchestrator confirms at its own gate.
+• DO NOT create or edit ANY of: docs/sessions/_INDEX.md · docs/sessions/archive/* ·
+  docs/sessions/NEXT.md / FLUTTER_NEXT.md / NEXT_DIRECTED.md · docs/sessions/_BACKLOG.md ·
+  docs/session-reviews/*. The orchestrator writes the _INDEX row, archives the prompt,
+  runs the independent review, and manages the pointer + backlog. Touching them CORRUPTS
+  the ledger.
+• The absence of an archive file / _INDEX row / DoD-in-archive for THIS session is
+  EXPECTED and correct under orchestration — it is NOT a defect; do not "fix" it.
+Restrict your changes to the task's actual target files. Everything else is the orchestrator's.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+EOF
+}
+
 _make_review_prompt() {  # <track> <id> <slug>
   cat <<EOF
 You are running the ZUKA independent session review (fresh, adversarial — you did
 NOT build this). Load docs/sessions/_REVIEW_TEMPLATE.md and follow it with
 review_track="$1", review_target="$2" (session $2, "$3"). Audit ONLY the committed
 work on this branch against the locked ADRs, the three-axis readiness inequality,
-and the session's own Definition of Done. Write your report to
-docs/session-reviews/R$2.md. End the report with EXACTLY ONE line:
+and the session's own Definition of Done. Report ONLY on the task's actual
+code/content changes.
+
+ORCHESTRATION CONSTRAINT (this review runs under the zuka orchestrator): the
+orchestrator owns all lifecycle bookkeeping. Do NOT modify docs/sessions/_INDEX.md,
+docs/sessions/archive/*, the NEXT*/FLUTTER_NEXT/NEXT_DIRECTED pointers, or
+docs/sessions/_BACKLOG.md — write ONLY your report file below. And do NOT raise the
+absence of an archive file, an _INDEX row, or a filled DoD-in-archive as a finding:
+that bookkeeping is the orchestrator's job, not this session's, so its absence is
+correct, never a defect.
+
+Write your report to docs/session-reviews/R$2.md. End the report with EXACTLY ONE line:
   ZUKA-VERDICT: PASS      (no actionable findings)
   ZUKA-VERDICT: CHANGES   (findings a remediation pass must address)
 EOF
@@ -474,8 +510,9 @@ cmd_run() {
 
   # 1 · BUILD
   _state_set "$id" phase building; log "[$id] building ($track/$domain)…"
-  cp "$ptr" "$STATE_DIR/$id.prompt.md"
-  _run_job build "$id" "$wt" "$STATE_DIR/$id.prompt.md" "$STATE_DIR/$id.build.log"
+  cp "$ptr" "$STATE_DIR/$id.prompt.md"                          # clean prompt — archived at finalize
+  { _orchestrator_preamble; cat "$STATE_DIR/$id.prompt.md"; } > "$STATE_DIR/$id.build-fed.md"
+  _run_job build "$id" "$wt" "$STATE_DIR/$id.build-fed.md" "$STATE_DIR/$id.build.log"
   local rc=$?
   if [ $rc -ne 0 ]; then _state_set "$id" phase failed; rm -f "$STATE_DIR/$id.running"; die "[$id] build FAILED (rc=$rc) — see $STATE_DIR/$id.build.log"; fi
   # snapshot the build's work so the INDEPENDENT review always audits COMMITTED
@@ -500,7 +537,7 @@ cmd_run() {
   # 3 · REMEDIATE (only on CHANGES; in the ORIGINAL track's worktree)
   if [ "$verdict" = CHANGES ]; then
     _state_set "$id" phase remediating; log "[$id] remediation pass…"
-    printf 'Read docs/session-reviews/R%s.md in this worktree. Apply EVERY actionable finding, re-run the verification the session prompt (%s.prompt.md context) requires, then commit forward-only by explicit path. Do NOT expand scope beyond the findings.\n' "$id" "$id" > "$STATE_DIR/$id.remediate-prompt.md"
+    { _orchestrator_preamble; printf 'Read docs/session-reviews/R%s.md in this worktree. Apply EVERY actionable finding, re-run the verification the session prompt requires, then commit forward-only by explicit path. Do NOT expand scope beyond the findings, and (per the orchestrator context above) do NOT touch _INDEX / archive / the pointers / _BACKLOG — the orchestrator owns those.\n' "$id"; } > "$STATE_DIR/$id.remediate-prompt.md"
     _run_job remediate "$id" "$wt" "$STATE_DIR/$id.remediate-prompt.md" "$STATE_DIR/$id.remediate.log"
   fi
 
@@ -594,16 +631,25 @@ _finalize() {
     git -C "$wt" rebase main >/dev/null 2>&1 || { _state_set "$id" phase blocked; rm -f "$STATE_DIR/$id.running"; die "[$id] cannot rebase onto main — resolve manually; worktree kept"; }
     git -C "$ROOT" merge --ff-only "$branch" >/dev/null 2>&1 || { _state_set "$id" phase blocked; rm -f "$STATE_DIR/$id.running"; die "[$id] ff-merge failed post-rebase — resolve manually; worktree kept"; }
   fi
-  # mark archive DONE + append the audit-index row (append-only), then COMMIT to main
+  # The orchestrator — not the session — owns the archive + _INDEX row. Archive the
+  # ACTUAL run prompt (status DONE); create it if the session/promote left none.
   local arch parent; arch="$(ls "$ARCHIVE/$id"-*.md 2>/dev/null | head -1)"
-  parent="$( [ -n "$arch" ] && _fm "$arch" parent_session || echo "" )"
-  [ -n "$arch" ] && sed -i -E 's/^status:.*/status:        "DONE"/' "$arch"
-  printf '| %s | %s | %s | DONE | %s | finalized via zuka (review %s) | parent: %s |\n' \
-    "$id" "$TODAY" "$slug" "$domain" "$(_state_get "$id" verdict)" "$parent" >> "$INDEX"
+  [ -z "$arch" ] && arch="$ARCHIVE/$id-$TODAY-$slug.md"
+  mkdir -p "$ARCHIVE"
+  [ -f "$STATE_DIR/$id.prompt.md" ] && cp "$STATE_DIR/$id.prompt.md" "$arch"   # exactly what ran
+  sed -i -E 's/^status:.*/status:        "DONE"/' "$arch" 2>/dev/null || true
+  parent="$(_fm "$arch" parent_session)"
+  # Append the _INDEX row — IDEMPOTENT: if a row for this id already exists (a session
+  # that ignored the orchestrator preamble may have written one), do NOT duplicate it.
+  if grep -qE "^\| *$id *\|" "$INDEX" 2>/dev/null; then
+    log "[$id] _INDEX already has a row for $id — not duplicating (did the session self-finalize?)"
+  else
+    printf '| %s | %s | %s | DONE | %s | finalized via zuka (review %s) | parent: %s |\n' \
+      "$id" "$TODAY" "$slug" "$domain" "$(_state_get "$id" verdict)" "$parent" >> "$INDEX"
+  fi
   _harvest_carries "$id"   # Phase 3: pull ZUKA-CARRY lines from the review into _BACKLOG.md
   # explicit-path stage (never a blanket add near sibling sessions); no AI trailer
-  git -C "$ROOT" add "$INDEX" >/dev/null 2>&1 || true
-  [ -n "$arch" ] && git -C "$ROOT" add "$arch" >/dev/null 2>&1 || true
+  git -C "$ROOT" add "$INDEX" "$arch" >/dev/null 2>&1 || true
   [ -f "$BACKLOG" ] && git -C "$ROOT" add "$BACKLOG" >/dev/null 2>&1 || true
   git -C "$ROOT" commit -q -m "chore($id): finalize — status DONE + _INDEX row ($slug)" >/dev/null 2>&1 || true
   local sha; sha="$(git -C "$ROOT" rev-parse HEAD)"
