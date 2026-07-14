@@ -396,7 +396,7 @@ cmd_status() {
       [ "$shown" = 0 ] && { echo "──────────────────────────────────────────────"; echo "  active jobs:"; shown=1; }
       if [ "$jph" = awaiting-gate ]; then
         local dl now left; dl="$(_state_get "$jid" gate_deadline)"; now="$(date +%s)"
-        if [ "$(_state_get "$jid" risky)" = true ]; then left="HOLD (explicit confirm)"; else left="$(( dl>now ? dl-now : 0 ))s left"; fi
+        if [ "${dl:-0}" = 0 ]; then left="HOLD (explicit confirm)"; else left="$(( dl>now ? dl-now : 0 ))s left"; fi
         printf '    %-8s %-13s verdict=%-7s %s\n' "$jid" "$jph" "$(_state_get "$jid" verdict)" "$left"
       else
         local tag=""
@@ -489,8 +489,11 @@ cmd_run() {
   _state_set "$id" phase reviewing; log "[$id] independent review…"
   _make_review_prompt "$track" "$id" "$slug" > "$STATE_DIR/$id.review-prompt.md"
   _run_job review "$id" "$wt" "$STATE_DIR/$id.review-prompt.md" "$STATE_DIR/$id.review.log"
-  local revfile="$wt/docs/session-reviews/R$id.md"
-  local verdict; verdict="$(grep -m1 -oE 'ZUKA-VERDICT:[[:space:]]*(PASS|CHANGES)' "$revfile" 2>/dev/null | grep -oE 'PASS|CHANGES')"
+  # Parse the verdict from the review REPORT and the review LOG (stdout): a reviewer
+  # following the full template prints ZUKA-VERDICT to stdout, not always into the
+  # file (the S034 full-template run: verdict CHANGES was in the log, not RS034.md).
+  local revfile="$wt/docs/session-reviews/R$id.md" revlog="$STATE_DIR/$id.review.log"
+  local verdict; verdict="$(grep -hm1 -oE 'ZUKA-VERDICT:[[:space:]]*(PASS|CHANGES)' "$revfile" "$revlog" 2>/dev/null | grep -oE 'PASS|CHANGES' | head -1)"
   [ -z "$verdict" ] && verdict="UNKNOWN"
   _state_set "$id" verdict "$verdict"; log "[$id] review verdict: $verdict"
 
@@ -509,8 +512,9 @@ _gate_summary() {
   echo "──────────────────────────────────────────────"
   echo "  GATE · $id ($(_state_get "$id" slug))  domain=$(_state_get "$id" domain)  risky=$(_state_get "$id" risky)"
   echo "  review verdict: $(_state_get "$id" verdict)   report: docs/session-reviews/R$id.md"
-  if [ "$(_state_get "$id" risky)" = true ]; then
-    echo "  ⚠ high-blast-radius — NO auto-proceed. Explicit confirm required:"
+  if [ "$(_state_get "$id" gate_deadline)" = 0 ]; then
+    local why; [ "$(_state_get "$id" risky)" = true ] && why="high-blast-radius domain" || why="unresolved review verdict ($(_state_get "$id" verdict))"
+    echo "  ⚠ HOLD ($why) — NO auto-proceed. Explicit confirm required:"
   else
     echo "  auto-proceeds in ${GATE_SECONDS}s unless you act:"
   fi
@@ -522,12 +526,18 @@ _gate_summary() {
 # `zuka tick` (watch/cron in the dashboard) drives auto-proceed, or the founder
 # runs `zuka confirm`. Survives the run-pane closing — no blocking process to lose.
 _arm_gate() {
-  local id="$1" risky now
-  risky="$(_state_get "$id" risky)"
+  local id="$1" risky verdict now
+  risky="$(_state_get "$id" risky)"; verdict="$(_state_get "$id" verdict)"
   _state_set "$id" phase awaiting-gate
   _state_set "$id" paused false
-  if [ "$risky" = true ]; then _state_set "$id" gate_deadline 0
-  else now="$(date +%s)"; _state_set "$id" gate_deadline "$((now+GATE_SECONDS))"; fi
+  # HOLD (deadline 0, never auto-proceeds) on a risky domain OR an unresolved review
+  # verdict — an UNKNOWN verdict (review produced no clear PASS/CHANGES) is NOT a safe
+  # basis for an unattended auto-merge (the S034 run: a bad build + UNKNOWN would have shipped).
+  if [ "$risky" = true ] || [ "$verdict" = UNKNOWN ]; then
+    _state_set "$id" gate_deadline 0
+  else
+    now="$(date +%s)"; _state_set "$id" gate_deadline "$((now+GATE_SECONDS))"
+  fi
   _gate_summary "$id"
 }
 
@@ -544,7 +554,8 @@ cmd_tick() {
     [ "$(_state_get "$id" risky)" = true ] && continue           # exemption: explicit confirm only
     [ "$(_state_get "$id" paused)" = true ] && continue
     now="$(date +%s)"; dl="$(_state_get "$id" gate_deadline)"
-    if [ "$now" -ge "${dl:-0}" ]; then
+    # deadline 0 = HOLD sentinel (risky or UNKNOWN verdict): never auto-proceed
+    if [ "${dl:-0}" -gt 0 ] && [ "$now" -ge "$dl" ]; then
       log "[$id] countdown elapsed → auto-proceeding (recommended path)"; _finalize "$id"; acted=1
     fi
   done
