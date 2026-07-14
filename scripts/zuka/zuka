@@ -617,6 +617,17 @@ cmd_pause() {
   echo "[$id] paused — countdown stopped; run 'zuka confirm $id' (or 'zuka reject $id') when ready"
 }
 
+# Insert a row line before a marker in _INDEX (append-only at the right table);
+# fallback to file-end append if the marker is absent (older _INDEX).
+_index_insert() {
+  local marker="$1" row="$2" tmp
+  if grep -q "$marker" "$INDEX" 2>/dev/null; then
+    tmp="$(mktemp)"; awk -v row="$row" -v m="$marker" 'index($0,m) && !ins {print row; ins=1} {print}' "$INDEX" > "$tmp" && mv "$tmp" "$INDEX"
+  else
+    printf '%s\n' "$row" >> "$INDEX"
+  fi
+}
+
 _finalize() {
   local id="$1" wt branch slug domain
   wt="$(_state_get "$id" worktree)"; branch="$(_state_get "$id" branch)"
@@ -639,13 +650,22 @@ _finalize() {
   [ -f "$STATE_DIR/$id.prompt.md" ] && cp "$STATE_DIR/$id.prompt.md" "$arch"   # exactly what ran
   sed -i -E 's/^status:.*/status:        "DONE"/' "$arch" 2>/dev/null || true
   parent="$(_fm "$arch" parent_session)"
-  # Append the _INDEX row — IDEMPOTENT: if a row for this id already exists (a session
-  # that ignored the orchestrator preamble may have written one), do NOT duplicate it.
+  # Register in _INDEX at the marker anchors (append-only, idempotent). The BUILD row
+  # goes at the end of the build table; the REVIEW row goes in the R-series ledger —
+  # closing the gap where orchestrated sessions never ledgered their own review.
+  local verdict; verdict="$(_state_get "$id" verdict)"
   if grep -qE "^\| *$id *\|" "$INDEX" 2>/dev/null; then
-    log "[$id] _INDEX already has a row for $id — not duplicating (did the session self-finalize?)"
+    log "[$id] _INDEX already has a build row for $id — not duplicating (did the session self-finalize?)"
   else
-    printf '| %s | %s | %s | DONE | %s | finalized via zuka (review %s) | parent: %s |\n' \
-      "$id" "$TODAY" "$slug" "$domain" "$(_state_get "$id" verdict)" "$parent" >> "$INDEX"
+    _index_insert "ZUKA-BUILD-ROWS-END" \
+      "$(printf '| %s | %s | %s | DONE | %s | finalized via zuka (review %s) | parent: %s |' "$id" "$TODAY" "$slug" "$domain" "$verdict" "$parent")"
+  fi
+  # R-series ledger row for the in-session independent review — only if the report
+  # exists (a rejected run leaves no R<id>.md, so that review correctly stays owed).
+  if [ -f "$ROOT/docs/session-reviews/R$id.md" ] && ! grep -qE "^\| *R$id *\|" "$INDEX" 2>/dev/null; then
+    _index_insert "ZUKA-REVIEW-ROWS-END" \
+      "$(printf '| R%s | %s | %s (%s) | DONE | %s (zuka orchestrator in-session independent review) | [R%s.md](../session-reviews/R%s.md) |' "$id" "$TODAY" "$id" "$slug" "$verdict" "$id" "$id")"
+    log "[$id] registered R$id in the R-series ledger"
   fi
   _harvest_carries "$id"   # Phase 3: pull ZUKA-CARRY lines from the review into _BACKLOG.md
   # explicit-path stage (never a blanket add near sibling sessions); no AI trailer
