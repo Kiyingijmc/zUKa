@@ -4,7 +4,7 @@
 // (dispatch_id re-fetch), PENDING→SENDING→SENT no-double-send, NO_PHONE terminal,
 // DEAD cap + scrubbed Sentry, PII-never-logged (C1/C2).
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { type ClaimResult, type Deps, processQueue, type QueueMessage } from "./index.ts";
+import { type ClaimResult, type Deps, processQueue, type QueueMessage } from "./pipeline.ts";
 
 const PHONE = "+256772123456"; // the PII that must NEVER reach a log/Sentry sink
 
