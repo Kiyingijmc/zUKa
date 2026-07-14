@@ -37,6 +37,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { type Deps, processQueue, type QueueMessage } from "./pipeline.ts";
 import type { ClaimResult } from "./pipeline.ts";
+import { jwtRole } from "./auth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -95,19 +96,41 @@ function buildDeps(): Deps {
     resolvePhone: async (flwTxId) => {
       if (!FLW_SECRET_KEY) throw new Error("FLW_SECRET_KEY not configured");
       // Reuse the flutterwave-webhook verify-by-reference pattern (index.ts:116-127).
-      const res = await fetch(
-        `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(flwTxId)}/verify`,
-        { headers: { Authorization: `Bearer ${FLW_SECRET_KEY}` } },
-      );
+      // SECURITY: the verify URL embeds flwTxId (a payment correlator). A network
+      // THROW here yields a Deno error whose message embeds that URL — so the
+      // fetch + its json() are wrapped and NO exception text is ever surfaced. On
+      // any throw we log a GENERIC marker only (no URL, no tx id, no e.message)
+      // and return null → the dispatch degrades to NO_PHONE. The !res.ok and
+      // happy paths below stay scrubbed as before.
+      let res: Response;
+      try {
+        res = await fetch(
+          `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(flwTxId)}/verify`,
+          { headers: { Authorization: `Bearer ${FLW_SECRET_KEY}` } },
+        );
+      } catch {
+        // Network/DNS/TLS throw — the message would carry the tx-id URL. Marker only.
+        console.error("send-sms: FLW verify network error (unreachable) → NO_PHONE");
+        return null;
+      }
       if (!res.ok) {
         // Log ONLY the numeric status — never the tx id's response body.
         console.error(`send-sms: FLW verify failed status=${res.status}`);
         return null;
       }
-      const json = await res.json();
+      let json: unknown;
+      try {
+        json = await res.json();
+      } catch {
+        // Malformed body read can also carry request context — marker only.
+        console.error("send-sms: FLW verify body unreadable → NO_PHONE");
+        return null;
+      }
       // Extract ONLY the phone; the rest of the verify body is discarded and
       // never logged/stored (PII-by-reference, CONCEPT §3).
-      const phone = json?.data?.customer?.phone_number;
+      const phone =
+        (json as { data?: { customer?: { phone_number?: unknown } } })?.data
+          ?.customer?.phone_number;
       return typeof phone === "string" && phone.length > 0 ? phone : null;
     },
     sendSms: async (phone, message) => {
@@ -142,22 +165,9 @@ function buildDeps(): Deps {
   };
 }
 
-// Decode a JWT payload without verifying signature (the gateway already did) —
-// used only to assert the role claim is service_role.
-function jwtRole(bearer: string | null): string | null {
-  if (!bearer || !bearer.startsWith("Bearer ")) return null;
-  const token = bearer.slice("Bearer ".length);
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  try {
-    const payload = JSON.parse(
-      atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")),
-    );
-    return typeof payload.role === "string" ? payload.role : null;
-  } catch {
-    return null;
-  }
-}
+// jwtRole (caller-auth) lives in ./auth.ts so it is unit-testable without the
+// Deno.serve side-effect (see index.test.ts). It decodes ONLY the role claim of
+// the already-gateway-verified bearer.
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
@@ -182,9 +192,14 @@ Deno.serve(async (req: Request) => {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
-  } catch (e) {
-    // Error message may reference an RPC name/status — never a phone/body.
-    console.error(`send-sms: drain failed — ${(e as Error).message}`);
+  } catch {
+    // SECURITY: never log raw provider-exception text here — an unwrapped
+    // downstream throw (e.g. a FLW/AT network error) can embed a request URL
+    // that carries flw_transaction_id / PII in e.message. Log a GENERIC marker
+    // only. resolvePhone already contains its own throws; this is the last-line
+    // guard for any other dep. No dispatch id is available at this scope (the
+    // drain summary is per-batch), so the marker is intentionally bare.
+    console.error("send-sms: drain failed (see per-dispatch state in the ledger)");
     return new Response("drain failed", { status: 500 });
   }
 });

@@ -31,6 +31,28 @@
 -- one ledger row per grain (ON CONFLICT DO NOTHING = dedupe), and enqueues the
 -- dispatch handle. LIMIT N is enforced IN this function (MED fold-in). Events are
 -- READ-only — no UPDATE/DELETE against domain_events anywhere.
+--
+-- CONTRACT — owner_id = BUYER/refund-recipient (zuka-security fold-in, verified):
+--   The PaidTicketRefundQueued payload's owner_id is written by the money fn as
+--   ticket.owner_id (confirm_ticket_payment locates the ticket by tx_ref, then
+--   emits with owner_id := v_owner_id := ticket.owner_id — see
+--   20260714090000_fn_confirm_ticket_payment_inflight_gathering_terminal_guard.sql
+--   line 383). ticket.owner_id is the PURCHASER (my_tickets scopes by
+--   owner_id = auth.uid()); the organiser is gathering.organiser_id, a DIFFERENT
+--   field never used here. The refund SMS is sent to the MoMo behind owner_id's
+--   FLW transaction, so this identity is load-bearing: owner_id is the person
+--   OWED the refund, never the organiser.
+--
+-- INTENDED ONE-SMS-PER-GRAIN (founder-ruled 2026-07-14, DOCUMENT + PIN):
+--   Exactly one SMS per (owner_id, gathering_id, event_type) grain. The NOT EXISTS
+--   guard + ON CONFLICT DO NOTHING mean a refund event that COMMITS after the
+--   grain's dispatch already exists is intentionally NOT re-notified — a straggler
+--   (e.g. a slow multi-ticket confirm landing after the first drain) is covered by
+--   the passive my_tickets surface, which is the system of record for what a buyer
+--   is owed. Consequence by design: the coalesced ticket_count/total_amount_ugx is
+--   a snapshot at first-drain time and may be ≤ the eventual true refund total; it
+--   NEVER overstates. Under-count-once is the deliberate trade vs. a duplicate SMS.
+--   (Pinned by s028 assertion [18].)
 CREATE OR REPLACE FUNCTION public.drain_notification_dispatch()
 RETURNS INTEGER
 LANGUAGE plpgsql

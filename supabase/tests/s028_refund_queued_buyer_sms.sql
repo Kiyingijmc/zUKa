@@ -29,9 +29,10 @@
 --   [5]  no-phone → NO_PHONE terminal; a re-claim is not claimable
 --   [6]  mark_failed: below cap → PENDING (retry); at cap → DEAD; scrubbed
 --        status code stored (no PII column)
---   [7]  UNTRUSTED-INPUT: claim re-derives flw_transaction_id from the
---        money-fn-written domain_events row (never from the queue) + gathering
---        name from the gathering row
+--   [7]  UNTRUSTED-INPUT: the queue payload is handle-only (structurally cannot
+--        carry flw — keys = {dispatch_id}); claim re-derives flw_transaction_id
+--        from the money-fn-written domain_events row (never from the queue) +
+--        gathering name from the gathering row (ignores caller input)
 --   [8]  PII-never-stored: no phone column exists; no phone-shaped string in any
 --        notification_dispatch text column after a full run
 --   [9]  RLS deny: anon/authenticated cannot read notification_dispatch
@@ -47,6 +48,14 @@
 --   [14] cron smoke-test: both jobs registered '* * * * *'; drain command
 --        resolves; invoke command references net.http_post + vault (RS029 guard)
 --   [15] pgmq end-to-end: drain → sms_queue_read yields the handle → delete
+--   [16] untrusted-handle: a spoofed/unknown dispatch_id → claimable=false, no
+--        side effect (the NOT-FOUND / stale-queue-handle defense)
+--   [17] allowlist guard: a PENDING row with a non-allowlisted event_type →
+--        claimable=false, no state change (defense-in-depth)
+--   [18] intended one-SMS-per-grain (founder-ruled 2026-07-14): a refund event
+--        committing AFTER the grain's dispatch exists is NOT re-notified —
+--        re-drain enqueues 0 and the grain's count/total/state are unchanged
+--        (snapshot ≤ true total, never overstates; my_tickets is the record)
 
 \set ON_ERROR_STOP on
 
@@ -251,7 +260,7 @@ END $$;
 DO $$
 DECLARE v_owner UUID := '22222222-0033-0000-0000-000000000007';
         v_gath  UUID := '44444444-0033-0000-0000-000000000001';
-        v_id UUID; v_flw TEXT; v_name TEXT;
+        v_id UUID; v_flw TEXT; v_name TEXT; v_payload JSONB; v_keys TEXT[];
 BEGIN
     INSERT INTO public.domain_events (aggregate_type, aggregate_id, event_type, event_version, payload, metadata, recorded_by)
     VALUES ('Ticket', gen_random_uuid(), 'PaidTicketRefundQueued', 1,
@@ -261,6 +270,22 @@ BEGIN
     PERFORM public.drain_notification_dispatch();
     SELECT id INTO v_id FROM public.notification_dispatch WHERE owner_id=v_owner AND gathering_id=v_gath;
 
+    -- Property A: the QUEUE payload structurally CANNOT carry flw_transaction_id.
+    -- The drain enqueues {dispatch_id} ONLY, so the consumer has no caller-supplied
+    -- flw to be tricked by — the re-derivation below is the sole source. Assert the
+    -- enqueued handle is exactly {dispatch_id} (no flw/amount/phone/owner keys).
+    SELECT message INTO v_payload
+      FROM public.sms_queue_read(1000)
+     WHERE (message->>'dispatch_id')::uuid = v_id
+     LIMIT 1;
+    IF v_payload IS NULL THEN RAISE EXCEPTION '[FAIL][7] enqueued handle for the grain not found'; END IF;
+    SELECT array_agg(k ORDER BY k) INTO v_keys FROM jsonb_object_keys(v_payload) k;
+    IF v_keys <> ARRAY['dispatch_id'] THEN
+        RAISE EXCEPTION '[FAIL][7] queue payload keys=% (expected exactly {dispatch_id} — must not carry flw/caller input)', v_keys;
+    END IF;
+
+    -- Property B: claim re-derives flw_transaction_id from the money-fn event row
+    -- (NOT from any caller/queue input, which per Property A cannot even carry it).
     SELECT flw_transaction_id, gathering_name INTO v_flw, v_name FROM public.sms_dispatch_claim(v_id);
     IF v_flw <> 'FLW-DERIVED-7' THEN
         RAISE EXCEPTION '[FAIL][7] flw_transaction_id=% (expected FLW-DERIVED-7 from the event)', v_flw;
@@ -269,7 +294,7 @@ BEGIN
         RAISE EXCEPTION '[FAIL][7] gathering_name=% (expected Nyege Nyege)', v_name;
     END IF;
 
-    RAISE NOTICE '[PASS][7] claim re-derives flw_transaction_id from the money-fn event + gathering name';
+    RAISE NOTICE '[PASS][7] queue payload is handle-only (cannot carry flw); claim re-derives flw + gathering name from the event row (ignores caller input)';
 END $$;
 
 -- =========================================================================
@@ -509,6 +534,126 @@ BEGIN
     IF NOT v_deleted THEN RAISE EXCEPTION '[FAIL][15] sms_queue_delete did not delete the handle'; END IF;
 
     RAISE NOTICE '[PASS][15] pgmq end-to-end: drain enqueues a handle-only payload; read + delete work';
+END $$;
+
+-- =========================================================================
+-- [16] UNTRUSTED-HANDLE: a spoofed/unknown dispatch_id is NOT claimable
+--      (the NOT-FOUND / stale-queue-handle branch — the actual defense a
+--      forged queue message would hit). Previously unexercised.
+-- =========================================================================
+DO $$
+DECLARE v_claimable BOOLEAN; v_rows INT;
+BEGIN
+    -- An id that maps to no ledger row (a forged or long-stale handle).
+    SELECT claimable INTO v_claimable
+      FROM public.sms_dispatch_claim('00000000-0000-0000-0000-0000000000ff');
+    IF v_claimable IS DISTINCT FROM false THEN
+        RAISE EXCEPTION '[FAIL][16] unknown dispatch_id claimable=% (expected false — NOT-FOUND branch)', v_claimable;
+    END IF;
+
+    -- And it created NOTHING (no side effect from an untrusted handle).
+    SELECT count(*) INTO v_rows FROM public.notification_dispatch
+     WHERE id = '00000000-0000-0000-0000-0000000000ff';
+    IF v_rows <> 0 THEN RAISE EXCEPTION '[FAIL][16] spoofed handle created a ledger row'; END IF;
+
+    RAISE NOTICE '[PASS][16] spoofed/unknown dispatch_id → claimable=false, zero side effect';
+END $$;
+
+-- =========================================================================
+-- [17] ALLOWLIST GUARD: a dispatch whose event_type is NOT on the one-value
+--      allowlist is NOT claimable (defense-in-depth even if a row for a
+--      future event_type were ever created). Previously unexercised.
+-- =========================================================================
+DO $$
+DECLARE v_owner UUID := '22222222-0033-0000-0000-000000000017';
+        v_gath  UUID := '44444444-0033-0000-0000-000000000001';
+        v_id UUID; v_claimable BOOLEAN; v_state TEXT;
+BEGIN
+    -- Direct-INSERT a PENDING row with a non-allowlisted event_type (bypassing
+    -- the drain, which only ever writes PaidTicketRefundQueued).
+    INSERT INTO public.notification_dispatch (owner_id, gathering_id, event_type, total_amount_ugx)
+    VALUES (v_owner, v_gath, 'SomeOtherEvent', 500000)
+    RETURNING id INTO v_id;
+
+    SELECT claimable INTO v_claimable FROM public.sms_dispatch_claim(v_id);
+    IF v_claimable IS DISTINCT FROM false THEN
+        RAISE EXCEPTION '[FAIL][17] non-allowlisted event_type claimable=% (expected false)', v_claimable;
+    END IF;
+
+    -- Guard must NOT have advanced the row out of PENDING (no state change).
+    SELECT state INTO v_state FROM public.notification_dispatch WHERE id=v_id;
+    IF v_state <> 'PENDING' THEN
+        RAISE EXCEPTION '[FAIL][17] non-allowlisted row state=% (expected unchanged PENDING)', v_state;
+    END IF;
+
+    RAISE NOTICE '[PASS][17] non-allowlisted event_type → claimable=false; no state change';
+END $$;
+
+-- =========================================================================
+-- [18] INTENDED ONE-SMS-PER-GRAIN (founder-ruled 2026-07-14, DOCUMENT + PIN):
+--      one SMS per (owner_id, gathering_id, event_type). A refund event that
+--      commits AFTER the grain's dispatch already exists is INTENTIONALLY not
+--      re-notified — the straggler is covered by the passive my_tickets
+--      surface (the system of record). The count/total is a first-drain
+--      snapshot: it is ≤ the eventual true total, and NEVER overstates.
+-- =========================================================================
+DO $$
+DECLARE v_owner UUID := '22222222-0033-0000-0000-000000000018';
+        v_gath  UUID := '44444444-0033-0000-0000-000000000001';
+        v_id UUID; v_enq INT; v_rows INT; v_count INT; v_total BIGINT; v_state TEXT;
+        v_count0 INT; v_total0 BIGINT;
+BEGIN
+    -- Clear any backlog so the enqueue count is deterministic for this grain.
+    LOOP
+        SELECT public.drain_notification_dispatch() INTO v_enq;
+        EXIT WHEN v_enq = 0;
+    END LOOP;
+
+    -- 1st refund event → one dispatch (the grain).
+    INSERT INTO public.domain_events (aggregate_type, aggregate_id, event_type, event_version, payload, metadata, recorded_by)
+    VALUES ('Ticket', gen_random_uuid(), 'PaidTicketRefundQueued', 1,
+            jsonb_build_object('owner_id', v_owner, 'gathering_id', v_gath,
+                               'amount_ugx', 500000, 'currency','UGX', 'flw_transaction_id','FLW-18a'),
+            '{}'::jsonb, NULL);
+    SELECT public.drain_notification_dispatch() INTO v_enq;
+    IF v_enq <> 1 THEN RAISE EXCEPTION '[FAIL][18] first drain enqueued % (expected 1)', v_enq; END IF;
+
+    SELECT id, ticket_count, total_amount_ugx INTO v_id, v_count0, v_total0
+      FROM public.notification_dispatch WHERE owner_id=v_owner AND gathering_id=v_gath;
+
+    -- Deliver it (claim → SENDING → SENT). The grain is now satisfied.
+    PERFORM public.sms_dispatch_claim(v_id);
+    SELECT public.sms_dispatch_mark_sent(v_id, 'AT-MSG-18') INTO v_state;
+    IF v_state <> 'SENT' THEN RAISE EXCEPTION '[FAIL][18] mark_sent returned % (expected SENT)', v_state; END IF;
+
+    -- A SECOND refund for the SAME (owner, gathering) lands AFTER the SMS went out.
+    INSERT INTO public.domain_events (aggregate_type, aggregate_id, event_type, event_version, payload, metadata, recorded_by)
+    VALUES ('Ticket', gen_random_uuid(), 'PaidTicketRefundQueued', 1,
+            jsonb_build_object('owner_id', v_owner, 'gathering_id', v_gath,
+                               'amount_ugx', 900000, 'currency','UGX', 'flw_transaction_id','FLW-18b'),
+            '{}'::jsonb, NULL);
+
+    -- Re-drain: the straggler is INTENTIONALLY not re-notified (NOT EXISTS sees
+    -- the existing dispatch, regardless of its terminal state).
+    SELECT public.drain_notification_dispatch() INTO v_enq;
+    IF v_enq <> 0 THEN
+        RAISE EXCEPTION '[FAIL][18] straggler re-notified: re-drain enqueued % (expected 0)', v_enq;
+    END IF;
+
+    -- The grain dispatch is UNCHANGED: still exactly one row, same count/total,
+    -- still SENT. The count/total is a first-drain snapshot (≤ true total; the
+    -- 900,000 straggler is NOT folded in — my_tickets is the system of record).
+    SELECT count(*), max(ticket_count), max(total_amount_ugx), max(state)
+      INTO v_rows, v_count, v_total, v_state
+      FROM public.notification_dispatch WHERE owner_id=v_owner AND gathering_id=v_gath;
+    IF v_rows <> 1 THEN RAISE EXCEPTION '[FAIL][18] grain has % dispatch rows (expected 1)', v_rows; END IF;
+    IF v_count <> v_count0 OR v_total <> v_total0 THEN
+        RAISE EXCEPTION '[FAIL][18] grain aggregates mutated by straggler: count %→%, total %→% (expected unchanged)',
+            v_count0, v_count, v_total0, v_total;
+    END IF;
+    IF v_state <> 'SENT' THEN RAISE EXCEPTION '[FAIL][18] grain state=% (expected unchanged SENT)', v_state; END IF;
+
+    RAISE NOTICE '[PASS][18] one SMS per grain: a post-dispatch refund is NOT re-notified; count/total unchanged (≤ true, never overstates)';
 END $$;
 
 ROLLBACK;
