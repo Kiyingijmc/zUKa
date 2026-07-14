@@ -651,6 +651,9 @@ _finalize() {
   # explicit-path stage (never a blanket add near sibling sessions); no AI trailer
   git -C "$ROOT" add "$INDEX" "$arch" >/dev/null 2>&1 || true
   [ -f "$BACKLOG" ] && git -C "$ROOT" add "$BACKLOG" >/dev/null 2>&1 || true
+  # persist the independent review report too (the R-series audit record) — the review
+  # job writes it but does not commit it, so finalize owns landing it (S035 leftover)
+  [ -f "$ROOT/docs/session-reviews/R$id.md" ] && git -C "$ROOT" add "docs/session-reviews/R$id.md" >/dev/null 2>&1 || true
   git -C "$ROOT" commit -q -m "chore($id): finalize — status DONE + _INDEX row ($slug)" >/dev/null 2>&1 || true
   local sha; sha="$(git -C "$ROOT" rev-parse HEAD)"
   rm -f "$STATE_DIR/$id.running"
