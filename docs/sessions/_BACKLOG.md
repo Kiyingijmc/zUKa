@@ -1,0 +1,47 @@
+# ZUKA — Session Backlog (idea inbox)
+
+> The durable inbox for session ideas. Managed by the `zuka` orchestrator
+> (`scripts/zuka/zuka backlog …`), but hand-editable — it is just a table.
+>
+> **The rule that stops ID collisions (ADR-031 / the F004 trap):** an idea lives
+> here under a **permanent `slug`** and carries **NO sequential number**. A real
+> `S###`/`F###`/`NDS###` id is minted **only at promotion** (`zuka session new` /
+> `zuka backlog promote`), from the true high-water mark across `_INDEX.md` +
+> `archive/` + live worktree drafts — never reused. Two ideas can never fight over
+> a number because ideas don't hold numbers.
+>
+> This inbox holds **open** candidates only. Full context for each lives in the
+> `_INDEX.md` backlog section and the cited review (`RS###`/`RF###`). Once an idea
+> is promoted, its row `status` becomes `promoted` and the minted id is recorded.
+
+## Columns
+`slug` · `track` (S/F/NDS/?) · `status` (inbox/queued/promoted) · `source`
+(brainstorm/review-carry/founder/discovered) · `needs` (slug|id, blank=none) ·
+`unblocks` (slug|id, blank=none) · `added` (date) · `desc` (one line + `[ref]`).
+
+<!-- ZUKA-BACKLOG-TABLE (zuka parses rows between the markers; keep the header + separator) -->
+| slug | track | status | source | needs | unblocks | added | desc |
+|------|-------|--------|--------|-------|----------|-------|------|
+| scanner-authorized-kinds | S | inbox | discovered | | offline-manifest-kind-scope | 2026-07-09 | Scanner-Pro `scanner_session.authorized_kinds text[]` default-deny predicate in check_in + manifest; founder decision pending (NULL=all vs strict) [CONCEPT_Scanner_Pro §11] |
+| open-vendor-tiers-rpc | S | inbox | review-carry | | vendor-console | 2026-07-10 | `list_open_vendor_tiers(p_gathering_id)` SECURITY DEFINER membership-guarded read so a vendor can browse open vendor tiers in-app [RS026/N1] |
+| vendor-console | F | inbox | discovered | open-vendor-tiers-rpc | | 2026-07-10 | Flutter vendor console: browse open vendor tiers + register + live status toggle; blocked on the read RPC above (cross-track dep demo) |
+| vendor-rate-authoring | S | inbox | discovered | | | 2026-07-09 | In-app write path for `vendor_credential_fee` (platform/ops role, not organiser — Ch 3H); removes the superuser-seed dependency [S024 offcut 1] |
+| seed-vendor-credential-fees | ? | inbox | discovered | | | 2026-07-09 | LAUNCH-CHECKLIST (not a build session): seed real `vendor_credential_fee` rows before any organiser creates a vendor tier; write-path inert until then [S024 offcut 2] |
+| legal-credential-fee-collection | S | inbox | discovered | | | 2026-07-09 | zuka-legal money-routing/NPS-Act aggregator review of the credential-fee COLLECTION path (register→Flutterwave); reviewer posture ≠ legal ruling [S024 F-③] |
+| settlement-exclude-vendor-tickets | S | inbox | review-carry | | | 2026-07-06 | HARD (to counsel): any future settlement/payout MUST exclude `ticket_type='vendor'` or ZUKA routes vendor money like an aggregator [S020 zuka-legal] |
+| settle-commission-payment-ref | S | inbox | review-carry | | | 2026-07-05 | `settle_commission_debt()` takes no PSP amount/ref — add amount-covers-balance assert or a `payment_ref` ledger column before wiring the real vendor-fee webhook [S018 SEC-MED] |
+| anon-revoke-vendor-tables | S | inbox | review-carry | | | 2026-07-05 | Defense-in-depth: explicit `REVOKE SELECT … FROM anon` on the 4 vendor tables so RLS isn't the sole backstop (+ its own test) [S020 LOW] |
+| revoke-retrofit-vendor-company-ledger | S | inbox | review-carry | | | 2026-07-05 | Hygiene: `vendor_company` (S011) + `commission_debt_ledger` (S018) still lack explicit `REVOKE INSERT/UPDATE/DELETE/TRUNCATE FROM anon,authenticated` [S019 SEC-MED] |
+| register-s011-vendor-events | S | inbox | review-carry | | | 2026-07-05 | Backfill Vol 14 Ch15 registry with `VendorCompanyCreated`/`VendorTeamCreated` (S011 emitted them, never registered) [S018] |
+| vendor-presence-event-convention | S | inbox | review-carry | | | 2026-07-05 | Document the `aggregate_id` convention split on `VendorPresenceActivated` (presence row) vs `VendorPresenceBlocked` (ticket id) before F builds projections [S019 LOW] |
+| dppa-vendor-terms-retention | S | inbox | review-carry | | | 2026-07-06 | DPPA retention-register note: `vendor_terms_acceptance` + `VendorTermsAccepted` retain `person_id` permanently (append-only ↔ erasure tension) [S020 zuka-legal] |
+| tx-ref-payments-index | S | inbox | review-carry | | | 2026-07-01 | Small forward-only `tx_ref` payments index; mechanical, no money-logic/legal exposure [R007-F2] |
+<!-- /ZUKA-BACKLOG-TABLE -->
+
+## Promoted (audit trail — moved out of the inbox)
+> When `zuka` promotes a slug it appends a line here recording the minted id, so
+> the slug→id mapping is durable even after the inbox row flips to `promoted`.
+
+<!-- ZUKA-PROMOTED-LOG -->
+<!-- (none yet) -->
+<!-- /ZUKA-PROMOTED-LOG -->

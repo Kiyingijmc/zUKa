@@ -1,0 +1,423 @@
+#!/usr/bin/env bash
+# zuka — ZUKA session-chain orchestrator (Phase 1: plumbing; no model autonomy).
+# Adoption: ADR-031 (PROPOSED). Bash + jq + tmux + git only — no new dependency.
+#
+# The one invariant that matters: a session id (S###/F###/NDS###) is MINTED ONLY
+# at promotion, from the true high-water mark across _INDEX + archive/ + pointer
+# frontmatter + live worktree drafts + session/* git branches. Ideas live in
+# _BACKLOG.md under a permanent slug and hold NO number. This kills the F004
+# collision trap by construction.
+set -uo pipefail
+
+# ── paths ────────────────────────────────────────────────────────────────────
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "zuka: not in a git repo" >&2; exit 1; }
+SESS="$ROOT/docs/sessions"
+ARCHIVE="$SESS/archive"
+INDEX="$SESS/_INDEX.md"
+BACKLOG="$SESS/_BACKLOG.md"
+TEMPLATE="$SESS/_TEMPLATE.md"
+TMUX_SESSION="${ZUKA_TMUX_SESSION:-zuka-app}"
+TODAY="$(date +%F)"
+
+die()  { echo "zuka: $*" >&2; exit 1; }
+warn() { echo "zuka: $*" >&2; }
+
+# track → pointer filename
+pointer_for() {
+  case "$1" in
+    S)   echo "$SESS/NEXT.md" ;;
+    F)   echo "$SESS/FLUTTER_NEXT.md" ;;
+    NDS) echo "$SESS/NEXT_DIRECTED.md" ;;
+    *)   return 1 ;;
+  esac
+}
+valid_track() { case "$1" in S|F|NDS) return 0 ;; *) return 1 ;; esac; }
+
+# ── ID minting (the high-water-mark scan) ────────────────────────────────────
+# Emit every raw id token (e.g. S033, F001, NDS002) from every authoritative
+# source. Over-counting a real id is harmless (we take the max); under-counting
+# is the bug we must never commit — so we scan widely.
+_all_id_tokens() {
+  # 1. _INDEX table, column 2 (the ID cell of each table row)
+  [ -f "$INDEX" ] && awk -F'|' 'NF>=3 && $1 ~ /^[[:space:]]*$/ {gsub(/[[:space:]]/,"",$2); if ($2!="") print $2}' "$INDEX"
+  # 2. archive filenames — root AND any live worktree
+  for d in "$ARCHIVE" "$ROOT"/.claude/worktrees/*/docs/sessions/archive; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*.md; do [ -e "$f" ] || continue; basename "$f" | sed -E 's/-.*$//'; done
+  done
+  # 3. pointer frontmatter session_id — root AND worktree pointers
+  for f in "$SESS"/NEXT.md "$SESS"/FLUTTER_NEXT.md "$SESS"/NEXT_DIRECTED.md \
+           "$ROOT"/.claude/worktrees/*/docs/sessions/NEXT.md \
+           "$ROOT"/.claude/worktrees/*/docs/sessions/FLUTTER_NEXT.md \
+           "$ROOT"/.claude/worktrees/*/docs/sessions/NEXT_DIRECTED.md; do
+    [ -f "$f" ] || continue
+    grep -m1 -oE '^session_id:[[:space:]]*"?[A-Za-z]+[0-9]+' "$f" 2>/dev/null | grep -oE '[A-Za-z]+[0-9]+'
+  done
+  # 4. worktree draft archive frontmatter (a draft not yet in _INDEX)
+  for f in "$ROOT"/.claude/worktrees/*/docs/sessions/archive/*.md; do
+    [ -f "$f" ] || continue
+    grep -m1 -oE '^session_id:[[:space:]]*"?[A-Za-z]+[0-9]+' "$f" 2>/dev/null | grep -oE '[A-Za-z]+[0-9]+'
+  done
+  # 5. git branches session/<ID>
+  git -C "$ROOT" for-each-ref --format='%(refname:short)' refs/heads/session 2>/dev/null | sed -E 's#^session/##'
+  # 6. promoted-log ids already minted by zuka
+  [ -f "$BACKLOG" ] && grep -oE 'minted[[:space:]]+[A-Za-z]+[0-9]+' "$BACKLOG" 2>/dev/null | grep -oE '[A-Za-z]+[0-9]+'
+  return 0
+}
+
+id_next() {
+  local prefix="$1" tok num max=0
+  valid_track "$prefix" || die "unknown track '$prefix' (use S|F|NDS)"
+  while read -r tok; do
+    [ -z "$tok" ] && continue
+    case "$tok" in
+      "$prefix"[0-9]*)
+        num="${tok#"$prefix"}"
+        case "$num" in *[!0-9]*) continue ;; esac
+        num=$((10#$num))
+        [ "$num" -gt "$max" ] && max="$num"
+        ;;
+    esac
+  done < <(_all_id_tokens | sort -u)
+  printf '%s%03d\n' "$prefix" "$((max+1))"
+}
+
+# ── backlog helpers ──────────────────────────────────────────────────────────
+_backlog_rows() {  # emit raw table rows (between the markers, minus header+sep)
+  [ -f "$BACKLOG" ] || return 0
+  awk '
+    /ZUKA-BACKLOG-TABLE/ && !/\/ZUKA-BACKLOG-TABLE/ {inb=1; next}
+    /\/ZUKA-BACKLOG-TABLE/ {inb=0}
+    inb && /^\|/ && $0 !~ /^\|[[:space:]]*slug/ && $0 !~ /^\|[-: ]+\|/ {print}
+  ' "$BACKLOG"
+}
+_field() { echo "$1" | awk -F'|' -v n="$2" '{gsub(/^[[:space:]]+|[[:space:]]+$/,"",$n); print $n}'; }
+# columns: (1 empty) 2=slug 3=track 4=status 5=source 6=needs 7=unblocks 8=added 9=desc
+_row_slug()     { _field "$1" 2; }
+_row_track()    { _field "$1" 3; }
+_row_status()   { _field "$1" 4; }
+_row_needs()    { _field "$1" 6; }
+_row_unblocks() { _field "$1" 7; }
+_row_desc()     { _field "$1" 9; }
+
+_slug_exists() { _backlog_rows | while read -r r; do [ "$(_row_slug "$r")" = "$1" ] && echo yes; done | grep -q yes; }
+
+_gen_slug() {
+  local base
+  base="$(echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed -E 's/^-+//; s/-+$//' | cut -d- -f1-6)"
+  [ -z "$base" ] && base="idea"
+  local s="$base" i=2
+  while _slug_exists "$s"; do s="$base-$i"; i=$((i+1)); done
+  echo "$s"
+}
+
+cmd_backlog() {
+  local sub="${1:-ls}"; shift || true
+  case "$sub" in
+    add)
+      local desc="" track="?" source="brainstorm" needs="" unblocks=""
+      while [ $# -gt 0 ]; do case "$1" in
+        --track) track="$2"; shift 2 ;;
+        --source) source="$2"; shift 2 ;;
+        --needs) needs="$2"; shift 2 ;;
+        --unblocks) unblocks="$2"; shift 2 ;;
+        *) desc="${desc:+$desc }$1"; shift ;;
+      esac; done
+      [ -n "$desc" ] || die "backlog add: need a description"
+      desc="${desc//|/\/}"   # no literal pipes in a table cell
+      local slug; slug="$(_gen_slug "$desc")"
+      local row="| $slug | $track | inbox | $source | $needs | $unblocks | $TODAY | $desc |"
+      # insert before the closing table marker
+      local tmp; tmp="$(mktemp)"
+      awk -v row="$row" '/\/ZUKA-BACKLOG-TABLE/ && !ins {print row; ins=1} {print}' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+      echo "added: $slug  [$track/$source]"
+      ;;
+    ls)
+      local ft="" fs=""
+      while [ $# -gt 0 ]; do case "$1" in
+        --track) ft="$2"; shift 2 ;; --status) fs="$2"; shift 2 ;; *) shift ;;
+      esac; done
+      printf '%-38s %-4s %-9s %-12s %s\n' SLUG TRK STATUS SOURCE DESC
+      _backlog_rows | while read -r r; do
+        local sl tr st so de
+        sl="$(_row_slug "$r")"; tr="$(_row_track "$r")"; st="$(_row_status "$r")"
+        so="$(_field "$r" 5)"; de="$(_row_desc "$r")"
+        [ -n "$ft" ] && [ "$tr" != "$ft" ] && continue
+        [ -n "$fs" ] && [ "$st" != "$fs" ] && continue
+        printf '%-38s %-4s %-9s %-12s %s\n' "$sl" "$tr" "$st" "$so" "${de:0:70}"
+      done
+      ;;
+    show)
+      local slug="${1:-}"; [ -n "$slug" ] || die "backlog show <slug>"
+      _backlog_rows | while read -r r; do
+        [ "$(_row_slug "$r")" = "$slug" ] || continue
+        echo "slug:     $(_row_slug "$r")"
+        echo "track:    $(_row_track "$r")"
+        echo "status:   $(_row_status "$r")"
+        echo "source:   $(_field "$r" 5)"
+        echo "needs:    $(_row_needs "$r")"
+        echo "unblocks: $(_row_unblocks "$r")"
+        echo "added:    $(_field "$r" 8)"
+        echo "desc:     $(_row_desc "$r")"
+      done
+      ;;
+    promote)
+      cmd_promote "$@"
+      ;;
+    *) die "backlog: unknown subcommand '$sub' (add|ls|show|promote)" ;;
+  esac
+}
+
+# ── session minting ──────────────────────────────────────────────────────────
+_fill_prompt() {  # $1=srcfile $2=destfile  vars: ID DATE SLUG PARENT DOMAIN NEEDS UNBLOCKS
+  sed -E \
+    -e "s|^session_id:.*|session_id:    \"$ID\"|" \
+    -e "s|^date:.*|date:          \"$DATE\"|" \
+    -e "s|^slug:.*|slug:          \"$SLUG\"|" \
+    -e "s|^parent_session:.*|parent_session: \"$PARENT\"|" \
+    -e "s|^task_domain:.*|task_domain:   \"$DOMAIN\"|" \
+    -e "s|\{\{session_id\}\}|$ID|g" \
+    -e "s|\{\{date\}\}|$DATE|g" \
+    -e "s|\{\{slug\}\}|$SLUG|g" \
+    -e "s|\{\{parent_session\}\}|$PARENT|g" \
+    "$1" > "$2"
+  # inject advisory deps as frontmatter, just after task_domain, if provided
+  if [ -n "${NEEDS:-}" ] || [ -n "${UNBLOCKS:-}" ]; then
+    local tmp; tmp="$(mktemp)"
+    awk -v needs="${NEEDS:-}" -v unb="${UNBLOCKS:-}" '
+      /^task_domain:/ {print;
+        if (needs!="") printf "needs:         \"%s\"            # advisory cross-track dep (ADR-031)\n", needs;
+        if (unb!="")   printf "unblocks:      \"%s\"            # advisory cross-track dep (ADR-031)\n", unb;
+        next}
+      {print}
+    ' "$2" > "$tmp" && mv "$tmp" "$2"
+  fi
+}
+
+cmd_session() {
+  local sub="${1:-}"; shift || true
+  [ "$sub" = new ] || die "session: only 'new' is supported (see: backlog promote)"
+  local track="${1:-}"; shift || true
+  valid_track "$track" || die "session new <S|F|NDS> [--slug s] [--from-backlog slug] [--domain d] [--parent p] [--needs s] [--unblocks s]"
+  local SLUG="" FROM="" DOMAIN="" PARENT="none" NEEDS="" UNBLOCKS=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --slug) SLUG="$2"; shift 2 ;;
+    --from-backlog) FROM="$2"; shift 2 ;;
+    --domain) DOMAIN="$2"; shift 2 ;;
+    --parent) PARENT="$2"; shift 2 ;;
+    --needs) NEEDS="$2"; shift 2 ;;
+    --unblocks) UNBLOCKS="$2"; shift 2 ;;
+    *) shift ;;
+  esac; done
+
+  # pull metadata from a backlog row if promoting
+  local FROMROW=""
+  if [ -n "$FROM" ]; then
+    FROMROW="$(_backlog_rows | while read -r r; do [ "$(_row_slug "$r")" = "$FROM" ] && echo "$r"; done)"
+    [ -n "$FROMROW" ] || die "no backlog slug '$FROM'"
+    [ -z "$SLUG" ] && SLUG="$FROM"
+    [ -z "$NEEDS" ] && NEEDS="$(_row_needs "$FROMROW")"
+    [ -z "$UNBLOCKS" ] && UNBLOCKS="$(_row_unblocks "$FROMROW")"
+    local rtrack; rtrack="$(_row_track "$FROMROW")"
+    [ "$rtrack" != "?" ] && [ "$rtrack" != "$track" ] && warn "note: backlog row track '$rtrack' != '$track' (using $track)"
+  fi
+  [ -n "$SLUG" ] || die "need --slug or --from-backlog"
+  [ -f "$TEMPLATE" ] || die "template missing: $TEMPLATE"
+
+  local ID DATE; ID="$(id_next "$track")"; DATE="$TODAY"
+  local dest="$ARCHIVE/$ID-$DATE-$SLUG.md"
+  [ -e "$dest" ] && die "refuse to overwrite existing $dest"
+  mkdir -p "$ARCHIVE"
+  ID="$ID" DATE="$DATE" SLUG="$SLUG" PARENT="$PARENT" DOMAIN="$DOMAIN" NEEDS="$NEEDS" UNBLOCKS="$UNBLOCKS" \
+    _fill_prompt "$TEMPLATE" "$dest"
+  local ptr; ptr="$(pointer_for "$track")"
+  cp "$dest" "$ptr"
+
+  # flip backlog row → promoted + append to promoted-log
+  if [ -n "$FROM" ]; then
+    local tmp; tmp="$(mktemp)"
+    awk -v slug="$FROM" '
+      $0 ~ /^\|/ {
+        n=split($0,a,"|"); s=a[2]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",s);
+        if (s==slug) { sub(/\| inbox \|/, "| promoted |"); }
+      } {print}
+    ' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+    tmp="$(mktemp)"
+    awk -v line="- $FROM → minted $ID ($DATE)" '/\/ZUKA-PROMOTED-LOG/ && !ins {print line; ins=1} {print}' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+  fi
+
+  echo "minted $ID  →  $dest"
+  echo "pointer refreshed: $(basename "$ptr")"
+  [ -n "$FROM" ] && echo "backlog '$FROM' → promoted"
+  echo
+  echo "NEXT: fill §2 (the one task), §4 DoD, and OUT-of-scope, then run the session."
+}
+
+cmd_promote() {  # backlog promote <slug> [track]
+  local slug="${1:-}" track="${2:-}"
+  [ -n "$slug" ] || die "backlog promote <slug> [track]"
+  if [ -z "$track" ]; then
+    local r; r="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$slug" ] && echo "$x"; done)"
+    [ -n "$r" ] || die "no backlog slug '$slug'"
+    track="$(_row_track "$r")"
+    [ "$track" = "?" ] && die "backlog '$slug' has no track; pass one: backlog promote $slug <S|F|NDS>"
+  fi
+  cmd_session new "$track" --from-backlog "$slug"
+}
+
+# ── dependency board ─────────────────────────────────────────────────────────
+cmd_deps() {
+  echo "Cross-track dependencies (advisory — ADR-031; never a hard block)"
+  echo
+  local any=0
+  _backlog_rows | while read -r r; do
+    local sl tr st ne un
+    sl="$(_row_slug "$r")"; tr="$(_row_track "$r")"; st="$(_row_status "$r")"
+    ne="$(_row_needs "$r")"; un="$(_row_unblocks "$r")"
+    [ -z "$ne" ] && [ -z "$un" ] && continue
+    printf '  [%s/%s] %s\n' "$tr" "$st" "$sl"
+    [ -n "$ne" ] && printf '      needs    → %s\n' "$ne"
+    [ -n "$un" ] && printf '      unblocks → %s\n' "$un"
+  done
+  echo
+  echo "(nodes with no dep line are independent; run 'zuka backlog ls' for all)"
+}
+
+cmd_next() {
+  local track="${1:-}"; valid_track "$track" || die "next <S|F|NDS>"
+  echo "Recommended next for track $track (inbox items whose 'needs' are satisfied):"
+  echo
+  local found=0
+  _backlog_rows | while read -r r; do
+    local sl tr st ne
+    sl="$(_row_slug "$r")"; tr="$(_row_track "$r")"; st="$(_row_status "$r")"; ne="$(_row_needs "$r")"
+    [ "$tr" = "$track" ] || continue
+    [ "$st" = "inbox" ] || continue
+    # a need is satisfied if the needed slug is promoted (or not a backlog slug)
+    local blocked=0
+    if [ -n "$ne" ]; then
+      local nstat; nstat="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"
+      [ "$nstat" = "inbox" ] && blocked=1
+    fi
+    if [ "$blocked" = 1 ]; then
+      printf '  ⏳ %-36s (blocked: needs %s)\n' "$sl" "$ne"
+    else
+      printf '  ✅ %-36s %s\n' "$sl" "→ zuka backlog promote $sl $track"
+    fi
+  done
+}
+
+# ── tmux layout ──────────────────────────────────────────────────────────────
+cmd_up() {
+  command -v tmux >/dev/null || die "tmux not installed"
+  if tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
+    echo "session '$TMUX_SESSION' already up (idempotent no-op)"; return 0
+  fi
+  tmux new-session -d -s "$TMUX_SESSION" -n supabase -c "$ROOT"
+  tmux new-window  -t "$TMUX_SESSION" -n flutter -c "$ROOT"
+  tmux new-window  -t "$TMUX_SESSION" -n brainstorming -c "$ROOT"
+  # each window: two work panes (left) + a dashboard/status pane (right, stacked).
+  # Split the ACTIVE pane each time so we never depend on tmux's pane-base-index.
+  for w in supabase flutter brainstorming; do
+    tmux split-window -h -t "$TMUX_SESSION:$w" -c "$ROOT"   # active (work1) → work2 on the right
+    tmux split-window -v -t "$TMUX_SESSION:$w" -c "$ROOT"   # active (work2) → dashboard beneath it
+    tmux select-layout -t "$TMUX_SESSION:$w" main-vertical
+    first="$(tmux list-panes -t "$TMUX_SESSION:$w" -F '#{pane_id}' | head -1)"
+    [ -n "$first" ] && tmux select-pane -t "$first"
+  done
+  tmux select-window -t "$TMUX_SESSION:supabase"
+  echo "session '$TMUX_SESSION' up: windows supabase(0) flutter(1) brainstorming(2), 3 panes each"
+  echo "attach with:  zuka attach"
+}
+
+cmd_down() {
+  command -v tmux >/dev/null || die "tmux not installed"
+  tmux has-session -t "$TMUX_SESSION" 2>/dev/null || { echo "no '$TMUX_SESSION' session"; return 0; }
+  # Phase-2 guard: refuse if a headless job is marked running
+  if ls "$ROOT"/.claude/state/*.running >/dev/null 2>&1; then
+    die "refusing: a headless job is running ($(ls "$ROOT"/.claude/state/*.running)); stop it first"
+  fi
+  tmux kill-session -t "$TMUX_SESSION"
+  echo "session '$TMUX_SESSION' torn down"
+}
+
+cmd_attach() {
+  command -v tmux >/dev/null || die "tmux not installed"
+  tmux has-session -t "$TMUX_SESSION" 2>/dev/null || die "no '$TMUX_SESSION' session (run: zuka up)"
+  if [ -n "${TMUX:-}" ]; then tmux switch-client -t "$TMUX_SESSION"; else tmux attach -t "$TMUX_SESSION"; fi
+}
+
+# ── status board ─────────────────────────────────────────────────────────────
+cmd_status() {
+  echo "ZUKA session chain — status  ($TODAY)"
+  echo "──────────────────────────────────────────────"
+  local track ptr sid slug st
+  for track in S F NDS; do
+    ptr="$(pointer_for "$track")"
+    if [ -f "$ptr" ]; then
+      sid="$(grep -m1 -oE '^session_id:[[:space:]]*"?[A-Za-z0-9]+' "$ptr" 2>/dev/null | grep -oE '[A-Za-z]+[0-9]+')"
+      if [ -z "$sid" ]; then
+        # founder-directed pointer schema: last_session/last_status (awaits direction)
+        local ls lst
+        ls="$(grep -m1 -E '^last_session:' "$ptr" | sed -E 's/.*"([^"]*)".*/\1/')"
+        lst="$(grep -m1 -E '^last_status:' "$ptr" | sed -E 's/.*"([^"]*)".*/\1/')"
+        if [ -n "$ls" ]; then
+          printf '  %-4s last: %-8s %-34s [%s] (awaits direction)\n' "$track" "$ls" "" "$lst"
+          continue
+        fi
+        sid="?"
+      fi
+      slug="$(grep -m1 -E '^slug:' "$ptr" | sed -E 's/^slug:[[:space:]]*"?([^"]*)"?.*/\1/')"
+      st="$(grep -m1 -E '^status:' "$ptr" | sed -E 's/^status:[[:space:]]*"?([^"]*)"?.*/\1/')"
+      printf '  %-4s next: %-8s %-34s [%s]\n' "$track" "$sid" "$slug" "$st"
+    else
+      printf '  %-4s next: (no pointer)\n' "$track"
+    fi
+  done
+  echo "──────────────────────────────────────────────"
+  local nin nqu npr
+  nin="$(_backlog_rows | awk -F'|' '{gsub(/ /,"",$4)} $4=="inbox"{n++} END{print n+0}')"
+  npr="$(_backlog_rows | awk -F'|' '{gsub(/ /,"",$4)} $4=="promoted"{n++} END{print n+0}')"
+  echo "  backlog: $nin inbox · $npr promoted   (zuka backlog ls)"
+  echo "  next id: S=$(id_next S)  F=$(id_next F)  NDS=$(id_next NDS)"
+  echo "  Phase 2 (headless build→review loop): not yet active (ADR-031 pending ACCEPTED)"
+}
+
+usage() {
+  cat <<'EOF'
+zuka — ZUKA session-chain orchestrator (Phase 1)
+
+  zuka status                         board: each track's next session + backlog + next ids
+  zuka backlog add "<desc>" [--track S|F|NDS] [--source ..] [--needs slug] [--unblocks slug]
+  zuka backlog ls [--track T] [--status inbox|promoted]
+  zuka backlog show <slug>
+  zuka backlog promote <slug> [track]         mint the next id + scaffold the prompt
+  zuka session new <S|F|NDS> [--slug s | --from-backlog slug] [--domain d] [--parent p]
+  zuka id next <S|F|NDS>              print the true next-free id (high-water mark)
+  zuka deps                          advisory cross-track dependency board
+  zuka next <S|F|NDS>                recommend the next backlog item for a track
+  zuka up | down | attach            manage the 'zuka-app' tmux session (0:supabase 1:flutter 2:brainstorming)
+
+Adoption: ADR-031 (PROPOSED). No model runs autonomously in Phase 1.
+EOF
+}
+
+# ── dispatch ─────────────────────────────────────────────────────────────────
+main() {
+  local cmd="${1:-status}"; shift || true
+  case "$cmd" in
+    status)  cmd_status "$@" ;;
+    backlog) cmd_backlog "$@" ;;
+    session) cmd_session "$@" ;;
+    promote) cmd_promote "$@" ;;
+    id)      [ "${1:-}" = next ] && { shift; id_next "${1:-}"; } || die "id next <S|F|NDS>" ;;
+    deps)    cmd_deps "$@" ;;
+    next)    cmd_next "$@" ;;
+    up)      cmd_up "$@" ;;
+    down)    cmd_down "$@" ;;
+    attach)  cmd_attach "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage; exit 1 ;;
+  esac
+}
+main "$@"

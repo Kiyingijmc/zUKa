@@ -79,6 +79,11 @@
 ### Backlog (candidate future sessions — pulled from as the chain advances)
 > Discovered work and obvious next steps land here so no idea is lost. A session
 > promotes one of these into a real prompt at its conclusion gate.
+>
+> **Machine-parseable inbox:** the `zuka` orchestrator (ADR-031) keeps a structured
+> mirror of open candidates in **`_BACKLOG.md`** (slug + track + deps), where a
+> session id is minted only at promotion. This prose section stays the narrative
+> record; `_BACKLOG.md` is the one `zuka backlog`/`zuka deps` reads.
 
 > **FOUNDER-FIXED CHAIN ORDER (2026-07-06, at S020 confirmation):**
 > **S021 concurrency-harness [✓ DONE] → S022 Session E (menu templates) → S023

@@ -65,3 +65,30 @@ Read `_INDEX.md` top to bottom — that's the whole build history across all tra
 Each row links by ID to the full prompt in `archive/` and (via the R-series
 ledger) to its review. Provenance (`parent_session`) lets you trace any session
 back to the one that spawned it.
+
+## The `zuka` orchestrator (ADR-031 — PROPOSED)
+
+`scripts/zuka/zuka` is a thin, file-based CLI over this chain (Bash + `jq` + `tmux`
++ `git`; no new dependency). It does not replace any file here — it *moves* the
+state these files already hold, and preserves every gate. Adoption is pending the
+founder marking **ADR-031 ACCEPTED**.
+
+**Phase 1 (available now — no model runs autonomously):**
+- **Capture ideas without claiming a number** — `zuka backlog add "<desc>" --track F`.
+  Ideas live in `_BACKLOG.md` under a permanent **slug**; a real `S###`/`F###`/`NDS###`
+  id is minted **only at promotion**, from the true high-water mark across `_INDEX` +
+  `archive/` + pointer frontmatter + **live worktree drafts** + `session/*` branches.
+  This is the structural fix for the F004 id-collision trap.
+- **Promote** — `zuka backlog promote <slug>` (or `zuka session new <track> --slug …`)
+  mints the id, scaffolds the prompt from `_TEMPLATE.md`, and refreshes the pointer.
+- **See the board** — `zuka status` · `zuka backlog ls` · `zuka deps` (advisory
+  cross-track `needs`/`unblocks`) · `zuka next <track>`.
+- **tmux** — `zuka up` builds the `zuka-app` session (`0:supabase 1:flutter
+  2:brainstorming`, 3 panes each); `zuka down`/`attach`. Idempotent; `up` no-ops on an
+  existing session, so it never disturbs a running one. `ZUKA_TMUX_SESSION` overrides
+  the session name.
+
+**Phase 2 (designed, not built):** headless `claude -p` build → **independent**
+review → remediation, with a 10-minute countdown finalize gate that auto-proceeds on
+normal sessions but **holds for an explicit confirm** on `payment_rails`/`trust_os`/
+`smart_bucket_qr`/`schema_change`. See ADR-031 for the full design and rulings.
