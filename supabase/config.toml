@@ -405,6 +405,15 @@ verify_jwt = true
 [functions.flutterwave-webhook]
 verify_jwt = false
 
+# S033 (refund-queued-buyer-sms-notification): the pg_cron→Edge invocation POSTs
+# with the SERVICE_ROLE bearer, so verify_jwt stays ON — the Supabase gateway
+# rejects any caller without a valid Supabase JWT, and the handler additionally
+# asserts the role claim is service_role (verify_jwt alone would also admit a
+# plain authenticated user). Secrets AT_API_KEY/AT_USERNAME/AT_SENDER_ID +
+# FLW_SECRET_KEY live in Edge secrets only, never the DB/repo.
+[functions.send-sms]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327
