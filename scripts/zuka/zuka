@@ -11,6 +11,7 @@ set -uo pipefail
 
 # ── paths ────────────────────────────────────────────────────────────────────
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "zuka: not in a git repo" >&2; exit 1; }
+SELF="$(readlink -f "$0" 2>/dev/null || echo "$0")"   # absolute path to this script (for the ticker)
 SESS="$ROOT/docs/sessions"
 ARCHIVE="$SESS/archive"
 INDEX="$SESS/_INDEX.md"
@@ -165,7 +166,10 @@ cmd_backlog() {
     promote)
       cmd_promote "$@"
       ;;
-    *) die "backlog: unknown subcommand '$sub' (add|ls|show|promote)" ;;
+    import)
+      cmd_import "$@"
+      ;;
+    *) die "backlog: unknown subcommand '$sub' (add|ls|show|promote|import)" ;;
   esac
 }
 
@@ -306,6 +310,7 @@ cmd_next() {
       printf '  ✅ %-36s %s\n' "$sl" "→ zuka backlog promote $sl $track"
     fi
   done
+  return 0
 }
 
 # ── tmux layout ──────────────────────────────────────────────────────────────
@@ -394,11 +399,14 @@ cmd_status() {
         if [ "$(_state_get "$jid" risky)" = true ]; then left="HOLD (explicit confirm)"; else left="$(( dl>now ? dl-now : 0 ))s left"; fi
         printf '    %-8s %-13s verdict=%-7s %s\n' "$jid" "$jph" "$(_state_get "$jid" verdict)" "$left"
       else
-        printf '    %-8s %-13s\n' "$jid" "$jph"
+        local tag=""
+        case "$jph" in building|reviewing|remediating|finalizing) _job_alive "$jid" || tag="  ⚠ stale (run: zuka recover)" ;; esac
+        printf '    %-8s %-13s%s\n' "$jid" "$jph" "$tag"
       fi
     done
   fi
   [ "$shown" = 0 ] && echo "  Phase 2: idle (no active jobs) — 'zuka run <track>' to start"
+  echo "  ticker: $([ -f "$STATE_DIR/ticker.pid" ] && kill -0 "$(cat "$STATE_DIR/ticker.pid" 2>/dev/null)" 2>/dev/null && echo "running" || echo "stopped")   (zuka start / zuka stop)"
 }
 
 # ══ PHASE 2 — gated headless build → review → remediate loop (ADR-031) ════════
@@ -460,6 +468,7 @@ cmd_run() {
   _state_set "$id" worktree "$wt"; _state_set "$id" branch "$branch"
   _state_set "$id" risky "$(_is_risky "$domain" && echo true || echo false)"
   touch "$STATE_DIR/$id.running"
+  _state_set "$id" pid "$$"; _state_set "$id" boot_id "$(_boot_id)"   # for crash/reboot recovery
 
   # 1 · BUILD
   _state_set "$id" phase building; log "[$id] building ($track/$domain)…"
@@ -518,6 +527,7 @@ _arm_gate() {
 # unpaused gate whose deadline has passed; leaves risky/paused gates for a human.
 cmd_tick() {
   [ -d "$STATE_DIR" ] || { echo "tick: no jobs"; return 0; }
+  _recover_pass >/dev/null   # self-heal jobs orphaned by a crash/reboot before driving gates
   local acted=0 f id ph now dl
   for f in "$STATE_DIR"/*.json; do
     [ -e "$f" ] || continue
@@ -571,9 +581,11 @@ _finalize() {
   [ -n "$arch" ] && sed -i -E 's/^status:.*/status:        "DONE"/' "$arch"
   printf '| %s | %s | %s | DONE | %s | finalized via zuka (review %s) | parent: %s |\n' \
     "$id" "$TODAY" "$slug" "$domain" "$(_state_get "$id" verdict)" "$parent" >> "$INDEX"
+  _harvest_carries "$id"   # Phase 3: pull ZUKA-CARRY lines from the review into _BACKLOG.md
   # explicit-path stage (never a blanket add near sibling sessions); no AI trailer
   git -C "$ROOT" add "$INDEX" >/dev/null 2>&1 || true
   [ -n "$arch" ] && git -C "$ROOT" add "$arch" >/dev/null 2>&1 || true
+  [ -f "$BACKLOG" ] && git -C "$ROOT" add "$BACKLOG" >/dev/null 2>&1 || true
   git -C "$ROOT" commit -q -m "chore($id): finalize — status DONE + _INDEX row ($slug)" >/dev/null 2>&1 || true
   local sha; sha="$(git -C "$ROOT" rev-parse HEAD)"
   rm -f "$STATE_DIR/$id.running"
@@ -590,6 +602,139 @@ _gate_signal() {  # <verb> <id>
   touch "$STATE_DIR/$id.$verb"; echo "[$id] $verb signal sent"
 }
 
+# ══ PHASE 2b — crash / reboot recovery ═══════════════════════════════════════
+_boot_id() { cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo ""; }
+_job_alive() {  # is the run process for <id> still alive? reboot ⇒ dead
+  local id="$1" pid bid cur
+  pid="$(_state_get "$id" pid)"; [ -n "$pid" ] || return 1
+  bid="$(_state_get "$id" boot_id)"; cur="$(_boot_id)"
+  [ -n "$bid" ] && [ -n "$cur" ] && [ "$bid" != "$cur" ] && return 1   # machine rebooted since ⇒ dead
+  kill -0 "$pid" 2>/dev/null
+}
+_recover_pass() {  # heal jobs orphaned by a crash/reboot; echo count healed (quiet)
+  local n=0 f id ph
+  [ -d "$STATE_DIR" ] || { echo 0; return 0; }
+  for f in "$STATE_DIR"/*.json; do
+    [ -e "$f" ] || continue
+    id="$(basename "$f" .json)"; ph="$(_state_get "$id" phase)"
+    case "$ph" in
+      building|reviewing|remediating)
+        _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase interrupted; n=$((n+1)); } ;;
+      finalizing)
+        _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase blocked; n=$((n+1)); } ;;
+    esac
+  done
+  echo "$n"
+}
+cmd_recover() {
+  local n; n="$(_recover_pass)"
+  if [ "$n" = 0 ]; then echo "recover: nothing to heal"; else echo "recover: healed $n orphaned job(s):"; fi
+  local f id ph
+  for f in "$STATE_DIR"/*.json; do
+    [ -e "$f" ] || continue
+    id="$(basename "$f" .json)"; ph="$(_state_get "$id" phase)"
+    case "$ph" in
+      interrupted) echo "  $id → interrupted — re-run: zuka run $(_state_get "$id" track)   (worktree kept: $(_state_get "$id" worktree))" ;;
+      blocked)     echo "  $id → blocked mid-finalize — INSPECT manually (possible partial merge): $(_state_get "$id" worktree)" ;;
+    esac
+  done
+  echo "Note: gates armed before the crash survive — 'zuka tick' (or the ticker) resumes their countdown."
+}
+
+# ══ PHASE 3 — feeders (brainstorm intake · review-carry harvest · dep-aware plan) ══
+_harvest_carries() {  # <id> — pull 'ZUKA-CARRY: <track> <desc>' lines from R<id>.md into the backlog
+  local id="$1" rev="$ROOT/docs/session-reviews/R$id.md" line track desc slug row tmp n=0
+  [ -f "$rev" ] && [ -f "$BACKLOG" ] || return 0
+  while IFS= read -r line; do
+    line="${line#*ZUKA-CARRY:}"; line="$(echo "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    track="$(echo "$line" | awk '{print $1}')"; desc="$(echo "$line" | cut -d' ' -f2-)"
+    case "$track" in S|F|NDS) ;; *) track="?"; desc="$line" ;; esac
+    [ -z "$desc" ] && continue
+    desc="${desc//|/\/}"
+    grep -qiF -- "$desc" "$BACKLOG" && continue                       # dedupe by desc
+    slug="$(_gen_slug "$desc")"
+    row="| $slug | $track | inbox | review-carry | | | $TODAY | $desc (from R$id) |"
+    tmp="$(mktemp)"; awk -v row="$row" '/\/ZUKA-BACKLOG-TABLE/ && !ins {print row; ins=1} {print}' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+    n=$((n+1))
+  done < <(grep -E 'ZUKA-CARRY:' "$rev" 2>/dev/null)
+  [ "$n" -gt 0 ] && log "[$id] harvested $n review-carry idea(s) into _BACKLOG.md"
+  return 0
+}
+
+cmd_plan() {
+  local track="${1:-}"; valid_track "$track" || die "plan <S|F|NDS>"
+  local sl tr st ne blk ns
+  echo "Suggested order for $track  (ready first — ADR-031 advisory, override freely):"
+  echo "  READY:"
+  _backlog_rows | while read -r r; do
+    sl="$(_row_slug "$r")"; tr="$(_row_track "$r")"; st="$(_row_status "$r")"; ne="$(_row_needs "$r")"
+    { [ "$tr" = "$track" ] && [ "$st" = inbox ]; } || continue
+    blk=0; if [ -n "$ne" ]; then ns="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"; [ "$ns" = inbox ] && blk=1; fi
+    [ "$blk" = 0 ] && printf '    • %-34s → zuka backlog promote %s %s\n' "$sl" "$sl" "$track"
+  done
+  echo "  BLOCKED:"
+  _backlog_rows | while read -r r; do
+    sl="$(_row_slug "$r")"; tr="$(_row_track "$r")"; st="$(_row_status "$r")"; ne="$(_row_needs "$r")"
+    { [ "$tr" = "$track" ] && [ "$st" = inbox ]; } || continue
+    blk=0; if [ -n "$ne" ]; then ns="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"; [ "$ns" = inbox ] && blk=1; fi
+    [ "$blk" = 1 ] && printf '    • %-34s (needs %s)\n' "$sl" "$ne"
+  done
+  return 0
+}
+
+cmd_import() {  # backlog import <file> — one idea per line; optional leading [S|F|NDS]; # comments skipped
+  local file="${1:-}"; [ -f "$file" ] || die "backlog import <file> (one idea per line; optional leading [S|F|NDS])"
+  local count=0 line tr desc
+  while IFS= read -r line; do
+    line="$(echo "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    [ -z "$line" ] && continue; case "$line" in \#*) continue ;; esac
+    tr="?"; desc="$line"
+    if [[ "$line" =~ ^\[(S|F|NDS)\][[:space:]]*(.*)$ ]]; then tr="${BASH_REMATCH[1]}"; desc="${BASH_REMATCH[2]}"; fi
+    cmd_backlog add "$desc" --track "$tr" --source brainstorm >/dev/null
+    count=$((count+1))
+  done < "$file"
+  echo "imported $count idea(s) from $file"
+}
+
+# ══ Background ticker (WSL-friendly auto-proceed) + start/stop ════════════════
+TICKER_PID="$STATE_DIR/ticker.pid"
+TICKER_LOG="$STATE_DIR/ticker.log"
+TICK_INTERVAL="${ZUKA_TICK_INTERVAL:-30}"
+
+cmd_ticker() {
+  local sub="${1:-status}"; mkdir -p "$STATE_DIR"
+  case "$sub" in
+    start)
+      if [ -f "$TICKER_PID" ] && kill -0 "$(cat "$TICKER_PID" 2>/dev/null)" 2>/dev/null; then
+        echo "ticker already running (pid $(cat "$TICKER_PID"))"; return 0; fi
+      nohup bash -c 'while true; do "'"$SELF"'" tick >/dev/null 2>&1; sleep '"$TICK_INTERVAL"'; done' >>"$TICKER_LOG" 2>&1 &
+      echo $! > "$TICKER_PID"; disown 2>/dev/null || true
+      echo "ticker started (pid $(cat "$TICKER_PID"), every ${TICK_INTERVAL}s)"
+      ;;
+    stop)
+      if [ -f "$TICKER_PID" ]; then kill "$(cat "$TICKER_PID" 2>/dev/null)" 2>/dev/null; rm -f "$TICKER_PID"; echo "ticker stopped"; else echo "no ticker running"; fi
+      ;;
+    status)
+      if [ -f "$TICKER_PID" ] && kill -0 "$(cat "$TICKER_PID" 2>/dev/null)" 2>/dev/null; then echo "ticker: running (pid $(cat "$TICKER_PID"))"; else echo "ticker: stopped"; fi
+      ;;
+    *) die "ticker start|stop|status" ;;
+  esac
+}
+
+cmd_start() {
+  echo "== zuka start =="
+  cmd_recover
+  echo; cmd_ticker start
+  echo
+  if tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
+    echo "tmux '$TMUX_SESSION' already exists — left untouched. Attach: zuka attach"
+  else
+    echo "No '$TMUX_SESSION' tmux session yet. Managed layout: zuka up   then: zuka attach"
+  fi
+  echo "Auto-proceed is live (background ticker, every ${TICK_INTERVAL}s)."
+}
+cmd_stop() { cmd_ticker stop; }
+
 usage() {
   cat <<'EOF'
 zuka — ZUKA session-chain orchestrator
@@ -599,6 +744,9 @@ zuka — ZUKA session-chain orchestrator
   zuka backlog ls [--track T] [--status inbox|promoted]
   zuka backlog show <slug>
   zuka backlog promote <slug> [track]         mint the next id + scaffold the prompt
+  zuka idea "<desc>" [--track T]              shortcut for 'backlog add' (brainstorm feeder)
+  zuka backlog import <file>                  bulk intake: one idea/line, optional leading [S|F|NDS]
+  zuka plan <S|F|NDS>                         dep-aware suggested order (ready first)
   zuka session new <S|F|NDS> [--slug s | --from-backlog slug] [--domain d] [--parent p]
   zuka id next <S|F|NDS>              print the true next-free id (high-water mark)
   zuka deps                          advisory cross-track dependency board
@@ -612,6 +760,12 @@ zuka — ZUKA session-chain orchestrator
   zuka confirm <ID>                  proceed through the gate now → finalize
   zuka pause <ID>                    stop the countdown; hold for an explicit confirm/reject
   zuka reject <ID>                   abort at the gate; keep the worktree for inspection
+  zuka recover                       heal jobs orphaned by a crash/reboot (also auto-run inside tick)
+
+ Lifecycle (WSL: run 'zuka start' when you open your terminal):
+  zuka start                         recover + launch the background ticker (auto-proceed)
+  zuka stop                          stop the background ticker
+  zuka ticker start|stop|status      manage the background tick loop directly
 
  Env: ZUKA_RUNNER (mock/custom runner) · ZUKA_CLAUDE_CMD (default 'claude') ·
       ZUKA_CLAUDE_FLAGS (default '-p --permission-mode acceptEdits') ·
@@ -641,6 +795,12 @@ main() {
     confirm) cmd_confirm "$@" ;;
     pause)   cmd_pause "$@" ;;
     reject)  cmd_reject "$@" ;;
+    recover) cmd_recover "$@" ;;
+    idea)    cmd_backlog add "$@" ;;
+    plan)    cmd_plan "$@" ;;
+    ticker)  cmd_ticker "$@" ;;
+    start)   cmd_start "$@" ;;
+    stop)    cmd_stop "$@" ;;
     help|-h|--help) usage ;;
     *) usage; exit 1 ;;
   esac

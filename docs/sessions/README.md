@@ -115,4 +115,30 @@ founder marking **ADR-031 ACCEPTED**.
 > model-driven build/review/remediate legs need **one supervised low-risk live run**
 > (a docs/test-only `S` session) before the auto-proceed is trusted unattended.
 
+**Phase 3 (feeders):**
+- **Brainstorm intake** — `zuka idea "<desc>" --track F`, or bulk `zuka backlog import
+  <file>` (one idea per line, optional leading `[S|F|NDS]`, `#` comments skipped). Point
+  the brainstorming window's output at a file and import it.
+- **Review-carry harvest** — a review report may emit `ZUKA-CARRY: <track> <desc>`
+  lines; at finalize they are appended to `_BACKLOG.md` (`source: review-carry`, deduped),
+  so a review's "future session" items become durable backlog rows automatically.
+- **Dep-aware `zuka plan <track>`** — suggested order (ready-first, then blocked with
+  their blockers), honoring `needs`/`unblocks` — advisory, override freely.
+
+**Operations (WSL + crash/reboot):**
+- **Start after opening a WSL terminal:** `zuka start` — heals anything a prior
+  shutdown interrupted, then launches a **background ticker** (`zuka tick` every
+  `ZUKA_TICK_INTERVAL`s, default 30) that drives due gates. `zuka up` (optional) builds
+  the managed tmux layout; `zuka stop` stops the ticker. There is no true "boot" in WSL —
+  re-run `zuka start` after `wsl --shutdown` / a Windows restart. (To automate, add
+  `cd ~/zuka && scripts/zuka/zuka start >/dev/null` to `~/.bashrc`.)
+- **What survives a shutdown:** all on-disk state — backlog, minted ids, `_INDEX`,
+  worktrees/branches, and any **armed gate** (the countdown lives in state, so `tick`
+  resumes it). A job killed mid-`build`/`review`/`remediate` is detected on the next
+  `zuka recover`/`tick` (via the Linux `boot_id`) and marked **`interrupted`** —
+  re-runnable with `zuka run <track>` (its worktree is kept); a job killed mid-`finalize`
+  is marked **`blocked`** for manual inspection (a partial merge may exist). `zuka status`
+  flags stale jobs. The ticker only touches git when a gate actually finalizes, so it is
+  idle-cheap; a finalize that races a manual commit fails ff-only and keeps the worktree.
+
 See ADR-031 for the full design and rulings.
