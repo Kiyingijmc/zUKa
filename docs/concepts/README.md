@@ -43,6 +43,7 @@ Bible (Vol 04/14/…)  only the governed result enters the Bible
 | Concept | Status | Summary |
 |---------|--------|---------|
 | Event-Store PII Erasure | Proposed | Reconciles ADR-015 append-only immutability with DPPA-2019 right-to-erasure: keep raw PII **out** of `domain_events` payloads (by-reference default; crypto-shred/pseudonym deferred). Surfaced by R002/S002. Candidate ADR-025. |
+| Notification Pipeline (REFUND_QUEUED → buyer SMS) | Proposed | ZUKA's first async-notification seam: `pg_cron` scans the immutable event store → `pgmq` → an Edge Function consumer calls Africa's Talking, as a pure downstream consumer of `PaidTicketRefundQueued` (money fn untouched — RS032 lesson). Phone resolved **just-in-time from Flutterwave by `flw_transaction_id`, never stored** (PII-by-reference; legal transactional-SMS basis). Owns `notification_dispatch` + a `notify_sms` queue + `send-sms` Edge Function; thin reuse seam (`template_key`/event-type allowlist) for later ticket/gift notices. MVP = the refund slice → **build S033**. From the 2026-07-14 design pass (researcher+legal+designer). `CONCEPT_NotificationPipeline.md`. |
 
 ### Commercial & economic concepts
 > **Payment-rails gated:** `zuka-legal` + `zuka-security` lead any money-flow
