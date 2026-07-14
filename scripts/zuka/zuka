@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# zuka — ZUKA session-chain orchestrator (Phase 1: plumbing; no model autonomy).
-# Adoption: ADR-031 (PROPOSED). Bash + jq + tmux + git only — no new dependency.
+# zuka — ZUKA session-chain orchestrator (Phase 1: plumbing · Phase 2: gated headless
+#        build→review→remediate→finalize loop · Phase 3: backlog/carry feeders).
+# Adoption: ADR-031 (ACCEPTED 2026-07-14). Bash + jq + tmux + git only — no new dependency.
 #
 # The one invariant that matters: a session id (S###/F###/NDS###) is MINTED ONLY
 # at promotion, from the true high-water mark across _INDEX + archive/ + pointer
