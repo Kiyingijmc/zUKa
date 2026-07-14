@@ -3,7 +3,8 @@
 > ONE PAGE. Load this first in every session instead of restating the
 > constitution in prompts (fable-bible 07 §2). If anything here conflicts
 > with SOUL.md/the Bible, they win — and fix this file.
-> Refreshed: 2026-07-10 (Fable 5, initial edition).
+> Refreshed: 2026-07-14 (F006 done — added trap 11 + the client money-input
+> pattern; per-session status lives in `_INDEX.md`, not here).
 
 ## Identity in two lines
 ZUKA — Human Participation Infrastructure (Kampala; solo founder). Locked
@@ -35,6 +36,14 @@ discovery · 3-tap ticket — never regress.
 9. **Comments must cite the code they claim exists** (F003-F1) — no
    intent-as-fact prose.
 10. **Client clocks never decide admission/expiry** (S012/S013 clamp).
+11. **Non-idempotent write RPC ⇒ client-side commit-once (F006).** A write with
+    no server conflict key (e.g. `create_tier`, unlike `register_person`'s
+    `ON CONFLICT`) duplicates on dropped-response + retry. The client is the only
+    guard: a row that returned its id is **never** resubmitted; **no blanket
+    retry** (ADR-021's retry-once is `register_person`-specific). Real fix = a
+    server idempotency key. Corollary: a **human-typed field the backend switches
+    on is load-bearing** — F006's `tier_name` → `ticket_type` (7 magic names);
+    document the coupling, don't let a name silently grant a class.
 
 ## House patterns (copy, don't reinvent)
 New table: `ENABLE`+`FORCE` RLS + explicit write REVOKE in the same
@@ -45,7 +54,10 @@ caller()` (ADR-022). Races: FOR UPDATE / advisory lock / partial UNIQUE,
 mapped in `ZukaRpcClient` same-commit. New event types: register in the
 Bible's event registry same-commit (ADR-015; append-only, forward-only
 migrations, no rollbacks). Flutter: every call through `ZukaRpcClient`
-(10s timeout, NO-CACHE list per ADR-021); deps are ADR-bounded.
+(10s timeout, NO-CACHE list per ADR-021); deps are ADR-bounded. Money input:
+one **integer-only** parser (no `double`/`num`) shared across every UGX/count
+field, **mutation-proven** (a `2^53+1` round-trip reddens a float regression —
+F006); `0` renders **"Free"**, never "UGX 0" (PriceText law).
 
 ## Environment (this machine)
 Supabase CLI shim is unreliable here — apply migrations/suites via psql at
