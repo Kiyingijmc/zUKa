@@ -232,8 +232,9 @@ TicketTransferCompleted · TicketGiftPending · TicketGiftAccepted ·
 TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
 PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
 GatheringTierCreated · PaymentIntentExpired · PaymentIntentFailed ·
-ScannerSessionCreated · VendorCompanyLocked · VendorCompanyUnlocked ·
-VendorPresenceActivated · VendorPresenceBlocked · VendorStatusChanged ·
+ScannerSessionCreated · VendorCompanyCreated · VendorCompanyLocked ·
+VendorCompanyUnlocked · VendorTeamCreated · VendorPresenceActivated ·
+VendorPresenceBlocked · VendorStatusChanged ·
 VendorTermsAccepted · MenuTemplateSaved · MenuTemplateImported ·
 VendorOrderPlaced · VendorOrderPreparing · VendorOrderReady ·
 VendorOrderCollected · VendorOrderRejected · VendorOrderCancelled ·

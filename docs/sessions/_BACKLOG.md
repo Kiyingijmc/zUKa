@@ -32,10 +32,12 @@
 | settle-commission-payment-ref | S | inbox | review-carry | | | 2026-07-05 | `settle_commission_debt()` takes no PSP amount/ref — add amount-covers-balance assert or a `payment_ref` ledger column before wiring the real vendor-fee webhook [S018 SEC-MED] |
 | anon-revoke-vendor-tables | S | inbox | review-carry | | | 2026-07-05 | Defense-in-depth: explicit `REVOKE SELECT … FROM anon` on the 4 vendor tables so RLS isn't the sole backstop (+ its own test) [S020 LOW] |
 | revoke-retrofit-vendor-company-ledger | S | inbox | review-carry | | | 2026-07-05 | Hygiene: `vendor_company` (S011) + `commission_debt_ledger` (S018) still lack explicit `REVOKE INSERT/UPDATE/DELETE/TRUNCATE FROM anon,authenticated` [S019 SEC-MED] |
-| register-s011-vendor-events | S | inbox | review-carry | | | 2026-07-05 | Backfill Vol 14 Ch15 registry with `VendorCompanyCreated`/`VendorTeamCreated` (S011 emitted them, never registered) [S018] |
+| register-s011-vendor-events | S | promoted | review-carry | | | 2026-07-05 | Backfill Vol 14 Ch15 registry with `VendorCompanyCreated`/`VendorTeamCreated` (S011 emitted them, never registered) [S018] |
 | vendor-presence-event-convention | S | inbox | review-carry | | | 2026-07-05 | Document the `aggregate_id` convention split on `VendorPresenceActivated` (presence row) vs `VendorPresenceBlocked` (ticket id) before F builds projections [S019 LOW] |
 | dppa-vendor-terms-retention | S | inbox | review-carry | | | 2026-07-06 | DPPA retention-register note: `vendor_terms_acceptance` + `VendorTermsAccepted` retain `person_id` permanently (append-only ↔ erasure tension) [S020 zuka-legal] |
 | tx-ref-payments-index | S | inbox | review-carry | | | 2026-07-01 | Small forward-only `tx_ref` payments index; mechanical, no money-logic/legal exposure [R007-F2] |
+| orchestrator-must-stop-headless-build-sessions | S | inbox | discovered |  |  | 2026-07-14 | Orchestrator must stop headless build sessions before TEMPLATE §5/§6 self-finalize (it collides with zuka finalize -> duplicate _INDEX/pointer writes); also make _finalize idempotent (skip if the session already added its row). Surfaced by the S034 real full-template run. |
+| registry-completeness-sweep-mechanically-diff-every | S | inbox | discovered |  |  | 2026-07-14 | Registry-completeness sweep: mechanically diff every migration's emitted event_type against every Bible volume's event registry in one pass; e.g. PersonRegistered (F003) and ScannerManifestGenerated (S012) are emitted but unregistered. Found by RS034. |
 <!-- /ZUKA-BACKLOG-TABLE -->
 
 ## Promoted (audit trail — moved out of the inbox)
@@ -44,4 +46,5 @@
 
 <!-- ZUKA-PROMOTED-LOG -->
 <!-- (none yet) -->
+- register-s011-vendor-events → minted S034 (2026-07-14)
 <!-- /ZUKA-PROMOTED-LOG -->
