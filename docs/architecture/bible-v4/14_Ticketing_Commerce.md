@@ -242,6 +242,13 @@ VendorOrderExpired · TicketResurrected · PaidTicketRefundQueued ·
 TicketRefundExecuted
 ```
 
+**`aggregate_id` convention — `VendorPresenceActivated` vs `VendorPresenceBlocked`:**
+these two events key `aggregate_id` differently. `VendorPresenceActivated.aggregate_id`
+is the `vendor_presence` row id. `VendorPresenceBlocked.aggregate_id` is the
+ticket/credential id instead, because on the blocked path no `vendor_presence` row
+has been created yet — there is nothing to key it to. Any projection reading these
+events must branch on event type to resolve the correct aggregate.
+
 ---
 
 > **Volume 14 — Ticketing, Entry & Commerce**
