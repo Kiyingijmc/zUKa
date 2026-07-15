@@ -164,4 +164,35 @@ BEGIN
     RAISE NOTICE '[PASS][3] all 11 client-readable vendor tables retain authenticated SELECT (non-regression); vendor_company excluded (RPC-only)';
 END $$;
 
+-- =========================================================================
+-- [4] LOCKDOWN (symmetric with [3]): the 3 client-table-unreadable vendor
+--     tables must hold NO `authenticated` table SELECT. vendor_company's table
+--     SELECT was REVOKED from authenticated at 20260702120005:52 precisely to
+--     stop non-owner team members reading the owner's momo_number /
+--     owner_person_id (RLS filters ROWS, not COLUMNS — vendor_company_select_
+--     owner_or_member at 20260702120002:97). A future `GRANT SELECT … TO
+--     authenticated` on any of these would re-open that Crown-Jewel PII leak and
+--     [1]/[2]/[3] would all stay green. This pins the authenticated-deny so the
+--     regrant is caught. (S039 zuka-security MEDIUM.) Read is RPC-only via
+--     get_vendor_company() — do NOT grant table SELECT to "fix" a read path.
+-- =========================================================================
+DO $$
+DECLARE
+    t        TEXT;
+    v_bad    TEXT := '';
+    v_locked TEXT[] := ARRAY['vendor_company','vendor_fulfilment_manifest','vendor_order_fee_policy'];
+BEGIN
+    FOREACH t IN ARRAY v_locked LOOP
+        IF has_table_privilege('authenticated', 'public.' || t, 'SELECT') THEN
+            v_bad := v_bad || ' ' || t;
+        END IF;
+    END LOOP;
+
+    IF length(v_bad) > 0 THEN
+        RAISE EXCEPTION '[FAIL][4] authenticated REGAINED table SELECT on:%  — re-opens the momo_number/owner_person_id leak 20260702120005 closed (RLS filters rows, not columns). vendor_company is RPC-only via get_vendor_company(); do NOT grant table SELECT to green this test.', v_bad;
+    END IF;
+
+    RAISE NOTICE '[PASS][4] the 3 client-table-unreadable vendor tables still deny authenticated table SELECT — momo_number/owner_person_id stays RPC-masked (symmetric lockdown)';
+END $$;
+
 ROLLBACK;
