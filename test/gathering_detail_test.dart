@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zuka/app/router.dart';
 import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
-import 'package:zuka/features/discovery/city_pulse_screen.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/discovery/gathering_detail.dart';
 import 'package:zuka/features/discovery/gathering_detail_screen.dart';
