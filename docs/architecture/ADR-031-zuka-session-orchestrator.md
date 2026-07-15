@@ -129,8 +129,12 @@ The orchestrator gains an intelligent backlog layer. The deterministic spine
 (`zuka triage` ranking/routing/Cat-1 retire, `zuka go`, `zuka route`,
 `zuka digest`) is a pure extension of existing file-based commands — no new
 dependency — and needs no separate ADR. Putting a model in the **planning**
-layer (`zuka brainstorm` + the NDS auto-recommend step, both via `claude -p`)
-is the Adaptive-Zone move this amendment records, under five binding invariants:
+layer (`zuka brainstorm [S|F|NDS]`, via `claude -p`) is the Adaptive-Zone move
+this amendment records. `zuka brainstorm NDS`
+produces its recommendation into the staging file with a founder-approval-required
+note appended (§6 gate); it is a human-run command, not an automatic trigger — a
+scheduled/auto-fired NDS recommend step is intentionally out of scope for this
+amendment. Five binding invariants:
 
 1. **The model writes only `docs/sessions/_ADVISOR.md`** — never `_BACKLOG.md`,
    a pointer, `_INDEX.md`, or a migration. Real-mode runs use `--permission-mode
@@ -149,5 +153,5 @@ is the Adaptive-Zone move this amendment records, under five binding invariants:
    exemption and the NDS §6 founder-approval gate are untouched; the layer adds
    no autonomy near them.
 
-**Reversibility:** disabling `zuka brainstorm` and the NDS auto-recommend leaves
-the deterministic spine fully functional; the amendment adds no dependency.
+**Reversibility:** disabling `zuka brainstorm` leaves the deterministic spine
+fully functional; the amendment adds no dependency.
