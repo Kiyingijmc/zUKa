@@ -141,4 +141,19 @@ founder marking **ADR-031 ACCEPTED**.
   flags stale jobs. The ticker only touches git when a gate actually finalizes, so it is
   idle-cheap; a finalize that races a manual commit fails ff-only and keeps the worktree.
 
-See ADR-031 for the full design and rulings.
+### Intelligent backlog (ADR-031 amendment, 2026-07-15)
+- `zuka triage [track]` — the board brain: auto-retires delivered rows (Cat-1),
+  ranks READY (leverage > source > age), flags stale (Cat-3) and 🔒 risk items,
+  lists ambiguous-track (`?`) rows. Model-free, safe to run anytime.
+- `zuka go <track>` — activate the top-ranked ready item (mints id + scaffolds
+  the prompt); runs the Category-2 premise gate first.
+- `zuka route <slug> <track>` — set a `?` row's track by hand.
+- `zuka digest` — founder analytics: armed-gate countdowns, recently DONE,
+  per-track state, backlog health, 7-day throughput. Opt-in ticker push via
+  `ZUKA_DIGEST_INTERVAL`.
+- `zuka brainstorm [track]` — opt-in model advisor; proposes candidate ideas into
+  `docs/sessions/_ADVISOR.md` (staging only — never authoritative state). Accept
+  via `zuka backlog import docs/sessions/_ADVISOR.md`.
+
+See ADR-031 for the full design and rulings, including the amendment governing
+`zuka brainstorm`'s model-in-the-planning-layer invariants.

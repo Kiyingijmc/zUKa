@@ -119,3 +119,35 @@ to `main`, and Phase 2 (the gated headless build→review→remediate loop) is
 authorised to be built. Reversal remains cheap: delete `scripts/zuka/` and
 `docs/sessions/_BACKLOG.md` and the workflow reverts to the manual flow with no
 data loss (the session files are unchanged).
+
+## Amendment — model-assisted planning (2026-07-15)
+
+**Status:** ACCEPTED (founder, brainstorm 2026-07-15). Spec:
+`docs/superpowers/specs/2026-07-15-zuka-intelligent-backlog-design.md`.
+
+The orchestrator gains an intelligent backlog layer. The deterministic spine
+(`zuka triage` ranking/routing/Cat-1 retire, `zuka go`, `zuka route`,
+`zuka digest`) is a pure extension of existing file-based commands — no new
+dependency — and needs no separate ADR. Putting a model in the **planning**
+layer (`zuka brainstorm` + the NDS auto-recommend step, both via `claude -p`)
+is the Adaptive-Zone move this amendment records, under five binding invariants:
+
+1. **The model writes only `docs/sessions/_ADVISOR.md`** — never `_BACKLOG.md`,
+   a pointer, `_INDEX.md`, or a migration. Real-mode runs use `--permission-mode
+   plan` (read-only) as defense in depth.
+2. **Every id-mint / backlog / pointer mutation is a deterministic command a
+   human ran** (`zuka go`, `zuka backlog import/promote`, the `triage` Cat-1
+   sweep). No auto-promote; no self-directed NDS build.
+3. **Category-1 auto-retire is the only autonomous backlog write**, gated on
+   `status=done` AND the cited id showing `DONE` in `_INDEX.md` — mechanically
+   certain and git-reversible.
+4. **The Category-2 premise gate lives at promotion** and refuses to mint an id
+   for a slug already delivered as a `DONE` session (closes the F004/F005
+   empty-session trap from the scheduling side; overridable only via
+   `ZUKA_FORCE=1`).
+5. **Money/trust/NDS keep their existing gates** — the Phase-2 money/trust
+   exemption and the NDS §6 founder-approval gate are untouched; the layer adds
+   no autonomy near them.
+
+**Reversibility:** disabling `zuka brainstorm` and the NDS auto-recommend leaves
+the deterministic spine fully functional; the amendment adds no dependency.
