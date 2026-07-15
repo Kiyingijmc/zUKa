@@ -881,8 +881,12 @@ _ready() {  # rc0 if inbox + needs satisfied (needed slug not still inbox)
 }
 
 _score_row() {  # int composite: leverage ≫ source ≫ age
+  # Age is a within-tier tie-breaker only — clamp to <1000 so a very old item can
+  # never bleed into the source_rank place and outrank a higher source tier
+  # (keeps the mandated STRICT Leverage > Source > Age ordering; RS-task-2 finding).
   local r="$1" lev src age
   lev="$(_leverage "$(_row_slug "$r")")"; src="$(_source_rank "$(_row_source "$r")")"; age="$(_age_days "$(_row_added "$r")")"
+  [ "$age" -gt 999 ] && age=999
   echo $(( lev*1000000 + src*1000 + age ))
 }
 
