@@ -19,3 +19,15 @@ zk go F
 assert_rc 0
 assert_contains "only-ready"
 assert_contains "minted F001"
+
+setup_fixture
+# suffix-collision guard: an unrelated archived slug that merely ENDS with
+# the new slug ("vendor-console" ends with "console") must NOT false-block
+# promotion of the genuinely-new, unrelated "console" slug (RS-task-6)
+archive_session "S040-2026-07-01-vendor-console"
+index_done "S040|2026-07-01|vendor-console|infra"
+backlog_row "console|S|inbox|founder|||2026-07-15|new unrelated premise"
+zk backlog promote console S
+assert_rc 0
+assert_contains "minted"
+assert_not_contains "already delivered"

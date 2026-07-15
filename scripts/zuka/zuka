@@ -104,14 +104,19 @@ _row_unblocks() { _field "$1" 7; }
 _row_desc()     { _field "$1" 9; }
 
 # Category-2 premise gate: has this slug already shipped as a DONE session?
-# echoes the delivering id + rc0 if an archived session file '*-<slug>.md'
-# exists whose id (parsed from the filename) is DONE in _INDEX.md.
-_slug_delivered() {
-  local slug="$1" f base id
-  for f in "$ARCHIVE"/*-"$slug".md; do
+# echoes the delivering id + rc0 if an archived session file '<ID>-YYYY-MM-DD-<slug>.md'
+# exists whose parsed slug portion EQUALS (not merely ends with) <slug>, and
+# whose id (parsed from the filename) is DONE in _INDEX.md.
+_slug_delivered() {  # echoes delivering id + rc0 iff slug shipped as a DONE session
+  local slug="$1" f base id rest
+  for f in "$ARCHIVE"/*.md; do
     [ -e "$f" ] || continue
-    base="$(basename "$f" .md)"; id="$(echo "$base" | grep -oE '^(S|F|NDS)[0-9]{3}[A-Z]?')"
+    base="$(basename "$f" .md)"
+    id="$(echo "$base" | grep -oE '^(S|F|NDS)[0-9]{3}[A-Z]?')"
     [ -n "$id" ] || continue
+    rest="${base#"$id"-}"     # strip "<ID>-"
+    rest="${rest#*-*-*-}"      # strip "YYYY-MM-DD-"
+    [ "$rest" = "$slug" ] || continue
     if [ "$(_index_status "$id")" = DONE ]; then echo "$id"; return 0; fi
   done
   return 1
