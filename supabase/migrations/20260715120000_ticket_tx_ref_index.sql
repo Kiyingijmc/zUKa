@@ -1,0 +1,57 @@
+-- Migration: ticket_tx_ref_index
+-- Session: S038 (tx-ref-payments-index)  ·  parent: none  ·  origin: R007-F2
+--
+-- Authority: Vol 14 (Ticketing & Commerce) — payment-confirmation hot path.
+--            ADR-015 (append-only events): an index adds NO event and is
+--            compatible. Forward-only: no rollback migration.
+--
+-- WHAT / WHY
+--   Every payment confirmation and every terminal/expired-recovery guard
+--   locates the ticket by the JSONB-path predicate:
+--
+--       WHERE t.attributes->>'tx_ref' = p_tx_ref
+--
+--   Five functions share this exact lookup, all currently UNINDEXED — a
+--   sequential scan of `ticket` on every MoMo/Flutterwave confirmation, which
+--   degrades linearly as tickets accumulate:
+--     20260630180002_fn_confirm_ticket_payment.sql:83
+--     20260713100001_fn_confirm_ticket_payment_expired_recovery.sql:132
+--     20260713110000_fn_confirm_ticket_payment_gathering_terminal_guard.sql:145
+--     20260714090000_fn_confirm_ticket_payment_inflight_gathering_terminal_guard.sql:129
+--     20260703100000_qr_token_rotation.sql:89 (locate-by-tx_ref)
+--   This session changes NO function body — it adds this index only.
+--
+-- WHY AN EXPRESSION INDEX (not a column index)
+--   `tx_ref` lives inside the `attributes` JSONB, not as its own column, so the
+--   index is on the expression (attributes->>'tx_ref'). A plain-column index
+--   does not apply. Migrating tx_ref to a typed column is a larger schema
+--   change, deliberately OUT of scope here (reserved as a future candidate).
+--
+-- WHY PARTIAL
+--   comp / free / staff tickets and any ticket minted before tx_ref existed
+--   carry no tx_ref. `WHERE (attributes->>'tx_ref') IS NOT NULL` keeps those
+--   out of the index (no bloat) and out of uniqueness (many NULLs never
+--   collide). The confirm predicate `attributes->>'tx_ref' = $1` implies
+--   `attributes->>'tx_ref' IS NOT NULL` (equality to a value excludes NULL),
+--   so the planner can serve every real lookup from this partial index.
+--
+-- WHY UNIQUE
+--   tx_ref is our Flutterwave idempotency key, minted EXACTLY once per
+--   purchase as 'ZKA-'||gen_random_uuid() at every initiate/mint call site
+--   (fn_initiate_ticket_purchase, _rate_limit, zk410_soldout_code,
+--   vendor_tier_read_surface_isolation) — never copied onto a second ticket.
+--   A UNIQUE partial expression index therefore both SERVES the lookup AND
+--   enforces a real replay-integrity invariant: a webhook cannot be replayed
+--   to confirm two tickets under one tx_ref. Because the mint is 1-per-purchase
+--   by construction, a duplicate cannot arise; and being forward-only, if one
+--   ever somehow existed this index would fail LOUDLY at apply (a safe, visible
+--   failure) rather than silently corrupt. The live duplicate-check that gates
+--   UNIQUE is:
+--       SELECT (attributes->>'tx_ref'), count(*) FROM ticket
+--       WHERE attributes->>'tx_ref' IS NOT NULL GROUP BY 1 HAVING count(*) > 1;
+--   (expected: zero rows). See s030_tx_ref_payments_index.sql for the pgTAP
+--   assertions and the EXPLAIN proof.
+
+CREATE UNIQUE INDEX IF NOT EXISTS ticket_tx_ref_idx
+    ON public.ticket ((attributes->>'tx_ref'))
+    WHERE (attributes->>'tx_ref') IS NOT NULL;
