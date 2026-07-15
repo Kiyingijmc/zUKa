@@ -570,12 +570,15 @@ EOF
 # ── in-loop pgTAP execution (loop-must-execute-pgtap — the S037 lesson) ──────
 # The loop MUST execute the suite, never infer its teeth. S037 shipped a test that
 # ERRORED (`max(uuid)` has no aggregate) and it PASSed build+review+security because
-# NONE of them ran it — it would have gone red in CI. This mirrors CI exactly
-# (`supabase db reset` clean-apply, then `psql -v ON_ERROR_STOP=1 -f` every
-# supabase/tests/*.sql). Sets state key `test_result`:
-#   PASS — clean-apply ok and every suite file green
+# NONE of them ran it — it would have gone red in CI. Two modes (S039 → non-destructive default):
+#   DEFAULT (non-destructive): apply the branch's NEW migration onto the running DB, then run every
+#     supabase/tests/*.sql (each BEGIN..ROLLBACK). No container kill. NOT a clean-apply grant oracle.
+#   ZUKA_TEST_RESET=1 (opt-in): `supabase db reset` clean-apply = the grant-truth oracle (S014), but
+#     WSL-destructive (SIGKILLs the DB container here → _heal restarts it, ~60s downtime).
+# Sets state key `test_result` (and `test_mode` = cleanapply|nondestructive, shown at the gate):
+#   PASS — migration applied ok and every suite file green
 #   FAIL — a suite file errored/RAISEd (the change is broken → force CHANGES + HOLD)
-#   SKIP — DB unreachable / reset failed / disabled (cannot verify → HOLD, never auto-proceed)
+#   SKIP — DB unreachable / reset failed / apply failed / disabled (cannot verify → HOLD)
 #   NONE — branch changed no supabase/migrations|tests (nothing to run → proceed)
 # Degradable by design: on WSL the DB may be down; SKIP fails SAFE (HOLD), never a false PASS.
 _heal_supabase_db() {  # restart an exited supabase_db_* container a failed reset left behind
@@ -595,6 +598,22 @@ _heal_supabase_db() {  # restart an exited supabase_db_* container a failed rese
   echo "[heal] $c still not accepting connections after ~80s — manual check needed"
   return 0
 }
+_apply_branch_migrations() {  # apply the branch's NEW migration files (added vs main) to the running DB, in order
+  # These are genuinely new (not on main, not yet in the running dev DB), so they apply cleanly
+  # onto the current schema — no drop, no container kill. Returns non-zero if any fails to apply
+  # (missing prior object = DB drift → caller SKIPs, safe). This is NOT a clean-apply grant oracle.
+  local wt="$1" logf="$2" m news
+  news="$(git -C "$wt" diff --name-only --diff-filter=A main...HEAD -- supabase/migrations 2>/dev/null | sort)"
+  if [ -z "$news" ]; then echo "[apply] branch added no NEW migration (test/existing-migration change only)" >>"$logf"; return 0; fi
+  while IFS= read -r m; do
+    [ -n "$m" ] || continue
+    echo "[apply] psql -f $m" >>"$logf"
+    if ! psql "$ZUKA_TEST_DB_URL" -v ON_ERROR_STOP=1 -f "$wt/$m" >>"$logf" 2>&1; then
+      echo "[apply] FAILED applying $m — running DB may be drifted; cannot verify non-destructively" >>"$logf"; return 1
+    fi
+  done <<< "$news"
+  return 0
+}
 _run_tests() {
   local id="$1" wt="$2" changed f fail=0
   local logf="$STATE_DIR/$id.test.log"
@@ -607,13 +626,31 @@ _run_tests() {
   if [ -z "$changed" ]; then
     _state_set "$id" test_result NONE; echo "NONE: branch changed no supabase/migrations|tests" >>"$logf"; return 0
   fi
-  _state_set "$id" phase testing; log "[$id] executing pgTAP suite (clean-apply, like CI)…"
-  # clean-apply = the grant-truth oracle (S014 lesson); degradable on WSL/DB-down
-  if ! ( cd "$wt" && timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
-    _state_set "$id" test_result SKIP
-    echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"
-    _heal_supabase_db >>"$logf" 2>&1 || true   # never leave the local DB wedged (S039)
-    return 0
+  _state_set "$id" phase testing
+  if [ "${ZUKA_TEST_RESET:-0}" = 1 ]; then
+    # OPT-IN clean-apply = the grant-truth oracle (S014 lesson: the local DB drifts, only a
+    # drop+replay reveals what the migrations actually produce). WSL-destructive: 'db reset' can
+    # SIGKILL the DB container here (S039) — _heal restarts it, but expect ~60s downtime.
+    _state_set "$id" test_mode cleanapply; log "[$id] pgTAP: clean-apply reset (ZUKA_TEST_RESET=1, grant-truth oracle)…"
+    if ! ( cd "$wt" && timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
+      _state_set "$id" test_result SKIP
+      echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"
+      _heal_supabase_db >>"$logf" 2>&1 || true   # never leave the local DB wedged (S039)
+      return 0
+    fi
+  else
+    # DEFAULT non-destructive: apply the branch's NEW migration onto the running DB, then run the
+    # BEGIN..ROLLBACK suites. No container kill (S039 hazard avoided). Trade-off: this is NOT a
+    # clean-apply grant oracle — for grant/security items verify effective ACL by hand at the gate
+    # (has_table_privilege) or re-run with ZUKA_TEST_RESET=1. The gate shows test_mode=nondestructive.
+    _state_set "$id" test_mode nondestructive; log "[$id] pgTAP: non-destructive (apply new migration + suites; set ZUKA_TEST_RESET=1 for clean-apply)…"
+    if ! psql "$ZUKA_TEST_DB_URL" -c 'SELECT 1' >/dev/null 2>>"$logf"; then
+      _state_set "$id" test_result SKIP; echo "SKIP: DB unreachable — cannot verify" >>"$logf"; return 0
+    fi
+    if ! _apply_branch_migrations "$wt" "$logf"; then
+      _state_set "$id" test_result SKIP
+      echo "SKIP: could not apply the branch's new migration onto the running DB (drift?) — run ZUKA_TEST_RESET=1 or verify by hand" >>"$logf"; return 0
+    fi
   fi
   for f in "$wt"/supabase/tests/*.sql; do
     [ -e "$f" ] || continue
@@ -710,7 +747,8 @@ _gate_summary() {
   local id="$1"
   echo "──────────────────────────────────────────────"
   echo "  GATE · $id ($(_state_get "$id" slug))  domain=$(_state_get "$id" domain)  risky=$(_state_get "$id" risky)"
-  echo "  review verdict: $(_state_get "$id" verdict)   pgTAP: $(_state_get "$id" test_result)   report: docs/session-reviews/R$id.md"
+  echo "  review verdict: $(_state_get "$id" verdict)   pgTAP: $(_state_get "$id" test_result)$(m="$(_state_get "$id" test_mode)"; [ -n "$m" ] && echo " ($m)")   report: docs/session-reviews/R$id.md"
+  [ "$(_state_get "$id" test_mode)" = nondestructive ] && echo "  note: pgTAP ran NON-DESTRUCTIVE (not clean-apply) — for grant/security items verify effective ACL by hand or re-run ZUKA_TEST_RESET=1"
   if [ "$(_state_get "$id" gate_deadline)" = 0 ]; then
     local why tr; tr="$(_state_get "$id" test_result)"
     if   [ "$(_state_get "$id" risky)" = true ]; then why="high-blast-radius domain"
