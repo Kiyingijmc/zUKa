@@ -232,7 +232,8 @@ TicketTransferCompleted · TicketGiftPending · TicketGiftAccepted ·
 TicketGiftDeclined · TicketGiftExpired · TicketRefunded · TicketRevoked ·
 PaymentIntentCreated · PaymentIntentVerified · PayoutInitiated ·
 GatheringTierCreated · PaymentIntentExpired · PaymentIntentFailed ·
-ScannerSessionCreated · VendorCompanyCreated · VendorCompanyLocked ·
+ScannerSessionCreated · ScannerManifestGenerated · VendorCompanyCreated ·
+VendorCompanyLocked ·
 VendorCompanyUnlocked · VendorTeamCreated · VendorPresenceActivated ·
 VendorPresenceBlocked · VendorStatusChanged ·
 VendorTermsAccepted · MenuTemplateSaved · MenuTemplateImported ·
@@ -241,6 +242,12 @@ VendorOrderCollected · VendorOrderRejected · VendorOrderCancelled ·
 VendorOrderExpired · TicketResurrected · PaidTicketRefundQueued ·
 TicketRefundExecuted
 ```
+
+**Emitted-event provenance (registry completeness, S041):**
+- `ScannerManifestGenerated` — aggregate `Gathering`. An offline-scan manifest
+  (Bloom filter of valid tickets + capacity snapshot) was generated for a
+  gathering's scanner session, enabling device-side offline check-in. Emitted at
+  `supabase/migrations/20260703100002_fn_scanner_manifest.sql:157`.
 
 **`aggregate_id` convention — `VendorPresenceActivated` vs `VendorPresenceBlocked`:**
 these two events key `aggregate_id` differently. `VendorPresenceActivated.aggregate_id`

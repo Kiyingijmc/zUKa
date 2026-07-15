@@ -48,6 +48,12 @@ jobs:
       - name: Run the shared ADR-027 checks (a/b/c) against the full tree
         run: bash scripts/check-migrations.sh
 
+      - name: Event-registry completeness guard (every emitted event_type is in the Bible)
+        # Fails the job if any migration emits a domain event that is not
+        # registered in a Bible-v4 event registry (S041). No DB needed — pure
+        # grep-diff over migrations + docs, so it runs before Supabase starts.
+        run: bash scripts/registry/check_event_registry.sh
+
       - uses: supabase/setup-cli@v1
         with:
           version: latest

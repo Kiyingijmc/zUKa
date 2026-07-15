@@ -184,11 +184,19 @@ Experience translation rule:
 ## Chapter 12 — Identity Domain Events
 
 ```
-PersonCreated · PersonVerified · PersonUpdated · PersonMemorialised ·
-PersonDeleted · PersonaMergeRequested · PhoneVerificationInitiated ·
-PhoneVerificationCompleted · BadgeAwarded · BadgeRevoked (human only, ADR-014) ·
-TrustGranted · TrustLost · VerificationApproved · TrustProfileSeeded
+PersonCreated · PersonRegistered · PersonVerified · PersonUpdated ·
+PersonMemorialised · PersonDeleted · PersonaMergeRequested ·
+PhoneVerificationInitiated · PhoneVerificationCompleted · BadgeAwarded ·
+BadgeRevoked (human only, ADR-014) · TrustGranted · TrustLost ·
+VerificationApproved · TrustProfileSeeded
 ```
+
+**Emitted-event provenance (registry completeness, S041):**
+- `PersonRegistered` — aggregate `Person`. A sign-up self-provisioned a linked
+  `person` row via the `register_person` RPC (F003). Payload is data-minimised
+  (person_id + consent flags + levels only — no display_name/email/auth id;
+  DPPA erasure cannot reach the append-only store). Emitted at
+  `supabase/migrations/20260710090000_fn_register_person.sql:159`.
 
 ---
 
