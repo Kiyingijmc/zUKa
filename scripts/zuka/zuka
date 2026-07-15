@@ -901,6 +901,15 @@ _ranked_ready() {  # track → "score<TAB>slug" lines, ranked desc (shared by go
 
 _row_cited_id() { echo "$1" | grep -oE '(S|F|NDS)[0-9]{3}[A-Z]?' | head -1; }
 
+STALE_DAYS="${ZUKA_STALE_DAYS:-21}"
+_infer_risky() {  # desc → risk domain tag or empty
+  local d="$1"
+  echo "$d" | grep -qiE 'momo|flutterwave|payout|settle|commission|payment' && { echo payment_rails; return; }
+  echo "$d" | grep -qiE '\btrust\b|dimension' && { echo trust_os; return; }
+  echo "$d" | grep -qiE 'RLS|REVOKE|GRANT|SECURITY DEFINER|policy' && { echo schema_change; return; }
+  echo ""
+}
+
 _index_status() {  # id → status cell (col 4) in _INDEX, empty if absent
   [ -f "$INDEX" ] || { echo ""; return; }
   awk -F'|' -v id="$1" 'NF>=5 {g=$2; gsub(/[[:space:]]/,"",g); if (g==id) {s=$5; gsub(/^[[:space:]]+|[[:space:]]+$/,"",s); print s; exit}}' "$INDEX"
@@ -942,10 +951,29 @@ cmd_triage() {
   for track in $tracks; do
     echo "──────────────────────────────────────────────"
     echo "[$track] RANKED READY:"
-    _ranked_ready "$track" | while IFS=$'\t' read -r sc sl; do
-      printf '    • %-36s (score %s)  → zuka go %s\n' "$sl" "$sc" "$track"
+    _backlog_rows | while read -r r; do
+      [ "$(_row_track "$r")" = "$track" ] || continue
+      _ready "$r" || continue
+      local sl de risk lock; sl="$(_row_slug "$r")"; de="$(_row_desc "$r")"
+      risk="$(_infer_risky "$de")"; lock=""; [ -n "$risk" ] && lock="🔒$risk "
+      printf '%d\t%s\t%s\n' "$(_score_row "$r")" "$sl" "$lock"
+    done | sort -rn | while IFS=$'\t' read -r sc sl lock; do
+      printf '    • %s%-34s (score %s)  → zuka go %s\n' "$lock" "$sl" "$sc" "$track"
+    done
+    echo "[$track] CAT-3 STALE (>${STALE_DAYS}d, still relevant?):"
+    _backlog_rows | while read -r r; do
+      [ "$(_row_track "$r")" = "$track" ] && [ "$(_row_status "$r")" = inbox ] || continue
+      [ "$(_age_days "$(_row_added "$r")")" -gt "$STALE_DAYS" ] && printf '    ~ %-34s (added %s)\n' "$(_row_slug "$r")" "$(_row_added "$r")"
     done
   done
+  # ambiguous-track block: only when scanning all tracks
+  if [ -z "$only" ]; then
+    echo "──────────────────────────────────────────────"
+    echo "AMBIGUOUS TRACK (?) — set one with: zuka route <slug> <S|F|NDS>"
+    _backlog_rows | while read -r r; do
+      [ "$(_row_track "$r")" = "?" ] && [ "$(_row_status "$r")" = inbox ] && printf '    ? %-34s %s\n' "$(_row_slug "$r")" "$(_row_desc "$r")"
+    done
+  fi
   return 0
 }
 
