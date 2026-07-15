@@ -18,6 +18,7 @@ ARCHIVE="$SESS/archive"
 INDEX="$SESS/_INDEX.md"
 BACKLOG="$SESS/_BACKLOG.md"
 TEMPLATE="$SESS/_TEMPLATE.md"
+ADVISOR="$SESS/_ADVISOR.md"
 TMUX_SESSION="${ZUKA_TMUX_SESSION:-zuka-app}"
 TODAY="$(date +%F)"
 
@@ -979,6 +980,37 @@ cmd_import() {  # backlog import <file> — one idea per line; optional leading 
   echo "imported $count idea(s) from $file"
 }
 
+# Model advisor — INVARIANT 1: the model's output lands ONLY in $ADVISOR, a
+# staging file. It never touches _BACKLOG.md, _INDEX.md, a pointer, or any
+# other authoritative file. Real-mode defaults to a read-only permission mode
+# as defense-in-depth; ZUKA_RUNNER (tests/CI) is called exactly like _run_job's
+# injection convention so nothing here can invoke a live model in tests.
+cmd_brainstorm() {
+  local track="${1:-}"; [ -n "$track" ] && { valid_track "$track" || die "brainstorm [S|F|NDS]"; }
+  local promptf outf; promptf="$(mktemp)"; outf="$(mktemp)"
+  {
+    echo "You are the ZUKA orchestrator's planning advisor. Propose NEW candidate session ideas."
+    echo "OUTPUT CONTRACT: emit ONLY lines of the form '[S|F|NDS] <one-line idea>'. No prose, no code."
+    echo "Ground them in the current backlog and the Bible; do not repeat an existing backlog slug."
+    [ -n "$track" ] && echo "Bias toward track: $track."
+    echo "--- CURRENT BACKLOG ---"; _backlog_rows
+  } > "$promptf"
+  # Invariant 1: the model's output goes ONLY to $ADVISOR. Injectable runner for tests/CI.
+  if [ -n "${ZUKA_RUNNER:-}" ]; then
+    "$ZUKA_RUNNER" advise "${track:-all}" "$ROOT" "$promptf" "$outf" > "$outf" 2>/dev/null || true
+  else
+    ( cd "$ROOT" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode plan} < "$promptf" ) > "$outf" 2>/dev/null || true
+  fi
+  {
+    echo "# ZUKA advisor — candidate ideas (staging only; import to accept)"
+    echo "# generated $TODAY by 'zuka brainstorm ${track:-all}'. Model output NEVER touches authoritative state."
+    [ "${track:-}" = NDS ] && echo "# NDS: founder approval required before promote (§6 gate)."
+    echo
+    grep -E '^\[(S|F|NDS)\]' "$outf" || cat "$outf"
+  } > "$ADVISOR"
+  echo "advisor wrote $(basename "$ADVISOR") — review, then: zuka backlog import docs/sessions/_ADVISOR.md"
+}
+
 # ══ Intelligent backlog layer (ADR-031 + amendment) ══════════════════════════
 _row_source() { _field "$1" 5; }
 _row_added()  { _field "$1" 8; }
@@ -1155,6 +1187,8 @@ zuka — ZUKA session-chain orchestrator
   zuka backlog promote <slug> [track]         mint the next id + scaffold the prompt
   zuka idea "<desc>" [--track T]              shortcut for 'backlog add' (brainstorm feeder)
   zuka backlog import <file>                  bulk intake: one idea/line, optional leading [S|F|NDS]
+  zuka brainstorm [S|F|NDS]                   model advisor → writes candidates to _ADVISOR.md ONLY
+                                               (staging file; review then 'zuka backlog import' it)
   zuka route <slug> <S|F|NDS>                 set a backlog row's track deterministically
   zuka plan <S|F|NDS>                         dep-aware suggested order (ready first)
   zuka digest                                 read-only founder analytics board (5 sections)
@@ -1212,6 +1246,7 @@ main() {
     recover) cmd_recover "$@" ;;
     idea)    cmd_backlog add "$@" ;;
     plan)    cmd_plan "$@" ;;
+    brainstorm) cmd_brainstorm "$@" ;;
     digest)  cmd_digest "$@" ;;
     go)      cmd_go "$@" ;;
     route)   cmd_route "$@" ;;

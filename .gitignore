@@ -20,6 +20,7 @@ supabase/.env
 # ── zuka orchestrator runtime (ADR-031) — never committed ────────────────────
 .claude/state/
 .claude/worktrees/
+docs/sessions/_ADVISOR.md
 
 # ── Installed skills (content directories — skills-lock.json IS committed) ───
 .agents/skills/
