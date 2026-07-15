@@ -910,6 +910,61 @@ cmd_plan() {
   return 0
 }
 
+cmd_digest() {  # read-only founder analytics board — mutates nothing
+  echo "ZUKA digest — founder board  ($TODAY)"
+  echo "════════════════════════════════════════════════"
+  echo "ARMED GATES:"
+  local any=0 f jid ph dl now left
+  if [ -d "$STATE_DIR" ]; then
+    for f in "$STATE_DIR"/*.json; do
+      [ -e "$f" ] || continue
+      jid="$(basename "$f" .json)"; ph="$(_state_get "$jid" phase)"
+      [ "$ph" = awaiting-gate ] || continue
+      any=1; dl="$(_state_get "$jid" gate_deadline)"
+      if [ "$dl" = 0 ]; then left="no-countdown (money/trust — zuka confirm $jid)";
+      else now="$(date +%s)"; left="$(( dl - now ))s left"; fi
+      printf '    %-8s %-14s %s\n' "$jid" "$(_state_get "$jid" slug)" "$left"
+    done
+  fi
+  [ "$any" = 0 ] && echo "    (none armed)"
+  echo "────────────────────────────────────────────────"
+  echo "RECENTLY DONE (last 5):"
+  awk -F'|' 'NF>=5 {id=$2; st=$5; gsub(/[[:space:]]/,"",id); gsub(/^[ \t]+|[ \t]+$/,"",st);
+    if (st=="DONE" && id ~ /^(S|F|NDS)[0-9]/) print $2"|"$3"|"$4}' "$INDEX" 2>/dev/null | tail -5 |
+    while IFS='|' read -r id dt sl; do printf '    %s %s %s\n' "$id" "$dt" "$sl"; done
+  echo "────────────────────────────────────────────────"
+  echo "PER-TRACK:"
+  local track ptr sid slug top
+  for track in S F NDS; do
+    ptr="$(pointer_for "$track")"; sid=""; slug=""
+    [ -f "$ptr" ] && { sid="$(_fm "$ptr" session_id)"; slug="$(_fm "$ptr" slug)"; }
+    top="$(_ranked_ready "$track" | head -1 | cut -f2)"
+    printf '    %-4s next-ptr: %-8s %-24s  top-ready: %s\n' "$track" "${sid:-–}" "${slug:-–}" "${top:-–}"
+  done
+  echo "────────────────────────────────────────────────"
+  echo "BACKLOG HEALTH:"
+  local nin=0 nready=0 nblk=0 nstale=0 namb=0 r
+  while read -r r; do
+    [ "$(_row_status "$r")" = inbox ] || continue
+    nin=$((nin+1))
+    [ "$(_row_track "$r")" = "?" ] && namb=$((namb+1))
+    if _ready "$r"; then nready=$((nready+1)); else [ -n "$(_row_needs "$r")" ] && nblk=$((nblk+1)); fi
+    [ "$(_age_days "$(_row_added "$r")")" -gt "$STALE_DAYS" ] && nstale=$((nstale+1))
+  done < <(_backlog_rows)
+  printf '    inbox:%d  ready:%d  blocked:%d  stale(>%dd):%d  no-track:%d\n' "$nin" "$nready" "$nblk" "$STALE_DAYS" "$nstale" "$namb"
+  echo "────────────────────────────────────────────────"
+  echo "THROUGHPUT (DONE in last 7 days):"
+  local cutoff; cutoff="$(date -d '7 days ago' +%s 2>/dev/null || echo 0)"
+  for track in S F NDS; do
+    local c
+    c="$(awk -F'|' -v tr="$track" -v cut="$cutoff" 'NF>=5{id=$2;dt=$3;st=$5;
+      gsub(/[[:space:]]/,"",id);gsub(/^[ \t]+|[ \t]+$/,"",dt);gsub(/^[ \t]+|[ \t]+$/,"",st);
+      if(st=="DONE" && id ~ "^"tr"[0-9]"){cmd="date -d \""dt"\" +%s"; cmd|getline e; close(cmd); if(e>=cut)n++}} END{print n+0}' "$INDEX" 2>/dev/null)"
+    printf '    %-4s %s\n' "$track" "$c"
+  done
+  return 0
+}
+
 cmd_import() {  # backlog import <file> — one idea per line; optional leading [S|F|NDS]; # comments skipped
   local file="${1:-}"; [ -f "$file" ] || die "backlog import <file> (one idea per line; optional leading [S|F|NDS])"
   local count=0 line tr desc
@@ -1057,7 +1112,11 @@ cmd_ticker() {
     start)
       if [ -f "$TICKER_PID" ] && kill -0 "$(cat "$TICKER_PID" 2>/dev/null)" 2>/dev/null; then
         echo "ticker already running (pid $(cat "$TICKER_PID"))"; return 0; fi
-      nohup bash -c 'while true; do "'"$SELF"'" tick >/dev/null 2>&1; sleep '"$TICK_INTERVAL"'; done' >>"$TICKER_LOG" 2>&1 &
+      local digest_push=""
+      if [ -n "${ZUKA_DIGEST_INTERVAL:-}" ] && [ "${ZUKA_DIGEST_INTERVAL:-0}" -gt 0 ]; then
+        digest_push='"'"$SELF"'" digest > "'"$STATE_DIR"'/DIGEST.md" 2>/dev/null || true; '
+      fi
+      nohup bash -c 'while true; do "'"$SELF"'" tick >/dev/null 2>&1; '"$digest_push"'sleep '"$TICK_INTERVAL"'; done' >>"$TICKER_LOG" 2>&1 &
       echo $! > "$TICKER_PID"; disown 2>/dev/null || true
       echo "ticker started (pid $(cat "$TICKER_PID"), every ${TICK_INTERVAL}s)"
       ;;
@@ -1098,6 +1157,7 @@ zuka — ZUKA session-chain orchestrator
   zuka backlog import <file>                  bulk intake: one idea/line, optional leading [S|F|NDS]
   zuka route <slug> <S|F|NDS>                 set a backlog row's track deterministically
   zuka plan <S|F|NDS>                         dep-aware suggested order (ready first)
+  zuka digest                                 read-only founder analytics board (5 sections)
   zuka go <S|F|NDS>                            one-command activate: promote the top-ranked ready slug
   zuka session new <S|F|NDS> [--slug s | --from-backlog slug] [--domain d] [--parent p]
   zuka id next <S|F|NDS>              print the true next-free id (high-water mark)
@@ -1152,6 +1212,7 @@ main() {
     recover) cmd_recover "$@" ;;
     idea)    cmd_backlog add "$@" ;;
     plan)    cmd_plan "$@" ;;
+    digest)  cmd_digest "$@" ;;
     go)      cmd_go "$@" ;;
     route)   cmd_route "$@" ;;
     triage)  cmd_triage "$@" ;;
