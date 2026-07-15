@@ -4,7 +4,7 @@ session_id:    "S040"
 date:          "2026-07-15"
 slug:          "vendor-tier-discovery-price-filter-optionally"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"      # CREATE OR REPLACE FUNCTION → HOLDs at the Phase-2 gate (manual finalize)
 touches_money: false                # a discovery READ filter; changes no money path / no fund movement
 touches_trust_or_identity: false    # true → extra plan-gate required
