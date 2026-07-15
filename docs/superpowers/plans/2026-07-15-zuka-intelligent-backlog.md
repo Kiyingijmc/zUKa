@@ -181,6 +181,7 @@ git commit -m "test(zuka): add fixture-based bash test harness for the orchestra
   - `_leverage <slug>` → count of backlog rows whose `needs` == slug.
   - `_ready <row>` → rc 0 if track-inbox with satisfied needs (a need is unsatisfied when the needed slug is still `inbox`).
   - `_score_row <row>` → int `leverage*1000000 + source_rank*1000 + age_days`.
+  - `_ranked_ready <track>` → emits `score<TAB>slug` lines for that track's ready items, ranked score-descending (the shared ranking primitive reused by `cmd_go` and `cmd_digest`).
   - `cmd_triage [track]` → prints, per track, a "RANKED READY" block ordered by score desc. (Cat-1/3/route/risk added in Tasks 3–5.)
 
 - [ ] **Step 1: Write the failing test `scripts/zuka/test/t_10_rank.sh`**
@@ -245,6 +246,15 @@ _score_row() {  # int composite: leverage ≫ source ≫ age
   echo $(( lev*1000000 + src*1000 + age ))
 }
 
+_ranked_ready() {  # track → "score<TAB>slug" lines, ranked desc (shared by go/digest)
+  local track="$1" r
+  _backlog_rows | while read -r r; do
+    [ "$(_row_track "$r")" = "$track" ] || continue
+    _ready "$r" || continue
+    printf '%d\t%s\n' "$(_score_row "$r")" "$(_row_slug "$r")"
+  done | sort -rn
+}
+
 cmd_triage() {
   local only="${1:-}"; local tracks="S F NDS"; [ -n "$only" ] && { valid_track "$only" || die "triage [S|F|NDS]"; tracks="$only"; }
   echo "ZUKA triage — board brain  ($TODAY)"
@@ -252,17 +262,15 @@ cmd_triage() {
   for track in $tracks; do
     echo "──────────────────────────────────────────────"
     echo "[$track] RANKED READY:"
-    _backlog_rows | while read -r r; do
-      [ "$(_row_track "$r")" = "$track" ] || continue
-      _ready "$r" || continue
-      printf '%d\t%s\n' "$(_score_row "$r")" "$(_row_slug "$r")"
-    done | sort -rn | while IFS=$'\t' read -r sc sl; do
+    _ranked_ready "$track" | while IFS=$'\t' read -r sc sl; do
       printf '    • %-36s (score %s)  → zuka go %s\n' "$sl" "$sc" "$track"
     done
   done
   return 0
 }
 ```
+
+(Note for Task 4: the RANKED-READY block gains a 🔒 risk tag, so `cmd_triage` there keeps its own annotated loop rather than `_ranked_ready`; `cmd_go` and `cmd_digest` reuse `_ranked_ready` as-is.)
 
 Add the dispatch case in the main `case "$cmd"` block (near `plan)` ~line 889):
 
@@ -668,17 +676,14 @@ Add `cmd_go`:
 ```bash
 cmd_go() {
   local track="${1:-}"; valid_track "$track" || die "go <S|F|NDS>"
-  local top; top="$(
-    _backlog_rows | while read -r r; do
-      [ "$(_row_track "$r")" = "$track" ] || continue
-      _ready "$r" || continue
-      printf '%d\t%s\n' "$(_score_row "$r")" "$(_row_slug "$r")"
-    done | sort -rn | head -1 | cut -f2 )"
+  local top; top="$(_ranked_ready "$track" | head -1 | cut -f2)"
   [ -n "$top" ] || die "no ready item for track $track (see: zuka triage $track)"
   echo "top-ranked ready for $track: $top → promoting…"
   cmd_promote "$top" "$track"
 }
 ```
+
+(`_ranked_ready` is defined in Task 2; `cmd_go` consumes it.)
 
 Add dispatch near `plan)`:
 
@@ -765,7 +770,7 @@ cmd_digest() {
   for track in S F NDS; do
     ptr="$(pointer_for "$track")"; sid=""; slug=""
     [ -f "$ptr" ] && { sid="$(_fm "$ptr" session_id)"; slug="$(_fm "$ptr" slug)"; }
-    top="$(_backlog_rows | while read -r r; do [ "$(_row_track "$r")" = "$track" ] && _ready "$r" && printf '%d\t%s\n' "$(_score_row "$r")" "$(_row_slug "$r")"; done | sort -rn | head -1 | cut -f2)"
+    top="$(_ranked_ready "$track" | head -1 | cut -f2)"
     printf '    %-4s next-ptr: %-8s %-24s  top-ready: %s\n' "$track" "${sid:-–}" "${slug:-–}" "${top:-–}"
   done
   echo "────────────────────────────────────────────────"
@@ -783,8 +788,7 @@ cmd_digest() {
   echo "THROUGHPUT (DONE in last 7 days):"
   local cutoff; cutoff="$(date -d '7 days ago' +%s 2>/dev/null || echo 0)"
   for track in S F NDS; do
-    local c=0 id dt st e
-    while IFS='|' read -r _ id dt sl st _; do :; done < /dev/null
+    local c
     c="$(awk -F'|' -v tr="$track" -v cut="$cutoff" 'NF>=5{id=$2;dt=$3;st=$5;
       gsub(/[[:space:]]/,"",id);gsub(/^[ \t]+|[ \t]+$/,"",dt);gsub(/^[ \t]+|[ \t]+$/,"",st);
       if(st=="DONE" && id ~ "^"tr"[0-9]"){cmd="date -d \""dt"\" +%s"; cmd|getline e; close(cmd); if(e>=cut)n++}} END{print n+0}' "$INDEX" 2>/dev/null)"
