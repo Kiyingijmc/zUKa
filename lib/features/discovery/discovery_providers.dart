@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/rpc/rpc_providers.dart';
 import '../../core/rpc/zuka_rpc_exception.dart';
 import 'discovery_repository.dart';
+import 'gathering_detail.dart';
 import 'models.dart';
 
 // NOTE ON THE SHELL DECISION (ADR-028 §1): state management is Riverpod — that
@@ -28,6 +29,20 @@ final discoveryRepositoryProvider = Provider<DiscoveryRepository>(
     ref.watch(rpcClientProvider),
     ref.watch(supabaseClientProvider),
   ),
+);
+
+/// One gathering's full detail (F007), keyed by id — the reader behind a feed
+/// tap. `autoDispose` so leaving the screen frees it, and `.family` so each
+/// gathering is a distinct cache entry. Loading/error/data are the provider's
+/// job (ADR-028); the screen renders `.when`, and Retry is
+/// `ref.invalidate(gatheringDetailProvider(id))`.
+///
+/// A `null` value is the honest not-found state (zero rows: DRAFT/stale id); a
+/// thrown [ZukaRpcException] is the offline/slow path — the two are distinct.
+final gatheringDetailProvider =
+    FutureProvider.autoDispose.family<GatheringDetail?, String>(
+  (ref, gatheringId) =>
+      ref.watch(discoveryRepositoryProvider).gatheringDetail(gatheringId),
 );
 
 /// The re-emphasis lenses (§1 LensControl). Not page navigation — the SAME feed

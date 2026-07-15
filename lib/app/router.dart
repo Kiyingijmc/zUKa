@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/discovery/city_pulse_screen.dart';
+import '../features/discovery/gathering_detail_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
@@ -12,10 +13,15 @@ import 'app_shell.dart';
 /// tab bar ([AppShell]). `/host` stays a TOP-LEVEL route, outside the person
 /// shell: it is a *mode*, not a tab (§9.5 — "joins the shell chrome-less").
 ///
-/// RESERVED routes (§9.5 — `/inbox`, `/gift/:token`, `/g/:id/vendors`, `/scan`,
-/// and Gathering Detail `/g/:id`) are deliberately NOT registered: a registered
-/// dead route is dormant surface. They hang off this same router later with no
-/// shell rework — that is the whole point of the Two-Doors structure.
+/// Gathering Detail `/g/:gatheringId` (F007) is now registered — a genuine new
+/// destination reached from a feed tap, zero-login and read-only. It is a
+/// TOP-LEVEL, chrome-less route (like `/host`): a focused reading surface, not a
+/// tab context, so Back returns to the feed rather than surfacing a tab bar.
+///
+/// RESERVED routes (§9.5 — `/inbox`, `/gift/:token`, `/g/:id/vendors`, `/scan`)
+/// stay deliberately NOT registered: a registered dead route is dormant surface.
+/// They hang off this same router later with no shell rework — that is the whole
+/// point of the Two-Doors structure.
 ///
 /// [initialLocation] is injectable for the §9.6 back-stack tests (cold deep
 /// link seeding); production always starts at `/`.
@@ -69,6 +75,17 @@ GoRouter buildRouter({String initialLocation = '/'}) {
         path: '/host',
         name: 'host',
         builder: (context, state) => const HostScreen(),
+      ),
+      // §1 Gathering Detail (F007). Top-level / chrome-less — the reader behind
+      // every feed tap, addressed by id. `zuka://g/<id>` deep-links land here
+      // unaffected by the shell; a cold link's Back falls to Pulse (handled in
+      // the screen), never an app-exit.
+      GoRoute(
+        path: '/g/:gatheringId',
+        name: 'gathering-detail',
+        builder: (context, state) => GatheringDetailScreen(
+          gatheringId: state.pathParameters['gatheringId']!,
+        ),
       ),
     ],
   );

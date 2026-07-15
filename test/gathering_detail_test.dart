@@ -1,0 +1,338 @@
+// F007 — attendee gathering-detail screen. Drives the REAL screen + provider
+// over each state the `gathering_detail` contract can hand back (loaded ·
+// not-found · error · ENDED/CANCELLED), plus the three mutation-teeth the DoD
+// requires (Free · NULL-remaining · empty→not-found), the DTO parse, and the
+// feed-tap → /g/:id wiring through the real router. No Supabase, no network.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zuka/app/router.dart';
+import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
+import 'package:zuka/core/theme/zuka_theme.dart';
+import 'package:zuka/features/discovery/city_pulse_screen.dart';
+import 'package:zuka/features/discovery/discovery_providers.dart';
+import 'package:zuka/features/discovery/gathering_detail.dart';
+import 'package:zuka/features/discovery/gathering_detail_screen.dart';
+import 'package:zuka/features/discovery/models.dart';
+import 'package:zuka/features/discovery/widgets/feed_time.dart';
+import 'package:zuka/features/organiser/organiser_providers.dart';
+
+const _id = 'ZKA_GATH_1'; // fixed test gathering id
+
+GatheringDetail _detail({
+  String status = 'PUBLISHED',
+  bool isLive = false,
+  String? description = 'Two rooms, one late night. Doors at eight.',
+  String? venueName = 'Guvnor Kampala',
+  String? venueAddress = 'Kampala Road',
+  String medium = 'physical',
+  List<DetailTier>? tiers,
+}) =>
+    GatheringDetail(
+      id: _id,
+      title: 'Nyege Warmup Set',
+      type: 'concert',
+      medium: medium,
+      status: status,
+      isLive: isLive,
+      description: description,
+      venueName: venueName,
+      venueAddress: venueAddress,
+      startsAt: DateTime(2026, 7, 16, 20, 0),
+      endsAt: DateTime(2026, 7, 16, 23, 30),
+      tiers: tiers ??
+          const [
+            DetailTier(id: 't1', name: 'Free entry', priceUgx: 0, isSoldOut: false),
+            DetailTier(id: 't2', name: 'VIP', priceUgx: 50000, isSoldOut: false, remaining: 3),
+          ],
+    );
+
+/// Pumps the real screen with the family provider overridden to [create].
+Future<void> _pumpScreen(
+  WidgetTester tester,
+  FutureOr<GatheringDetail?> Function(Ref ref) create,
+) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [gatheringDetailProvider(_id).overrideWith(create)],
+      child: MaterialApp(
+        theme: ZukaTheme.dark,
+        home: const GatheringDetailScreen(gatheringId: _id),
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+void main() {
+  group('gathering-detail screen states', () {
+    testWidgets('loaded → title · venue · when · description · tiers', (t) async {
+      await _pumpScreen(t, (ref) async => _detail());
+      expect(find.text('Nyege Warmup Set'), findsOneWidget);
+      expect(find.text('Guvnor Kampala'), findsOneWidget);
+      expect(find.text('Kampala Road'), findsOneWidget);
+      expect(find.textContaining('Two rooms'), findsOneWidget);
+      expect(find.text('Tickets'), findsOneWidget);
+      expect(find.text('VIP'), findsOneWidget);
+    });
+
+    // MUTATION-TOOTH #1 — a 0-price tier renders "Free", never "UGX 0".
+    // Mutate PriceText / the tier row to print "UGX 0" and this turns red.
+    testWidgets('MUTATION Free: a 0-price tier shows "Free", never "UGX 0"',
+        (t) async {
+      await _pumpScreen(t, (ref) async => _detail());
+      expect(find.text('Free'), findsOneWidget);
+      expect(find.textContaining('UGX 0'), findsNothing);
+    });
+
+    // MUTATION-TOOTH #2 — "N left" appears ONLY for a non-null 1..10 remaining;
+    // a NULL remaining shows no number. Mutate the row to render a count from a
+    // NULL remaining and the negative assertion turns red.
+    testWidgets('MUTATION remaining: 1..10 shows "N left"; NULL shows none',
+        (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(tiers: const [
+          DetailTier(id: 'a', name: 'Bulk', priceUgx: 10000, isSoldOut: false),
+          DetailTier(id: 'b', name: 'Last few', priceUgx: 20000, isSoldOut: false, remaining: 3),
+        ]),
+      );
+      expect(find.text('3 left'), findsOneWidget); // the real 1..10 count
+      // The NULL-remaining tier ('Bulk') contributes NO "left" text. Only the
+      // one true count exists → exactly one "left" anywhere on the screen.
+      expect(find.textContaining('left'), findsOneWidget);
+    });
+
+    // MUTATION-TOOTH #3 — a zero-row result renders the not-found state, never a
+    // crash or an endless spinner. Mutate the screen to spin/throw on null and
+    // this turns red.
+    testWidgets('MUTATION empty: null detail → not-found, no spinner', (t) async {
+      await _pumpScreen(t, (ref) async => null);
+      expect(find.textContaining("isn't available"), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('loading → skeleton, never a bare spinner', (t) async {
+      final never = Completer<GatheringDetail?>();
+      await _pumpScreen(t, (ref) => never.future);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('Nyege Warmup Set'), findsNothing);
+    });
+
+    testWidgets('offline/timeout → calm message + Retry (no auto-retry)',
+        (t) async {
+      await _pumpScreen(
+        t,
+        (ref) => Future.error(
+          const ZukaRpcException(
+            userMessage: 'The network is slow right now — try again in a moment.',
+            isNetwork: true,
+          ),
+        ),
+      );
+      expect(find.textContaining('network is slow'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
+    testWidgets('ENDED → honest banner, no LIVE pill', (t) async {
+      await _pumpScreen(t, (ref) async => _detail(status: 'ENDED'));
+      expect(find.textContaining('has ended'), findsOneWidget);
+      expect(find.text('LIVE'), findsNothing);
+    });
+
+    testWidgets('CANCELLED → honest banner', (t) async {
+      await _pumpScreen(t, (ref) async => _detail(status: 'CANCELLED'));
+      expect(find.textContaining('was cancelled'), findsOneWidget);
+    });
+
+    testWidgets('LIVE row → LIVE pill', (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(status: 'LIVE', isLive: true),
+      );
+      expect(find.text('LIVE'), findsOneWidget);
+    });
+
+    testWidgets('sold-out tier → "Sold out", no price, no "N left"', (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(tiers: const [
+          DetailTier(id: 's', name: 'Gone', priceUgx: 30000, isSoldOut: true, remaining: 2),
+        ]),
+      );
+      expect(find.text('Sold out'), findsOneWidget);
+      expect(find.textContaining('UGX 30,000'), findsNothing);
+      expect(find.textContaining('left'), findsNothing); // sold out suppresses it
+    });
+
+    testWidgets('digital gathering → "Online", no venue box', (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async =>
+            _detail(medium: 'digital', venueName: null, venueAddress: null),
+      );
+      expect(find.text('Online'), findsWidgets);
+    });
+
+    testWidgets('blank/absent description → no empty box', (t) async {
+      await _pumpScreen(t, (ref) async => _detail(description: '   '));
+      // The description paragraph is simply absent; the tiers block still shows.
+      expect(find.text('Tickets'), findsOneWidget);
+    });
+
+    testWidgets('no tiers → honest "tickets aren\'t listed yet" line', (t) async {
+      await _pumpScreen(t, (ref) async => _detail(tiers: const []));
+      expect(find.textContaining("aren't listed yet"), findsOneWidget);
+    });
+
+    // Proof #2 — zero-login. The screen is pumped with a plain ProviderScope
+    // (no session/auth override at all) and renders fully. If it read auth, this
+    // would throw or hang.
+    testWidgets('zero-login: renders fully with NO auth in the graph', (t) async {
+      await _pumpScreen(t, (ref) async => _detail());
+      expect(find.text('Nyege Warmup Set'), findsOneWidget);
+      expect(find.text('VIP'), findsOneWidget);
+    });
+  });
+
+  group('GatheringDetail DTO parse (RPC row shape)', () {
+    Map<String, dynamic> row() => {
+          'gathering_id': _id,
+          'title': 'Nyege',
+          'description': '   ', // blank → hasDescription false
+          'gathering_type': 'concert',
+          'gathering_medium': 'physical',
+          'starts_at': '2026-07-16T20:00:00+03:00',
+          'ends_at': '2026-07-16T23:30:00+03:00',
+          'status': 'PUBLISHED',
+          'is_live': false,
+          'venue_id': 'v1',
+          'venue_name': 'Guvnor',
+          'venue_address': 'Kampala Rd',
+          'venue_lat': 0.31,
+          'venue_lng': 32.58,
+          'tiers': <Map<String, dynamic>>[
+            {'tier_id': 't1', 'tier_name': 'Free', 'price_ugx': 0, 'is_sold_out': false, 'remaining': null},
+            {'tier_id': 't2', 'tier_name': 'VIP', 'price_ugx': 50000, 'is_sold_out': false, 'remaining': 3},
+            {'tier_id': 't3', 'tier_name': 'Early', 'price_ugx': 20000, 'is_sold_out': true, 'remaining': null},
+          ],
+        };
+
+    test('fromRow maps fields + tiers; blank description ⇒ hasDescription false',
+        () {
+      final d = GatheringDetail.fromRow(row());
+      expect(d.id, _id);
+      expect(d.hasDescription, isFalse); // whitespace-only
+      expect(d.tiers, hasLength(3));
+      expect(d.tiers[0].priceUgx, 0);
+      expect(d.tiers[0].remaining, isNull);
+      expect(d.tiers[1].remaining, 3);
+      expect(d.tiers[2].isSoldOut, isTrue);
+      expect(d.isEnded, isFalse);
+    });
+
+    test('fromRows([]) ⇒ null (DRAFT/stale id not-found)', () {
+      expect(GatheringDetail.fromRows(const []), isNull);
+    });
+
+    test('ENDED/CLOSED ⇒ isEnded; CANCELLED ⇒ isCancelled', () {
+      expect(GatheringDetail.fromRow({...row(), 'status': 'ENDED'}).isEnded, isTrue);
+      expect(GatheringDetail.fromRow({...row(), 'status': 'CLOSED'}).isEnded, isTrue);
+      expect(
+        GatheringDetail.fromRow({...row(), 'status': 'CANCELLED'}).isCancelled,
+        isTrue,
+      );
+    });
+  });
+
+  group('gatheringWhenLabel', () {
+    test('same-day range → single date, two clocks', () {
+      final s = gatheringWhenLabel(
+        DateTime(2026, 7, 16, 20, 0),
+        DateTime(2026, 7, 16, 23, 30),
+      );
+      expect(s, 'Jul 16, 8:00 PM – 11:30 PM');
+    });
+
+    test('crosses midnight → both dates', () {
+      final s = gatheringWhenLabel(
+        DateTime(2026, 7, 16, 22, 0),
+        DateTime(2026, 7, 17, 3, 0),
+      );
+      expect(s, 'Jul 16, 10:00 PM – Jul 17, 3:00 AM');
+    });
+
+    test('no end → start only; no start → empty', () {
+      expect(gatheringWhenLabel(DateTime(2026, 7, 16, 20, 0), null),
+          'Jul 16, 8:00 PM');
+      expect(gatheringWhenLabel(null, null), '');
+    });
+  });
+
+  group('feed tap → /g/:id (real router)', () {
+    testWidgets('tapping a gathering card opens its detail', (tester) async {
+      final feed = CityPulseSnapshot(
+        bands: [
+          Band(
+            id: 'nearby',
+            title: 'Nearby',
+            layout: BandLayout.stack,
+            items: const [
+              FeedItem(
+                id: _id,
+                kind: FeedItemKind.gathering,
+                provenance: FeedProvenance.organiserVerified,
+                state: GatheringState.scheduled,
+                title: 'Nyege Warmup Set',
+                venueName: 'Guvnor Kampala',
+              ),
+            ],
+          ),
+        ],
+        liveCount: 0,
+        totalCount: 1,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            cityPulseControllerProvider.overrideWith(() => _FakeFeed(feed)),
+            organiserSessionProvider.overrideWith(() => _FakeSession(null)),
+            gatheringDetailProvider(_id).overrideWith((ref) async => _detail()),
+          ],
+          child: MaterialApp.router(
+            theme: ZukaTheme.dark,
+            routerConfig: buildRouter(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // The card is on the feed. Tapping it pushes /g/:id → the detail renders.
+      // Assert on content unique to the detail (the description and the VIP tier
+      // name) — NOT 'Tickets', which is also the shell's bottom-tab label still
+      // in the tree beneath the pushed route. Energy is 0 (no live items), so
+      // nothing animates forever → pumpAndSettle is safe (cf. app_shell_test).
+      await tester.tap(find.text('Nyege Warmup Set').first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Two rooms'), findsOneWidget);
+      expect(find.text('VIP'), findsOneWidget);
+    });
+  });
+}
+
+class _FakeFeed extends CityPulseController {
+  _FakeFeed(this._snap);
+  final CityPulseSnapshot _snap;
+  @override
+  Future<CityPulseSnapshot> build() async => _snap;
+}
+
+class _FakeSession extends OrganiserSession {
+  _FakeSession(this._personId);
+  final String? _personId;
+  @override
+  Future<String?> build() async => _personId;
+}

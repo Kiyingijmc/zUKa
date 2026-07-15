@@ -25,6 +25,27 @@ String feedTimeLabel(FeedItem item, {DateTime? now}) {
   return '${_month(start.month)} ${start.day}, $t';
 }
 
+/// Absolute date-time range for the gathering-detail screen (F007) — an
+/// EXTENSION of this same discovery time helper (reusing its [_clock]/[_month]
+/// primitives), not a third hand-rolled formatter. Feed cards want a relative
+/// "in 5 min"; a detail page wants the concrete "when", so this is the absolute
+/// counterpart living beside [feedTimeLabel].
+///
+///   same day:   "Jul 16, 8:00 PM – 11:30 PM"
+///   crosses day:"Jul 16, 10:00 PM – Jul 17, 3:00 AM"  (Kampala nights run late)
+///   no end:     "Jul 16, 8:00 PM"
+///   no start:   "" (caller omits the row)
+String gatheringWhenLabel(DateTime? startsAt, DateTime? endsAt) {
+  if (startsAt == null) return '';
+  final s = startsAt.toLocal();
+  final startStr = '${_month(s.month)} ${s.day}, ${_clock(s)}';
+  if (endsAt == null) return startStr;
+  final e = endsAt.toLocal();
+  final sameDay = s.year == e.year && s.month == e.month && s.day == e.day;
+  final endStr = sameDay ? _clock(e) : '${_month(e.month)} ${e.day}, ${_clock(e)}';
+  return '$startStr – $endStr';
+}
+
 String _clock(DateTime d) {
   final h24 = d.hour;
   final ampm = h24 < 12 ? 'AM' : 'PM';

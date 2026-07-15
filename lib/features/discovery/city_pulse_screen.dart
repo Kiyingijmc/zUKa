@@ -194,7 +194,7 @@ class _FeedList extends StatelessWidget {
                 itemBuilder: (_, i) => FeedItemCard(
                   item: band.items[i],
                   width: 280,
-                  onTap: () => _detailLater(context),
+                  onTap: () => _openDetail(context, band.items[i]),
                 ),
               ),
             )
@@ -204,7 +204,10 @@ class _FeedList extends StatelessWidget {
               child: Column(
                 children: [
                   for (final item in band.items) ...[
-                    FeedItemCard(item: item, onTap: () => _detailLater(context)),
+                    FeedItemCard(
+                      item: item,
+                      onTap: () => _openDetail(context, item),
+                    ),
                     const SizedBox(height: ZukaSpacing.md),
                   ],
                 ],
@@ -215,10 +218,18 @@ class _FeedList extends StatelessWidget {
     );
   }
 
-  void _detailLater(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Event detail is a later build.')),
-    );
+  /// Opens the gathering-detail reader (F007). Only a REAL gathering has a
+  /// `gathering_detail` row — a Signal card (external-unverified provenance) is
+  /// not a gathering, so its tap stays a later-build affordance rather than
+  /// routing to a detail that would return no row.
+  void _openDetail(BuildContext context, FeedItem item) {
+    if (item.kind == FeedItemKind.signal) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Signal detail is a later build.')),
+      );
+      return;
+    }
+    context.push('/g/${item.id}');
   }
 }
 

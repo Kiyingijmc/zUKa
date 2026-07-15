@@ -20,7 +20,7 @@ The Status Index below shows what's designed and what's pending.
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
 | Ticket Tiers — Organiser editor (Tickets step) | BUILT (F006) | 2026-07-13 | §5E |
-| Gathering Detail (the 3-tap launchpad) | REVIEWED (RFDES01/02) | 2026-07-11 (free-claim arming) | §6 |
+| Gathering Detail (the 3-tap launchpad) | BUILT (F007) — reader only; Buy/claim CTA + tier-select deferred | 2026-07-16 | §6 |
 | Purchase & Pay (MoMo via hosted checkout) | REVIEWED (RFDES01/02) | 2026-07-11 (F1 amendment + §7.2b free claim) | §7 |
 | My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
 | App Shell & Navigation ("Two Doors") | BUILT (F005) | 2026-07-13 (shell; §4/§6/§7/§8/§10 unchanged) | §9 |
@@ -1004,9 +1004,63 @@ detail never shows tiers.
 - **Waitlist/notify:** §3 promises it for sold-out; no backend exists. Design
   degrades to Share until it does.
 
+**BUILT (F007) — the reader half.** F007 shipped §6 as a **pure, read-only
+reader**; the §6 vision above stands unchanged, this records what of it is
+live vs still ahead. All client-only, zero SQL — it wires the existing
+`gathering_detail(uuid)` RPC (S029).
+
+*Live now:*
+- Route `/g/:gatheringId` — top-level and chrome-less (like `/host`). A feed
+  card tap now **pushes Detail** (was a `_detailLater` snackbar). Signal cards
+  keep a later-build snackbar, not Detail — a Signal sells nothing (§6 rule 10).
+- Renders the fact stack: title · venue (name + address; digital →
+  **"Online"**) · date-time range (*"Jul 16, 8:00 PM – 11:30 PM"*,
+  crosses-midnight aware) · type · medium · description (**shown only when
+  non-blank** — no empty box) · ticket tiers (display-only).
+- Tier facts honour the laws: **PriceText** (`0` → **"Free"**, never "UGX 0");
+  sold-out (`is_sold_out`) shows **"Sold out"** with the price hidden;
+  **"N left"** renders ONLY for a true `remaining` in 1..10, never inferred
+  from NULL; only the 8 cheapest tiers return (no implied 9th).
+- States rendered: *loading* (static **skeleton**, not a spinner) · *loaded* ·
+  *not-found* (zero-row DRAFT/stale id) · *ended* · *cancelled* · *live* pill ·
+  *offline/timeout* (calm message + **Retry**, no auto-retry).
+
+*Copy shipped (owned here — the screen follows these exact strings):*
+- **Not-found:** *"This gathering isn't available."*
+- **Ended banner:** *"This gathering has ended."*
+- **Cancelled banner:** *"This gathering was cancelled."*
+- **Sold-out (per-tier):** *"Sold out"* (neutral, not coral; price suppressed).
+- **"N left" (per-tier, true 1..10 only):** *"8 left"* — the compact per-TierRow
+  realization of §6.8's *"8 tickets left"*; the tier context already supplies
+  "tickets", so the tighter fact is correct here. Same fact, no push.
+- **Empty tiers (no tiers returned):** *"Tickets aren't listed yet."* (new line —
+  §6 had none; honest, present-tense, promises nothing.)
+- **Offline / timeout:** a calm line + **[Retry]**, no auto-retry (a person on
+  3G decides when to spend data).
+
+*Two §6 refinements F007 makes explicit (not deviations):*
+- §6.7 spec'd sold-out as an **all-tiers** waitlist posture; F007 does honest
+  **per-tier** sold-out (price hidden, "Sold out"). The all-tiers Notify/waitlist
+  posture is still deferred (no backend, and no CTA ships yet anyway).
+- §6.8's *"N tickets left"* was written for the single-price hero; the reader
+  renders it per-TierRow as **"N left"** (above).
+
+*DEFERRED to the next session (the write half):* the **Buy/claim CTA** and
+inline **tier SELECTION** from §6.3 are NOT built. No **[Get ticket]** /
+**[Count me in]** button ships yet, and TierRows are **display-only** (no
+selection). F007 is the reader; the 3-tap claim/buy (proof #3) is next. Until
+then Detail answers *"do I go?"* but does not yet carry the *"go"*.
+
 **12. CHANGELOG** *2026-07-10 (FDES-01):* created. *2026-07-10 (FDES-02):*
 free-tier arming made explicit — Free pill TierRow, [Count me in — Free]
 primary, §7.2b free-claim branch, same lazy AccountSheet auth moment.
+*2026-07-16 (F007):* reader half BUILT — route `/g/:gatheringId`, feed tap
+now pushes Detail, fact stack + display-only tiers rendered off
+`gathering_detail(uuid)` (S029); loading/loaded/not-found/ended/cancelled/
+offline states shipped with owned copy (above); "N left" reconciled to the
+per-TierRow compact form; empty-tiers line *"Tickets aren't listed yet."*
+added; Buy/claim CTA + tier-selection deferred to the write session. Status →
+BUILT (F007), read-only.
 
 ---
 

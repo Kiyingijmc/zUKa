@@ -4,6 +4,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
+import 'gathering_detail.dart';
 import 'models.dart';
 
 /// Client thresholds (§1.6 "client thresholds, tunable"). Not backend rules —
@@ -178,6 +179,24 @@ class DiscoveryRepository {
           ? 'Nothing live near you right now — try widening to all of Kampala.'
           : null,
     );
+  }
+
+  /// Loads one gathering's full detail (F007) — the reader behind every feed
+  /// tap. Anon-callable (zero-login, Proof #2) and bounded server-side (≤8
+  /// cheapest non-vendor tiers, RS029). Goes through the same [ZukaRpcClient]
+  /// wrapper and 10s timeout the feed uses, so its offline/slow posture and
+  /// error language are identical (no new error path invented).
+  ///
+  /// Returns null when the RPC yields zero rows — a DRAFT/non-discoverable or
+  /// stale id (RS029-F2 floor). That is the screen's not-found state, NOT an
+  /// error: a network/timeout failure still throws [ZukaRpcException] upward.
+  Future<GatheringDetail?> gatheringDetail(String gatheringId) async {
+    final raw = await _rpc.call(
+      'gathering_detail',
+      params: {'p_gathering_id': gatheringId},
+    );
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return GatheringDetail.fromRows(rows);
   }
 
   /// Venue-name enrichment is DECORATION, not the feed itself. RF001-F1: a
