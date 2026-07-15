@@ -162,7 +162,7 @@ BEGIN
         max(r.capacity)        FILTER (WHERE r.tier_id = v_open_id),
         max(r.tickets_sold)    FILTER (WHERE r.tier_id = v_open_id),
         max(r.slots_remaining) FILTER (WHERE r.tier_id = v_open_id),
-        max(r.vendor_category_id) FILTER (WHERE r.tier_id = v_open_id)
+        max(r.vendor_category_id::text) FILTER (WHERE r.tier_id = v_open_id)
       INTO v_total, v_open_ct, v_full_ct, v_inact_ct, v_att_ct,
            v_price, v_cap, v_sold, v_slots, v_cat
       FROM public.list_open_vendor_tiers('63700000-0000-0000-0000-000000000001') r;
