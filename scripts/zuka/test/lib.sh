@@ -65,5 +65,6 @@ archive_session() { : > "$FIX/docs/sessions/archive/$1.md"; }
 assert_contains()      { case "$OUT" in *"$1"*) _ok "contains: $1";; *) _no "contains: $1" "$OUT";; esac; }
 assert_not_contains()  { case "$OUT" in *"$1"*) _no "absent: $1" "$OUT";; *) _ok "absent: $1";; esac; }
 assert_file_contains() { if grep -qF -- "$2" "$1"; then _ok "file $1 ~ $2"; else _no "file $1 ~ $2" "$(cat "$1")"; fi; }
+assert_file_not_contains() { if grep -qF -- "$2" "$1"; then _no "file $1 !~ $2" "$(cat "$1")"; else _ok "file $1 !~ $2"; fi; }
 assert_rc()            { if [ "$RC" = "$1" ]; then _ok "rc=$1"; else _no "rc=$1 (got $RC)" "$OUT"; fi; }
 report() { printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"; [ "$FAIL" = 0 ]; }

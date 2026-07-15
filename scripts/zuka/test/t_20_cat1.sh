@@ -12,4 +12,6 @@ assert_contains "retired: shipped-thing"
 # authoritative file must no longer contain the retired slug's row, but keep the others
 assert_file_contains docs/sessions/_BACKLOG.md "claimed-thing"
 assert_file_contains docs/sessions/_BACKLOG.md "live-thing"
-grep -q "shipped-thing" docs/sessions/_BACKLOG.md && { echo "NOT RETIRED"; false; } || echo "retired ok"
+# the retired slug's TABLE ROW must be gone. Check the table-row form '| slug |'
+# (the audit line starts with '- retired', so it can't false-positive this).
+assert_file_not_contains docs/sessions/_BACKLOG.md "| shipped-thing |"
