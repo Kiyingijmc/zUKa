@@ -401,7 +401,7 @@ cmd_status() {
         printf '    %-8s %-13s verdict=%-7s %s\n' "$jid" "$jph" "$(_state_get "$jid" verdict)" "$left"
       else
         local tag=""
-        case "$jph" in building|reviewing|remediating|finalizing) _job_alive "$jid" || tag="  ⚠ stale (run: zuka recover)" ;; esac
+        case "$jph" in building|testing|reviewing|remediating|finalizing) _job_alive "$jid" || tag="  ⚠ stale (run: zuka recover)" ;; esac
         printf '    %-8s %-13s%s\n' "$jid" "$jph" "$tag"
       fi
     done
@@ -415,6 +415,11 @@ STATE_DIR="$ROOT/.claude/state"
 RISKY_DOMAINS="payment_rails trust_os smart_bucket_qr schema_change"
 GATE_SECONDS="${ZUKA_GATE_SECONDS:-600}"   # 10-min countdown (override for tests)
 GATE_POLL="${ZUKA_GATE_POLL:-5}"
+# In-loop pgTAP execution (loop-must-execute-pgtap — the S037 lesson: a test that
+# ERRORED sailed through build+review+security because none RAN it, and would have
+# gone red in CI). The loop now EXECUTES the suite the way CI does. Degradable.
+ZUKA_TEST_DB_URL="${ZUKA_TEST_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+ZUKA_TEST_RESET_TIMEOUT="${ZUKA_TEST_RESET_TIMEOUT:-300}"
 
 _is_risky() { case " $RISKY_DOMAINS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -486,6 +491,46 @@ Write your report to docs/session-reviews/R$2.md. End the report with EXACTLY ON
 EOF
 }
 
+# ── in-loop pgTAP execution (loop-must-execute-pgtap — the S037 lesson) ──────
+# The loop MUST execute the suite, never infer its teeth. S037 shipped a test that
+# ERRORED (`max(uuid)` has no aggregate) and it PASSed build+review+security because
+# NONE of them ran it — it would have gone red in CI. This mirrors CI exactly
+# (`supabase db reset` clean-apply, then `psql -v ON_ERROR_STOP=1 -f` every
+# supabase/tests/*.sql). Sets state key `test_result`:
+#   PASS — clean-apply ok and every suite file green
+#   FAIL — a suite file errored/RAISEd (the change is broken → force CHANGES + HOLD)
+#   SKIP — DB unreachable / reset failed / disabled (cannot verify → HOLD, never auto-proceed)
+#   NONE — branch changed no supabase/migrations|tests (nothing to run → proceed)
+# Degradable by design: on WSL the DB may be down; SKIP fails SAFE (HOLD), never a false PASS.
+_run_tests() {
+  local id="$1" wt="$2" changed f fail=0
+  local logf="$STATE_DIR/$id.test.log"
+  : > "$logf"
+  if [ "${ZUKA_SKIP_TESTS:-0}" = 1 ]; then
+    _state_set "$id" test_result SKIP; echo "SKIP: tests disabled (ZUKA_SKIP_TESTS=1)" >>"$logf"; return 0
+  fi
+  # Any migration OR test change means the suite must be (re)validated; docs-only → NONE.
+  changed="$(git -C "$wt" diff --name-only main...HEAD -- supabase/migrations supabase/tests 2>/dev/null)"
+  if [ -z "$changed" ]; then
+    _state_set "$id" test_result NONE; echo "NONE: branch changed no supabase/migrations|tests" >>"$logf"; return 0
+  fi
+  _state_set "$id" phase testing; log "[$id] executing pgTAP suite (clean-apply, like CI)…"
+  # clean-apply = the grant-truth oracle (S014 lesson); degradable on WSL/DB-down
+  if ! ( cd "$wt" && timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
+    _state_set "$id" test_result SKIP
+    echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"; return 0
+  fi
+  for f in "$wt"/supabase/tests/*.sql; do
+    [ -e "$f" ] || continue
+    echo "=== $(basename "$f") ===" >>"$logf"
+    if ! psql "$ZUKA_TEST_DB_URL" -v ON_ERROR_STOP=1 -f "$f" >>"$logf" 2>&1; then
+      fail=1; echo ">>> FAILED: $(basename "$f")" >>"$logf"
+    fi
+  done
+  _state_set "$id" test_result "$([ "$fail" = 1 ] && echo FAIL || echo PASS)"
+  return 0
+}
+
 cmd_run() {
   local track="${1:-}"; valid_track "$track" || die "run <S|F|NDS>"
   [ -f "$STATE_DIR/PAUSE_ALL" ] && die "global PAUSE_ALL is set ($STATE_DIR/PAUSE_ALL) — remove it to run"
@@ -523,6 +568,10 @@ cmd_run() {
     git -C "$wt" add -A && git -C "$wt" commit -q -m "chore($id): snapshot build output for review" || true
   fi
 
+  # 1b · TEST — the loop must EXECUTE the suite, not infer it (loop-must-execute-pgtap, S037).
+  _run_tests "$id" "$wt"
+  local test_result; test_result="$(_state_get "$id" test_result)"; log "[$id] pgTAP: $test_result"
+
   # 2 · REVIEW (independent — fresh job, never the builder)
   _state_set "$id" phase reviewing; log "[$id] independent review…"
   _make_review_prompt "$track" "$id" "$slug" > "$STATE_DIR/$id.review-prompt.md"
@@ -535,11 +584,28 @@ cmd_run() {
   [ -z "$verdict" ] && verdict="UNKNOWN"
   _state_set "$id" verdict "$verdict"; log "[$id] review verdict: $verdict"
 
+  # Executed tests are GROUND TRUTH — a real FAIL overrides a PASS/UNKNOWN review verdict
+  # (S037: build+review+security all missed a test that never ran).
+  if [ "$test_result" = FAIL ]; then
+    log "[$id] pgTAP FAILED → forcing verdict CHANGES (review said $verdict); see $STATE_DIR/$id.test.log"
+    verdict=CHANGES; _state_set "$id" verdict CHANGES
+  fi
+
   # 3 · REMEDIATE (only on CHANGES; in the ORIGINAL track's worktree)
   if [ "$verdict" = CHANGES ]; then
     _state_set "$id" phase remediating; log "[$id] remediation pass…"
-    { _orchestrator_preamble; printf 'Read docs/session-reviews/R%s.md in this worktree. Apply EVERY actionable finding, re-run the verification the session prompt requires, then commit forward-only by explicit path. Do NOT expand scope beyond the findings, and (per the orchestrator context above) do NOT touch _INDEX / archive / the pointers / _BACKLOG — the orchestrator owns those.\n' "$id"; } > "$STATE_DIR/$id.remediate-prompt.md"
+    { _orchestrator_preamble
+      printf 'Read docs/session-reviews/R%s.md in this worktree. Apply EVERY actionable finding, re-run the verification the session prompt requires, then commit forward-only by explicit path. Do NOT expand scope beyond the findings, and (per the orchestrator context above) do NOT touch _INDEX / archive / the pointers / _BACKLOG — the orchestrator owns those.\n' "$id"
+      if [ "$test_result" = FAIL ]; then
+        printf '\nGROUND-TRUTH TEST FAILURE (not a review opinion): the pgTAP suite FAILED when the orchestrator EXECUTED it. Fix the failure(s) so every supabase/tests/*.sql passes under a clean `supabase db reset` + `psql -v ON_ERROR_STOP=1`. Tail of the executed test log:\n```\n%s\n```\n' "$(tail -30 "$STATE_DIR/$id.test.log" 2>/dev/null)"
+      fi
+    } > "$STATE_DIR/$id.remediate-prompt.md"
     _run_job remediate "$id" "$wt" "$STATE_DIR/$id.remediate-prompt.md" "$STATE_DIR/$id.remediate.log"
+    # snapshot remediation output, then RE-EXECUTE the suite — did the fix actually work?
+    if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+      git -C "$wt" add -A && git -C "$wt" commit -q -m "chore($id): snapshot remediation output" || true
+    fi
+    _run_tests "$id" "$wt"; test_result="$(_state_get "$id" test_result)"; log "[$id] pgTAP after remediation: $test_result"
   fi
 
   _arm_gate "$id"
@@ -549,9 +615,13 @@ _gate_summary() {
   local id="$1"
   echo "──────────────────────────────────────────────"
   echo "  GATE · $id ($(_state_get "$id" slug))  domain=$(_state_get "$id" domain)  risky=$(_state_get "$id" risky)"
-  echo "  review verdict: $(_state_get "$id" verdict)   report: docs/session-reviews/R$id.md"
+  echo "  review verdict: $(_state_get "$id" verdict)   pgTAP: $(_state_get "$id" test_result)   report: docs/session-reviews/R$id.md"
   if [ "$(_state_get "$id" gate_deadline)" = 0 ]; then
-    local why; [ "$(_state_get "$id" risky)" = true ] && why="high-blast-radius domain" || why="unresolved review verdict ($(_state_get "$id" verdict))"
+    local why tr; tr="$(_state_get "$id" test_result)"
+    if   [ "$(_state_get "$id" risky)" = true ]; then why="high-blast-radius domain"
+    elif [ "$tr" = FAIL ]; then why="pgTAP FAILED — see $STATE_DIR/$id.test.log"
+    elif [ "$tr" = SKIP ]; then why="pgTAP NOT executed (DB unavailable) — change is unverified"
+    else why="unresolved review verdict ($(_state_get "$id" verdict))"; fi
     echo "  ⚠ HOLD ($why) — NO auto-proceed. Explicit confirm required:"
   else
     echo "  auto-proceeds in ${GATE_SECONDS}s unless you act:"
@@ -564,14 +634,14 @@ _gate_summary() {
 # `zuka tick` (watch/cron in the dashboard) drives auto-proceed, or the founder
 # runs `zuka confirm`. Survives the run-pane closing — no blocking process to lose.
 _arm_gate() {
-  local id="$1" risky verdict now
-  risky="$(_state_get "$id" risky)"; verdict="$(_state_get "$id" verdict)"
+  local id="$1" risky verdict test_result now
+  risky="$(_state_get "$id" risky)"; verdict="$(_state_get "$id" verdict)"; test_result="$(_state_get "$id" test_result)"
   _state_set "$id" phase awaiting-gate
   _state_set "$id" paused false
-  # HOLD (deadline 0, never auto-proceeds) on a risky domain OR an unresolved review
-  # verdict — an UNKNOWN verdict (review produced no clear PASS/CHANGES) is NOT a safe
-  # basis for an unattended auto-merge (the S034 run: a bad build + UNKNOWN would have shipped).
-  if [ "$risky" = true ] || [ "$verdict" = UNKNOWN ]; then
+  # HOLD (deadline 0, never auto-proceeds) on: a risky domain · an UNKNOWN review verdict
+  # (no clear PASS/CHANGES — the S034 run) · pgTAP FAIL or SKIP (a change whose tests failed,
+  # or could NOT be executed, must never auto-merge — the S037 lesson made concrete).
+  if [ "$risky" = true ] || [ "$verdict" = UNKNOWN ] || [ "$test_result" = FAIL ] || [ "$test_result" = SKIP ]; then
     _state_set "$id" gate_deadline 0
   else
     now="$(date +%s)"; _state_set "$id" gate_deadline "$((now+GATE_SECONDS))"
@@ -707,7 +777,7 @@ _recover_pass() {  # heal jobs orphaned by a crash/reboot; echo count healed (qu
     [ -e "$f" ] || continue
     id="$(basename "$f" .json)"; ph="$(_state_get "$id" phase)"
     case "$ph" in
-      building|reviewing|remediating)
+      building|testing|reviewing|remediating)
         _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase interrupted; n=$((n+1)); } ;;
       finalizing)
         _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase blocked; n=$((n+1)); } ;;
@@ -842,8 +912,8 @@ zuka — ZUKA session-chain orchestrator
   zuka next <S|F|NDS>                recommend the next backlog item for a track
   zuka up | down | attach            manage the 'zuka-app' tmux session (0:supabase 1:flutter 2:brainstorming)
 
- Phase 2 — gated headless loop (build → independent review → remediate → gate → finalize):
-  zuka run <S|F|NDS>                 build → review → remediate → ARM the gate, then return
+ Phase 2 — gated headless loop (build → EXECUTE pgTAP → independent review → remediate → gate → finalize):
+  zuka run <S|F|NDS>                 build → run pgTAP (clean-apply, like CI) → review → remediate → ARM the gate
   zuka tick                          drive armed gates once (auto-proceed the due ones); run on a timer:
                                        watch -n 30 'scripts/zuka/zuka tick'   (or pg_cron)
   zuka confirm <ID>                  proceed through the gate now → finalize
@@ -858,8 +928,10 @@ zuka — ZUKA session-chain orchestrator
 
  Env: ZUKA_RUNNER (mock/custom runner) · ZUKA_CLAUDE_CMD (default 'claude') ·
       ZUKA_CLAUDE_FLAGS (default '-p --permission-mode acceptEdits') ·
-      ZUKA_GATE_SECONDS (default 600) · ZUKA_TMUX_SESSION · PAUSE_ALL sentinel in .claude/state/
+      ZUKA_GATE_SECONDS (default 600) · ZUKA_TMUX_SESSION · PAUSE_ALL sentinel in .claude/state/ ·
+      ZUKA_TEST_DB_URL · ZUKA_TEST_RESET_TIMEOUT (default 300) · ZUKA_SKIP_TESTS=1 (skip→HOLD) · ZUKA_SUPABASE_CMD
  Gate exemption: payment_rails/trust_os/smart_bucket_qr/schema_change never auto-proceed.
+ pgTAP gate: a suite that FAILs forces CHANGES+remediate; FAIL or SKIP (DB down) HOLDs — never a false PASS.
 
 Adoption: ADR-031 (ACCEPTED 2026-07-14).
 EOF
