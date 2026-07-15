@@ -4,7 +4,7 @@ session_id:    "S039"
 date:          "2026-07-15"
 slug:          "anon-revoke-vendor-tables"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"      # grant change → HOLDs at the Phase-2 gate (manual finalize); security-relevant → zuka-security gate
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
