@@ -105,6 +105,38 @@ _row_desc()     { _field "$1" 9; }
 
 _slug_exists() { _backlog_rows | while read -r r; do [ "$(_row_slug "$r")" = "$1" ] && echo yes; done | grep -q yes; }
 
+# ── track inference (deterministic, keyword-count based) ────────────────────
+_kw_count() { echo "$1" | grep -oiE "$2" | wc -l | tr -d ' '; }
+_infer_track() {  # desc → S|F|NDS|? (strict single winner)
+  local d="$1" s f n
+  s="$(_kw_count "$d" 'migration|RLS|RPC|schema|ledger|REVOKE|GRANT|SECURITY DEFINER|index|pgTAP|trigger|edge function|pgmq|postgres')"
+  f="$(_kw_count "$d" 'screen|widget|flutter|lib/|navigation|design token|console|UI|flow|riverpod')"
+  n="$(_kw_count "$d" 'audit|evaluate|recommend|strategy|founder-directed|roadmap')"
+  # strict winner: exactly one set has the unique max and it's > 0
+  local max=$s; [ "$f" -gt "$max" ] && max=$f; [ "$n" -gt "$max" ] && max=$n
+  [ "$max" -eq 0 ] && { echo "?"; return; }
+  local hits=0 who="?"
+  [ "$s" -eq "$max" ] && { hits=$((hits+1)); who=S; }
+  [ "$f" -eq "$max" ] && { hits=$((hits+1)); who=F; }
+  [ "$n" -eq "$max" ] && { hits=$((hits+1)); who=NDS; }
+  [ "$hits" -eq 1 ] && echo "$who" || echo "?"
+}
+
+cmd_route() {  # deterministic, human-run track set
+  local slug="${1:-}" track="${2:-}"
+  [ -n "$slug" ] && valid_track "$track" || die "route <slug> <S|F|NDS>"
+  _slug_exists "$slug" || die "no backlog slug '$slug'"
+  local tmp; tmp="$(mktemp)"
+  awk -v slug="$slug" -v tr="$track" '
+    /ZUKA-BACKLOG-TABLE/ && !/\/ZUKA-BACKLOG-TABLE/ {inb=1}
+    /\/ZUKA-BACKLOG-TABLE/ {inb=0}
+    inb && /^\|/ { s=$0; n=split(s,a,"|"); c=a[2]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",c);
+      if (c==slug) { a[3]=" " tr " "; out=a[1]; for(i=2;i<=n;i++) out=out "|" a[i]; print out; next } }
+    {print}
+  ' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+  echo "routed: $slug → $track"
+}
+
 _gen_slug() {
   local base
   base="$(echo "$1" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-' | sed -E 's/^-+//; s/-+$//' | cut -d- -f1-6)"
@@ -118,7 +150,7 @@ cmd_backlog() {
   local sub="${1:-ls}"; shift || true
   case "$sub" in
     add)
-      local desc="" track="?" source="brainstorm" needs="" unblocks=""
+      local desc="" track="" source="brainstorm" needs="" unblocks=""
       while [ $# -gt 0 ]; do case "$1" in
         --track) track="$2"; shift 2 ;;
         --source) source="$2"; shift 2 ;;
@@ -128,6 +160,8 @@ cmd_backlog() {
       esac; done
       [ -n "$desc" ] || die "backlog add: need a description"
       desc="${desc//|/\/}"   # no literal pipes in a table cell
+      # infer track when the caller didn't pass one
+      if [ -z "$track" ]; then track="$(_infer_track "$desc")"; fi
       local slug; slug="$(_gen_slug "$desc")"
       local row="| $slug | $track | inbox | $source | $needs | $unblocks | $TODAY | $desc |"
       # insert before the closing table marker
@@ -170,7 +204,8 @@ cmd_backlog() {
     import)
       cmd_import "$@"
       ;;
-    *) die "backlog: unknown subcommand '$sub' (add|ls|show|promote|import)" ;;
+    route) cmd_route "$@" ;;
+    *) die "backlog: unknown subcommand '$sub' (add|ls|show|promote|import|route)" ;;
   esac
 }
 
@@ -1027,6 +1062,7 @@ zuka — ZUKA session-chain orchestrator
   zuka backlog promote <slug> [track]         mint the next id + scaffold the prompt
   zuka idea "<desc>" [--track T]              shortcut for 'backlog add' (brainstorm feeder)
   zuka backlog import <file>                  bulk intake: one idea/line, optional leading [S|F|NDS]
+  zuka route <slug> <S|F|NDS>                 set a backlog row's track deterministically
   zuka plan <S|F|NDS>                         dep-aware suggested order (ready first)
   zuka session new <S|F|NDS> [--slug s | --from-backlog slug] [--domain d] [--parent p]
   zuka id next <S|F|NDS>              print the true next-free id (high-water mark)
@@ -1081,6 +1117,7 @@ main() {
     recover) cmd_recover "$@" ;;
     idea)    cmd_backlog add "$@" ;;
     plan)    cmd_plan "$@" ;;
+    route)   cmd_route "$@" ;;
     triage)  cmd_triage "$@" ;;
     ticker)  cmd_ticker "$@" ;;
     start)   cmd_start "$@" ;;
