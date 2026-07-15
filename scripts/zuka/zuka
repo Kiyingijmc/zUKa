@@ -110,7 +110,9 @@ _kw_count() { echo "$1" | grep -oiE "$2" | wc -l | tr -d ' '; }
 _infer_track() {  # desc → S|F|NDS|? (strict single winner)
   local d="$1" s f n
   s="$(_kw_count "$d" 'migration|RLS|RPC|schema|ledger|REVOKE|GRANT|SECURITY DEFINER|index|pgTAP|trigger|edge function|pgmq|postgres')"
-  f="$(_kw_count "$d" 'screen|widget|flutter|lib/|navigation|design token|console|UI|flow|riverpod')"
+  # UI/flow are anchored (\b) so they don't substring-match common English words
+  # (q-UI-ck, req-UI-re, b-UI-ld, work-flow, over-flow) and falsely tie S↔F (RS-task-5).
+  f="$(_kw_count "$d" 'screen|widget|flutter|lib/|navigation|design token|console|\bUI\b|\bflow\b|riverpod')"
   n="$(_kw_count "$d" 'audit|evaluate|recommend|strategy|founder-directed|roadmap')"
   # strict winner: exactly one set has the unique max and it's > 0
   local max=$s; [ "$f" -gt "$max" ] && max=$f; [ "$n" -gt "$max" ] && max=$n
