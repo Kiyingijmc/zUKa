@@ -6,6 +6,7 @@ ZUKA_STALE_DAYS=21 zk triage S
 assert_contains "🔒"
 assert_contains "CAT-3 STALE"
 assert_contains "dusty"
+assert_not_contains "AMBIGUOUS TRACK"   # single-track query must NOT print it (guard: [ -z "$only" ])
 zk triage        # all tracks → ambiguous block shows the ? item
 assert_contains "AMBIGUOUS TRACK"
 assert_contains "who-knows"
