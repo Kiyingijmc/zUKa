@@ -652,7 +652,22 @@ _run_tests() {
       echo "SKIP: could not apply the branch's new migration onto the running DB (drift?) — run ZUKA_TEST_RESET=1 or verify by hand" >>"$logf"; return 0
     fi
   fi
-  for f in "$wt"/supabase/tests/*.sql; do
+  # Which suites to run:
+  #  - non-destructive: ONLY the branch's own new/changed suites. The running DB is not a clean
+  #    baseline, so a full s004..s0NN sweep false-fails on UNRELATED drift (a prior session's
+  #    index dropped out-of-band, a dev-seed the running DB lacks). This mode verifies THIS
+  #    change's own test (catches a broken build — the S037 lesson); full-set non-regression is
+  #    the clean-apply job (ZUKA_TEST_RESET=1). If the change is migration-only with no suite,
+  #    that's logged (no session suite to run) — still not a false PASS.
+  #  - clean-apply: the whole suite set (true CI-faithful non-regression).
+  local suites
+  if [ "$(_state_get "$id" test_mode)" = nondestructive ]; then
+    suites="$(git -C "$wt" diff --name-only --diff-filter=ACMR main...HEAD -- supabase/tests 2>/dev/null | sed "s#^#$wt/#")"
+    [ -z "$suites" ] && echo "note: non-destructive — branch changed no suite file; migration unverified by a session suite (run ZUKA_TEST_RESET=1 or add a test)" >>"$logf"
+  else
+    suites="$(ls "$wt"/supabase/tests/*.sql 2>/dev/null)"
+  fi
+  for f in $suites; do
     [ -e "$f" ] || continue
     echo "=== $(basename "$f") ===" >>"$logf"
     if ! psql "$ZUKA_TEST_DB_URL" -v ON_ERROR_STOP=1 -f "$f" >>"$logf" 2>&1; then
