@@ -1,12 +1,12 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S040"
-date:          "2026-07-15"
-slug:          "vendor-tier-discovery-price-filter-optionally"
+session_id:    "S041"
+date:          "2026-07-16"
+slug:          "registry-completeness-sweep-mechanically-diff-every"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "schema_change"      # CREATE OR REPLACE FUNCTION → HOLDs at the Phase-2 gate (manual finalize)
-touches_money: false                # a discovery READ filter; changes no money path / no fund movement
+task_domain:   "registry_audit"     # docs/registry reconciliation + a mechanical CI guard; no schema/migration, no money/trust
+touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
 touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
@@ -18,7 +18,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S040 · 2026-07-15 · "vendor-tier-discovery-price-filter-optionally"
+### Session S041 · 2026-07-16 · "registry-completeness-sweep-mechanically-diff-every"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -74,8 +74,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S040 -b session/S040
-  cd .claude/worktrees/S040
+  git worktree add .claude/worktrees/S041 -b session/S041
+  cd .claude/worktrees/S041
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -168,27 +168,54 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ---
 
-**Task title:** Add `AND gt.price_ugx > 0` to `list_open_vendor_tiers` so the discovery set equals the *registerable* set.
+## 2 · THE ONE TASK (scope is sacred)
 
-**Why it matters / what it unblocks:** The purchase/registration engine rejects a vendor tier priced ≤ 0, but the discovery RPC `list_open_vendor_tiers` does **not** filter on price — so a hypothetical zero/negative-price vendor tier would appear in discovery yet fail at registration (a "why can't I register this listed tier?" dead-end). Aligning the two removes that silent mismatch. Low priority, **correctness-not-security** (RS037 + zuka-security advisory).
+**Task title:** Registry-completeness sweep — mechanically diff every emitted `event_type`
+against the Bible event registries, register the stragglers, and add a CI guard so it can't rot.
+
+**Why it matters / what it unblocks:** The append-only Event Store (ADR-015) is the system's
+source of truth, but events are emitted in migration code while the *catalog* of events lives
+in Bible-v4 markdown — the two drift silently. RS034 already caught two events emitted with no
+registry entry (`PersonRegistered`, `ScannerManifestGenerated`). An unregistered event is an
+undocumented contract: consumers, analytics, and future volumes can't rely on a catalog that
+lags the code. This session makes the catalog *provably* complete and keeps it that way.
 
 **Exact scope (what "doing this task" means):**
-- **One forward-only migration** that `CREATE OR REPLACE`s `public.list_open_vendor_tiers(...)` adding a single predicate — `AND gt.price_ugx > 0` — to the existing `WHERE` (alongside `is_active`, capacity slack, `g.status IN (…)`). **Nothing else changes.**
-- **Byte-preservation is mandatory** (this replaces a live function body): derive the new body from **`pg_get_functiondef('public.list_open_vendor_tiers'::regprocedure)` of the LIVE function**, add the one predicate, and prove the diff (live-before vs live-after) contains **only** the added `AND gt.price_ugx > 0` line — never retype the body or rebuild it from the `20260715110000` file. The membership guard (`_vendor_company_ids_for_caller()`), the `SECURITY DEFINER`, the `REVOKE … FROM PUBLIC` + `GRANT … TO authenticated`, and every other predicate must be byte-identical.
-- **A pgTAP test (`s032_…`, next suite number — VERIFY free)**: seed one gathering (PUBLISHED/ACTIVE) with two active vendor tiers — one priced `0`, one priced `> 0` — call `list_open_vendor_tiers` as an authorised member, and assert (`RAISE EXCEPTION` on failure) the **0-price tier is EXCLUDED** and the **>0 tier is INCLUDED**. Add a non-regression check that a normal >0 tier still lists as before.
+- **Extract (mechanical, one pass).** Enumerate every distinct `event_type` literal emitted by
+  `INSERT INTO public.domain_events (…)` across **all** of `supabase/migrations/*.sql`
+  (~96 insert sites today). For each, record the emitting `file:line` and its `aggregate_type`.
+  Do this by script/grep, not by eyeballing — the output must be reproducible.
+- **Diff.** Cross-check each emitted `event_type` against the event registries in the Bible-v4
+  volumes (start from `04_Canonical_Data_Model.md` and `14_Ticketing_Commerce.md`; search all
+  volumes — the registry is spread across them). Produce the **complete** list of emitted-but-
+  unregistered events, not just the two already known.
+- **Register the stragglers.** For every unregistered event, add a correct entry to the
+  appropriate Bible volume's event registry — event name, aggregate, one-line semantics, and
+  the emitting `file:line`. This is a documentation edit to the Bible registries only.
+  (Confirmed unregistered as of the premise check: `PersonRegistered`
+  @ `supabase/migrations/20260710090000_fn_register_person.sql`, `ScannerManifestGenerated`
+  @ `supabase/migrations/20260703100002_fn_scanner_manifest.sql` — plus whatever the sweep finds.)
+- **Add the guard (teeth, per §4a).** Commit a **mechanical diff script** (e.g.
+  `scripts/registry/check_event_registry.sh` — grep the migrations for emitted `event_type`s,
+  grep the Bible registries, hard-`exit 1` with the offending names on any gap) and wire it into
+  the existing CI workflow (`.github/workflows/`) so a future unregistered event **fails CI**.
+  The guard must pass at the end of this session (i.e. after the stragglers are registered).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Do **not** change the membership guard, the `SECURITY DEFINER`, grants, other predicates, or the `ORDER BY`.
-- Do **not** touch the purchase engine (`_issue_pending_ticket`), `gathering_tier`, or any other RPC — this is one predicate on one read function.
-- Do **not** "fix" the engine's price≤0 rejection here (that's the correct behaviour this aligns discovery to).
+- Any **event-emitting code** — do not add, rename, remove, or re-version an event; do not edit
+  a migration to change what it emits. This session documents reality; it does not change it.
+- The `domain_events` table / Event Store **schema** — no migration is written this session
+  (ADR-015 append-only; forward-only). `task_domain: registry_audit`, not `schema_change`.
+- **Do NOT build an `event_registry` DB table / RPC / "registry engine."** The registry is
+  Bible markdown; the guard is a grep-diff script. A DB-side registry is a new subsystem — fails
+  the ADR-027 §2a Rule-of-Three + DRL floor. If tempted, reserve a seam and stop (log to §6).
+- Status literals that are **not** domain events (e.g. `'ISSUED'`, `'FAILED'`, `'REFUNDED'`,
+  `'MISMATCH'`) — the sweep targets `event_type` values written to `domain_events`, not every
+  capitalised string literal. Filter to the real emission sites.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing & Commerce — vendor marketplace / discovery); forward-only migrations; byte-preservation (trap-9, §4a).
-
-> **Premise check — verified at fill (re-verify live).** The filter is ABSENT: `list_open_vendor_tiers`'s
-> `WHERE` at `supabase/migrations/20260715110000_fn_list_open_vendor_tiers.sql:115-120` has
-> `is_active`, capacity slack, and `g.status IN ('PUBLISHED','ACTIVE','LIVE')` but **no `price_ugx > 0`**.
-> Confirm the engine genuinely rejects price ≤ 0 (cite the `_issue_pending_ticket`/registration `file:line`)
-> BEFORE building; if the discovery filter is already present on the LIVE function, STOP and record no-op.
+**Relevant Bible volume(s) / ADRs:** Vol 04 Canonical Data Model · Vol 14 Ticketing & Commerce ·
+Vol 02 Governance/Constitution · **ADR-015** (append-only Event Store) · **ADR-027** (dormant-
+capability / Rule-of-Three discipline — governs the "no registry table" boundary).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -270,12 +297,16 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The forward-only migration applies (`CREATE OR REPLACE FUNCTION`) and the ONLY body change vs the LIVE function is the added `AND gt.price_ugx > 0` predicate — **byte-preservation diff pasted** (live-before vs live-after, only that hunk).
-- [ ] A committed **`s032_…` test** proves a **0-price** vendor tier is EXCLUDED from `list_open_vendor_tiers` and a **>0** tier is INCLUDED (hard-fail `RAISE EXCEPTION`), plus a non-regression that a normal >0 tier still lists.
-- [ ] The membership guard, `SECURITY DEFINER`, and grants (`REVOKE … FROM PUBLIC` / `GRANT … TO authenticated`) are unchanged — effective EXECUTE ACL still `authenticated`-only, anon denied (spot-check `has_function_privilege`).
-- [ ] Existing suites still green (`s004…s0NN` under the loop's test phase; state the file count).
+- [ ] The complete emitted-but-unregistered event list was produced **mechanically** (script/grep
+      output shown), covering all `INSERT INTO public.domain_events` sites — not a hand list.
+- [ ] Every unregistered event is now registered in the correct Bible volume (name, aggregate,
+      semantics, emitting `file:line`); `PersonRegistered` + `ScannerManifestGenerated` included.
+- [ ] `scripts/registry/check_event_registry.sh` exists, **hard-fails (`exit 1`)** on any
+      emitted-but-unregistered event, is wired into CI, and **passes** at session end.
+- [ ] Guard proven with teeth: temporarily removing one registry entry makes the script exit 1
+      (shown in the §7 hand-off), and re-adding it makes it pass — not a narrating check.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files were modified (only the new migration + `s032` test).
+- [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
 - [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
 
@@ -426,14 +457,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S040-2026-07-15-vendor-tier-discovery-price-filter-optionally.md
+   docs/sessions/archive/S041-2026-07-16-registry-completeness-sweep-mechanically-diff-every.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S040 | 2026-07-15 | vendor-tier-discovery-price-filter-optionally | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S041 | 2026-07-16 | registry-completeness-sweep-mechanically-diff-every | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -447,12 +478,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-15-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-15-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -463,12 +494,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S040 — {{status}}
+SESSION S041 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS040
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS041
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
