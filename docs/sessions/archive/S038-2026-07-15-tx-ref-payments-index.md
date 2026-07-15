@@ -4,7 +4,7 @@ session_id:    "S038"
 date:          "2026-07-15"
 slug:          "tx-ref-payments-index"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"      # forward-only index migration → HOLDs at the Phase-2 gate (manual finalize)
 touches_money: false                # indexes a lookup on the payment-confirm path but adds NO money logic / no fund movement
 touches_trust_or_identity: false    # true → extra plan-gate required
