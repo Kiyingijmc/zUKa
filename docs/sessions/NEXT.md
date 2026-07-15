@@ -1,12 +1,12 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S038"
+session_id:    "S039"
 date:          "2026-07-15"
-slug:          "tx-ref-payments-index"
+slug:          "anon-revoke-vendor-tables"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "schema_change"      # forward-only index migration → HOLDs at the Phase-2 gate (manual finalize)
-touches_money: false                # indexes a lookup on the payment-confirm path but adds NO money logic / no fund movement
+task_domain:   "schema_change"      # grant change → HOLDs at the Phase-2 gate (manual finalize); security-relevant → zuka-security gate
+touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
 touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
@@ -18,7 +18,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S038 · 2026-07-15 · "tx-ref-payments-index"
+### Session S039 · 2026-07-15 · "anon-revoke-vendor-tables"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -74,8 +74,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S038 -b session/S038
-  cd .claude/worktrees/S038
+  git worktree add .claude/worktrees/S039 -b session/S039
+  cd .claude/worktrees/S039
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -170,33 +170,23 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Add a forward-only **expression index** on `ticket ((attributes->>'tx_ref'))` so payment-confirmation lookups are index-served, not seq scans.
+**Task title:** Pin **anon = no SELECT on every `public.vendor*` table** — an explicit defense-in-depth REVOKE + a drift-catching test, so RLS/no-grant is not the *silent* sole backstop.
 
-**Why it matters / what it unblocks:** Every payment confirmation locates the ticket by the JSONB-path predicate `WHERE t.attributes->>'tx_ref' = p_tx_ref`. Five confirm/guard functions share this exact hot-path lookup, and it is currently **unindexed** — a sequential scan of `ticket` on every MoMo/Flutterwave confirmation, which degrades linearly as tickets accumulate. An expression index makes it a single index probe. (Origin: R007-F2.)
+**Why it matters / what it unblocks:** Vendor tables currently `GRANT SELECT … TO authenticated` only; `anon` was never granted, so `has_table_privilege('anon', …, 'SELECT')` is `false` on all 14 today — denied by no-grant + RLS, but with **no explicit REVOKE and no test pinning it**. That's exactly the rot RNDS001 caught on `seed_trust_profile` (a "one-time all-locked" state silently regressed). A future accidental `GRANT … TO anon`, or a vanilla `GRANT SELECT … TO PUBLIC` (the ACL trap: a PUBLIC grant leaks to anon even past a role-specific revoke — see the grant-trap lesson), would re-open anon reads and **nothing would fail**. This session makes the denial explicit and, above all, **pins it with a test**. Origin: S020 LOW.
 
 **Exact scope (what "doing this task" means):**
-- **One forward-only migration** creating a B-tree **expression index** on the JSONB path — `CREATE INDEX … ON ticket ((attributes->>'tx_ref'))`. A plain column index does **not** apply: `tx_ref` lives inside the `attributes` JSONB, not as its own column.
-- **Make it a partial index** — `WHERE (attributes->>'tx_ref') IS NOT NULL` — so tickets with no `tx_ref` (e.g. comp/free tickets, or any created before tx_ref existed) don't bloat it and don't complicate uniqueness.
-- **Decide UNIQUE vs non-unique with evidence, don't assume.** `tx_ref` is minted 1-per-purchase (`'ZKA-'||uuid` in `initiate_ticket_purchase`), so a **UNIQUE** partial expression index would both serve the lookup **and** enforce no-duplicate-`tx_ref` (a real replay-integrity win). BUT first prove it holds on live data: `SELECT (attributes->>'tx_ref'), count(*) FROM ticket WHERE attributes->>'tx_ref' IS NOT NULL GROUP BY 1 HAVING count(*) > 1;` must return **zero rows**. If it's clean → ship UNIQUE. If not → ship non-unique and record why (and log the dup as a separate finding). State which you chose and the evidence.
-- **Prove the planner uses it:** `EXPLAIN` on the real predicate (`… FROM ticket WHERE attributes->>'tx_ref' = $1`) shows an **Index Scan** on the new index, not a Seq Scan — capture the before/after plan in the archive.
+- **One forward-only migration** that, for **every** current `public.vendor*` table (enumerate via `pg_tables WHERE schemaname='public' AND tablename LIKE 'vendor%'` — there are 14 today: vendor_category, vendor_company, vendor_credential_fee, vendor_event_menu, vendor_fulfilment_manifest, vendor_menu_item, vendor_order, vendor_order_fee_policy, vendor_order_offline_scan_log, vendor_presence, vendor_team, vendor_team_member, vendor_terms_acceptance, vendor_terms_template), issues **`REVOKE SELECT ON public.<table> FROM anon;`** AND the path-independent lock **`REVOKE SELECT ON public.<table> FROM PUBLIC;`** (keeping the existing `GRANT SELECT … TO authenticated`). The REVOKE-FROM-anon is largely documentary today (anon holds nothing), but FROM PUBLIC is the real forward lock against the vanilla-PUBLIC-grant trap.
+- **The durable deliverable — a pgTAP-style test (`s031_…`, next suite number; VERIFY it's free)** that hard-fails (`RAISE EXCEPTION`) if, for **any** `public.vendor*` table: (a) `has_table_privilege('anon', table, 'SELECT')` is **true**, or (b) there is a `PUBLIC` SELECT grant on it, or (c) `authenticated` **lost** SELECT (non-regression — the client role must keep its RLS-gated read). Enumerate the tables **dynamically in the test** so a *future* vendor table that forgets the lock is caught automatically (anti-rot).
+- **Premise check on a CLEAN `supabase db reset`, NOT the live DB** — the local DB drifts out-of-band; clean-apply (what CI runs) is the only grant-truth oracle. Confirm the pre-state (expected: anon already denied on all 14 by no-grant) and that the migration + test are consistent with it. If clean-apply shows anon *can* SELECT any vendor table, the FROM-PUBLIC revoke is load-bearing, not documentary — say so.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Do **not** modify any `confirm_ticket_payment*` / `initiate_ticket_purchase` / qr-rotation function body — this session adds an index only, it changes **no** function (byte-preservation trap does not even arise; if you find yourself editing a function, STOP).
-- Do **not** migrate `tx_ref` out of JSONB into a real typed column — that's a larger schema change; reserve it as a §6 candidate, don't do it here.
-- Do **not** touch payment logic, TTLs, the money-settlement path, or the event store.
+- Do **not** alter any `GRANT … TO authenticated`, any RLS **policy**, or any vendor **function** grant (functions are already `REVOKE EXECUTE … FROM PUBLIC, anon` — verified: `fn_vendor_company_team.sql:125`, `fn_vendor_order.sql:231…`). This is table SELECT hygiene only.
+- Do **not** touch non-`vendor*` tables, and do **not** widen into a whole-schema grant audit (that's `registry-completeness-sweep`/a future session).
+- Do **not** GRANT anything new to anon.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing & Commerce); ADR-015 (append-only events — an index adds no event and is compatible); **forward-only migrations** (no rollback; correct-forward only).
+**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing & Commerce — vendor marketplace); the RLS/trust-state-non-exposure posture (CLAUDE.md §5); forward-only migrations. **Gate:** `zuka-security` reviews before finalize (security-domain per CLAUDE.md routing) — name it and its verdict in §4a.
 
-> **Premise check — ALREADY DONE by the promoting step (2026-07-15), re-verify before editing.**
-> The gap is REAL as of promotion. The `WHERE t.attributes->>'tx_ref' = p_tx_ref` lookup exists at:
-> `supabase/migrations/20260630180002_fn_confirm_ticket_payment.sql:83` ·
-> `20260713100001_fn_confirm_ticket_payment_expired_recovery.sql:132` ·
-> `20260713110000_fn_confirm_ticket_payment_gathering_terminal_guard.sql:145` ·
-> `20260714090000_fn_confirm_ticket_payment_inflight_gathering_terminal_guard.sql:129` ·
-> and the locate-by-tx_ref comment at `20260703100000_qr_token_rotation.sql:84`. A repo-wide
-> `grep -rinE 'CREATE( UNIQUE)? INDEX.*tx_ref|ON .*\(tx_ref'` over `supabase/migrations/` returned
-> **no existing index** — so the seq-scan gap stands. Re-run both checks against the LIVE tree
-> before writing the migration; if a later session already added the index, STOP and record no-op.
+> **Honesty note (fill-time premise, re-verify live):** on the live DB right now all 14 vendor tables show `anon SELECT = false`, RLS on, and migrations grant SELECT only to `authenticated` (`rls_vendor_company_team.sql:106/119/140`, `vendor_menu_templates.sql:204/223`, …). So the REVOKE-FROM-anon lines are expected **no-ops at apply** — that is fine and honest; the **test is the substance** (it converts an incidental denial into a pinned, drift-proof invariant). Do NOT invert or manufacture a "gap" to make the migration look load-bearing (the S034 lesson).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -278,14 +268,13 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The forward-only migration **applies cleanly on a fresh `supabase db reset`** (CI-faithful clean apply, `psql -v ON_ERROR_STOP=1`).
-- [ ] The index exists on the **expression** `(attributes->>'tx_ref')` (not a column), is **partial** (`WHERE … IS NOT NULL`), and its UNIQUE-vs-non-unique choice is **backed by the live duplicate-check query** (zero dup rows → UNIQUE; else non-unique + logged) — evidence pasted in the archive.
-- [ ] **`EXPLAIN` proof pasted**: the confirm predicate `… FROM ticket WHERE attributes->>'tx_ref' = $1` shows an **Index Scan** on the new index (before = Seq Scan, after = Index Scan).
-- [ ] A **committed pgTAP test** proves the index is present on the expression (`pg_indexes`/`pg_get_indexdef` assertion that hard-fails if it's dropped), and — if UNIQUE was chosen — that a duplicate `tx_ref` insert is **rejected** (`RAISE EXCEPTION`, not `RAISE NOTICE`).
-- [ ] The **payment-confirm flow still passes** — the confirm/guard functions still locate the ticket (run the existing ticket-purchase/confirm suite files; state the file count, not the S-range).
-- [ ] **No `confirm_ticket_payment*` / `initiate_ticket_purchase` / qr-rotation function body was modified** (index-only; `git diff` shows only the new migration + test).
+- [ ] The forward-only migration **applies cleanly on a fresh `supabase db reset`** and covers **all 14** current `public.vendor*` tables (`REVOKE SELECT … FROM anon` + `FROM PUBLIC`, `authenticated` GRANT untouched).
+- [ ] **Effective-ACL proof pasted** (the load-bearing check, per the grant-trap lesson): for every `public.vendor*` table, `has_table_privilege('anon', …, 'SELECT') = false` AND no `PUBLIC` SELECT grant (`\dp`/`information_schema.role_table_grants` shows none) AND `has_table_privilege('authenticated', …, 'SELECT') = true` — captured on the **clean-apply** DB, not live.
+- [ ] A **committed test `s031_…`** hard-fails (`RAISE EXCEPTION`) on: anon SELECT true on any vendor table · a PUBLIC SELECT grant on any · authenticated losing SELECT. It **enumerates `vendor*` dynamically** so a future vendor table is auto-covered (anti-rot) — proven by the suite passing under `psql -v ON_ERROR_STOP=1` after `supabase db reset`.
+- [ ] **`zuka-security` ran and its verdict is recorded** (§4a) — this is a security-domain change.
+- [ ] Existing test suites still green (full `s004…s0NN` sweep under clean apply — state the file count).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files were modified.
+- [ ] No out-of-scope files were modified (only the new migration + `s031` test; **no** RLS policy, function grant, or `authenticated` grant touched).
 - [ ] No locked-stack drift introduced; no secrets committed.
 - [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
 
@@ -436,14 +425,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S038-2026-07-15-tx-ref-payments-index.md
+   docs/sessions/archive/S039-2026-07-15-anon-revoke-vendor-tables.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S038 | 2026-07-15 | tx-ref-payments-index | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S039 | 2026-07-15 | anon-revoke-vendor-tables | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -473,12 +462,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S038 — {{status}}
+SESSION S039 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS038
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS039
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

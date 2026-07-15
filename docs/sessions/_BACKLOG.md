@@ -28,7 +28,7 @@
 | seed-vendor-credential-fees | ? | inbox | discovered | | | 2026-07-09 | LAUNCH-CHECKLIST (not a build session): seed real `vendor_credential_fee` rows before any organiser creates a vendor tier; write-path inert until then [S024 offcut 2] |
 | legal-credential-fee-collection | S | inbox | discovered | | | 2026-07-09 | zuka-legal money-routing/NPS-Act aggregator review of the credential-fee COLLECTION path (register→Flutterwave); reviewer posture ≠ legal ruling [S024 F-③] |
 | settlement-exclude-vendor-tickets | S | inbox | review-carry | | | 2026-07-06 | HARD (to counsel): any future settlement/payout MUST exclude `ticket_type='vendor'` or ZUKA routes vendor money like an aggregator [S020 zuka-legal] |
-| anon-revoke-vendor-tables | S | inbox | review-carry | | | 2026-07-05 | Defense-in-depth: explicit `REVOKE SELECT … FROM anon` on the 4 vendor tables so RLS isn't the sole backstop (+ its own test) [S020 LOW] |
+| anon-revoke-vendor-tables | S | promoted | review-carry | | | 2026-07-05 | Defense-in-depth: explicit `REVOKE SELECT … FROM anon` on the 4 vendor tables so RLS isn't the sole backstop (+ its own test) [S020 LOW] |
 | dppa-vendor-terms-retention | S | inbox | review-carry | | | 2026-07-06 | DPPA retention-register note: `vendor_terms_acceptance` + `VendorTermsAccepted` retain `person_id` permanently (append-only ↔ erasure tension) [S020 zuka-legal] |
 | tx-ref-payments-index | S | promoted | review-carry | | | 2026-07-01 | Small forward-only `tx_ref` payments index; mechanical, no money-logic/legal exposure [R007-F2] |
 | registry-completeness-sweep-mechanically-diff-every | S | inbox | discovered |  |  | 2026-07-14 | Registry-completeness sweep: mechanically diff every migration's emitted event_type against every Bible volume's event registry in one pass; e.g. PersonRegistered (F003) and ScannerManifestGenerated (S012) are emitted but unregistered. Found by RS034. |
@@ -48,7 +48,6 @@
 | outbox-fcm-notification-worker-pgmq-consumer | S | inbox | brainstorm |  |  | 2026-07-15 | outbox-fcm-notification-worker — pgmq consumer draining the Outbox to FCM push, closing the events→notification path per the Supabase-native capability map |
 | settlement-vendor-ticket-exclusion-test-pgtap | S | inbox | brainstorm |  |  | 2026-07-15 | settlement-vendor-ticket-exclusion-test — pgTAP asserting any settlement/payout query excludes ticket_type='vendor', turning the settlement-exclude-vendor-tickets counsel HARD into an enforced guard |
 | golive-ticket-tier-picker-ui-organiser | F | inbox | brainstorm |  |  | 2026-07-15 | golive-ticket-tier-picker-ui — organiser go-live tier/price picker (frontend face of ticket-tier-pricing-in-golive-flow), staying inside the 60-second Go Live budget |
-| orchestrator-run-tests-skips-pgtap-on | S | done | discovered |  |  | 2026-07-15 | DONE (da8db1f, hands-on — script-level `SUPABASE_GO_BINARY` default at zuka top, guarded by `-x`; NOT the `ZUKA_SUPABASE_CMD` form I first proposed, which breaks under the `timeout N ${cmd} db reset` wrap; ~/.bashrc can't reach non-interactive run/ticker/build shells). orchestrator _run_tests SKIPed pgTAP on this WSL box: cmd_run calls ${ZUKA_SUPABASE_CMD:-supabase} db reset but the working supabase needs SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go (plain 'supabase' shim can't find supabase-go → reset fails → SKIP → gate HOLDs unverified). So EVERY zuka run currently SKIPs the 6d1652a test-execution safety net and needs hand-verification. Fix: export ZUKA_SUPABASE_CMD (the SUPABASE_GO_BINARY=... form) in zuka start / bashrc, or auto-detect supabase-go in the script. Found finalizing S038. |
 <!-- /ZUKA-BACKLOG-TABLE -->
 
 ## Promoted (audit trail — moved out of the inbox)
@@ -68,4 +67,6 @@
 - retired orchestrator-must-stop-headless-build-sessions (delivered by S034, confirmed DONE in _INDEX) — zuka triage 2026-07-15
 - retired revoke-execute-on-function-public-seed (delivered by S036, confirmed DONE in _INDEX) — zuka triage 2026-07-15
 - tx-ref-payments-index → minted S038 (2026-07-15)
+- retired orchestrator-run-tests-skips-pgtap-on (delivered by S038, confirmed DONE in _INDEX) — zuka triage 2026-07-15
+- anon-revoke-vendor-tables → minted S039 (2026-07-15)
 <!-- /ZUKA-PROMOTED-LOG -->
