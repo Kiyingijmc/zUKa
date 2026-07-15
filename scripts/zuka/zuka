@@ -855,6 +855,60 @@ cmd_import() {  # backlog import <file> — one idea per line; optional leading 
   echo "imported $count idea(s) from $file"
 }
 
+# ══ Intelligent backlog layer (ADR-031 + amendment) ══════════════════════════
+_row_source() { _field "$1" 5; }
+_row_added()  { _field "$1" 8; }
+
+_source_rank() { case "$1" in review-carry) echo 3;; founder) echo 2;; discovered) echo 1;; *) echo 0;; esac; }
+
+_age_days() {  # YYYY-MM-DD → whole days since; 0 if unparseable
+  local e n; e="$(date -d "$1" +%s 2>/dev/null)" || { echo 0; return; }
+  n="$(date +%s)"; echo $(( (n - e) / 86400 ))
+}
+
+_leverage() {  # count backlog rows whose needs == $1
+  local slug="$1" c=0 r
+  while read -r r; do [ "$(_row_needs "$r")" = "$slug" ] && c=$((c+1)); done < <(_backlog_rows)
+  echo "$c"
+}
+
+_ready() {  # rc0 if inbox + needs satisfied (needed slug not still inbox)
+  local r="$1" ne ns
+  [ "$(_row_status "$r")" = inbox ] || return 1
+  ne="$(_row_needs "$r")"; [ -z "$ne" ] && return 0
+  ns="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"
+  [ "$ns" = inbox ] && return 1 || return 0
+}
+
+_score_row() {  # int composite: leverage ≫ source ≫ age
+  local r="$1" lev src age
+  lev="$(_leverage "$(_row_slug "$r")")"; src="$(_source_rank "$(_row_source "$r")")"; age="$(_age_days "$(_row_added "$r")")"
+  echo $(( lev*1000000 + src*1000 + age ))
+}
+
+_ranked_ready() {  # track → "score<TAB>slug" lines, ranked desc (shared by go/digest)
+  local track="$1" r
+  _backlog_rows | while read -r r; do
+    [ "$(_row_track "$r")" = "$track" ] || continue
+    _ready "$r" || continue
+    printf '%d\t%s\n' "$(_score_row "$r")" "$(_row_slug "$r")"
+  done | sort -rn
+}
+
+cmd_triage() {
+  local only="${1:-}"; local tracks="S F NDS"; [ -n "$only" ] && { valid_track "$only" || die "triage [S|F|NDS]"; tracks="$only"; }
+  echo "ZUKA triage — board brain  ($TODAY)"
+  local track
+  for track in $tracks; do
+    echo "──────────────────────────────────────────────"
+    echo "[$track] RANKED READY:"
+    _ranked_ready "$track" | while IFS=$'\t' read -r sc sl; do
+      printf '    • %-36s (score %s)  → zuka go %s\n' "$sl" "$sc" "$track"
+    done
+  done
+  return 0
+}
+
 # ══ Background ticker (WSL-friendly auto-proceed) + start/stop ════════════════
 TICKER_PID="$STATE_DIR/ticker.pid"
 TICKER_LOG="$STATE_DIR/ticker.log"
@@ -959,6 +1013,7 @@ main() {
     recover) cmd_recover "$@" ;;
     idea)    cmd_backlog add "$@" ;;
     plan)    cmd_plan "$@" ;;
+    triage)  cmd_triage "$@" ;;
     ticker)  cmd_ticker "$@" ;;
     start)   cmd_start "$@" ;;
     stop)    cmd_stop "$@" ;;
