@@ -1,12 +1,12 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S039"
+session_id:    "S040"
 date:          "2026-07-15"
-slug:          "anon-revoke-vendor-tables"
+slug:          "vendor-tier-discovery-price-filter-optionally"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "schema_change"      # grant change → HOLDs at the Phase-2 gate (manual finalize); security-relevant → zuka-security gate
-touches_money: false                # true → extra plan-gate required
+task_domain:   "schema_change"      # CREATE OR REPLACE FUNCTION → HOLDs at the Phase-2 gate (manual finalize)
+touches_money: false                # a discovery READ filter; changes no money path / no fund movement
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
 touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
@@ -18,7 +18,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S039 · 2026-07-15 · "anon-revoke-vendor-tables"
+### Session S040 · 2026-07-15 · "vendor-tier-discovery-price-filter-optionally"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -74,8 +74,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S039 -b session/S039
-  cd .claude/worktrees/S039
+  git worktree add .claude/worktrees/S040 -b session/S040
+  cd .claude/worktrees/S040
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -168,25 +168,27 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ---
 
-## 2 · THE ONE TASK (scope is sacred)
+**Task title:** Add `AND gt.price_ugx > 0` to `list_open_vendor_tiers` so the discovery set equals the *registerable* set.
 
-**Task title:** Pin **anon = no SELECT on every `public.vendor*` table** — an explicit defense-in-depth REVOKE + a drift-catching test, so RLS/no-grant is not the *silent* sole backstop.
-
-**Why it matters / what it unblocks:** Vendor tables currently `GRANT SELECT … TO authenticated` only; `anon` was never granted, so `has_table_privilege('anon', …, 'SELECT')` is `false` on all 14 today — denied by no-grant + RLS, but with **no explicit REVOKE and no test pinning it**. That's exactly the rot RNDS001 caught on `seed_trust_profile` (a "one-time all-locked" state silently regressed). A future accidental `GRANT … TO anon`, or a vanilla `GRANT SELECT … TO PUBLIC` (the ACL trap: a PUBLIC grant leaks to anon even past a role-specific revoke — see the grant-trap lesson), would re-open anon reads and **nothing would fail**. This session makes the denial explicit and, above all, **pins it with a test**. Origin: S020 LOW.
+**Why it matters / what it unblocks:** The purchase/registration engine rejects a vendor tier priced ≤ 0, but the discovery RPC `list_open_vendor_tiers` does **not** filter on price — so a hypothetical zero/negative-price vendor tier would appear in discovery yet fail at registration (a "why can't I register this listed tier?" dead-end). Aligning the two removes that silent mismatch. Low priority, **correctness-not-security** (RS037 + zuka-security advisory).
 
 **Exact scope (what "doing this task" means):**
-- **One forward-only migration** that, for **every** current `public.vendor*` table (enumerate via `pg_tables WHERE schemaname='public' AND tablename LIKE 'vendor%'` — there are 14 today: vendor_category, vendor_company, vendor_credential_fee, vendor_event_menu, vendor_fulfilment_manifest, vendor_menu_item, vendor_order, vendor_order_fee_policy, vendor_order_offline_scan_log, vendor_presence, vendor_team, vendor_team_member, vendor_terms_acceptance, vendor_terms_template), issues **`REVOKE SELECT ON public.<table> FROM anon;`** AND the path-independent lock **`REVOKE SELECT ON public.<table> FROM PUBLIC;`** (keeping the existing `GRANT SELECT … TO authenticated`). The REVOKE-FROM-anon is largely documentary today (anon holds nothing), but FROM PUBLIC is the real forward lock against the vanilla-PUBLIC-grant trap.
-- **The durable deliverable — a pgTAP-style test (`s031_…`, next suite number; VERIFY it's free)** that hard-fails (`RAISE EXCEPTION`) if, for **any** `public.vendor*` table: (a) `has_table_privilege('anon', table, 'SELECT')` is **true**, or (b) there is a `PUBLIC` SELECT grant on it, or (c) `authenticated` **lost** SELECT (non-regression — the client role must keep its RLS-gated read). Enumerate the tables **dynamically in the test** so a *future* vendor table that forgets the lock is caught automatically (anti-rot).
-- **Premise check on a CLEAN `supabase db reset`, NOT the live DB** — the local DB drifts out-of-band; clean-apply (what CI runs) is the only grant-truth oracle. Confirm the pre-state (expected: anon already denied on all 14 by no-grant) and that the migration + test are consistent with it. If clean-apply shows anon *can* SELECT any vendor table, the FROM-PUBLIC revoke is load-bearing, not documentary — say so.
+- **One forward-only migration** that `CREATE OR REPLACE`s `public.list_open_vendor_tiers(...)` adding a single predicate — `AND gt.price_ugx > 0` — to the existing `WHERE` (alongside `is_active`, capacity slack, `g.status IN (…)`). **Nothing else changes.**
+- **Byte-preservation is mandatory** (this replaces a live function body): derive the new body from **`pg_get_functiondef('public.list_open_vendor_tiers'::regprocedure)` of the LIVE function**, add the one predicate, and prove the diff (live-before vs live-after) contains **only** the added `AND gt.price_ugx > 0` line — never retype the body or rebuild it from the `20260715110000` file. The membership guard (`_vendor_company_ids_for_caller()`), the `SECURITY DEFINER`, the `REVOKE … FROM PUBLIC` + `GRANT … TO authenticated`, and every other predicate must be byte-identical.
+- **A pgTAP test (`s032_…`, next suite number — VERIFY free)**: seed one gathering (PUBLISHED/ACTIVE) with two active vendor tiers — one priced `0`, one priced `> 0` — call `list_open_vendor_tiers` as an authorised member, and assert (`RAISE EXCEPTION` on failure) the **0-price tier is EXCLUDED** and the **>0 tier is INCLUDED**. Add a non-regression check that a normal >0 tier still lists as before.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Do **not** alter any `GRANT … TO authenticated`, any RLS **policy**, or any vendor **function** grant (functions are already `REVOKE EXECUTE … FROM PUBLIC, anon` — verified: `fn_vendor_company_team.sql:125`, `fn_vendor_order.sql:231…`). This is table SELECT hygiene only.
-- Do **not** touch non-`vendor*` tables, and do **not** widen into a whole-schema grant audit (that's `registry-completeness-sweep`/a future session).
-- Do **not** GRANT anything new to anon.
+- Do **not** change the membership guard, the `SECURITY DEFINER`, grants, other predicates, or the `ORDER BY`.
+- Do **not** touch the purchase engine (`_issue_pending_ticket`), `gathering_tier`, or any other RPC — this is one predicate on one read function.
+- Do **not** "fix" the engine's price≤0 rejection here (that's the correct behaviour this aligns discovery to).
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing & Commerce — vendor marketplace); the RLS/trust-state-non-exposure posture (CLAUDE.md §5); forward-only migrations. **Gate:** `zuka-security` reviews before finalize (security-domain per CLAUDE.md routing) — name it and its verdict in §4a.
+**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing & Commerce — vendor marketplace / discovery); forward-only migrations; byte-preservation (trap-9, §4a).
 
-> **Honesty note (fill-time premise, re-verify live):** on the live DB right now all 14 vendor tables show `anon SELECT = false`, RLS on, and migrations grant SELECT only to `authenticated` (`rls_vendor_company_team.sql:106/119/140`, `vendor_menu_templates.sql:204/223`, …). So the REVOKE-FROM-anon lines are expected **no-ops at apply** — that is fine and honest; the **test is the substance** (it converts an incidental denial into a pinned, drift-proof invariant). Do NOT invert or manufacture a "gap" to make the migration look load-bearing (the S034 lesson).
+> **Premise check — verified at fill (re-verify live).** The filter is ABSENT: `list_open_vendor_tiers`'s
+> `WHERE` at `supabase/migrations/20260715110000_fn_list_open_vendor_tiers.sql:115-120` has
+> `is_active`, capacity slack, and `g.status IN ('PUBLISHED','ACTIVE','LIVE')` but **no `price_ugx > 0`**.
+> Confirm the engine genuinely rejects price ≤ 0 (cite the `_issue_pending_ticket`/registration `file:line`)
+> BEFORE building; if the discovery filter is already present on the LIVE function, STOP and record no-op.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -268,13 +270,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The forward-only migration **applies cleanly on a fresh `supabase db reset`** and covers **all 14** current `public.vendor*` tables (`REVOKE SELECT … FROM anon` + `FROM PUBLIC`, `authenticated` GRANT untouched).
-- [ ] **Effective-ACL proof pasted** (the load-bearing check, per the grant-trap lesson): for every `public.vendor*` table, `has_table_privilege('anon', …, 'SELECT') = false` AND no `PUBLIC` SELECT grant (`\dp`/`information_schema.role_table_grants` shows none) AND `has_table_privilege('authenticated', …, 'SELECT') = true` — captured on the **clean-apply** DB, not live.
-- [ ] A **committed test `s031_…`** hard-fails (`RAISE EXCEPTION`) on: anon SELECT true on any vendor table · a PUBLIC SELECT grant on any · authenticated losing SELECT. It **enumerates `vendor*` dynamically** so a future vendor table is auto-covered (anti-rot) — proven by the suite passing under `psql -v ON_ERROR_STOP=1` after `supabase db reset`.
-- [ ] **`zuka-security` ran and its verdict is recorded** (§4a) — this is a security-domain change.
-- [ ] Existing test suites still green (full `s004…s0NN` sweep under clean apply — state the file count).
+- [ ] The forward-only migration applies (`CREATE OR REPLACE FUNCTION`) and the ONLY body change vs the LIVE function is the added `AND gt.price_ugx > 0` predicate — **byte-preservation diff pasted** (live-before vs live-after, only that hunk).
+- [ ] A committed **`s032_…` test** proves a **0-price** vendor tier is EXCLUDED from `list_open_vendor_tiers` and a **>0** tier is INCLUDED (hard-fail `RAISE EXCEPTION`), plus a non-regression that a normal >0 tier still lists.
+- [ ] The membership guard, `SECURITY DEFINER`, and grants (`REVOKE … FROM PUBLIC` / `GRANT … TO authenticated`) are unchanged — effective EXECUTE ACL still `authenticated`-only, anon denied (spot-check `has_function_privilege`).
+- [ ] Existing suites still green (`s004…s0NN` under the loop's test phase; state the file count).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
-- [ ] No out-of-scope files were modified (only the new migration + `s031` test; **no** RLS policy, function grant, or `authenticated` grant touched).
+- [ ] No out-of-scope files were modified (only the new migration + `s032` test).
 - [ ] No locked-stack drift introduced; no secrets committed.
 - [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
 
@@ -425,14 +426,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S039-2026-07-15-anon-revoke-vendor-tables.md
+   docs/sessions/archive/S040-2026-07-15-vendor-tier-discovery-price-filter-optionally.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S039 | 2026-07-15 | anon-revoke-vendor-tables | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S040 | 2026-07-15 | vendor-tier-discovery-price-filter-optionally | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -462,12 +463,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S039 — {{status}}
+SESSION S040 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS039
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS040
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
