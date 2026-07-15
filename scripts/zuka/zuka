@@ -578,6 +578,23 @@ EOF
 #   SKIP — DB unreachable / reset failed / disabled (cannot verify → HOLD, never auto-proceed)
 #   NONE — branch changed no supabase/migrations|tests (nothing to run → proceed)
 # Degradable by design: on WSL the DB may be down; SKIP fails SAFE (HOLD), never a false PASS.
+_heal_supabase_db() {  # restart an exited supabase_db_* container a failed reset left behind
+  # WSL+Docker: 'supabase db reset' can SIGKILL the DB container yet fail to recreate it
+  # (could-not-kill/remove race), leaving Postgres DOWN — so a SKIP would otherwise take the
+  # local DB with it. Best-effort heal so 'zuka run' is non-destructive. (Found finalizing S039.)
+  command -v docker >/dev/null 2>&1 || return 0
+  local c i url; url="${ZUKA_TEST_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+  c="$(docker ps -a --filter 'name=supabase_db_' --filter 'status=exited' --format '{{.Names}}' 2>/dev/null | head -1)"
+  [ -n "$c" ] || return 0
+  echo "[heal] reset left $c exited — docker start + waiting for crash-recovery…"
+  docker start "$c" >/dev/null 2>&1 || { echo "[heal] docker start $c failed — manual recovery needed"; return 0; }
+  for i in $(seq 1 20); do
+    psql "$url" -c 'SELECT 1' >/dev/null 2>&1 && { echo "[heal] $c back up (after $((i*4))s)"; return 0; }
+    sleep 4
+  done
+  echo "[heal] $c still not accepting connections after ~80s — manual check needed"
+  return 0
+}
 _run_tests() {
   local id="$1" wt="$2" changed f fail=0
   local logf="$STATE_DIR/$id.test.log"
@@ -594,7 +611,9 @@ _run_tests() {
   # clean-apply = the grant-truth oracle (S014 lesson); degradable on WSL/DB-down
   if ! ( cd "$wt" && timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
     _state_set "$id" test_result SKIP
-    echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"; return 0
+    echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"
+    _heal_supabase_db >>"$logf" 2>&1 || true   # never leave the local DB wedged (S039)
+    return 0
   fi
   for f in "$wt"/supabase/tests/*.sql; do
     [ -e "$f" ] || continue
