@@ -22,6 +22,20 @@ ADVISOR="$SESS/_ADVISOR.md"
 TMUX_SESSION="${ZUKA_TMUX_SESSION:-zuka-app}"
 TODAY="$(date +%F)"
 
+# WSL ops fix (found finalizing S038, 2026-07-15): the `supabase` wrapper delegates
+# `db` operations to a `supabase-go` binary it expects ALONGSIDE itself; on this box
+# it lives at the repo root instead. Default SUPABASE_GO_BINARY (only if unset + the
+# binary is actually present) so `_run_tests`' `supabase db reset` resolves — WITHOUT
+# it, reset fails → pgTAP SKIP → every gate HOLDs unverified (the loop's test-execution
+# safety net goes inert). Set in the script (not ~/.bashrc — that never reaches the
+# non-interactive ticker/`zuka run`/build shells). Portable: no-ops where the binary
+# is absent. $ROOT-first covers root invocation; the abs path covers worktree ROOT.
+if [ -z "${SUPABASE_GO_BINARY:-}" ]; then
+  if   [ -x "$ROOT/supabase-go" ];                    then export SUPABASE_GO_BINARY="$ROOT/supabase-go"
+  elif [ -x /home/kiyingijmc/zuka/supabase-go ];      then export SUPABASE_GO_BINARY=/home/kiyingijmc/zuka/supabase-go
+  fi
+fi
+
 die()  { echo "zuka: $*" >&2; exit 1; }
 warn() { echo "zuka: $*" >&2; }
 log()  { echo "[zuka] $*"; }
