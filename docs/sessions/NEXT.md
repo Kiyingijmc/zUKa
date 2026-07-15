@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend)"
-last_session:   "S036"                 # revoke-seed-trust-profile-from-public (RNDS001 HIGH) — DONE, merged
+last_session:   "S037"                 # open-vendor-tiers-rpc — DONE, merged 4a95879 (RS037 PASS + zuka-security SHIP)
 last_status:    "DONE"
 date:           "2026-07-15"
 next_mode:      "founder-directed"      # pick the next S task (or promote from _BACKLOG.md)
-review_owed:    "none"                  # RS036 filed (PASS). Review debt fully caught up across S/F/NDS.
+review_owed:    "none"                  # RS037 filed (PASS). Review debt fully caught up across S/F/NDS.
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Backend Track Pointer (S-track)
-### awaiting direction · after S033
+### awaiting direction · after S037
 
 > **S033 (`refund-queued-buyer-sms-notification`) is DONE** — archived at
 > `docs/sessions/archive/S033-2026-07-14-refund-queued-buyer-sms-notification.md`,
