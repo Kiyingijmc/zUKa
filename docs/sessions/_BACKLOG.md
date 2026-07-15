@@ -23,7 +23,7 @@
 | slug | track | status | source | needs | unblocks | added | desc |
 |------|-------|--------|--------|-------|----------|-------|------|
 | scanner-authorized-kinds | S | inbox | discovered | | offline-manifest-kind-scope | 2026-07-09 | Scanner-Pro `scanner_session.authorized_kinds text[]` default-deny predicate in check_in + manifest; founder decision pending (NULL=all vs strict) [CONCEPT_Scanner_Pro §11] |
-| open-vendor-tiers-rpc | S | inbox | review-carry | | vendor-console | 2026-07-10 | `list_open_vendor_tiers(p_gathering_id)` SECURITY DEFINER membership-guarded read so a vendor can browse open vendor tiers in-app [RS026/N1] |
+| open-vendor-tiers-rpc | S | promoted | review-carry | | vendor-console | 2026-07-10 | `list_open_vendor_tiers(p_gathering_id)` SECURITY DEFINER membership-guarded read so a vendor can browse open vendor tiers in-app [RS026/N1] |
 | vendor-console | F | inbox | discovered | open-vendor-tiers-rpc | | 2026-07-10 | Flutter vendor console: browse open vendor tiers + register + live status toggle; blocked on the read RPC above (cross-track dep demo) |
 | vendor-rate-authoring | S | inbox | discovered | | | 2026-07-09 | In-app write path for `vendor_credential_fee` (platform/ops role, not organiser — Ch 3H); removes the superuser-seed dependency [S024 offcut 1] |
 | seed-vendor-credential-fees | ? | inbox | discovered | | | 2026-07-09 | LAUNCH-CHECKLIST (not a build session): seed real `vendor_credential_fee` rows before any organiser creates a vendor tier; write-path inert until then [S024 offcut 2] |
@@ -50,4 +50,5 @@
 <!-- (none yet) -->
 - register-s011-vendor-events → minted S034 (2026-07-14)
 - vendor-presence-event-convention → minted S035 (2026-07-14)
+- open-vendor-tiers-rpc → minted S037 (2026-07-15)
 <!-- /ZUKA-PROMOTED-LOG -->
