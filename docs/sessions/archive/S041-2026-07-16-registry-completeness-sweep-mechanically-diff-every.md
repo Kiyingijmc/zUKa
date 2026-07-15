@@ -4,7 +4,7 @@ session_id:    "S041"
 date:          "2026-07-16"
 slug:          "registry-completeness-sweep-mechanically-diff-every"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "registry_audit"     # docs/registry reconciliation + a mechanical CI guard; no schema/migration, no money/trust
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
