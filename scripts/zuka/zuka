@@ -899,9 +899,45 @@ _ranked_ready() {  # track → "score<TAB>slug" lines, ranked desc (shared by go
   done | sort -rn
 }
 
+_row_cited_id() { echo "$1" | grep -oE '(S|F|NDS)[0-9]{3}[A-Z]?' | head -1; }
+
+_index_status() {  # id → status cell (col 4) in _INDEX, empty if absent
+  [ -f "$INDEX" ] || { echo ""; return; }
+  awk -F'|' -v id="$1" 'NF>=5 {g=$2; gsub(/[[:space:]]/,"",g); if (g==id) {s=$5; gsub(/^[[:space:]]+|[[:space:]]+$/,"",s); print s; exit}}' "$INDEX"
+}
+
+_retire_cat1() {  # invariant 3: delete done-rows whose cited id is DONE in _INDEX
+  [ -f "$BACKLOG" ] || return 0
+  local r sl cid removed=""
+  while read -r r; do
+    [ "$(_row_status "$r")" = done ] || continue
+    sl="$(_row_slug "$r")"; cid="$(_row_cited_id "$(_row_desc "$r")")"
+    [ -n "$cid" ] || continue
+    [ "$(_index_status "$cid")" = DONE ] || continue
+    # delete the exact table row for this slug (between the markers)
+    local tmp; tmp="$(mktemp)"
+    awk -v slug="$sl" '
+      /ZUKA-BACKLOG-TABLE/ && !/\/ZUKA-BACKLOG-TABLE/ {inb=1}
+      /\/ZUKA-BACKLOG-TABLE/ {inb=0}
+      inb && /^\|/ { s=$0; n=split(s,a,"|"); c=a[2]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",c); if (c==slug) next }
+      {print}
+    ' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+    # audit line into the promoted-log
+    tmp="$(mktemp)"
+    awk -v line="- retired $sl (delivered by $cid, confirmed DONE in _INDEX) — zuka triage $TODAY" \
+      '/\/ZUKA-PROMOTED-LOG/ && !ins {print line; ins=1} {print}' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+    echo "retired: $sl (delivered by $cid)"
+    removed="$removed $sl"
+  done < <(_backlog_rows)
+  [ -n "$removed" ] && log "[triage] Cat-1 auto-retired:$removed"
+  return 0
+}
+
 cmd_triage() {
   local only="${1:-}"; local tracks="S F NDS"; [ -n "$only" ] && { valid_track "$only" || die "triage [S|F|NDS]"; tracks="$only"; }
   echo "ZUKA triage — board brain  ($TODAY)"
+  echo "Category-1 auto-retire (done + _INDEX-confirmed):"
+  _retire_cat1
   local track
   for track in $tracks; do
     echo "──────────────────────────────────────────────"
