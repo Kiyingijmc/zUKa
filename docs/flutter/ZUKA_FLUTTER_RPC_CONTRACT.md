@@ -192,30 +192,28 @@ paid path will reuse the same AccountSheet.
 | **`40001` retry-once — the ONLY safe retry** | The extreme-race branch marks `40001` retriable; because `register_person` is idempotent, `OrganiserRepository.registerPerson` retries it **once**. This does NOT generalise (ADR-021) — `claim_free_ticket`/`create_tier` get no such retry. |
 | **No PII on any wire the client adds** | Password goes straight to Supabase Auth (never logged, never a Sentry breadcrumb, never in a `domain_events` payload). `register_person` writes no raw PII to the append-only store. |
 
-## 8. The vendor-console RPCs (F009)
+## 8. The vendor-console RPCs (F009/F010)
 
-The vendor console (`/g/:id/vendors`, `lib/features/vendor/`) browses open vendor
-tiers, registers a credential, and toggles a team's live status. All three RPCs
-are **`authenticated`-only** (anon REVOKEd from EXECUTE), SECURITY DEFINER, and
-**membership-guarded** server-side via `_vendor_company_ids_for_caller()` — the
-client passes only ids, never a company/person/team-membership assertion. Wrap
-every one in `ZukaRpcClient` (`VendorRepository`), never a raw `supabase.rpc`.
+The vendor console (`/g/:id/vendors`, `lib/features/vendor/`) resolves the
+caller's own acting context, browses open vendor tiers, registers a credential,
+and toggles a team's live status. All four RPCs are **`authenticated`-only**
+(anon REVOKEd from EXECUTE), SECURITY DEFINER, and **membership-guarded**
+server-side via `_vendor_company_ids_for_caller()` — the client passes only
+ids, never a company/person/team-membership assertion. Wrap every one in
+`ZukaRpcClient` (`VendorRepository`), never a raw `supabase.rpc`.
 
-> **Console-context seam (the console's next dependency).** There is no in-scope
-> RPC that resolves *my* vendor team + presence for a gathering — `vendor_feed`
-> is the attendee-facing, attendance-gated path, not a vendor-self lookup. The
-> console injects team / terms-template / presence via `vendorConsoleContextProvider`
-> (default `null` → register/toggle degrade to explanatory states). A dedicated
-> `vendor_console_context(gid)` resolver RPC is the true next build (F010). Until
-> it lands, `register`/`toggle` are only exercisable with an injected context.
+> **Console-context seam — CLOSED by F010.** `vendor_console_context(gid)` (below)
+> now resolves *my* vendor team + terms template + presence for a gathering —
+> the vendor-self lookup `vendor_feed` never was. `vendorConsoleContextProvider`
+> calls it on console load; `null` (no acting team) still degrades register/toggle
+> to the explanatory states. The F009-era injected-context seam survives only as
+> the tests' override point.
 >
-> **What is live today vs. dormant (be precise, not the three-verb headline).**
-> Of the console's three advertised capabilities, only **browse**
-> (`list_open_vendor_tiers`) is reachable and live today. **`register` and
-> `toggle` are inert in production** until F010 lands the resolver above — both
-> gate on a non-null `VendorConsoleContext`, which nothing in-app currently
-> produces. This is deliberate and disclosed, not a defect; state it plainly
-> wherever this increment is summarised.
+> **What is live today.** All three console capabilities are reachable
+> end-to-end: **browse** (`list_open_vendor_tiers`), and — now that the resolver
+> produces a real context in-app — **register** (`register_vendor_credential`)
+> and **toggle** (`vendor_status_toggle`). The F009 "register/toggle inert in
+> production" caveat is retired by F010.
 >
 > **Reachability / distribution posture (deliberate MVP).** `/g/:id/vendors` is a
 > top-level, **chrome-less deep-link mode** (like `/host`), and by design it has
@@ -228,6 +226,23 @@ every one in `ZukaRpcClient` (`VendorRepository`), never a raw `supabase.rpc`.
 > not a gap this increment silently left. Registering the route without a
 > reachability path is therefore the *chosen* posture here, distinct from the
 > `/inbox`·`/gift`·`/scan` reserved-but-unregistered routes in §9.5.
+
+### `vendor_console_context(p_gathering_id uuid) → TABLE(vendor_team_id, terms_template_id, vendor_presence_id, current_status text)` — F010
+
+The console's **self** read: the caller's OWN acting context for one gathering
+(acting team · current terms template · presence + status if one exists).
+Read-only, STABLE, no funds move, no event emitted. `auth.uid()`-bound and
+self-scoped to `_vendor_company_ids_for_caller()` — **own-team-only**, so
+cross-vendor leakage is impossible by construction (proven adversarially in
+`s034_vendor_console_context.sql`). Grant posture: `REVOKE … FROM PUBLIC, anon`
++ `GRANT authenticated`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **At most one row; zero rows = `null` context, NOT an error** | A caller in no vendor company (or with no acting team for this gathering) gets **zero rows** — `VendorRepository.resolveConsoleContext` maps that to `null` and the console renders the explanatory "set up your team" state, never an error banner. Anon can't EXECUTE (`42501` → the wrapper's generic error). |
+| **`vendor_presence_id`/`current_status` are nullable** | A team that has never toggled has no presence row — render the pre-live state; **never fabricate a status**. The toggle controller seeds from these and re-keys by presence id (RF009-N3). |
+| **Server picks the acting team** | Deterministic priority (presence-bearing > credential-bearing > terms-accepted) is a SERVER rule — the client never chooses among companies or sends a team id to this RPC. |
+| **Refresh on return** | Context is a point-in-time read; re-resolve on console (re)entry rather than caching across visits — presence/status can change from another device. |
 
 ### `list_open_vendor_tiers(p_gathering_id uuid) → TABLE(tier_id, tier_name, vendor_category_id, price_ugx bigint, capacity int, tickets_sold int, slots_remaining int)` — S037/S040
 
