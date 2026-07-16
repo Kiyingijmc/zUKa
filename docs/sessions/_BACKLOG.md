@@ -53,7 +53,7 @@
 | adopt-shared-tier-is-open-predicate | S | inbox | review-carry |  |  | 2026-07-16 | adopt shared _tier_is_open predicate in claim_free_ticket (third hand-encoding, Rule-of-Three met per RS044; preserve its distinct count-carrying sold-out message) |
 | remove-committed-tmp-s044-build-scratch | S | inbox | review-carry |  |  | 2026-07-16 | remove committed .tmp_s044/ build-scratch files from main + gitignore the pattern (RS044-F2) |
 | s-f-pointer-left-stale-after | S | inbox | review-carry |  |  | 2026-07-16 | S/F pointer left stale after headless Phase-2 finalize: NEXT.md/FLUTTER_NEXT.md keep the just-finished session's filled prompt (headless builds skip §6 pointer refresh), so zuka run re-targets a DONE session and burns a build on its premise-check no-op — seen live 2026-07-16 (S045 finalize left NEXT.md stale; S044 needed a hand-restored pointer). Decide owner: _finalize() reset vs orchestrator-side §6 equivalent. |
-| vendor-console-context-resolver-rf009-carries | F | inbox | review-carry |  |  | 2026-07-16 | vendor console context resolver (RF009 carries): real vendor-team/presence resolver replacing the F009 stub, MUST include N1 confirm dialog on irreversible DONE->CLOSED (no reopen path exists), N3 toggle-controller re-key hazard once resolver is a refreshable network read, N2 zuka-designer pass on the new pixel surface |
+| vendor-console-context-resolver-rf009-carries | F | promoted | review-carry |  |  | 2026-07-16 | vendor console context resolver (RF009 carries): real vendor-team/presence resolver replacing the F009 stub, MUST include N1 confirm dialog on irreversible DONE->CLOSED (no reopen path exists), N3 toggle-controller re-key hazard once resolver is a refreshable network read, N2 zuka-designer pass on the new pixel surface |
 <!-- /ZUKA-BACKLOG-TABLE -->
 
 ## Promoted (audit trail — moved out of the inbox)
@@ -90,4 +90,5 @@
 - vendor-console → minted F009 (2026-07-16)
 - id-mint-slug-dedup-before-minting → minted S045 (2026-07-16)
 - finalize-reset-founder-directed-pointer-after → minted S046 (2026-07-16)
+- vendor-console-context-resolver-rf009-carries → minted F010 (2026-07-16)
 <!-- /ZUKA-PROMOTED-LOG -->
