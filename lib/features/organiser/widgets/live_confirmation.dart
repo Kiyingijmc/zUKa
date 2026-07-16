@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/motion.dart';
 import '../../../core/theme/zuka_colors.dart';
 import '../../../core/theme/zuka_spacing.dart';
 import '../../../core/theme/zuka_typography.dart';
@@ -9,8 +10,17 @@ import '../../../core/theme/zuka_typography.dart';
 /// Never the green `success` token — a live state wears coral (hard rule). This
 /// is the whole point of reserving coral: when it blooms, it MEANS something.
 ///
-/// Auto-routes to City Pulse after ~1.5s, or immediately on [onSeeItLive].
-class LiveConfirmation extends StatelessWidget {
+/// And it literally blooms — this is a T2 "Life" surface in the motion law
+/// (tokens doc §5), one of the only places expressive motion is allowed: a
+/// one-shot ~700ms scale+fade on the coral circle (`bloomCurve` overshoot is
+/// permitted HERE and nowhere else), the words settling in behind it. The
+/// [onSeeItLive] button is deliberately NOT animated — the action is tappable
+/// from the first frame (motion never gates the 60s proof), and the existing
+/// ~1.5s auto-route is untouched.
+///
+/// Under reduce-motion the bloom renders its end state (controller stays at
+/// 1.0 — the same static-frame pattern as the LIVE pulse dot).
+class LiveConfirmation extends StatefulWidget {
   const LiveConfirmation({
     super.key,
     required this.title,
@@ -21,7 +31,46 @@ class LiveConfirmation extends StatelessWidget {
   final VoidCallback onSeeItLive;
 
   @override
+  State<LiveConfirmation> createState() => _LiveConfirmationState();
+}
+
+class _LiveConfirmationState extends State<LiveConfirmation>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: ZukaMotion.bloom,
+    value: 1.0,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!zukaReduceMotion) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // The bloom: the coral circle overshoots gently into place while fading
+    // in; the words follow in the back half of the same controller.
+    final circleScale = Tween(begin: 0.6, end: 1.0).animate(CurvedAnimation(
+      parent: _c,
+      curve: const Interval(0.0, 0.8, curve: ZukaMotion.bloomCurve),
+    ));
+    final circleFade = CurvedAnimation(
+      parent: _c,
+      curve: const Interval(0.0, 0.3, curve: ZukaMotion.enter),
+    );
+    final wordsFade = CurvedAnimation(
+      parent: _c,
+      curve: const Interval(0.35, 1.0, curve: ZukaMotion.enter),
+    );
+
     return Container(
       color: ZukaColors.midnight,
       child: SafeArea(
@@ -32,35 +81,49 @@ class LiveConfirmation extends StatelessWidget {
             children: [
               const Spacer(),
               // The coral bloom.
-              Container(
-                width: 96,
-                height: 96,
-                decoration: const BoxDecoration(
-                  color: ZukaColors.liveCoral,
-                  shape: BoxShape.circle,
+              FadeTransition(
+                opacity: circleFade,
+                child: ScaleTransition(
+                  scale: circleScale,
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    decoration: const BoxDecoration(
+                      color: ZukaColors.liveCoral,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.bolt_rounded,
+                        color: ZukaColors.midnight, size: 52),
+                  ),
                 ),
-                child: const Icon(Icons.bolt_rounded,
-                    color: ZukaColors.midnight, size: 52),
               ),
               const SizedBox(height: ZukaSpacing.lg),
-              Text(
-                'You’re live.',
-                textAlign: TextAlign.center,
-                style: ZukaTypography.display.copyWith(
-                  color: ZukaColors.liveCoral,
+              FadeTransition(
+                opacity: wordsFade,
+                child: Column(
+                  children: [
+                    Text(
+                      'You’re live.',
+                      textAlign: TextAlign.center,
+                      style: ZukaTypography.display.copyWith(
+                        color: ZukaColors.liveCoral,
+                      ),
+                    ),
+                    const SizedBox(height: ZukaSpacing.sm),
+                    Text(
+                      widget.title == null
+                          ? 'Kampala can see it now.'
+                          : '“${widget.title!}” — Kampala can see it now.',
+                      textAlign: TextAlign.center,
+                      style:
+                          ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: ZukaSpacing.sm),
-              Text(
-                title == null
-                    ? 'Kampala can see it now.'
-                    : '“${title!}” — Kampala can see it now.',
-                textAlign: TextAlign.center,
-                style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
               ),
               const Spacer(),
               OutlinedButton(
-                onPressed: onSeeItLive,
+                onPressed: widget.onSeeItLive,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: ZukaColors.liveCoral,
                   side: const BorderSide(color: ZukaColors.liveCoral),

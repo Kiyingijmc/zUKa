@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../core/motion.dart';
 import '../core/theme/zuka_theme.dart';
 import 'env.dart';
 import 'router.dart';
@@ -54,6 +55,14 @@ class ZukaApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ZukaTheme.dark,
       routerConfig: buildRouter(),
+      // The OS accessibility "remove animations" setting drives the global
+      // reduce-motion flag (tokens doc §5 — every animation must respect it).
+      // Tests never build ZukaApp, so setting the flag directly still works
+      // for goldens.
+      builder: (context, child) {
+        zukaReduceMotion = MediaQuery.disableAnimationsOf(context);
+        return child!;
+      },
     );
   }
 }

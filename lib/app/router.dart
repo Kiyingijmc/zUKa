@@ -7,6 +7,7 @@ import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
 import 'app_shell.dart';
+import 'route_transitions.dart';
 
 /// The app's route table (ADR-028 §2 — go_router, declarative + deep-link
 /// ready). §9 "Two Doors": a [StatefulShellRoute.indexedStack] with exactly two
@@ -80,7 +81,11 @@ GoRouter buildRouter({String initialLocation = '/'}) {
       GoRoute(
         path: '/host',
         name: 'host',
-        builder: (context, state) => const HostScreen(),
+        // T1 modal slide-up — mode entry (tokens doc §5 transition map).
+        pageBuilder: (context, state) => zukaModalSlidePage(
+          key: state.pageKey,
+          child: const HostScreen(),
+        ),
       ),
       // §1 Gathering Detail (F007). Top-level / chrome-less — the reader behind
       // every feed tap, addressed by id. `zuka://g/<id>` deep-links land here
@@ -89,8 +94,12 @@ GoRouter buildRouter({String initialLocation = '/'}) {
       GoRoute(
         path: '/g/:gatheringId',
         name: 'gathering-detail',
-        builder: (context, state) => GatheringDetailScreen(
-          gatheringId: state.pathParameters['gatheringId']!,
+        // T1 fade-through — the reader entrance behind every feed tap.
+        pageBuilder: (context, state) => zukaFadeThroughPage(
+          key: state.pageKey,
+          child: GatheringDetailScreen(
+            gatheringId: state.pathParameters['gatheringId']!,
+          ),
         ),
         routes: [
           // §9.5 vendor console (F009). A child of `/g/:id` so `zuka://g/<id>/vendors`
@@ -98,8 +107,12 @@ GoRouter buildRouter({String initialLocation = '/'}) {
           GoRoute(
             path: 'vendors',
             name: 'vendor-console',
-            builder: (context, state) => VendorConsoleScreen(
-              gatheringId: state.pathParameters['gatheringId']!,
+            // T1 modal slide-up — a mode, like /host.
+            pageBuilder: (context, state) => zukaModalSlidePage(
+              key: state.pageKey,
+              child: VendorConsoleScreen(
+                gatheringId: state.pathParameters['gatheringId']!,
+              ),
             ),
           ),
         ],

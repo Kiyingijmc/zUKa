@@ -44,6 +44,45 @@ Empty states give direction, not mood. Names real places, real numbers.
 - **Neutral** — free / general info
 - **Midnight** — base background (the city at 2am)
 
+### Motion as Information (hard rule · founder-approved 2026-07-16)
+The motion analogue of the colour law: the app is calm, instant infrastructure
+by default, and **motion is reserved for liveness** — when something moves, the
+city came alive there. Three tiers:
+
+- **T0 — Structure** (navigation, tabs, chrome): silent or near-instant.
+  Nothing springs, nothing bounces.
+- **T1 — Feedback** (tap acknowledgment, content swaps, sheets, skeleton→content,
+  route pushes): quick (120–280ms), standard curves. Confirms; never entertains.
+- **T2 — Life** (LIVE pulse dot · go-live coral bloom · ticket/QR reveal): the
+  ONLY expressive motion — longer, characterful. Reserved exactly like coral.
+
+**Never-list:** opacity+transform only (no layout animation on lists, no blur,
+no large-area loops — 2GB-RAM/battery doctrine) · money & trust surfaces are
+motion-silent (prices never count up, trust states never shimmer) · motion
+never gates a sacred proof (transitions interruptible, taps register
+mid-transition, the 3-tap path never waits) · no stagger cascades on lists,
+ever · everything respects reduce-motion (OS setting honoured; loops render a
+static frame, one-shots render their end state).
+
+**Per-surface transition map** (tokens in
+`docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md` §5):
+
+| Surface / moment | Motion | Tier |
+|---|---|---|
+| Pulse ↔ Tickets tab switch (§9) | none — instant swap (tabs are infrastructure) | T0 |
+| Feed → Gathering Detail (§1→§6) | fade-through + slight slide-up, `route` 280ms | T1 |
+| `/host` · vendor console entry (modes, §5/§9.5) | modal slide-up from bottom, `route` — motion says "you entered a mode" | T1 |
+| Sheets (AccountSheet, overflow) | stock bottom-sheet motion, `standard` | T1 |
+| Skeleton → content (§1) | 200ms cross-fade, never a layout pop | T1 |
+| LensControl lens switch (§1) | 200ms content cross-fade; band headers static | T1 |
+| LiveConfirmation (§5) | **coral radial bloom** — one-shot scale+fade ~700ms, then the existing auto-route | **T2** |
+| Ticket QR reveal (§8) | gentle ~400ms scale-fade settle — the QR *arrives*. Build-later: add a `settle` token to §5 then (never a hardcoded duration) | **T2** |
+| List item entrances | none beyond the skeleton cross-fade (no cascades) | T0 |
+| StatusPill *becomes* live in view | RESERVED: one-shot coral pulse — needs Realtime; spec'd now, built later | T2 |
+
+Hero poster flight (feed card → detail) is deliberately deferred: gatherings
+have no posters yet; revisit when the create flow gains one.
+
 ### Global UX Laws
 Invisible sophistication · 3–5 taps per core action · most actions < 30s ·
 progressive disclosure · **no login wall to browse** · offline + SMS-fallback

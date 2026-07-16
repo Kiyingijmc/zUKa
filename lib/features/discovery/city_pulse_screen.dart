@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
@@ -56,16 +57,34 @@ class CityPulseScreen extends ConsumerWidget {
                 backgroundColor: ZukaColors.ink1,
                 onRefresh: () =>
                     ref.read(cityPulseControllerProvider.notifier).refresh(),
-                child: async.when(
-                  loading: () => const FeedSkeleton(),
-                  error: (e, _) => _OfflineEmpty(
-                    onRetry: () => ref
-                        .read(cityPulseControllerProvider.notifier)
-                        .refresh(),
+                // Skeleton → content is a T1 cross-fade, never a layout pop
+                // (motion law: list content arrives via this fade only — no
+                // entrance cascades). Keys tell the switcher which state is
+                // which; reduce-motion collapses it to an instant swap.
+                child: AnimatedSwitcher(
+                  duration: ZukaMotion.d(ZukaMotion.standard),
+                  switchInCurve: ZukaMotion.enter,
+                  switchOutCurve: ZukaMotion.exit,
+                  child: async.when(
+                    loading: () => const KeyedSubtree(
+                      key: ValueKey('feed-skeleton'),
+                      child: FeedSkeleton(),
+                    ),
+                    error: (e, _) => KeyedSubtree(
+                      key: const ValueKey('feed-error'),
+                      child: _OfflineEmpty(
+                        onRetry: () => ref
+                            .read(cityPulseControllerProvider.notifier)
+                            .refresh(),
+                      ),
+                    ),
+                    data: (_) => KeyedSubtree(
+                      key: const ValueKey('feed-content'),
+                      child: visible!.isEmpty
+                          ? _EmptyRelax(hint: visible.nearestActivityHint)
+                          : _FeedList(snapshot: visible),
+                    ),
                   ),
-                  data: (_) => visible!.isEmpty
-                      ? _EmptyRelax(hint: visible.nearestActivityHint)
-                      : _FeedList(snapshot: visible),
                 ),
               ),
             ),

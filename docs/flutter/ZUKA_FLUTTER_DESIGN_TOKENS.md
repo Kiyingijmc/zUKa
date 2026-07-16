@@ -195,3 +195,66 @@ widget re-derives it:
 | Signal (unconfirmed, `CONCEPT_Signal_Gatherings.md`) | `ZukaColors.ink3` (muted/ghosted — never a brand colour, never claims live/soon/tonight) |
 | Ticket secured / payment success | `ZukaColors.success` (never `liveCoral`) |
 | Payment/validation failure | `ZukaColors.error` (never `liveCoral`) |
+
+## 5. Motion — "Motion as Information" (founder-approved 2026-07-16)
+
+The motion analogue of the colour law. Coral is reserved so that when it
+blooms, it means something; motion is reserved the same way. The app is calm,
+instant infrastructure by default — **motion is reserved for liveness**.
+Spec source: `ZUKA_DESIGN_LIVING_DOC.md` Design Foundations → "Motion as
+Information"; this section is the engineering port (like §1–§2 above).
+
+### The three tiers
+
+| Tier | Surfaces | Character |
+|---|---|---|
+| **T0 — Structure** | navigation, tabs, chrome, layout | Silent or near-instant. Nothing springs, nothing bounces. |
+| **T1 — Feedback** | tap acknowledgment, content swaps, sheets, skeleton→content, route pushes | Quick (120–280ms), standard cubic curves. Confirms; never entertains. |
+| **T2 — Life** | LIVE pulse dot, go-live coral bloom, ticket/QR reveal | The only expressive motion — longer, characterful. The city came alive *there*. |
+
+### Tokens
+
+```dart
+// lib/core/motion.dart (ZukaMotion)
+class ZukaMotion {
+  ZukaMotion._();
+
+  // Durations — collapse to Duration.zero under reduce-motion (use the
+  // d() helper, never the raw constants, for anything that animates).
+  static const instant  = Duration.zero;                    // money/trust surfaces
+  static const quick    = Duration(milliseconds: 120);      // touch feedback
+  static const standard = Duration(milliseconds: 200);      // in-screen swaps
+  static const route    = Duration(milliseconds: 280);      // page transitions
+  static const routeBack = Duration(milliseconds: 220);     // reverse/pop
+  static const bloom    = Duration(milliseconds: 700);      // T2 ONLY
+
+  // Curves
+  static const enter    = Curves.easeOutCubic;   // entrances
+  static const exit     = Curves.easeInCubic;    // exits
+  static const move     = Curves.easeInOutCubic; // on-screen moves
+  static const bloomCurve = Curves.easeOutBack;  // T2 bloom ONLY — nowhere else
+}
+```
+
+### Hard rules (never-list — enforce in review, like the coral rule)
+
+- **Opacity + transform only.** Never animate layout properties on lists; no
+  blur animation; no continuous large-area loops. (2GB-RAM frame budget +
+  battery discipline — the doctrine already stated in `status_pill.dart`.)
+- **Money and trust surfaces are motion-silent.** Prices never count up,
+  trust states never shimmer, `PriceText` never animates. `instant` exists
+  as a token precisely to make this rule visible at the call-site.
+- **Motion never gates a sacred proof.** Transitions are interruptible, taps
+  register mid-transition, the 3-tap path never waits for an animation to
+  finish. The 60s Go-Live loop-close timing is unchanged by any animation.
+- **`easeOutBack` (overshoot) and `bloom` are T2-only.** A T0/T1 surface
+  using either is a violation, same class as decorative coral.
+- **Every animation respects reduce-motion.** `zukaReduceMotion` is wired to
+  the OS setting (`MediaQuery.disableAnimations`); loops render a static
+  frame (existing pattern), one-shots render their end state, transition
+  durations collapse to zero. Tests/goldens set the flag directly.
+- **No stagger cascades on lists, ever** (3G reflow + battery). List content
+  arrives via the skeleton cross-fade only.
+
+No animation packages (flutter_animate etc.) — framework-native only, so no
+ADR is required. Adding one later IS a stack change → ADR first.
