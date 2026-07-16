@@ -131,9 +131,21 @@ phase2_fixture() {  # fresh fixture wired for headless-loop tests
   export ZUKA_RUNNER="$FIX/mock_runner.sh"
 }
 
-seed_run_pointer() {  # <id> <slug> <domain> [spec_state] — a filled, runnable NEXT.md
-  local id="$1" sl="$2" dm="$3" st="${4:-approved}"
-  cat > "$FIX/docs/sessions/NEXT.md" <<EOF
+seed_run_pointer() {  # <id> <slug> <domain> [spec_state] [track] — a filled, runnable pointer
+  local id="$1" sl="$2" dm="$3" st="${4:-approved}" track="${5:-}"
+  # default the track from the id prefix (mirrors _track_of_id in zuka)
+  if [ -z "$track" ]; then
+    case "$id" in NDS[0-9]*) track=NDS ;; F[0-9]*) track=F ;; *) track=S ;; esac
+  fi
+  # same three-file mapping as pointer_for() in zuka
+  local ptr
+  case "$track" in
+    S)   ptr="$FIX/docs/sessions/NEXT.md" ;;
+    F)   ptr="$FIX/docs/sessions/FLUTTER_NEXT.md" ;;
+    NDS) ptr="$FIX/docs/sessions/NEXT_DIRECTED.md" ;;
+    *)   ptr="$FIX/docs/sessions/NEXT.md" ;;
+  esac
+  cat > "$ptr" <<EOF
 ---
 session_id:    "$id"
 date:          "2026-07-16"
