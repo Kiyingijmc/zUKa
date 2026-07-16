@@ -151,8 +151,9 @@ class GoLiveController extends Notifier<GoLiveState> {
   }
 
   /// §5B submit → `create_gathering`. The screen validates first; this assumes a
-  /// valid [draft]. Disable-on-submit is enforced by the submitting phase (no
-  /// idempotency key server-side — a double-create is a real 3G risk).
+  /// valid [draft]. Disable-on-submit is enforced by the submitting phase — UX
+  /// now, no longer the only guard: [_gatheringClientKey] makes the write
+  /// converge server-side (S048).
   Future<void> createGathering(GatheringDraft draft) async {
     if (state.phase == GoLivePhase.submitting) return; // already in flight
     final personId = ref.read(organiserSessionProvider).valueOrNull;
@@ -199,9 +200,11 @@ class GoLiveController extends Notifier<GoLiveState> {
   // ── TICKET TIERS (F006) ────────────────────────────────────────────────────
   // The tier step lives inside GoLivePhase.ready (after create, before publish).
   // Every method addresses a row by its stable [TierEntry.key], never by list
-  // index, so an await can't mutate the wrong row. `create_tier` is NOT
-  // idempotent, so [submitTier] is the single commit-once chokepoint: a row that
-  // has returned a `tier_id` is never resubmitted, by any path — including Skip.
+  // index, so an await can't mutate the wrong row. `create_tier` converges on a
+  // per-row [TierEntry.clientKey] (S048), so a retry is safe; [submitTier] stays
+  // the single commit-once chokepoint — a row that has returned a `tier_id` is
+  // never resubmitted, by any path (including Skip), which keeps the replay off
+  // the wire at all rather than relying on the server to converge it.
 
   TierEntry? _tier(int key) {
     for (final t in state.tiers) {
