@@ -1,36 +1,29 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "F008"
+session_id:    "F010"
 date:          "2026-07-16"
-slug:          "free-ticket-claim-lazy-account"
-parent_session: "F007"               # founder-directed 2026-07-16 from the
-                                     # FLUTTER_NEXT carry list — top candidate
-                                     # (the 3-tap claim/buy CTA), FREE path first.
-status:        "PLANNED"             # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "flutter_client"      # ticketing+identity-flavoured, CLIENT-ONLY (no SQL)
-touches_money: false                 # the FREE claim charges nothing. The PAID
-                                     # (initiate_ticket_purchase/Flutterwave) path
-                                     # is a SEPARATE, money-gated future session.
-touches_trust_or_identity: true      # builds the AccountSheet (§5D) + wires
-                                     # register_person → an account-creation surface
-                                     # → plan-gate + zuka-security + zuka-legal(DPPA).
-drl_impact:    "none"                # no new data class; ticket issuance already exists
-touches_dormant_capability: "none"
-model_intent:  "opus-4.8"
-next_prompt_mode: "founder-directed"
+slug:          "vendor-console-context-resolver-rf009-carries"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "schema_change"
+spec_state:    "approved"
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F008 · 2026-07-16 · "free-ticket-claim-lazy-account"
+### Session F010 · 2026-07-16 · "vendor-console-context-resolver-rf009-carries"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
-> Lineage: founder-directed 2026-07-16, the F007 carry list's top candidate.
-> F007 shipped the Detail **reader**; this shifts it from *"do I go?"* to *"go"* —
-> the **free** branch of Sacred Proof #3 (3-tap ticket), made real end-to-end for
-> the first time. The **paid** MoMo/Flutterwave path is deliberately a separate,
-> money-gated session.
+> Lineage: this prompt was written by session **none**.
 
 ---
 
@@ -39,44 +32,138 @@ next_prompt_mode: "founder-directed"
 You are working on **ZUKA — Human Participation Infrastructure** (Kampala,
 Uganda; solo founder). Before anything else, load and obey, in this order:
 
-1. `SOUL.md` — identity anchor, locked terminology, red lines (**3-tap ticket is
-   sacred**; **Person** not "User"; money is integer minor UGX; PriceText "Free" law).
-2. `CLAUDE.md` — the operating contract (`flutter_client` lane; **identity work is
-   plan-gated** and routes to `zuka-security`; DPPA is the standing flag §8).
-3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` → open **Vol 14
-   (Ticketing & Commerce — free claim, ticket lifecycle, ZK4xx codes)** and the
-   **DPPA/consent** volume (Vol 23) for the account-creation consent posture. Do
-   not work from memory of them.
-4. `docs/flutter/README.md` + `docs/architecture/ADR-028.md` — Flutter task: read
-   FIRST. `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` is the client's RPC law —
-   confirm the `claim_free_ticket` + `register_person` entries (params, the ZK4xx
-   error codes) and **echo any bound/error you rely on that isn't already there**.
-   `ZUKA_FLUTTER_DESIGN_TOKENS.md` for tokens.
-5. `docs/design/ZUKA_DESIGN_LIVING_DOC.md` — **authoritative UX**. Read **§6
-   (Gathering Detail — the 3-tap launchpad; §6.3 flow, free-tier arming FDES-02)**,
-   **§7.1–§7.2b (THE AUTH MOMENT = lazy account; the free-claim branch; tap
-   counts)**, and **§5D + the AccountSheet entry (~line 127: "§5D's fields as a
-   modal bottom sheet… ONE identity surface, two skins, attendee copy")**. The
-   design is already decided here — build to it; `zuka-designer` owns any new copy.
+1. `SOUL.md` — identity anchor, locked terminology, red lines.
+2. `CLAUDE.md` — the operating contract.
+3. `docs/architecture/bible-v4/00_ZukaBibleV4_Master_Index.md` — the map. Open
+   the specific volume(s) this task touches; do not work from memory of them.
+4. `docs/architecture/ZUKA_Infrastructure_Technology_Guide.md` — if the task is
+   backend/infra, confirm the Supabase-native approach before writing anything.
+5. `docs/flutter/README.md` + `docs/architecture/ADR-028.md` — if the task is
+   Flutter/frontend, read these FIRST. The README's dormant/deferred register
+   lists 22 Flutter/"ZMOS" ideas already ruled NOT-NEEDED or NOT-YET by a
+   2026-07-05 audit — do not re-propose them from a fresh reading of any old
+   compendium/analysis doc. ADR-028 has already decided state management,
+   navigation, and project structure; `ZUKA_FLUTTER_DESIGN_TOKENS.md` and
+   `ZUKA_FLUTTER_RPC_CONTRACT.md` have ready-to-paste Dart, not just prose.
 
-Confirm in one line that you've loaded these and state ZUKA's identity in your own
-words. Then proceed to PREFLIGHT.
+Confirm in one line that you've loaded these and state ZUKA's identity in your
+own words, so we both know context is live. Then proceed to PREFLIGHT.
 
 ---
 
 ## 1 · PREFLIGHT (hard gate — do not skip, do not assume)
 
-Run `_TEMPLATE.md` §1 in full and **report a pass/fail table**: §1a location +
-**worktree isolation is mandatory if any other session is live** (S-track was
-active recently — check; `git worktree add .claude/worktrees/F008 -b
-session/F008`), §1b arsenal global, §1c the nine subagents, §1d session dir.
+Run these checks and **report a pass/fail table**. If ANY check fails, STOP,
+show the exact fix command, and wait. Do not begin the task on a failed preflight.
 
-**§1e (DB):** this session writes **no SQL** and needs no migration, but you WILL
-want the local stack up to exercise `register_person` + `claim_free_ticket` live
-(and the **dev organiser / a seeded Person** to test the returning-person path).
-Probe first (`PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d
-postgres -c 'SELECT 1'`); a non-zero exit there is the DB, not your code. Widget
-tests (`flutter test`) need no DB — mock the repo.
+### 1a · Location is correct
+```bash
+pwd                                   # must be the ZUKA project root
+git rev-parse --show-toplevel 2>/dev/null   # must equal pwd (we're at repo root)
+git remote -v 2>/dev/null             # must NOT be the migmatNails/zukabible repo
+ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK"
+```
+- ✅ requires: cwd is the real project repo, at its root, and it is **not** the
+  `zukabible` planning repo (that one is reference-only, never the code repo).
+- If `git rev-parse` fails (no repo yet) that is acceptable ONLY if this task's
+  explicit job is to initialise the project repo. Otherwise flag it.
+- **WORKTREE ISOLATION IS MANDATORY when any other session is live
+  (ratified 2026-07-10 — fable-bible 02 §A3, escalated after five shared-index
+  collisions in one night: content swept both directions across three
+  sessions' commits, a displaced ledger row, and a duplicated row).** Check for
+  siblings: uncommitted files you don't recognise, `.git/index.lock`
+  appearing, or the founder saying another track is running. If ANY sign →
+  create/enter a worktree before touching a file:
+  ```bash
+  git worktree add .claude/worktrees/F010 -b session/F010
+  cd .claude/worktrees/F010
+  ```
+  Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
+  the root, or rebase the branch first — never a merge commit on main).
+  Solo-session runs at the root remain fine. A session that finds itself
+  mid-collision anyway: stop, record, repair forward — never rewrite a
+  sibling's landed commit.
+
+### 1b · Arsenal is installed GLOBALLY (user scope, not just this project)
+Claude Code plugins install at **user scope** by default — verify that's true,
+not merely that a name appears. Run:
+```bash
+claude plugin list                    # inspect: are these USER-scoped (global)?
+claude plugin marketplace list        # marketplaces must be present
+```
+Confirm each expected item is present **and global**. Expected arsenal:
+
+| Type | Item | Source |
+|---|---|---|
+| marketplace | knowledge-work-plugins | anthropics |
+| marketplace | financial-services-plugins | anthropics |
+| marketplace | Claude-Code-Plugins | danielrosehill |
+| plugin | finance | knowledge-work-plugins |
+| plugin | marketing | knowledge-work-plugins |
+| plugin | product-management | knowledge-work-plugins |
+| plugin | legal | knowledge-work-plugins |
+| plugin | claude-for-legal | anthropics |
+| plugin | legal-investigative | danielrosehill |
+| plugin | security-checkup | danielrosehill |
+| skill | frontend-design | built-in |
+| skill (npx) | marketingskills (pricing, monetization, referral, revenue-operations) | coreyhaines31 |
+
+For anything **missing or project-scoped instead of global**, print the precise
+fix and STOP:
+```bash
+# global plugin install (user scope is default; confirm no --project flag was used)
+claude plugin install <name>@<marketplace>
+# skills via npx
+npx skills add coreyhaines31/marketingskills --skill pricing monetization referral revenue-operations
+```
+If `claude plugin list` shows an item as project-local, reinstall it globally and
+note it. Do not proceed with a partial arsenal unless I explicitly say "skip — not
+needed for this task."
+
+### 1c · Subagents present
+Subagents are **project-scoped** (they live in this repo's `.claude/agents/`),
+unlike the plugins above which are global. Confirm all nine are present:
+```bash
+ls .claude/agents/
+```
+| Agent | Role |
+|---|---|
+| zuka-reality-checker | scope gate — should we build this? (read-only) |
+| zuka-researcher | sourced research / bible expansion |
+| zuka-backend | Supabase-first backend build (schema, RLS, migrations, functions) |
+| zuka-designer | UX/UI specs → the living design doc |
+| zuka-tester | verification — pgTAP/Deno, proves the invariants (read-write tests) |
+| zuka-security | security audit — Crown Jewels, ranked (read-only) |
+| zuka-reviewer | architecture audit against ADRs (read-only) |
+| zuka-legal | Uganda/DPPA compliance flags |
+| zuka-growth | Kampala go-to-market + on-brand copy |
+
+If any are missing, they're in the project bundle under
+`4_Claude_Code_Tooling/` (or were generated separately) — copy them into
+`.claude/agents/` before proceeding. Don't run a task that needs an absent agent.
+Note: you rarely need more than 2–3 agents for one task; this is a toolbox, not
+a checklist.
+
+### 1d · Session directory exists
+```bash
+ls docs/sessions/ >/dev/null 2>&1 || mkdir -p docs/sessions/archive
+ls docs/sessions/_INDEX.md >/dev/null 2>&1 && echo "index OK" || echo "index MISSING — will create"
+```
+
+### 1e · Database reachable (ONLY if this task runs SQL / touches the DB)
+A task that runs a suite or applies a migration must first prove the local
+Postgres is **up and reachable** — otherwise a connection failure looks identical
+to a suite/migration failure and you can waste a cycle "fixing" green code. Probe
+first, and gate every psql run on it (R017-F2):
+```bash
+# WSL2: use psql directly (the supabase CLI shim may be broken on this machine).
+PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -c 'SELECT 1' \
+  >/dev/null 2>&1 && echo "DB reachable" \
+  || { echo "DB DOWN/unreachable — start local PG before any suite/migration; a non-zero exit below is the DB, NOT your code"; exit 1; }
+```
+- A **non-zero exit from a suite/migration on an unreachable DB is a DB problem,
+  not a test/code regression** — never diagnose it as the latter. Skip this
+  subsection only for tasks that touch no SQL at all (e.g. pure docs/repo-init).
 
 Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
@@ -84,239 +171,311 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Make the **free** ticket claim real end-to-end — on the Detail
-screen (`/g/:id`), select a free tier → **[Count me in — Free]** → (no session? a
-lazy **AccountSheet** provisions the Person via `register_person`) →
-`claim_free_ticket` → a confirmed ticket. Sacred Proof #3, free branch.
+**Task title:** Vendor console context resolver: real team/presence lookup + N1 confirm dialog + N3 re-key fix + N2 designer pass
 
-**Why it matters / what it unblocks:** F007 made a gathering's tiers **visible**;
-nobody can yet **get** a ticket. `claim_free_ticket` (S029, `authenticated`-only,
-velocity-capped) and `register_person` (F003, idempotent, DPPA-gated) both exist
-and are unused by any attendee path — there is **no attendee-facing auth or claim
-surface at all** (all auth UI today is under `lib/features/organiser/`). This
-session closes that: zero-login discovery (preserved) → identity enters **only at
-the write** via the lazy AccountSheet → a free ticket bound to a Person. It makes
-the 3-tap proof exercisable against app-created gatherings for the first time, and
-it **builds the shared account moment** the future paid path will reuse unchanged.
-
-**This is a CLIENT-ONLY session. You write no SQL.** `claim_free_ticket`,
-`register_person`, and `gathering_detail` ship **unmodified**. If you believe one
-needs a change, STOP and say so — that is a different (backend) session.
+**Why it matters / what it unblocks:** Every vendor-console consumer currently branches on a stub that always returns null (F009), so the feature is unusable end-to-end; this session makes it real and closes the three RF009-confirmed gaps (irreversible DONE->CLOSED with no confirm, a controller re-key hazard, and a missing design-doc pass) before they reach a live vendor.
 
 **Exact scope (what "doing this task" means):**
-
-- **Tier SELECTION on Detail (§6.3).** Today F007's TierRows are display-only.
-  Make them selectable: **single-tier preselects** (the primary button *is* the
-  tier); **multi-tier** → TierRow tap selects (1 tap), primary reflects it. A
-  selected **free** (`price_ugx == 0`) tier arms the primary as **[Count me in —
-  Free]** (PriceText law — never "UGX 0") → the free-claim branch.
-- **The lazy AccountSheet (§7.1 decision, §5D fields, attendee copy).** Tapping
-  the primary with **no Person session** raises a modal bottom sheet over Detail
-  (the gathering never leaves the background, the tap is never lost): §5D's fields
-  (display name · email · password · **DPPA consent**), attendee-context copy.
-  On success it calls **`register_person`** (idempotent, F003) and the **armed
-  claim fires on sheet success** — no re-tap. **Reuse the existing auth
-  machinery** (`auth_repository.dart` / the `organiserSession`/`AuthRepository`
-  `registerPerson` path resolves a `person.id` from the supabase_flutter session)
-  — generalise it to a Person session rather than building a parallel one; a
-  **returning** person (session present) skips the sheet → **1-tap claim**.
-- **Wire `claim_free_ticket(gathering, tier)`** through **`ZukaRpcClient`**
-  (never a raw `supabase.rpc` in a widget/provider) → returns `(ticket_id,
-  ticket_ref)`. Map every documented failure to the §7.2b copy:
-  **ZK429** (velocity — "wait a few minutes"), **ZK410** (sold out),
-  **ZK409** (already claimed — **idempotent: treat as a soft success**, "You
-  already have a free ticket for this gathering" + a path to it, NOT a scary
-  error), status-not-claimable (`check_violation` — gathering not
-  PUBLISHED/ACTIVE/LIVE), and offline/timeout (calm, **no blanket auto-retry**,
-  ADR-021).
-- **Confirmation + landing.** On success show the issued moment (the `ticket_ref`,
-  SpaceMono per §8 idiom) with **[See my ticket]** → route to `/tickets`. The
-  **rich ticket-detail render is OUT of scope** (`/tickets/:ticketId` is still an
-  honest §9.5 placeholder — a later session builds it); F008 proves *the ticket
-  exists and is reachable*, not the ticket's full face.
-- **Echo the contract** — ensure `claim_free_ticket` + `register_person` (params,
-  ZK4xx codes, the "one free ticket per Person per gathering" idempotency) are in
-  `ZUKA_FLUTTER_RPC_CONTRACT.md`; add what's missing.
-- **Spec** the tier-selection interaction, the AccountSheet attendee skin, and the
-  claim states/copy into `ZUKA_DESIGN_LIVING_DOC.md` via `zuka-designer` (§6/§7
-  already carry the plan; append what F008 realises, like F007 did).
+- Design and ship a new backend RPC (working name `vendor_console_context(p_gathering_id)`) that resolves the calling person's vendor team, tier/terms-template, presence id, and current presence status for that gathering — scoped to auth.uid()'s own team membership only (no cross-vendor leakage); route via zuka-backend, with RLS/grant review (REVOKE ... FROM PUBLIC pattern per prior Supabase grant-trap history) via zuka-security before merge
+- Replace the stub at `lib/features/vendor/vendor_providers.dart:24-27` (`vendorConsoleContextProvider`) with a real Supabase call to the new RPC, mapped into the existing `VendorConsoleContext` model (`vendor_models.dart:127-141`)
+- N1: add a confirmation dialog gating the `DONE` command ("Close for today") in `vendor_console_screen.dart:187-193,232-263` before it fires `vendor_status_toggle`; leave OPEN/PAUSE/SOLD_OUT single-tap as-is; dialog copy must state the action is irreversible (no reopen RPC exists)
+- N3: fix the `VendorToggleController` re-key hazard (`vendor_providers.dart:277-296,319-323`) — either drop `currentStatus` from `VendorToggleKey` (key by `presenceId` alone) and reconcile displayed status from the latest context read, or explicitly design how a resolver refetch reconciles with an in-flight/just-advanced controller state; state which approach was chosen and why
+- N2: get a `zuka-designer` pass on the vendor console screen (including the new N1 confirm dialog) and append the resulting spec (states: loading/empty-no-team/error/success, confirm dialog) to `docs/design/ZUKA_DESIGN_LIVING_DOC.md`
+- Cover the new provider, the N1 dialog gate, and the N3 fix with Flutter widget/unit tests; cover the new RPC's access-control boundary (own-team-only, no leakage) with a pgTAP or equivalent test
 
 **Explicitly OUT of scope (do NOT touch this session):**
+- Presence creation (`check_in_ticket`) and `reactivate_vendor_presence` wiring — explicitly out per F009 and still out here; a reopen/undo path from CLOSED is a backend RPC design decision for a future session, not this one
+- Terms-acceptance UI and vendor team/fee-clearing UI — untouched, per F009's original scope
+- First-party in-app reachability/entry point for the vendor console (RF009's "F1" note) — remains deep-link-only; explicitly deferred again unless the founder redirects
+- Any change to the OPEN/PAUSE/SOLD_OUT toggle UX (single-tap stays single-tap) — only DONE gets a confirm step
 
-- **The PAID path.** `initiate_ticket_purchase`, the Edge
-  `initiate-flutterwave-payment`, the hosted-checkout handoff, `confirm_ticket_
-  payment`, `tx_ref` — the entire MoMo/Flutterwave money flow is a **separate,
-  `touches_money`, `zuka-security`-gated** session. If a **paid** tier is
-  selected, the primary shows the **§6.7 paid-gated disabled state** ("Paid
-  tickets open soon — free entry works now."), it does NOT attempt a purchase.
-- **The rich ticket-detail screen** (`/tickets/:ticketId` face: QR, transfer,
-  check-in state). Land on `/tickets`; the ticket render is later.
-- **Waitlist / notify** for the all-tiers sold-out posture (no backend; §6.7
-  degrades to Share).
-- **Any backend change / migration / new dependency.** Any change to
-  `claim_free_ticket`, `register_person`, or `gathering_detail`.
-- **Renaming/refactoring the organiser flow** beyond what's needed to share the
-  Person session (don't rewrite `/host`).
+**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only events — presence status transitions), ADR-016 (modular monolith), ADR-028 + Flutter engineering reference (state mgmt/RPC contract conformance), Supabase grant-trap precedent (REVOKE ... FROM PUBLIC)
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (free claim, ticket lifecycle, ZK4xx)
-· Vol 23 (DPPA consent at account creation) · ADR-028 (Flutter state/nav) ·
-ADR-021 (no blanket retry) · ADR-010 (Person, not User) · SOUL.md (3-tap sacred;
-PriceText "Free"). Design **§5D/§6/§7** are authoritative for UX.
+> Scope discipline: if you discover the task needs work you didn't expect,
+> do NOT silently expand. Finish the defined scope, and record the discovered
+> work as a candidate for a future session (it goes in the next-session prompt,
+> §6). One session, one task.
 
-> Scope discipline: if you discover work you didn't expect, do NOT silently
-> expand. Finish the defined scope and record the discovery in the carry list (§6).
+**Premise check (blocking — do this BEFORE any edit).** This task asserts a gap or
+defect ("X is missing", "Y is unregistered", "Z has no guard"). Backlog items and
+carries go **stale** — a later session may already have closed it. Before you change
+anything, **read the LIVE file(s) the task points at and confirm the gap still exists**,
+citing `file:line`. Then:
+- **Gap confirmed present** → proceed with the task as scoped.
+- **Gap already closed / premise false** → **STOP. Do NOT build, and above all do NOT
+  invert the task** — never delete or alter the thing that is correctly already there to
+  "make the diff match the prompt". Mark the session `BLOCKED` (or `DONE — no-op`) with the
+  `file:line` proving the premise is stale, and report it at the §5 gate. A stale item is a
+  normal, honest outcome — retiring it is the win, not forcing an edit.
 
-### 2a · New-architecture check (ADR-027) — expected: NONE
+> Same "evidence or it didn't happen" discipline §4a already requires of **outgoing**
+> carries (RS032-F5), applied to the **incoming** premise. Ratified 2026-07-14 after a
+> headless build on the "register the two missing vendor events" item produced a **harmful
+> registry edit — it removed vendor events instead of adding the missing ones** — because it
+> never checked the registry's actual state first; the independent review caught it as
+> CRITICAL. Verify the gap against the live tree before editing; never trust the prompt's
+> claim alone, and never invert an edit to force the diff to match the prompt.
 
-You are wiring **existing** RPCs (`claim_free_ticket`, `register_person`) through
-the **existing** repo/RPC-client/session patterns, plus one shared widget
-(AccountSheet, already designed §5D). No new subsystem, engine, or table. If the
-work tempts you toward one (a new "identity engine", a bespoke retry layer), run
-`_TEMPLATE.md` §2a and STOP.
+### 2a · Before proposing any new architecture/engine/abstraction (ADR-027)
 
-### 2b · Premise check (blocking — do BEFORE any edit)
+If this task's scope tempts you to introduce a new subsystem, "engine,"
+generic layer, or dormant-capability-adjacent table/RPC, run this checklist
+first — it replaces re-litigating the question from scratch every time:
 
-Confirm against the LIVE tree, citing `file:line`:
-- Detail's TierRows are still **display-only** and there is **no [Count me in] /
-  [Get ticket] CTA** (`lib/features/discovery/gathering_detail_screen.dart`).
-- There is still **no attendee AccountSheet / claim path** (auth only under
-  `lib/features/organiser/`).
-- `claim_free_ticket` is still `authenticated`-only and returns `(ticket_id,
-  ticket_ref)`; `register_person` still idempotent.
+```
+1. DRL/CRL floor — does manifestation_depth ≤ min(DRL_permits, CRL_earned)
+   already hold for this capability (check Appendix J)? No → stop; it is
+   dormant, not a candidate, regardless of engineering merit.
+2. Rule-of-Three + zero-cost seam — do 3 concrete real instances of the need
+   already exist in this codebase? No → reserve a zero-cost seam only (a
+   column, an enum value, a naming convention) and stop there. Yes →
+   build-eligible.
+3. Opportunity-cost — is this a better use of THIS session than the current
+   critical path? No → log it as a candidate for a future session (§6). Yes →
+   proceed, but say so explicitly in your plan.
+```
 
-If any of this is already built (a later session beat this), STOP — do not rebuild
-or invert. Mark `DONE — no-op`/`BLOCKED` with the `file:line`, report at §5.
+If step 1 or 2 stops you, and the capability's name matches an Appendix J
+entry, `touches_dormant_capability` (front-matter) must be non-`none` and
+`zuka-reality-checker` is a mandatory gate for this session.
 
 ---
 
-## 3 · PLAN GATE (mandatory — `touches_trust_or_identity: true`. Do not write code first.)
+## 3 · EXECUTION RULES (how to do the work)
 
-State your plan and **wait for my go-ahead** before code. Your plan must answer:
-
-### 3a · The identity surface — what the AccountSheet collects and how consent is honest
-- Exactly which §5D fields the sheet collects and which `register_person` **requires**
-  (do not collect more than the RPC needs — data minimisation, DPPA). State the
-  **consent** capture: DPPA consent is a **typed argument** to `register_person`
-  (not implied) — the sheet must capture an explicit, un-pre-checked consent and
-  pass it; declining must be a clean, honest dead-end (no ticket, no dark pattern).
-- Where the Person session lives after provisioning, and how a **dismiss** returns
-  to a still-armed primary (the tap is never lost, §7.1).
-- **No secret/PII mishandling:** password handling goes straight to Supabase Auth
-  (never logged, never in an event/Sentry breadcrumb); no raw PII on any wire you
-  add. Confirm nothing you add writes PII to `domain_events`.
-
-### 3b · The claim integrity posture
-- **Commit-once / no double-claim:** the armed claim must fire **exactly once** on
-  sheet success and not re-fire on a re-tap or a rebuild (the F006 commit-once
-  precedent). `claim_free_ticket` is idempotent server-side (**ZK409 / one free
-  ticket per Person per gathering**), but the client must not spam it — disable-on-
-  submit + a single in-flight guard.
-- **ZK409 is a SUCCESS-shaped state, not an error** — a returning person who
-  already claimed lands on/through to their ticket, not a red banner.
-- **No blanket retry** (ADR-021): network-ambiguous claim = honest "we're not sure
-  it went through — check your tickets" copy, human-gated, not an auto-retry
-  (a claim is not safely blind-retryable beyond the server's own idempotency).
-
-### 3c · Proof integrity (the 3-tap / 1-tap count)
-- State the **real tap count** you deliver: returning-person free claim = **1 tap**
-  (§7.1); first-time = form + 1. Measure/reason it honestly; if the AccountSheet
-  adds friction beyond the spec, say so rather than claim the number.
-- Zero-login discovery is **unregressed** — Detail still renders fully signed-out;
-  identity appears only at the primary tap. Confirm this explicitly.
+- **Research before building.** Don't invent an API surface — check Supabase
+  docs, the relevant Bible volume, or the Infrastructure Guide first. Use the
+  `zuka-researcher` agent for sourced questions.
+- **Plan before building if this task `touches_money` or
+  `touches_trust_or_identity`** (see front-matter). State the plan, the affected
+  volumes/ADRs, and DRL/CRL implications, and wait for my go-ahead before code.
+- **Honour the locked stack** (Supabase-first; no Node/MySQL/Mongo; the eight
+  scale technologies are migration-only). Any new dependency needs an ADR —
+  propose, don't add.
+- **Honour the constitutional rules:** readiness inequality, append-only events
+  (ADR-015), human-only revocation (ADR-014), forward-only migrations,
+  trust-state-never-numeric (RLS invariant), the three MVP proofs, Africa-first
+  (2GB Android / 3G / offline / SMS fallback).
+- **Small, reviewable steps.** Show your reasoning and trade-offs. Use
+  `zuka-reviewer` to audit risky changes; `zuka-designer` for any UI surface.
+- **Tree discipline (mandatory, 2026-07-10):** parallel sessions run in
+  isolated worktrees (§1a). Commits stage by **explicit path only**; before
+  every commit, `git status --short` and NAME each foreign file you are NOT
+  staging. A session that touched `main` may not end without finalizing or
+  recording an UNFINALIZED row (R016-J1).
+- **Own uncertainty.** If you're unsure or something's wrong, say so plainly.
 
 ---
 
 ## 4 · DEFINITION OF DONE (testable checklist for THIS task)
 
-- [ ] On `/g/:id`, a **free** tier can be **selected** (single-tier preselected;
-      multi-tier by tap) and the primary reads **[Count me in — Free]**.
-- [ ] Tapping it **with no session** raises the **AccountSheet**; a valid submit
-      calls `register_person` and the **claim fires on success with no re-tap**;
-      **with a session** it is a **1-tap** claim (no sheet).
-- [ ] A successful claim calls `claim_free_ticket` via a `ZukaRpcClient`-wrapped
-      repo (no raw `supabase.rpc` in UI), shows the `ticket_ref`, and **[See my
-      ticket]** routes to `/tickets`.
-- [ ] **Every documented failure renders honest §7.2b copy** — ZK429 · ZK410 ·
-      **ZK409 as a soft success** · status-not-claimable · offline/timeout (no
-      auto-retry) — each covered by a **hard-failing** test.
-- [ ] **Commit-once:** a double-tap / rebuild fires `claim_free_ticket` **exactly
-      once** — mutation-teeth test (mutate the guard → two calls turns it red).
-- [ ] **Consent is explicit & minimal:** the sheet captures an un-pre-checked DPPA
-      consent, passes it to `register_person`, and **declining blocks provisioning**
-      cleanly — test-covered.
-- [ ] **Zero-login unregressed:** Detail renders fully signed-out; a signed-out
-      run/test confirms identity only appears at the primary tap.
-- [ ] `flutter analyze` clean (no new issues) + `flutter test` green; **new tests
-      committed**, enforcing not narrating.
-- [ ] Gates ran (name each + verdict): inline verify · `zuka-designer` ·
-      `zuka-reviewer` · **`zuka-security`** (identity/auth surface) · **`zuka-legal`**
-      (DPPA consent capture).
-- [ ] `ZUKA_FLUTTER_RPC_CONTRACT.md` + `ZUKA_DESIGN_LIVING_DOC.md` updated. No
-      out-of-scope files (no paid path, no ticket-face render, no migration, no new
-      dep). No secrets/PII committed or logged.
-- [ ] Committed forward-only, explicit-path staged, clear message (no AI trailer),
-      final `main` SHA recorded at finalize.
+The task is done only when every box is genuinely checkable:
 
-### 4a · Standing DoD — the surface guards (apply the ones this task triggers)
+- [ ] `vendor_console_context` (or equivalently named) RPC exists, migrated forward-only, resolves team/tier/presence/status for the caller only, and has an explicit REVOKE-from-PUBLIC + role grant reviewed by zuka-security
+- [ ] `vendorConsoleContextProvider` calls the real RPC; the "couldn't load your vendor details" / "set up your team" branches now only show for persons genuinely without a team, not for everyone
+- [ ] "Close for today" requires an explicit confirm dialog stating the action cannot be undone; OPEN/PAUSE/SOLD_OUT remain single-tap
+- [ ] `VendorToggleKey`/`VendorToggleController` no longer silently drops an in-session status advance when the context resolver refetches; the chosen fix is stated and tested
+- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` has a vendor-console section covering loading/empty/error/success states plus the new confirm dialog, produced via a `zuka-designer` pass
+- [ ] `flutter analyze` + `flutter test` pass on the changed files; new tests cover the confirm-dialog gate and the re-key fix
+- [ ] A pgTAP (or equivalent) test proves the new RPC cannot return another vendor team's context
+- [ ] Session review (RF010) confirms N1/N2/N3 are closed, not merely restated
+- [ ] Code/docs changed are committed with a clear message (forward-only).
+- [ ] No out-of-scope files were modified.
+- [ ] No locked-stack drift introduced; no secrets committed.
+- [ ] Relevant Bible volume still accurate (or a discrepancy is logged).
 
-- [ ] **Premise verified live (§2b) — always applies** (cite `file:line`).
-- [ ] **Gates ran** — inline verify · designer · reviewer · **security** · **legal**,
-      each named with a verdict (identity work: security + legal are NOT optional).
-- [ ] **Tests enforce, not narrate** — commit-once, each error code, consent-decline,
-      zero-login all backed by hard-failing tests.
-- [ ] **Anon/auth boundary honoured** — discovery stays zero-login; the claim is
-      `authenticated`-only and the client respects that (no attempt to claim anon).
-- [ ] **No raw PII in the immutable store / logs** — password + personal fields
-      never hit `domain_events`, Sentry breadcrumbs, or any log line you add.
-- [ ] **Bounded read echoed (RS029-F3)** — if you consume any bounded read, the
-      contract knows its ceiling. **No new `SECURITY DEFINER` fn / migration** — N/A
-      by scope; confirm N/A, don't skip silently.
+### 4a · Standing DoD — the surface guards (check every line this task's domain triggers)
+
+> Synthesised from the R001–R011 review chain (lens G). These are **conditional**:
+> apply the ones the task actually touches — but if it touches one and the box is
+> unchecked, the session is **not done**. A skipped guard here is exactly the class
+> of gap those reviews kept finding.
+
+- [ ] **Premise verified live (§2 premise check) — always applies.** The gap/defect this
+      task asserts was confirmed to still exist in the LIVE code/docs (cite `file:line`)
+      **before** any edit — or, if it proved stale, the session stopped and recorded that
+      with evidence instead of forcing/inverting an edit (the S034 lesson: a headless build
+      produced a harmful registry edit because it never verified the live state first).
+- [ ] **Gates ran.** The `CLAUDE.md` routing-table gates for this task's domain
+      actually ran — **name each agent + its verdict** — or I explicitly waived each
+      by name. (No silent skip: an unreviewed money/trust session is the R009 failure.)
+- [ ] **Tests enforce, not narrate.** Every verification claim is backed by a
+      **committed, re-runnable test that hard-fails (`RAISE EXCEPTION`)** on a
+      regression — never a one-time manual pass, never `RAISE NOTICE`. If I fixed a
+      systemic test weakness, I **back-ported it** to the existing foundational tests
+      or logged the back-port as explicit debt (don't leave the oldest tests behind).
+      > Chain-sweep note (R017-F1): the committed suite **files** are `s004`–`s0NN`,
+      > **one per feature session, not per S-number** — repair/hardening sessions
+      > (e.g. S015–S017) modify existing suites and add **no new file**. So a
+      > "full S004–S0NN non-regression sweep" means running those N suite files, not
+      > hunting for one file per session id; state the file count, not the S-range.
+- [ ] **Privileged functions are locked.** Every **new `SECURITY DEFINER` function
+      `REVOKE EXECUTE … FROM PUBLIC`** (Postgres grants EXECUTE to PUBLIC by default),
+      names `PUBLIC` in the REVOKE, binds identity to `auth.uid()` (not `current_user`),
+      and ships a test proving `anon`/unauthorised callers are **denied**.
+- [ ] **Anon surface is bounded & defended.** Any function or read reachable by `anon`
+      states its threat model and ships an **abuse control** (rate-limit / lockout) or
+      an explicit justified deferral **with a test exercising the abuse case**; every
+      anon-reachable read **caps its result set** (row cap + section caps) — cap stated.
+- [ ] **Bounded read → cap echoed to the client contract (RS029-F3).** If this session
+      ships or changes a **read RPC the Flutter build consumes** and that read is bounded
+      (a `LIMIT`, a top-N slice, a clamped/omitted field), **echo the ceiling into
+      `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`** so the UI designs around it. A cap the
+      backend knows but the client doesn't is a silent "why is my 9th tier missing" bug.
+- [ ] **Shared-table read-surface sweep (PRE-build, if you add or gate a row class on a
+      shared table).** BEFORE writing the migration, enumerate **every** reader of the
+      table — RPCs, views, AND the table's own SELECT-RLS policies + direct client grants
+      — and classify each **attendee / organiser / back-office**; state which need the new
+      predicate and record the inventory in the archive. A leak on a surface you never
+      inventoried is the failure mode: a new row class (e.g. a vendor tier) that a WHERE
+      clause adds but no reader excludes silently surfaces on attendee paths
+      (RS024-F1 / RS026-F4). The direct-table RLS read and pg_graphql are readers too —
+      don't stop at the RPCs.
+- [ ] **Money settles cleanly (if `touches_money`).** State **where the funds settle**
+      and confirm it keeps ZUKA **out of NPS-Act aggregator status** (vendor money
+      vendor-direct). For any **TTL/timeout on a payment**, state the TTL and justify it
+      against the provider's real confirmation+retry window (MoMo is not instant).
+- [ ] **Scheduled command actually resolves (if you add/rewrite a `cron.job`).**
+      `cron.schedule` stores its command as an **unvalidated string** — a bad command
+      schedules silently and fails every tick in production, invisibly. The suite must
+      not only assert the command *string* (`SELECT … FROM cron.job`) but also **execute
+      that exact command once (rolled back)** to prove it resolves to a callable target
+      (RS029: `expire_pending_tickets(90)` was smoke-tested this way).
+- [ ] **No raw PII in the immutable store.** No raw personal data written to
+      `domain_events.payload/metadata` — the event store is append-only and cannot
+      honour DPPA erasure by deletion; carry PII **by reference** (see
+      `docs/concepts/CONCEPT_EventStore_PII_Erasure.md`).
+- [ ] **Byte-preservation proves against the LIVE function (trap-9 corollary).**
+      Any migration that replaces a function body must prove byte-preservation
+      against **`pg_get_functiondef()` / `prosrc` of the LIVE function** at build
+      time — **never** against a historical migration file, *including the one this
+      session's spec cites as "the parent."* Derive the new body **from** the live
+      body (edit it), don't retype it; then diff live-before vs live-after and show
+      that the only hunks are the intended ones.
+      > Ratified 2026-07-13 (RS030 lens G → S031 ruling ④). **S030 paid to learn
+      > it:** its first cut rebuilt `confirm_ticket_payment` from the S007 file its
+      > spec cited and silently dropped the S012 qr rotation — caught only by luck
+      > (`s012[1]` in the sweep). **The rule applies to TEST HARNESSES too, not just
+      > migrations:** S031 found `s018_12` restoring a stripped function from a
+      > hard-coded S030 migration file, which silently **reverted the very migration
+      > under test** from the live DB on every run — a green suite that destroyed
+      > what it was proving. Snapshot the LIVE body, restore from the snapshot,
+      > verify by **md5 equality** (a substring probe cannot see a reverted
+      > migration).
+- [ ] **Carries that name an unbuilt gap cite evidence (RS032-F5).** Any carry,
+      `[NEXT candidate]`, or "next build" note that asserts a specific gap in the
+      code — "`X` has no `Y` gate", "the `Z` side is unguarded" — **cites the
+      `file:line` it inspected** to confirm the gap is real, or is tagged
+      **`UNVERIFIED`**. A carry is a claim about the code like any other; "evidence
+      or it didn't happen" applies to the ledger, not just the diff. A named-but-
+      unverified gap directs the *next* session, so a false one costs a whole build.
+      (RS032-F5: S032 carried "`initiate_ticket_purchase` has no `gathering.status`
+      gate" — the live fn already gated at `20260709120000…:144-146`; the false carry
+      would have mis-scoped S033 and slipped both diff gates, which review only
+      *shipped code*, never the carry claims.)
 
 Present this checklist filled in. **Do not claim done with unchecked boxes.**
+If something is blocked, mark the session `BLOCKED` and explain precisely what's
+needed — a blocked hand-off is honest and useful; a fake completion is not.
 
 ---
 
 ## 5 · CONCLUSION GATE (the chain cannot advance without this)
 
-Run `_TEMPLATE.md` §5 in full: **(0) finalize-or-it-didn't-happen** — `DONE`
-requires committed (final `main` SHA recorded + ancestor-verified), front-matter
-`DONE` + filled §4/§4a + §7 appended into this file, an `_INDEX` build row, all
-for THIS session (founder-directed self-finalize clause applies). **(1)** show the
-filled DoD. **(2)** 4–6 line summary incl. the honest tap count and any claim-path
-caveat. **(3) Ask me to confirm conclusion explicitly** — wait for "confirmed" /
-"blocked" / "more work" before writing the next prompt.
+After you believe the task is done:
+
+0. **Finalize-or-it-didn't-happen (blocking — a session is not `DONE` until this is true).**
+   "Work exists in the working tree" is **IN_PROGRESS**, never `DONE`. Before you may
+   claim `DONE`, all three must hold, and you state the **commit sha** in the §7 hand-off:
+   - **(a) committed** — the code/records are committed forward-only with a clear
+     message (no AI trailer); the work is not left as uncommitted working-tree edits
+     that a `git checkout`/`stash`/fresh-clone would silently destroy. **Record the
+     FINAL `main` commit SHAs** in the archive body and the §7 hand-off — never the
+     pre-merge worktree SHAs. A worktree rebased before its ff-merge (common when
+     `main` advanced) gets **new** SHAs; the mid-flight ones die on the rebase.
+     Verify every SHA you cite is reachable from main —
+     `git merge-base --is-ancestor <sha> main` — before claiming `DONE`, and check
+     the archive's prose describes what those SHAs actually shipped. (RS032-F1: S032's
+     archive §3 cited dead pre-rebase SHAs *and* described the superseded body-only
+     drift guard, pointing a future reader at work that never reached main.)
+   - **(b) recorded** — this file's front-matter is `status: DONE` **and** the filled
+     §4/§4a checklist + §7 hand-off are appended into it (an empty-checklist archive is
+     un-auditable — R001-F2).
+   - **(c) indexed** — a build-session row exists in `docs/sessions/_INDEX.md`.
+   - **(d) (a)–(c) apply to THIS session, not only its target.** A followup/"B"
+     session (F003B/F004B class) that finalizes ANOTHER session must also archive
+     its **own** prompt (a prompt living in `NEXT.md`/`FLUTTER_NEXT.md` moves to
+     `archive/<ID>-<date>-<slug>.md`, frontmatter `DONE`) and add its **own**
+     `_INDEX` build row. The review-debt gate greps `_INDEX` for DONE rows — an
+     unfinalized B-session is invisible to it, so its owed review silently drops
+     out of the queue (RF004B-F1: "RF004B owed" survived only as prose).
+   > This gate exists because **S013 and S016 both stalled at `PLANNED`/uncommitted
+   > with the work done** (R013-F, R016-F1) — a real loss window and an inconsistent
+   > audit chain. Do not repeat it. A `DONE` frontmatter with no commit and no `_INDEX`
+   > row is a lie the next review will catch.
+
+1. Show the completed Definition-of-Done checklist.
+2. Give a 4–6 line summary: what changed, where, and any caveat.
+3. **Ask me to confirm conclusion explicitly.** Wait for my "confirmed" (or
+   "blocked" / "more work"). Do **not** write the next-session prompt until I
+   confirm. This gate is what keeps the self-replicating chain disciplined.
 
 ---
 
 ## 6 · WRITE THE NEXT SESSION PROMPT (only after I confirm)
 
-Follow `_TEMPLATE.md` §6: finalise + archive THIS file to
-`docs/sessions/archive/F008-2026-07-16-free-ticket-claim-lazy-account.md`
-(front-matter `DONE`, filled §4/§4a + §7), add the `_INDEX` row. **Founder-directed
-track** — do NOT auto-chain. Refresh `FLUTTER_NEXT.md` to the directed-wait schema
-and **carry the list forward**, top candidate now:
+Once I confirm conclusion, do all of the following:
 
-- **The PAID path (proof #3 completed)** — `initiate_ticket_purchase` →
-  Flutterwave hosted checkout → `confirm_ticket_payment` (§7). **`touches_money`,
-  `zuka-security`-gated**, reuses F008's AccountSheet. The heavy money session.
-- **The rich ticket-detail face** (`/tickets/:ticketId`: QR, transfer, check-in).
-- Then the F007 carries (F-1 allowlist, F-2/F-3), create-form description (needs a
-  backend `Sxxx`), poster (Storage), and the older F-track debts.
+1. **Finalise this session's record.** Update this file's front-matter
+   `status:` to `DONE` (or `BLOCKED`), **append the filled-in §4 Definition-of-Done
+   checklist (including §4a) and the §7 hand-off block into this file**, and
+   move/save it to:
+   ```
+   docs/sessions/archive/F010-2026-07-16-vendor-console-context-resolver-rf009-carries.md
+   ```
+   The **archive file** — not this chat — is the durable record a future review
+   reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
-Commit forward-only (clear message, no AI trailer, explicit path).
+2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
+   ```
+   | F010 | 2026-07-16 | vendor-console-context-resolver-rf009-carries | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   ```
+
+3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
+   filling it for the NEXT task. Choose the next task from: (a) discovered work
+   from this session, (b) the obvious next dependency, or (c) ask me which
+   priority if it's genuinely ambiguous. Set:
+   - `session_id` = this id + 1 (zero-padded)
+   - `parent_session` = this session's id
+   - `date` = today
+   - a tight, single-task scope with explicit OUT-of-scope and a testable
+     Definition of Done
+   Save it as:
+   ```
+   docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md
+   ```
+
+4. **Refresh the pointer** so tomorrow you open one file:
+   ```bash
+   cp docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md docs/sessions/NEXT.md
+   ```
+
+5. **Commit** the session records and next prompt (forward-only, clear message).
 
 ---
 
 ## 7 · HAND-OFF SUMMARY (last thing you print)
 
+End the session with:
 ```
-SESSION F008 — <status>
+SESSION F010 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
-Next:       founder-directed — open FLUTTER_NEXT.md (top candidate: the PAID path, proof #3 complete)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF008
-Watch-outs: <honest tap count; ZK409 handled as soft-success; consent-decline dead-end;
-            AccountSheet is the SHARED account moment the paid path will reuse; paid path deferred>
+Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
+            (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF010
+            (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
+Watch-outs: <anything the next session must know>
 ```
 
 Then stop. Do not begin the next task in this session.

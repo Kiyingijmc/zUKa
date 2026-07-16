@@ -1,11 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S044"
+session_id:    "S047"
 date:          "2026-07-16"
-slug:          "shared-tier-is-open-predicate-extract"
+slug:          "s-f-pointer-left-stale-after"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "schema_change"
+task_domain:   "infra"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
@@ -19,7 +19,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S044 · 2026-07-16 · "shared-tier-is-open-predicate-extract"
+### Session S047 · 2026-07-16 · "s-f-pointer-left-stale-after"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -75,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S044 -b session/S044
-  cd .claude/worktrees/S044
+  git worktree add .claude/worktrees/S047 -b session/S047
+  cd .claude/worktrees/S047
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -171,25 +171,24 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Extract shared `_tier_is_open()` predicate for vendor-tier availability (RS037-A1)
+**Task title:** Generalize `_reset_directed_pointer` so S/F track finalize also resets NEXT.md/FLUTTER_NEXT.md (not just NDS)
 
-**Why it matters / what it unblocks:** `_issue_pending_ticket` (supabase/migrations/20260711110003_zk410_soldout_code.sql) and `list_open_vendor_tiers` (supabase/migrations/20260715140000_fn_list_open_vendor_tiers_price_gt_zero.sql) each hand-encode the same "is this tier open" logic — `is_active`, capacity slack (`capacity IS NULL OR tickets_sold < capacity`), and gathering status `IN ('PUBLISHED','ACTIVE','LIVE')` — as separately-typed literals. A future edit to any one of these three conditions in only one function silently desyncs discovery from what the purchase engine will actually accept, reopening the exact "listed but rejects at registration" class of bug S040 just fixed for price.
+**Why it matters / what it unblocks:** Headless Phase-2 finalize leaves the S/F pointer holding the just-finished DONE session's filled prompt (the orchestrator's `_orchestrator_preamble` forbids the build job from doing §6's pointer refresh, and `_finalize()` only resets NDS) — confirmed live 2026-07-16 (S045 finalize left NEXT.md stale; S044 needed a hand-restored pointer), and `zuka run <track>` then silently re-targets the finished session, burning a build on its premise-check no-op.
 
 **Exact scope (what "doing this task" means):**
-- New forward-only migration adding `public._tier_is_open(p_is_active BOOLEAN, p_capacity INT, p_tickets_sold INT, p_gathering_status TEXT) RETURNS BOOLEAN` (STABLE, no table access, no auth/DEFINER needed — pure predicate over its args), implemented via the exact same sub-expressions currently inlined in both call sites: `p_is_active AND (p_capacity IS NULL OR p_tickets_sold < p_capacity) AND p_gathering_status IN ('PUBLISHED','ACTIVE','LIVE')`.
-- `REVOKE EXECUTE … FROM PUBLIC` + explicit `GRANT` to `authenticated` (repo convention — every new function gets an explicit ACL statement, not the Postgres default).
-- `CREATE OR REPLACE public.list_open_vendor_tiers(p_gathering_id UUID)`: replace its three inline predicate lines (`is_active = true`, capacity-slack, `g.status IN (...)`) with one call `public._tier_is_open(gt.is_active, gt.capacity, gt.tickets_sold, g.status)`. `gt.price_ugx > 0` stays as its own separate line (out of scope — see below). No other line changes (byte-preservation discipline per the S040 migration's own header).
-- `CREATE OR REPLACE public._issue_pending_ticket(...)`: rewrite the tier-active check and the capacity/sold-out check so their boolean tests are sourced from the same expressions `_tier_is_open` uses (e.g. by decomposing `_tier_is_open` into the shared sub-expressions and having the engine test the equivalent sub-condition, or by calling `_tier_is_open` and then re-deriving which specific sub-condition failed only for message purposes). The gathering-status check (currently before the tier row lock) and the tier-active/capacity checks (currently after the lock, each with distinct `RAISE EXCEPTION`) must keep their existing ERRCODEs and messages (`check_violation` for inactive tier, `check_violation` for bad gathering status, `ZK410` for sold-out) byte-identical — only the *source* of each boolean test changes, not the control flow, lock order, or exception text.
-- New pgTAP test file (e.g. `supabase/tests/s044_tier_is_open_predicate.sql`) exercising `_tier_is_open` directly across each boundary: inactive tier, tier at capacity, tier with NULL (unlimited) capacity, gathering in a non-ticketable status, and the all-conditions-true case.
-- Re-run the existing regression set unmodified: `s018` concurrency harness (engine capacity race), `s029`/`s032` (`list_open_vendor_tiers`), and the ZK410 sold-out test — all must still pass with identical outcomes.
+- In `scripts/zuka/zuka`, broaden `_reset_directed_pointer()` (currently `[ "$track" = NDS ] || return 0` at line 1099) to also run for `S` and `F` tracks, resetting `NEXT.md`/`FLUTTER_NEXT.md` to a no-`session_id` placeholder schema the same way it resets `NEXT_DIRECTED.md` today (lines 1097–1122): wipe the filled-prompt frontmatter, keep `last_session`/`last_status`/`date`/`review_owed`, leave the founder-maintained prose body below the second `---` fence untouched.
+- Make the `pointer_for:` / `next_mode:` frontmatter values track-appropriate (e.g. NDS keeps `"founder-directed"`; S/F get a distinct value such as `"awaiting-promote"`) so `zuka status`/`zuka digest` output stays accurate for each track — reuse the existing `_fm`/display code at lines ~1316–1321, no changes needed there beyond verifying it degrades gracefully on the new S/F placeholder (it already prints `–` when `session_id` is empty).
+- Update the stale rationale comment at lines 1089–1096 ("the auto-chained S/F pointers ... are refreshed by the session itself (§6), never by the orchestrator") to describe the new behavior and why the old assumption broke under headless Phase-2 runs.
+- Update `scripts/zuka/test/t_90_founder_pointer.sh` block 2 (lines 41–52, currently asserting NEXT.md is left untouched after an S-track finalize) to assert the new reset behavior instead — mirror block 1's assertions (frontmatter reset, `session_id:` absent, `zuka run S` then refuses with "no session_id", pointer landed inside the finalize commit). Fix the file's header comment (lines 1–5) to match.
+- Confirm (via the existing `zk run <track>` guard at `cmd_run`, line ~901: `[ -n "$id" ] || die "pointer ... has no session_id"`) that a reset S/F pointer is refused cleanly rather than silently re-run — this guard already exists for NDS; no new guard code needed, only verify it fires for S/F too.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The `price_ugx > 0` predicate — stays a separate, tier-type-specific line in both `list_open_vendor_tiers` and the engine (S040 already scoped it deliberately out of the "open" concept).
-- `claim_free_ticket` (free-ticket engine) — not named in the backlog item; its capacity/status checks are a separate concern and untouched here.
-- Any client-side (Flutter/RPC contract) changes — this is a server-side predicate refactor with no wire-shape or error-code change.
-- Any RLS policy changes — `_tier_is_open` touches no table directly.
+- Any auto-chaining / auto-promoting of the next backlog item into the freshly-reset pointer (i.e. don't build a "orchestrator picks and drafts the next session automatically" feature) — the reset should leave the track in an explicit awaiting-`zuka go`/`zuka backlog promote` state, not silently queue new work.
+- Changes to `cmd_run`'s guard logic, `zuka status`/`zuka digest` rendering, or the spec-gate (`zuka spec`/`zuka approve`) flow beyond what's needed to keep them correct against the new S/F placeholder schema.
+- Repairing/re-pointing the two currently-stale live files (`docs/sessions/NEXT.md`, `docs/sessions/FLUTTER_NEXT.md`) as tracked in git status — that's this session's own housekeeping at commit time, not a design deliverable.
+- NDS-track behavior changes (its reset schema/messages stay as-is).
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ch2/Ch11 (tiers, price); parents 20260709120000, 20260711110003, 20260715110000, 20260715140000; RS037-A1
+**Relevant Bible volume(s) / ADRs:** ADR-031 (session orchestrator) amendment — tooling only, no ZukaBibleV4 volume implicated.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -271,12 +270,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `_tier_is_open()` exists as a single migrated SQL function, `REVOKE … FROM PUBLIC` + explicit `GRANT` present.
-- [ ] `list_open_vendor_tiers` calls `_tier_is_open()` in place of its three inline predicate lines; `price_ugx > 0` line untouched.
-- [ ] `_issue_pending_ticket`'s gathering-status, tier-active, and capacity/sold-out checks source their boolean tests from the same shared logic as `_tier_is_open`, with ERRCODEs/messages (`check_violation` ×2, `ZK410`) byte-identical to the current migration.
-- [ ] New pgTAP test proves `_tier_is_open()` correct on: inactive tier, at-capacity tier, NULL-capacity tier, non-ticketable gathering status, and the fully-open case.
-- [ ] `s018` concurrency harness, `s029`, `s032`, and the ZK410 sold-out test all pass unchanged (`supabase db reset` clean-apply, not just local drift-prone DB).
-- [ ] Migration is forward-only (`CREATE OR REPLACE`, no destructive drop of the prior function signatures).
+- [ ] `_reset_directed_pointer()` runs for `S`/`F`/`NDS` and resets the corresponding pointer's frontmatter to a no-`session_id` placeholder on `_finalize()`, verified via `zuka test` (`scripts/zuka/test/run.sh`).
+- [ ] `t_90_founder_pointer.sh` block 2 rewritten to assert an S-track finalize DOES reset `NEXT.md` (frontmatter reset, `session_id:` absent, subsequent `zuka run S` refuses with "no session_id", reset landed inside the finalize commit) — full test suite green.
+- [ ] The stale rationale comment above `_reset_directed_pointer()` (lines 1089–1096) rewritten to reflect the new S/F behavior.
+- [ ] `zuka status`/`zuka digest` manually exercised against a reset S or F pointer and confirmed to render the awaiting-promote state sanely (no crash, no phantom "next" row for the finished id).
+- [ ] Full `scripts/zuka/test/run.sh` suite passes.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -429,14 +427,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S044-2026-07-16-shared-tier-is-open-predicate-extract.md
+   docs/sessions/archive/S047-2026-07-16-s-f-pointer-left-stale-after.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S044 | 2026-07-16 | shared-tier-is-open-predicate-extract | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S047 | 2026-07-16 | s-f-pointer-left-stale-after | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -466,12 +464,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S044 — {{status}}
+SESSION S047 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS044
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS047
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
