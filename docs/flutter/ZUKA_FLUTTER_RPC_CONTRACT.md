@@ -147,3 +147,47 @@ EXECUTE = t, `anon` = f.
 Consistency note: `gathering_detail` returns only the **8 cheapest** attendee
 tiers (§5) and the cap here is **8**, so nothing an organiser creates through
 `create_tier` can be silently invisible on the attendee Detail screen.
+
+## 7. Write RPCs the attendee free-claim flow calls (F008)
+
+The free-claim flow (Detail tier-select → `[Count me in — Free]` → lazy
+AccountSheet → claim) writes through these two **existing, unmodified** RPCs. Both
+go through `ZukaRpcClient` (except the auth legs, which are Supabase-Auth calls, not
+`rpc()` — see `AuthRepository`). The **paid** path
+(`initiate_ticket_purchase` → Flutterwave → `confirm_ticket_payment`) is a
+separate, money-gated session and is NOT part of F008.
+
+### `claim_free_ticket(p_gathering_id uuid, p_tier_id uuid) → TABLE(ticket_id uuid, ticket_ref text)` — S028
+
+Issues ONE born-**ISSUED** free ticket for a **FREE** (`price_ugx = 0`) attendee
+tier and returns its `(ticket_id, ticket_ref)` as a **single-row table** (decode
+`rows.first`; an empty result is a contract violation → generic error, never a
+blank-ref "success"). SECURITY DEFINER, **`authenticated`-only** (grant verified
+live in s025: `anon`=f / `authenticated`=t), binds the Person via `auth.uid()`
+itself — the client passes only the two ids, never a person id. A free ticket has
+**no payment step**: `qr_token` is set at issue, there is no PENDING/confirm
+round-trip, no `tx_ref`. Money posture: no funds move (Vol 14; NPS Act 2020).
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Idempotent per (Person, Gathering)** | One LIVE free ticket per `(original_purchaser_id, gathering)` — a repeat claim raises **`ZK409`**. **`ZK409` is a SUCCESS-shaped state, not an error**: the client lands the person on/through to their ticket ("You already have a free ticket for this gathering." + a path to Tickets), never a red banner. |
+| **Commit-once (client-side, belt-and-braces)** | `claim_free_ticket` is idempotent server-side, but the client STILL fires it **exactly once**: disable-on-submit + a single in-flight guard (`ClaimPhase.claiming`/`claimed` blocks re-entry — `TicketClaimController.claim`). A double-tap / rebuild never spawns a second call. Mutation-teeth pinned (`ticket_claim_test.dart`, `free_claim_flow_test.dart`). |
+| **No blanket retry** (ADR-021) | A claim is not safely blind-retryable beyond the server's own idempotency. On a **network-ambiguous** failure the client shows honest copy (*"We couldn't confirm your ticket went through — check Tickets, or try again."*) and a path to Tickets — the person re-taps by hand (safe: a landed claim returns `ZK409` → soft success). The wrapper never auto-retries. |
+| **Error codes → copy (§7.2b)** | `ZK429` velocity (checked FIRST, server-side) → *"You're going a bit fast — try again in a moment."* · `ZK410` sold out → *"That ticket type just sold out."* · `ZK409` already-claimed → **soft success** (above) · `23514` `check_violation` (gathering not PUBLISHED/ACTIVE/LIVE · a **paid** tier sent to the free path · a **vendor** tier · capacity full) → *"That's not something you can do right now."* · `no_data_found` (unknown gathering/tier) · `insufficient_privilege` (no session / no Person — should not happen post-AccountSheet; log to Sentry, generic copy) · offline/timeout → the network-ambiguous posture above. |
+| **The client never sends a paid/vendor tier** | The primary button arms by tier price (`price_ugx == 0` → `[Count me in — Free]`; `> 0` → the §6.7 paid-gated disabled state, never a claim). The paid-tier / vendor-tier `23514`s exist because the **server** is the authority, not because the client should reach them. Vendor tiers never even appear on Detail (S026 read isolation). |
+
+### `register_person(p_display_name text, p_consent_data_processing boolean, p_consent_marketing boolean) → uuid` — F003
+
+Self-provisions the caller's own `person.id` (idempotent via
+`ON CONFLICT (auth_user_id)` — a repeat returns the existing id, never a second
+Person), called right after Supabase-Auth sign-up once a session exists. This is
+the **shared** provisioning chain the organiser §5D Sign-up AND the attendee
+AccountSheet (§7.1) both call — one identity surface, two skins; the F008
+AccountSheet reuses it unchanged (never a parallel auth path), and the future
+paid path will reuse the same AccountSheet.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **DPPA consent is a TYPED argument, never implied** | `p_consent_data_processing` is captured as an **explicit, un-pre-checked** opt-in in the sheet and passed as a boolean; a refused consent (or blank name) raises `23514` → mapped copy. The client validates consent BEFORE the call (a refused consent is a clean dead-end: no account, no ticket, no dark pattern) — the `23514` is a backstop. **Never fabricate consent** (DPPA §12): the confirm-then-provision path only provisions when consent was explicitly stashed `true`. |
+| **`40001` retry-once — the ONLY safe retry** | The extreme-race branch marks `40001` retriable; because `register_person` is idempotent, `OrganiserRepository.registerPerson` retries it **once**. This does NOT generalise (ADR-021) — `claim_free_ticket`/`create_tier` get no such retry. |
+| **No PII on any wire the client adds** | Password goes straight to Supabase Auth (never logged, never a Sentry breadcrumb, never in a `domain_events` payload). `register_person` writes no raw PII to the append-only store. |

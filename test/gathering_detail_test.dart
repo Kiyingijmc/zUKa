@@ -161,7 +161,9 @@ void main() {
           DetailTier(id: 's', name: 'Gone', priceUgx: 30000, isSoldOut: true, remaining: 2),
         ]),
       );
-      expect(find.text('Sold out'), findsOneWidget);
+      // F008: the sole tier is sold out, so BOTH the tier row and the sticky
+      // claim footer's disabled primary read "Sold out" — two, not one.
+      expect(find.text('Sold out'), findsNWidgets(2));
       expect(find.textContaining('UGX 30,000'), findsNothing);
       expect(find.textContaining('left'), findsNothing); // sold out suppresses it
     });

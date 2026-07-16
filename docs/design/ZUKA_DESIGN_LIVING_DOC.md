@@ -20,7 +20,7 @@ The Status Index below shows what's designed and what's pending.
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
 | Ticket Tiers — Organiser editor (Tickets step) | BUILT (F006) | 2026-07-13 | §5E |
-| Gathering Detail (the 3-tap launchpad) | BUILT (F007) — reader only; Buy/claim CTA + tier-select deferred | 2026-07-16 | §6 |
+| Gathering Detail (the 3-tap launchpad) | BUILT (F008) — reader + FREE claim & tier-select live; PAID path deferred | 2026-07-16 | §6 |
 | Purchase & Pay (MoMo via hosted checkout) | REVIEWED (RFDES01/02) | 2026-07-11 (F1 amendment + §7.2b free claim) | §7 |
 | My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
 | App Shell & Navigation ("Two Doors") | BUILT (F005) | 2026-07-13 (shell; §4/§6/§7/§8/§10 unchanged) | §9 |
@@ -1051,6 +1051,61 @@ inline **tier SELECTION** from §6.3 are NOT built. No **[Get ticket]** /
 selection). F007 is the reader; the 3-tap claim/buy (proof #3) is next. Until
 then Detail answers *"do I go?"* but does not yet carry the *"go"*.
 
+**BUILT (F008) — the write half (FREE).** F008 gives Detail the *"go"*: inline
+tier **selection** + the **FREE claim** end-to-end. The §6 vision above stands
+unchanged; this records what is now live. All client-only, zero SQL — it wires
+the existing unmodified `claim_free_ticket` (S028) + `register_person` (F003)
+RPCs.
+
+*Live now:*
+- **Tier selection (§6.3):** single-tier **preselects** (the primary IS the
+  tier — no needless tap). Multi-tier selects by tapping a **TierRow** (1 tap),
+  trailing **gold radio** marking the choice. Selection **locks** once a claim
+  is in flight/issued. **Sold-out tiers are not selectable** (§6 rule holds).
+- **Primary CTA reflects the selected tier** (sticky footer, §6.6):
+  a FREE (`price_ugx==0`) tier arms **[Count me in — Free]** (PriceText law —
+  never "UGX 0"); a PAID tier shows the §6.7/§7.6 paid-gated **DISABLED**
+  **[Get ticket — UGX N]** + the honest line *"Paid tickets open soon — free
+  entry works now."* (price shown, never hidden); multi-tier with nothing
+  chosen → disabled **[Select a ticket]**; ended/cancelled → **no CTA** (the
+  banner already tells the truth).
+- **The auth moment (§7.1):** tapping the free CTA with **no Person session**
+  raises the lazy **AccountSheet** — a modal bottom sheet **over** Detail (the
+  gathering never leaves the background). Attendee skin: header *"One quick
+  account."*, sub *"We'll hold your ticket against it."*, consent line
+  *"…to hold my ticket."*, create + **"Have an account? Sign in"** swap. On
+  success `register_person` provisions the Person and the **armed claim fires
+  on sheet success with NO re-tap**; a dismiss leaves the primary **still
+  armed** (the tap is never lost). A returning person skips the sheet →
+  **1-tap claim**.
+- **Claim → confirmation moment:** `claim_free_ticket` → success shown in
+  **green** (never coral — a ticket is not a live state), *"You're going."* +
+  the `ticket_ref` in **SpaceMono** + **[See my ticket]** → `/tickets`. (The
+  rich `/tickets/:id` face is a later session; F008 proves the ticket exists
+  and is reachable.)
+- **Failure set (each test-backed, §7.2b):** *ZK429* velocity · *ZK410* sold
+  out · **ZK409 = a SOFT SUCCESS** (*"You already have a free ticket for this
+  gathering."* + [See my ticket] — **never a red error**) · status-not-
+  claimable / paid-tier-to-claim / vendor (`23514` → *"That's not something you
+  can do right now."*) · offline/timeout (calm, **no auto-retry** — *"We
+  couldn't confirm your ticket went through — check Tickets, or try again."* +
+  a path to Tickets).
+
+*Honest tap counts:* returning-person free claim = **1 tap**; first-time = the
+AccountSheet form + **[Create account]**, then the claim **auto-fires** (no
+re-tap). **Zero-login discovery is UNREGRESSED** — Detail still renders fully
+signed-out; identity enters only at the primary tap.
+
+*One shared surface, two skins:* the AccountSheet is the account moment the
+future **PAID** path will reuse **unchanged**; the **ConsentCheckbox** was
+extracted to `lib/core/widgets/` and is now shared by organiser §5D Sign-up and
+the attendee sheet — one identity surface, two skins.
+
+*Explicitly NOT built (deferred):* the **PAID path**
+(`initiate_ticket_purchase`/Flutterwave), the **rich ticket-detail face**, and
+**all-tiers-sold-out waitlist/notify** (degrades to a disabled state — no
+backend).
+
 **12. CHANGELOG** *2026-07-10 (FDES-01):* created. *2026-07-10 (FDES-02):*
 free-tier arming made explicit — Free pill TierRow, [Count me in — Free]
 primary, §7.2b free-claim branch, same lazy AccountSheet auth moment.
@@ -1061,6 +1116,15 @@ offline states shipped with owned copy (above); "N left" reconciled to the
 per-TierRow compact form; empty-tiers line *"Tickets aren't listed yet."*
 added; Buy/claim CTA + tier-selection deferred to the write session. Status →
 BUILT (F007), read-only.
+*2026-07-16 (F008):* the write half (FREE) BUILT — inline tier selection
+(single preselects, multi taps a TierRow + gold radio, locks on claim, sold-out
+unselectable), tier-aware primary CTA (free arms [Count me in — Free]; paid
+disabled + honest line; nothing-chosen → [Select a ticket]; ended/cancelled →
+no CTA), lazy AccountSheet auth moment (armed claim auto-fires on sheet success,
+no re-tap; dismiss keeps the tap), `claim_free_ticket` → green "You're going." +
+ticket_ref + [See my ticket] → /tickets, full §7.2b failure set incl. ZK409 as
+a soft success; ConsentCheckbox extracted to shared. Zero-login unregressed.
+PAID path, rich ticket face, all-sold waitlist deferred. Status → BUILT (F008).
 
 ---
 
@@ -1243,6 +1307,16 @@ arithmetically true; tap counts restated with every in-app button enumerated.
 *2026-07-10 (FDES-02):* §7.2b free-claim branch added against the S028
 contract (born-ISSUED, no payment moment; full failure set incl. the
 contingent dedupe copy; Going ≠ ticket severance stated).
+*2026-07-16 (F008):* §7.1 auth moment + §7.2b free-claim flow + §7.6 paid-
+gating REALISED on Detail (the build record lives in §6's "BUILT (F008)"
+block). Live: lazy AccountSheet (shared, attendee skin; armed claim auto-fires
+on sheet success, dismiss keeps the tap), `claim_free_ticket` → green "You're
+going." + ticket_ref + [See my ticket], the full failure set with **ZK409
+resolved to a soft success** ("You already have a free ticket…" + [See my
+ticket], never red), paid tiers render true price with a disabled CTA + the
+honest line. STILL DEFERRED: the whole PAID rail (§7.2 — `initiate_ticket_
+purchase`, CheckoutHandoff, PendingMeter, url_launcher/ADR, redirect deep link)
+and all-tiers-sold waitlist. Free path fully live end-to-end.
 
 ---
 

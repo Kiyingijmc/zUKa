@@ -5,6 +5,7 @@ import '../../core/rpc/zuka_rpc_exception.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
+import '../../core/widgets/consent_checkbox.dart';
 import 'auth_repository.dart';
 import 'organiser_providers.dart';
 import 'widgets/form_banner.dart';
@@ -169,7 +170,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 ),
               ),
               const SizedBox(height: ZukaSpacing.lg),
-              _ConsentCheckbox(
+              ConsentCheckbox(
                 value: _consentData,
                 enabled: !_submitting,
                 label:
@@ -181,7 +182,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 }),
               ),
               const SizedBox(height: ZukaSpacing.sm),
-              _ConsentCheckbox(
+              ConsentCheckbox(
                 value: _consentMarketing,
                 enabled: !_submitting,
                 label: 'Send me occasional ZUKA updates. (optional)',
@@ -206,70 +207,6 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// A DPPA-consent checkbox row (§5D). Screen-local — the tick uses `emberGold`,
-/// never coral; the optional/required distinction is carried by copy + the
-/// [error] slot (shown only for the required data-processing consent).
-class _ConsentCheckbox extends StatelessWidget {
-  const _ConsentCheckbox({
-    required this.value,
-    required this.label,
-    required this.onChanged,
-    this.enabled = true,
-    this.error,
-  });
-
-  final bool value;
-  final String label;
-  final ValueChanged<bool> onChanged;
-  final bool enabled;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        InkWell(
-          onTap: enabled ? () => onChanged(!value) : null,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Checkbox(
-                  value: value,
-                  onChanged:
-                      enabled ? (v) => onChanged(v ?? false) : null,
-                  activeColor: ZukaColors.emberGold,
-                  checkColor: ZukaColors.midnight,
-                  side: const BorderSide(color: ZukaColors.ink3),
-                ),
-              ),
-              const SizedBox(width: ZukaSpacing.sm),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(
-                    label,
-                    style: ZukaTypography.caption
-                        .copyWith(color: ZukaColors.ink4),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (error != null)
-          Padding(
-            padding: const EdgeInsets.only(left: 32, top: 2),
-            child: FieldError(error!),
-          ),
-      ],
     );
   }
 }

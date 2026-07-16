@@ -7,6 +7,11 @@ import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
 import '../../core/widgets/price_text.dart';
+import '../account/account_sheet.dart';
+import '../organiser/organiser_providers.dart';
+import '../organiser/widgets/form_banner.dart';
+import '../organiser/widgets/zuka_button.dart';
+import '../tickets/ticket_claim_providers.dart';
 import 'discovery_providers.dart';
 import 'gathering_detail.dart';
 import 'widgets/feed_time.dart';
@@ -51,16 +56,37 @@ class GatheringDetailScreen extends ConsumerWidget {
           ),
           data: (detail) => detail == null
               ? const _NotAvailable()
-              : _DetailView(detail: detail),
+              : _DetailLoaded(gatheringId: gatheringId, detail: detail),
         ),
       ),
     );
   }
 }
 
+/// The loaded gathering: the scrollable fact stack ABOVE a sticky claim footer
+/// (§6.6). The scroll owns the reading; the footer owns the one gold action —
+/// the free-claim CTA / confirmation. Splitting them keeps the CTA in thumb
+/// reach without the tiers scrolling it away.
+class _DetailLoaded extends StatelessWidget {
+  const _DetailLoaded({required this.gatheringId, required this.detail});
+  final String gatheringId;
+  final GatheringDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(child: _DetailView(gatheringId: gatheringId, detail: detail)),
+        _ClaimFooter(gatheringId: gatheringId, detail: detail),
+      ],
+    );
+  }
+}
+
 /// The loaded gathering. One scroll of honest, present-tense facts.
 class _DetailView extends StatelessWidget {
-  const _DetailView({required this.detail});
+  const _DetailView({required this.gatheringId, required this.detail});
+  final String gatheringId;
   final GatheringDetail detail;
 
   @override
@@ -126,7 +152,7 @@ class _DetailView extends StatelessWidget {
         ],
 
         const SizedBox(height: ZukaSpacing.lg),
-        _TicketTiers(tiers: detail.tiers),
+        _TicketTiers(gatheringId: gatheringId, tiers: detail.tiers),
       ],
     );
   }
@@ -155,15 +181,39 @@ class _DetailView extends StatelessWidget {
   }
 }
 
-/// The ticket tiers block. Lists the returned tiers (the 8 cheapest — never
-/// implying a 9th). No claim/buy affordance here: this screen reads, it does
-/// not sell (the 3-tap CTA is the next, money-gated session).
-class _TicketTiers extends StatelessWidget {
-  const _TicketTiers({required this.tiers});
+/// The tier the primary action targets: an explicit selection, or the sole tier
+/// (single-tier gatherings **preselect** — the primary button IS the tier, §6.3).
+/// Null when a multi-tier gathering has nothing selected yet. Pure + top-level so
+/// the tiers block and the footer derive the SAME target and a test can pin it.
+DetailTier? effectiveClaimTier(List<DetailTier> tiers, ClaimState claim) {
+  final id = claim.selectedTierId;
+  if (id != null) {
+    for (final t in tiers) {
+      if (t.id == id) return t;
+    }
+  }
+  if (tiers.length == 1) return tiers.first;
+  return null;
+}
+
+/// The ticket tiers block (§6.3). F007 shipped these display-only; F008 makes
+/// them selectable — single-tier preselects, multi-tier selects on tap (1 tap).
+/// Selection locks once a claim is in flight or issued.
+class _TicketTiers extends ConsumerWidget {
+  const _TicketTiers({required this.gatheringId, required this.tiers});
+  final String gatheringId;
   final List<DetailTier> tiers;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final claim = ref.watch(ticketClaimControllerProvider(gatheringId));
+    final selectedId = effectiveClaimTier(tiers, claim)?.id;
+    final locked =
+        claim.phase == ClaimPhase.claiming || claim.phase == ClaimPhase.claimed;
+    // A radio only reads honestly when there's a real choice — a single tier is
+    // already the implicit selection, so it needs no picker.
+    final multi = tiers.length > 1;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -179,7 +229,18 @@ class _TicketTiers extends StatelessWidget {
           )
         else
           for (final tier in tiers) ...[
-            _TierRow(tier: tier),
+            _TierRow(
+              tier: tier,
+              selected: tier.id == selectedId,
+              showRadio: multi && !tier.isSoldOut,
+              // Sold-out tiers are never selectable; selection also locks during
+              // and after a claim; a single tier is not a choice.
+              onTap: (tier.isSoldOut || locked || !multi)
+                  ? null
+                  : () => ref
+                      .read(ticketClaimControllerProvider(gatheringId).notifier)
+                      .selectTier(tier.id),
+            ),
             const SizedBox(height: ZukaSpacing.sm),
           ],
       ],
@@ -188,57 +249,282 @@ class _TicketTiers extends StatelessWidget {
 }
 
 class _TierRow extends StatelessWidget {
-  const _TierRow({required this.tier});
+  const _TierRow({
+    required this.tier,
+    required this.selected,
+    required this.showRadio,
+    required this.onTap,
+  });
   final DetailTier tier;
+  final bool selected;
+  final bool showRadio;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final soldOut = tier.isSoldOut;
-    return Container(
-      padding: const EdgeInsets.all(ZukaSpacing.md),
-      decoration: BoxDecoration(
-        color: ZukaColors.ink1,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: ZukaColors.ink2),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tier.name,
-                  style: ZukaTypography.bodyStrong.copyWith(
-                    color: soldOut ? ZukaColors.ink4 : ZukaColors.ink5,
-                  ),
-                ),
-                // "N left" ONLY for a real 1..10 count. A NULL remaining shows
-                // nothing — never a fabricated number (RS029 rule 8).
-                if (!soldOut && tier.remaining != null) ...[
-                  const SizedBox(height: ZukaSpacing.xs),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.all(ZukaSpacing.md),
+        decoration: BoxDecoration(
+          color: ZukaColors.ink1,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    '${tier.remaining} left',
-                    style: ZukaTypography.caption.copyWith(
-                      color: ZukaColors.emberGold,
+                    tier.name,
+                    style: ZukaTypography.bodyStrong.copyWith(
+                      color: soldOut ? ZukaColors.ink4 : ZukaColors.ink5,
                     ),
                   ),
+                  // "N left" ONLY for a real 1..10 count. A NULL remaining shows
+                  // nothing — never a fabricated number (RS029 rule 8).
+                  if (!soldOut && tier.remaining != null) ...[
+                    const SizedBox(height: ZukaSpacing.xs),
+                    Text(
+                      '${tier.remaining} left',
+                      style: ZukaTypography.caption.copyWith(
+                        color: ZukaColors.emberGold,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          const SizedBox(width: ZukaSpacing.sm),
-          if (soldOut)
-            Text(
-              'Sold out',
-              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
-            )
-          else
-            // The money renderer, defined once — `0` ⇒ "Free", never "UGX 0".
-            PriceText(tier.priceUgx),
-        ],
+            const SizedBox(width: ZukaSpacing.sm),
+            if (soldOut)
+              Text(
+                'Sold out',
+                style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+              )
+            else
+              // The money renderer, defined once — `0` ⇒ "Free", never "UGX 0".
+              PriceText(tier.priceUgx),
+            if (showRadio) ...[
+              const SizedBox(width: ZukaSpacing.sm),
+              _RadioDot(selected: selected),
+            ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// The trailing tier-select indicator (§6.5). Gold when selected, a quiet ring
+/// otherwise — never coral (selection is an action affordance, not a live state).
+class _RadioDot extends StatelessWidget {
+  const _RadioDot({required this.selected});
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: selected ? ZukaColors.emberGold : ZukaColors.ink3,
+          width: 2,
+        ),
+      ),
+      child: selected
+          ? Center(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: ZukaColors.emberGold,
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+}
+
+/// The sticky footer (§6.6) that carries the one gold action: the free-claim CTA,
+/// its confirmation, and its error surface. Zero-login is preserved — identity is
+/// read ONLY inside the tap handler, never at build, so the screen still renders
+/// fully signed-out (Proof #2).
+class _ClaimFooter extends ConsumerWidget {
+  const _ClaimFooter({required this.gatheringId, required this.detail});
+  final String gatheringId;
+  final GatheringDetail detail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Ended/cancelled → the status banner already tells the truth; the honest
+    // move is to offer no action at all. No tiers listed → nothing to claim.
+    if (detail.isEnded || detail.isCancelled || detail.tiers.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final claim = ref.watch(ticketClaimControllerProvider(gatheringId));
+    final tier = effectiveClaimTier(detail.tiers, claim);
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: ZukaColors.midnight,
+        border: Border(top: BorderSide(color: ZukaColors.ink2)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(ZukaSpacing.md),
+          child: _body(context, ref, claim, tier),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(
+      BuildContext context, WidgetRef ref, ClaimState claim, DetailTier? tier) {
+    if (claim.phase == ClaimPhase.claimed) {
+      return _Confirmation(
+          alreadyHeld: claim.alreadyHeld, ticketRef: claim.ticketRef);
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (claim.phase == ClaimPhase.error && claim.error != null) ...[
+          FormBanner(message: claim.error!, offline: claim.errorIsNetwork),
+          // A network-ambiguous claim MAY have landed — offer a calm path to
+          // check, alongside the re-armed primary (human-gated, ADR-021).
+          if (claim.errorIsNetwork)
+            Padding(
+              padding: const EdgeInsets.only(bottom: ZukaSpacing.sm),
+              child: TextButton(
+                onPressed: () => context.go('/tickets'),
+                child: Text(
+                  'Check my tickets',
+                  style:
+                      ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+                ),
+              ),
+            ),
+        ],
+        _primary(context, ref, claim, tier),
+      ],
+    );
+  }
+
+  Widget _primary(
+      BuildContext context, WidgetRef ref, ClaimState claim, DetailTier? tier) {
+    if (tier == null) {
+      // Multi-tier, nothing chosen yet — the tiers above carry the radios.
+      return const ZukaButton(label: 'Select a ticket', onPressed: null);
+    }
+    if (tier.isSoldOut) {
+      return const ZukaButton(label: 'Sold out', onPressed: null);
+    }
+    if (tier.priceUgx > 0) {
+      // Paid-gated (§6.7 / §7.6): the true price shows, the primary is disabled,
+      // one honest line — never a hidden price (hiding trains distrust). The paid
+      // MoMo/Flutterwave path is a separate, money-gated session.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ZukaButton(
+            label: 'Get ticket — UGX ${groupThousands(tier.priceUgx)}',
+            onPressed: null,
+          ),
+          const SizedBox(height: ZukaSpacing.sm),
+          Text(
+            'Paid tickets open soon — free entry works now.',
+            textAlign: TextAlign.center,
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
+      );
+    }
+    // Free (price_ugx == 0) → the armed claim CTA. PriceText law: "Free", never
+    // "UGX 0". Gold, not coral — buying/claiming is an action, not a live state.
+    return ZukaButton(
+      label: 'Count me in — Free',
+      loading: claim.phase == ClaimPhase.claiming,
+      onPressed: () => _onClaimTap(context, ref, tier),
+    );
+  }
+
+  /// The one write moment. Identity enters HERE and only here: a signed-in Person
+  /// claims in 1 tap; a signed-out person meets the lazy AccountSheet, and the
+  /// armed claim fires on its success with NO re-tap. A dismiss leaves the primary
+  /// still armed — the tap is never lost (§7.1).
+  Future<void> _onClaimTap(
+      BuildContext context, WidgetRef ref, DetailTier tier) async {
+    final personId = await ref.read(organiserSessionProvider.future);
+    if (personId == null) {
+      if (!context.mounted) return;
+      final provisioned = await showAccountSheet(context);
+      if (provisioned != true) return; // dismissed → still armed, tap not lost
+    }
+    await ref
+        .read(ticketClaimControllerProvider(gatheringId).notifier)
+        .claim(tierId: tier.id);
+  }
+}
+
+/// The issued moment (§7.2b · §7.5): success **green**, never coral (a ticket is
+/// not a live state). A fresh claim shows the `ticket_ref` in SpaceMono; the
+/// `ZK409` soft-success ([alreadyHeld]) simply says they already hold one. Both
+/// route to Tickets — F008 proves the ticket exists and is reachable, not its
+/// full face (the rich `/tickets/:id` render is a later session).
+class _Confirmation extends StatelessWidget {
+  const _Confirmation({required this.alreadyHeld, required this.ticketRef});
+  final bool alreadyHeld;
+  final String? ticketRef;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.check_circle_rounded,
+                color: ZukaColors.success, size: 22),
+            const SizedBox(width: ZukaSpacing.sm),
+            Expanded(
+              child: Text(
+                alreadyHeld
+                    ? 'You already have a free ticket for this gathering.'
+                    : "You're going.",
+                style:
+                    ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+              ),
+            ),
+          ],
+        ),
+        if (ticketRef != null) ...[
+          const SizedBox(height: ZukaSpacing.xs),
+          Text(
+            ticketRef!,
+            style: ZukaTypography.data.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
+        const SizedBox(height: ZukaSpacing.md),
+        ZukaButton(
+          label: 'See my ticket',
+          onPressed: () => context.go('/tickets'),
+        ),
+      ],
     );
   }
 }
