@@ -70,4 +70,37 @@ if [ -n "$(git -C "$FIX" status --porcelain "$nptr")" ]; then
   _no "S pointer committed by finalize (not left dirty)"
 else _ok "S pointer committed by finalize (not left dirty)"; fi
 
+# ── 3 · F-track finalize resets FLUTTER_NEXT.md to the awaiting-promote placeholder ──
+# (RS047-F1: the F branch of _reset_directed_pointer was previously exercised by no
+#  test — only S and NDS were. This closes the "assumed-safe-by-symmetry" gap.)
+fptr="docs/sessions/FLUTTER_NEXT.md"
+phase2_fixture
+seed_run_pointer F060 f-track flutter_client approved F
+assert_file_contains "$FIX/$fptr" 'session_id:'         # seeded as a filled prompt
+zk run F
+assert_rc 0
+assert_state F060 phase awaiting-gate
+zk confirm F060
+assert_rc 0
+assert_contains "SESSION F060 — DONE"
+# frontmatter reset to the awaiting-promote schema (F variant of block 2)
+assert_file_contains "$FIX/$fptr" 'last_session:   "F060"'
+assert_file_contains "$FIX/$fptr" 'last_status:    "DONE"'
+assert_file_contains "$FIX/$fptr" 'next_mode:      "awaiting-promote"'
+assert_file_contains "$FIX/$fptr" 'pointer_for:    "F-track (Flutter session chain)"'
+# no leftover filled-prompt session_id — this is what makes status/run treat it as awaiting
+assert_file_not_contains "$FIX/$fptr" 'session_id:'
+# the mock review wrote RF060.md → review_owed recorded
+assert_file_contains "$FIX/$fptr" 'review_owed:    "RF060"'
+# founder-maintained prose body left intact
+assert_file_contains "$FIX/$fptr" "# F060 — f-track"
+# run refuses to re-run the finished session (no session_id in the awaiting schema)
+zk run F
+assert_rc 1
+assert_contains "no session_id"
+# the reset landed inside the finalize commit — pointer is clean in git afterwards
+if [ -n "$(git -C "$FIX" status --porcelain "$fptr")" ]; then
+  _no "F pointer committed by finalize (not left dirty)"
+else _ok "F pointer committed by finalize (not left dirty)"; fi
+
 phase2_reset_env

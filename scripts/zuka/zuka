@@ -1105,7 +1105,8 @@ _index_insert() {
 # path when it rewrote one.
 _reset_directed_pointer() {
   local id="$1" track="$2" ptr body owed="" label mode
-  # next_mode names what the track now awaits — cmd_status renders from it.
+  # next_mode records what the track now awaits (audit provenance only — cmd_status
+  # derives its "(awaits …)" line from last_session presence, not from this field).
   case "$track" in
     S)   label="S-track (backend session chain)"; mode="awaiting-promote" ;;
     F)   label="F-track (Flutter session chain)"; mode="awaiting-promote" ;;
@@ -1117,6 +1118,15 @@ _reset_directed_pointer() {
   # mirror the R-series check finalize already does: only claim a review is owed
   # when its report actually exists (a rejected run leaves none).
   [ -f "$ROOT/docs/session-reviews/R$id.md" ] && owed="R$id"
+  # A well-formed pointer has at least two '---' fences bounding the machine
+  # frontmatter; with fewer, body-extraction below silently yields an empty body
+  # and the rewrite would clobber the founder's prose log. Refuse to reset a
+  # malformed pointer rather than destroy it (RS047-F2 — blast radius now spans
+  # NEXT.md/FLUTTER_NEXT.md too, not just NEXT_DIRECTED.md).
+  if [ "$(grep -c '^---[[:space:]]*$' "$ptr")" -lt 2 ]; then
+    warn "pointer $(basename "$ptr") is malformed (<2 '---' fences) — skipping reset to avoid clobbering its body"
+    return 0
+  fi
   # body = everything after the closing (2nd) '---' fence; the frontmatter block
   # between the two fences is machine-owned and gets rewritten wholesale.
   body="$(awk 'f>=2; /^---[[:space:]]*$/{f++}' "$ptr")"
