@@ -116,7 +116,9 @@ class _LiveStatusSection extends ConsumerWidget {
 
     final ctx = vendorContext;
     if (ctx == null) {
-      // The F009 seam: no resolver RPC yet → we cannot resolve the team/presence.
+      // The resolver returned no acting team (the caller is in no vendor company,
+      // or has none for this gathering) — or the read errored. Either way there is
+      // no team/presence to toggle; show a calm note, never a raw error.
       return const _StatusNote(
         icon: Icons.storefront_outlined,
         text: "We couldn't load your vendor details for this gathering yet.",
@@ -133,22 +135,25 @@ class _LiveStatusSection extends ConsumerWidget {
       );
     }
 
-    final key = VendorToggleKey(
-      presenceId: ctx.vendorPresenceId!,
-      currentStatus: ctx.currentStatus,
-    );
-    final toggle = ref.watch(vendorToggleControllerProvider(key));
-    final commands = availableCommands(toggle.currentStatus);
+    // N3: key the controller by the presence id ALONE (not by current status).
+    // A context refetch that changes only the status therefore never re-keys and
+    // discards an in-flight or just-advanced toggle. Reconcile the DISPLAYED status:
+    // the controller owns it once it has acted; before then, the latest context read
+    // drives the display (`toggle.currentStatus ?? ctx.currentStatus`).
+    final presenceId = ctx.vendorPresenceId!;
+    final toggle = ref.watch(vendorToggleControllerProvider(presenceId));
+    final status = toggle.currentStatus ?? ctx.currentStatus;
+    final commands = availableCommands(status);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _StatusHeadline(status: toggle.currentStatus),
+        _StatusHeadline(status: status),
         if (toggle.phase == TogglePhase.error && toggle.error != null) ...[
           const SizedBox(height: ZukaSpacing.sm),
           FormBanner(message: toggle.error!, offline: toggle.errorIsNetwork),
         ],
-        if (toggle.isClosed) ...[
+        if (status == 'CLOSED') ...[
           const SizedBox(height: ZukaSpacing.sm),
           Text(
             'This stall is closed for the gathering.',
@@ -169,9 +174,7 @@ class _LiveStatusSection extends ConsumerWidget {
                   // non-tappable (commit-once holds regardless).
                   onTap: toggle.phase == TogglePhase.toggling
                       ? null
-                      : () => ref
-                          .read(vendorToggleControllerProvider(key).notifier)
-                          .toggle(command),
+                      : () => _dispatchCommand(context, ref, presenceId, command),
                 ),
             ],
           ),
@@ -179,6 +182,63 @@ class _LiveStatusSection extends ConsumerWidget {
       ],
     );
   }
+
+  /// Fire one live-status [command]. N1: "Close for today" (DONE) is IRREVERSIBLE —
+  /// there is no reopen RPC from CLOSED — so it requires an explicit confirm dialog
+  /// first. OPEN/PAUSE/SOLD_OUT stay single-tap.
+  Future<void> _dispatchCommand(
+    BuildContext context,
+    WidgetRef ref,
+    String presenceId,
+    VendorStatusCommand command,
+  ) async {
+    final notifier =
+        ref.read(vendorToggleControllerProvider(presenceId).notifier);
+    if (command == VendorStatusCommand.done) {
+      final confirmed = await showCloseForTodayConfirm(context);
+      if (!confirmed) return;
+    }
+    await notifier.toggle(command);
+  }
+}
+
+/// The N1 confirmation gate for "Close for today". Returns `true` only if the vendor
+/// explicitly confirms. Copy states the action cannot be undone — CLOSED is terminal
+/// server-side (S023) and no reopen RPC exists. Top-level + returns a bool so a widget
+/// test can drive both the confirm and the cancel path.
+Future<bool> showCloseForTodayConfirm(BuildContext context) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: ZukaColors.ink1,
+      title: Text(
+        'Close your stall for today?',
+        style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
+      ),
+      content: Text(
+        "This closes your stall for the whole gathering. You can't reopen it here "
+        'afterwards — only open, pause, or sold-out can be changed back.',
+        style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(
+            'Keep it open',
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink4),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(
+            'Close for today',
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.liveCoral),
+          ),
+        ),
+      ],
+    ),
+  );
+  return confirmed ?? false;
 }
 
 /// The commands offered from [currentStatus]: every command whose resulting
@@ -279,6 +339,12 @@ class _TierList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final register = ref.watch(vendorRegisterControllerProvider(gatheringId));
+    final ctx = vendorContext;
+    // Register needs a resolved team AND a terms template to bind to (canRegister).
+    // A team with no terms template yet (organiser hasn't published) can browse but
+    // not register — the button degrades to the set-up affordance rather than firing
+    // with a null terms id.
+    final canRegister = ctx != null && ctx.canRegister;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -294,11 +360,11 @@ class _TierList extends ConsumerWidget {
           _TierRow(
             tier: tier,
             register: register,
-            // Register is possible only with a resolved context (team + terms),
+            // Register is possible only with a registerable context (team + terms),
             // while no credential is yet held for this gathering, and while no
             // registration is already in flight (disable-on-submit across ALL
             // tier buttons — commit-once holds regardless, this is feedback).
-            onRegister: (vendorContext == null ||
+            onRegister: (!canRegister ||
                     register.isTerminalSuccess ||
                     register.phase == RegisterPhase.registering)
                 ? null
@@ -306,10 +372,10 @@ class _TierList extends ConsumerWidget {
                     .read(vendorRegisterControllerProvider(gatheringId).notifier)
                     .register(
                       tierId: tier.tierId,
-                      vendorTeamId: vendorContext!.vendorTeamId,
-                      termsTemplateId: vendorContext!.termsTemplateId,
+                      vendorTeamId: ctx.vendorTeamId,
+                      termsTemplateId: ctx.termsTemplateId!,
                     ),
-            contextResolved: vendorContext != null,
+            contextResolved: canRegister,
           ),
           const SizedBox(height: ZukaSpacing.sm),
         ],

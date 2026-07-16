@@ -128,28 +128,36 @@ enum VendorStatusCommand {
 /// which terms template to register against, and (if it has already checked in)
 /// its live `vendor_presence` row + current status.
 ///
-/// **Why this is injected, not fetched here (F009 seam):** there is no in-scope
-/// backend RPC that resolves "my vendor team + presence for this gathering" — the
-/// only vendor-presence reader, `vendor_feed`, is the *attendee*-facing,
-/// attendance-gated discovery path, not a vendor-self lookup. A dedicated
-/// `vendor_console_context` resolver RPC is the console's true next dependency
-/// (carried to F010). Until it exists, this context is supplied by
-/// [vendorConsoleContextProvider], which the app overrides once a resolver lands
-/// and tests override directly. A null context means "team not resolvable yet":
-/// browsing still works (the tier list is membership-gated server-side and needs
-/// no team argument), but register and toggle degrade to explanatory disabled
-/// states rather than firing a call with placeholder ids.
+/// **Resolved by `vendor_console_context` (F010).** The resolver
+/// ([vendorConsoleContextProvider]) calls that SECURITY DEFINER RPC, which returns
+/// AT MOST ONE row scoped to the caller's OWN vendor team (no cross-vendor leakage)
+/// — team + terms template + presence + status for this gathering. A **null**
+/// context means "no acting team resolvable" (the caller is in no vendor company,
+/// or has no team for this gathering): browsing still works (the tier list is
+/// membership-gated server-side and needs no team argument), but register and
+/// toggle degrade to explanatory disabled states rather than firing a call with
+/// placeholder ids. Tests override the provider directly.
 @immutable
 class VendorConsoleContext {
   const VendorConsoleContext({
     required this.vendorTeamId,
-    required this.termsTemplateId,
+    this.termsTemplateId,
     this.vendorPresenceId,
     this.currentStatus,
   });
 
   final String vendorTeamId;
-  final String termsTemplateId;
+
+  /// The organiser's active terms template to register against, or `null` when the
+  /// organiser has not published terms yet. **Register requires it; the live-status
+  /// toggle never does** — a checked-in vendor can open/pause/close its stall even
+  /// if the organiser's template has since been deactivated, so this is nullable and
+  /// the toggle path is deliberately independent of it.
+  final String? termsTemplateId;
+
+  /// True once the caller can actually register — a team AND a terms template to
+  /// bind to. The register affordance gates on this (never fires with a null terms).
+  bool get canRegister => termsTemplateId != null;
 
   /// The team's live presence row for this gathering, or `null` when it has
   /// registered but not yet been checked in at the gate — the console can browse
@@ -165,4 +173,16 @@ class VendorConsoleContext {
 
   /// CLOSED is terminal server-side — the toggle cannot re-open it (S023).
   bool get isClosed => currentStatus == 'CLOSED';
+
+  /// One `vendor_console_context(p_gathering_id)` row → the caller's context.
+  /// The RPC returns zero-or-one row; the repository maps zero → `null` and one
+  /// row through here. `terms_template_id`/`vendor_presence_id`/`current_status`
+  /// are nullable in the RETURNS TABLE shape.
+  factory VendorConsoleContext.fromRow(Map<String, dynamic> r) =>
+      VendorConsoleContext(
+        vendorTeamId: r['vendor_team_id'] as String,
+        termsTemplateId: r['terms_template_id'] as String?,
+        vendorPresenceId: r['vendor_presence_id'] as String?,
+        currentStatus: r['current_status'] as String?,
+      );
 }

@@ -25,6 +25,7 @@ The Status Index below shows what's designed and what's pending.
 | My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
 | App Shell & Navigation ("Two Doors") | BUILT (F005) | 2026-07-13 (shell; §4/§6/§7/§8/§10 unchanged) | §9 |
 | Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
+| Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -1730,6 +1731,178 @@ timestamp the backend never returns.
 
 ---
 
+### §11 — Vendor Console (`/g/:id/vendors`)
+
+*The vendor's own back-of-house for one Gathering: browse the OPEN vendor
+tiers, register a credential against one, and — once checked in at the gate —
+toggle the stall's live status. Built F009 (`vendor_console_screen.dart`);
+its context resolver (`vendor_console_context`, F010) and the N1 close-confirm
+dialog are the F010 additions. A **mode** like `/host` — a chrome-less
+top-level route, NOT a person-shell tab. Authenticated-only and
+membership-gated server-side (every RPC binds `auth.uid()`). It is NOT the
+attendee vendor feed (`vendor_feed`, attendance-gated), and it does NOT build
+terms-acceptance, team-creation, fee-settlement, or payment — it reacts to the
+credential/terms/fee/presence state those produce.*
+
+**1. PURPOSE** Give a vendor company member one screen to get onto a Gathering
+(register) and to run the stall on the night (open · pause · sold-out · close).
+
+**2. ENTRY POINTS** The route `/g/:id/vendors`, its own stack outside the
+person shell (a mode, not a tab). No first-party in-app affordance is built
+this pass — reached by deep link. Back = `pop()`, else `go('/')`.
+
+**3. STRUCTURE (top→bottom, single ListView on Midnight)**
+- **Your stall** (`_LiveStatusSection`) FIRST — the one thing an already-live
+  vendor opens the console to change fast.
+- **Open vendor tiers** (`_TierList`) below — browse + register.
+
+**4. FLOW (tap budget marked)**
+```
+Register:  tap [Register] on a tier ①  (register_vendor_credential → PAYMENT_PENDING)
+           → _RegisterConfirmation (green): credential ref + amount due + "Payment opens soon"
+Live-status (once checked in at the gate → a presence exists):
+  Open/Pause/Sold out:  tap the chip ①  (vendor_status_toggle → new status)   single-tap
+  Close for today:      tap [Close for today] → N1 confirm dialog → [Close for today] ②
+```
+Register = 1 tap; a routine status change = 1 tap; the irreversible close = 2
+taps (the confirm is the guard, not friction). All inside the 3–5 budget.
+
+**5. COMPONENTS** (reuse shared **PriceText**, **ZukaButton**, **FormBanner** —
+do not redefine).
+- **`_LiveStatusSection`** — the stall control. Renders ONE of four shapes
+  (see STATES): skeleton · null-context note · no-presence note · the toggle.
+- **`_StatusHeadline`** — a status dot + *"Your stall — <label>"*. The dot is
+  **`liveCoral` only when status == LIVE** (live right now); every other status
+  (Paused · Sold out · Closed · Not open yet) uses neutral `ink3`. Labels via
+  `vendorStatusLabel` (LIVE→*Open now*, PAUSED→*Paused*, SOLD_OUT→*Sold out*,
+  CLOSED→*Closed*, null→*Not open yet*).
+- **`_CommandChip`** — a gold-outline `OutlinedButton` per available command,
+  showing an inline gold spinner while its own command is in flight. Commands
+  come from `availableCommands(status)` = every `VendorStatusCommand` whose
+  resulting status differs from the current one; a **CLOSED presence is
+  terminal → no chips** (replaced by the line *"This stall is closed for the
+  gathering."*).
+- **`showCloseForTodayConfirm`** — the **N1 confirm dialog** (F010) gating the
+  DONE command only. See COPY. OPEN/PAUSE/SOLD_OUT stay single-tap.
+- **`_TierRow`** — one OPEN tier: name · *"N slots left"* (gold caption, ONLY
+  when `slotsRemaining != null` — unlimited shows nothing, never a fabricated
+  count) · **PriceText** (vendor tiers are always `> 0`, so never "Free" here)
+  · a secondary **[Register]** / **[Set up your team to register]** ZukaButton.
+- **`_RegisterConfirmation`** — the registered moment: **success-green** border
+  + check glyph, credential `ticket_ref` (mono `data` style), *"Due: "* +
+  PriceText, *"Payment opens soon…"*. The `23505` already-registered variant
+  drops the credential detail and just states the team already holds one.
+- **`_StatusNote` / `_EmptyTiers` / `_InlineError`** — the calm ink-bordered
+  note card used by every non-populated state (never a raw error, never blank).
+
+**6. STATES** (every one reachable)
+*Live-status section:*
+- **loading** — `_StatusCardSkeleton` bar while the context resolves.
+- **null-context** — resolver returned no acting team (caller is in no vendor
+  company, or none for this gathering) OR the read errored → a storefront-icon
+  note: *"We couldn't load your vendor details for this gathering yet."* No
+  toggle fires with a placeholder id.
+- **no-presence** (registered, not yet checked in) — `hasPresence == false` →
+  a clock-icon note: *"You'll be able to open, pause, or close your stall here
+  once you've checked in at the gathering gate."* Presence is created ONLY by
+  gate check-in (backend dependency).
+- **toggle** — a presence exists → headline + command chips.
+- **toggling** — the tapped chip spins; **all chips non-tappable** while any
+  command is in flight (disable-on-submit / commit-once).
+- **toggle-error** — `FormBanner` above the chips with mapped copy
+  (`classifyToggleError`); `offline` variant when the failure is network. Form
+  values/status untouched; the vendor retries.
+- **closed** — terminal; no chips, closed line shown.
+
+*Tier list:*
+- **loading** — `_TierSkeleton` (two bars).
+- **empty** — `_EmptyTiers`: *"No open vendor tiers for this gathering right
+  now."*
+- **error** — `_InlineError`: mapped message + a **[Retry]** that invalidates
+  `openVendorTiersProvider`.
+- **register-disabled** — no registerable context (`!canRegister`: no team, or
+  team but no published terms template) → every tier button reads **[Set up
+  your team to register]** and is disabled (never fires with a null terms id).
+- **registering** — the tapped tier's button spins; ALL tier buttons disabled
+  (commit-once across the list).
+- **success** — `_RegisterConfirmation` (green) renders above the tiers; the
+  register action is spent for this gathering, whichever tier.
+- **already-registered (`23505`)** — soft success (same green card, no
+  credential detail) — never a red error.
+- **register-error** — `FormBanner` above the tiers (`classifyRegisterError`);
+  network-ambiguous copy tells the vendor to re-check, never auto-retries (a
+  landed register returns `23505` on re-tap → soft success).
+
+**7. CONTENT / COPY** Direct, present-tense, warm. Headline *"Your stall —
+<label>"*. Section header *"Open vendor tiers"*. Register: **[Register]** /
+disabled **[Set up your team to register]**. Confirmation: *"You're
+registered as a vendor."* / already: *"Your team already has a credential for
+this gathering."* + *"Due: <amount>"* + *"Payment opens soon — your slot is
+reserved."* Toggle chips: **Open · Pause · Sold out · Close for today**.
+**N1 dialog** — title *"Close your stall for today?"*; body *"This closes your
+stall for the whole gathering. You can't reopen it here afterwards — only
+open, pause, or sold-out can be changed back."*; actions **[Keep it open]**
+(cancel, neutral) and **[Close for today]** (confirm, **coral**). The
+irreversibility is stated because CLOSED is terminal server-side (S023) and no
+reopen RPC exists. Error copy is domain-refined but never leaks a raw
+constraint (e.g. `23514` on register → *"…settle any outstanding platform fee
+and accept the current vendor terms, then try again."*).
+
+**8. COLOUR LOGIC** (the hard rule, held exactly)
+- **`liveCoral` appears in exactly two places, both truthful:** the status dot
+  when the stall is **LIVE** (live right now), and the destructive **[Close for
+  today]** confirm action in the N1 dialog. Nowhere else — no coral chip, no
+  coral header.
+- **`success` green** — the register confirmation (border + check + the "Due"
+  block). A credential minted is a green success, never a live state.
+- **`emberGold`** — affordances: the command-chip outlines/spinners, the
+  Register button (secondary ZukaButton), and the *"N slots left"* caption.
+- Neutral `ink` ramp — every note card, the non-live status dot, chrome,
+  Midnight background throughout.
+
+**9. UX RULES**
+- **Only DONE is confirm-gated** — because it is the one irreversible command
+  (no reopen from CLOSED). OPEN/PAUSE/SOLD_OUT are reversible → single-tap.
+- **Commit-once everywhere** — one in-flight register across all tiers; one
+  in-flight toggle across all chips (`register_vendor_credential` is NOT
+  blind-idempotent — the unique guard is the only backstop; the client serialises).
+- **Never fire with a placeholder id** — register needs a resolved team + terms
+  (`canRegister`); toggle needs a `vendorPresenceId`. Missing → an explanatory
+  disabled/note state, never a call.
+- **No fabricated numbers** — slots-left renders only for a real count; unlimited
+  shows nothing (mirrors §6 Detail discipline). Prices are server-only via PriceText.
+- **Browsing tiers is independent of team resolution** — the list is
+  membership-gated server-side and needs no team argument, so a null context
+  still browses; only register/toggle degrade.
+- **Locked terminology** — this is a semantic vendor surface: *stall*, *vendor
+  company/team*, *gathering*; Person, never "user".
+
+**10. OPEN QUESTIONS (backend/build dependencies)**
+- **No reopen-from-CLOSED RPC** — CLOSED is terminal (S023); the N1 dialog and
+  the closed-state line tell that truth. If "reopen" is ever wanted, it needs a
+  new RPC + a state-machine ruling.
+- **Presence is created only by gate check-in** — a registered-but-not-checked-in
+  vendor sees the no-presence note; there is no self-serve "open my stall
+  before the gate" path by design. Confirm this is intended for M0.
+- **First-party in-app entry point is deferred** — the console is deep-link/
+  route-only this pass; where the vendor affordance lives (a `/host`-style quiet
+  entry, a vendor-team home) is unspecified.
+- **Payment/settlement is a separate money-gated session** — register mints a
+  PAYMENT_PENDING credential + an amount owed; the MoMo/Flutterwave settlement
+  (the "Payment opens soon" promise) is not built here.
+
+**11. CHANGELOG**
+- *2026-07-16 (F010):* Section created, documenting the F009-built console as it
+  stands after F010 — the **`vendor_console_context` resolver went real** (team ·
+  terms · presence · status in one row, null when no acting team → register/toggle
+  degrade to explanatory states rather than firing with placeholder ids), and the
+  **N1 "Close for today" confirm dialog** was added (DONE is irreversible — CLOSED
+  is terminal, no reopen RPC — so it alone is confirm-gated; OPEN/PAUSE/SOLD_OUT
+  stay single-tap). Coral held to LIVE + the destructive confirm only; register
+  success is green.
+
+---
+
 ## Bible Deviations Register
 | Date | Bible rule | What we did instead | UX reason | Ying's call |
 |------|-----------|---------------------|-----------|-------------|
@@ -1765,3 +1938,7 @@ timestamp the backend never returns.
 | 2026-07-10 | **Scanner session deactivate/PIN-rotate RPC — M0 SECURITY DEPENDENCY** (security gate MED: a leaked code+PIN cannot be revoked mid-event; [Close this gate] is device-local until this lands) | §10 leak response | backend (M0) |
 | 2026-07-10 | Drop `person_id` from `check_in_ticket`'s anon-facing return (security gate MED; §10.10 client discard rule holds the line meanwhile) | §10 build · Identity Graph | backend |
 | 2026-07-10 | ZK423 (PIN lockout) copy → register in the RPC-contract error map at the §10 build | §10 build | backend + design |
+| 2026-07-16 | No reopen-from-CLOSED RPC — CLOSED is terminal (S023); N1 dialog states the irreversibility. A "reopen" would need a new RPC + a state-machine ruling | §11 close-confirm / state machine | backend + founder |
+| 2026-07-16 | Vendor presence is created ONLY by gate check-in — no self-serve "open my stall before the gate" path; registered-but-unchecked vendor sees the no-presence note | §11 live-status availability | backend (confirm M0 intent) |
+| 2026-07-16 | First-party in-app entry point to `/g/:id/vendors` is deferred — console is deep-link/route-only; where the vendor affordance lives (a `/host`-style entry, a vendor-team home) is unspecified | §11 discoverability | design + founder |
+| 2026-07-16 | Vendor-credential payment/settlement — register mints a PAYMENT_PENDING credential + amount owed; the MoMo/Flutterwave settlement ("Payment opens soon") is a separate money-gated session, not built | §11 register → pay | backend (money-gated) + zuka-security |

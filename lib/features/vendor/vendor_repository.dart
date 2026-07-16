@@ -14,6 +14,22 @@ class VendorRepository {
 
   final ZukaRpcClient _rpc;
 
+  /// `vendor_console_context(gid)` → the caller's OWN acting context for this
+  /// gathering (team · terms template · presence · status), or `null` when there is
+  /// no acting team to resolve (caller in no vendor company, or none for this
+  /// gathering). The RPC is SECURITY DEFINER + `auth.uid()`-bound and self-scopes to
+  /// the caller's own companies (own-team-only — no cross-vendor leakage); a
+  /// non-member gets zero rows, mapped here to `null`. anon is blocked at the ACL
+  /// layer (`42501`). Returns at most one row.
+  Future<VendorConsoleContext?> resolveConsoleContext(String gatheringId) async {
+    final raw = await _rpc.call('vendor_console_context', params: {
+      'p_gathering_id': gatheringId,
+    });
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    if (rows.isEmpty) return null;
+    return VendorConsoleContext.fromRow(rows.first);
+  }
+
   /// `list_open_vendor_tiers(gid)` → the gathering's OPEN vendor tiers for the
   /// calling vendor company. A non-vendor caller gets **zero rows** (a clean
   /// empty state, not an error — the RPC returns rather than raises); anon is

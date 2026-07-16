@@ -64,6 +64,15 @@ class FakeVendorRepo extends VendorRepository {
     newStatus: 'PAUSED',
   );
 
+  int contextCalls = 0;
+  VendorConsoleContext? consoleContext;
+
+  @override
+  Future<VendorConsoleContext?> resolveConsoleContext(String gatheringId) async {
+    contextCalls++;
+    return consoleContext;
+  }
+
   @override
   Future<List<OpenVendorTier>> listOpenTiers(String gatheringId) async => tiers;
 
@@ -144,16 +153,20 @@ Future<void> _doRegister(VendorRegisterController ctrl) => ctrl.register(
     );
 
 // --- toggle controller helpers ---
-const _key = VendorToggleKey(presenceId: 'vp-1', currentStatus: 'LIVE');
+// N3 (RF009): the controller is keyed by the presence id ALONE — no status in the
+// key — so a context refetch that changes only the status never re-keys and discards
+// an in-flight/just-advanced toggle. `build` therefore seeds a NULL status; the
+// controller learns the truth from its first successful toggle result.
+const _presence = 'vp-1';
 
-VendorToggleController _tog(ProviderContainer c, [VendorToggleKey key = _key]) {
-  final sub = c.listen(vendorToggleControllerProvider(key), (_, _) {});
+VendorToggleController _tog(ProviderContainer c, [String presenceId = _presence]) {
+  final sub = c.listen(vendorToggleControllerProvider(presenceId), (_, _) {});
   addTearDown(sub.close);
-  return c.read(vendorToggleControllerProvider(key).notifier);
+  return c.read(vendorToggleControllerProvider(presenceId).notifier);
 }
 
-VendorToggleState _togState(ProviderContainer c, [VendorToggleKey key = _key]) =>
-    c.read(vendorToggleControllerProvider(key));
+VendorToggleState _togState(ProviderContainer c, [String presenceId = _presence]) =>
+    c.read(vendorToggleControllerProvider(presenceId));
 
 Future<void> _pump(WidgetTester t, List<Override> overrides) async {
   await t.pumpWidget(
@@ -299,11 +312,10 @@ void main() {
         ..toggleResult = const VendorStatusResult(
             vendorPresenceId: 'vp-1', oldStatus: 'PAUSED', newStatus: 'LIVE');
       final c = _container(repo);
-      const pausedKey = VendorToggleKey(presenceId: 'vp-1', currentStatus: 'PAUSED');
 
-      await _tog(c, pausedKey).toggle(VendorStatusCommand.open);
+      await _tog(c).toggle(VendorStatusCommand.open);
 
-      final s = _togState(c, pausedKey);
+      final s = _togState(c);
       expect(s.currentStatus, 'LIVE');
       expect(s.phase, TogglePhase.idle);
       expect(s.inFlight, isNull);
@@ -311,16 +323,23 @@ void main() {
       expect(repo.lastCommand, VendorStatusCommand.open);
     });
 
-    test('a CLOSED presence is terminal — toggle no-ops (guard, no call)',
+    // MUTATION-TOOTH (N3) — once a toggle advances the local status to CLOSED, the
+    // presence is terminal and a further toggle no-ops (the `isClosed` guard). Post-N3
+    // the controller learns CLOSED from the toggle RESULT, not a family key.
+    test('a locally-advanced CLOSED presence is terminal — no further toggle',
         () async {
-      final repo = FakeVendorRepo();
+      final repo = FakeVendorRepo()
+        ..toggleResult = const VendorStatusResult(
+            vendorPresenceId: 'vp-1', oldStatus: 'LIVE', newStatus: 'CLOSED');
       final c = _container(repo);
-      const closedKey = VendorToggleKey(presenceId: 'vp-1', currentStatus: 'CLOSED');
+      final ctrl = _tog(c);
 
-      await _tog(c, closedKey).toggle(VendorStatusCommand.open);
+      await ctrl.toggle(VendorStatusCommand.done); // → CLOSED
+      expect(_togState(c).currentStatus, 'CLOSED');
+      expect(repo.toggleCalls, 1);
 
-      expect(repo.toggleCalls, 0, reason: 'a closed listing never re-toggles');
-      expect(_togState(c, closedKey).currentStatus, 'CLOSED');
+      await ctrl.toggle(VendorStatusCommand.open); // refused client-side
+      expect(repo.toggleCalls, 1, reason: 'a closed listing never re-toggles');
     });
 
     test('23514 (closed server-side) → the closed copy', () async {
@@ -452,6 +471,128 @@ void main() {
 
       expect(find.text('Set up your team to register'), findsOneWidget);
       expect(find.text('Register'), findsNothing);
+    });
+
+    // ---- N1: "Close for today" (DONE) is irreversible → requires a confirm ----
+
+    Future<FakeVendorRepo> pumpLivePresence(WidgetTester t) async {
+      final repo = FakeVendorRepo();
+      await _pump(t, [
+        vendorRepositoryProvider.overrideWithValue(repo),
+        openVendorTiersProvider(_gid).overrideWith((ref) async => [_tier()]),
+        vendorConsoleContextProvider(_gid).overrideWith((ref) async =>
+            const VendorConsoleContext(
+                vendorTeamId: 'team-1',
+                termsTemplateId: 'terms-1',
+                vendorPresenceId: 'vp-1',
+                currentStatus: 'LIVE')),
+      ]);
+      return repo;
+    }
+
+    testWidgets('N1: tapping "Close for today" opens an irreversible-warning confirm',
+        (t) async {
+      final repo = await pumpLivePresence(t);
+
+      // The command chip is the only "Close for today" before the dialog opens.
+      await t.tap(find.text('Close for today'));
+      await t.pumpAndSettle();
+
+      expect(find.text('Close your stall for today?'), findsOneWidget);
+      expect(find.textContaining("can't reopen it here"), findsOneWidget);
+      // Nothing has fired yet — the confirm gates the RPC.
+      expect(repo.toggleCalls, 0);
+    });
+
+    testWidgets('N1: "Keep it open" cancels — DONE never fires', (t) async {
+      final repo = await pumpLivePresence(t);
+
+      await t.tap(find.text('Close for today'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(TextButton, 'Keep it open'));
+      await t.pumpAndSettle();
+
+      expect(find.text('Close your stall for today?'), findsNothing);
+      expect(repo.toggleCalls, 0, reason: 'cancelling the confirm fires no toggle');
+    });
+
+    testWidgets('N1: confirming fires DONE exactly once', (t) async {
+      final repo = await pumpLivePresence(t)
+        ..toggleResult = const VendorStatusResult(
+            vendorPresenceId: 'vp-1', oldStatus: 'LIVE', newStatus: 'CLOSED');
+
+      await t.tap(find.text('Close for today'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(TextButton, 'Close for today'));
+      await t.pumpAndSettle();
+
+      expect(repo.toggleCalls, 1);
+      expect(repo.lastCommand, VendorStatusCommand.done);
+    });
+
+    testWidgets('N1: OPEN/PAUSE/SOLD_OUT stay single-tap — no confirm dialog',
+        (t) async {
+      final repo = await pumpLivePresence(t)
+        ..toggleResult = const VendorStatusResult(
+            vendorPresenceId: 'vp-1', oldStatus: 'LIVE', newStatus: 'PAUSED');
+
+      await t.tap(find.text('Pause'));
+      await t.pumpAndSettle();
+
+      // No dialog interposed; the RPC fired straight away.
+      expect(find.text('Close your stall for today?'), findsNothing);
+      expect(repo.toggleCalls, 1);
+      expect(repo.lastCommand, VendorStatusCommand.pause);
+    });
+
+    // ---- N3: the toggle controller survives a context refetch (re-key hazard) ----
+    testWidgets(
+        'N3: a context refetch that changes status does not discard an advanced toggle',
+        (t) async {
+      final repo = FakeVendorRepo()
+        ..toggleResult = const VendorStatusResult(
+            vendorPresenceId: 'vp-1', oldStatus: 'LIVE', newStatus: 'PAUSED');
+      // A mutable status the "resolver" reports; flipping it simulates a refetch that
+      // changes ONLY the status for the SAME presence id.
+      final ctxStatus = StateProvider<String>((ref) => 'LIVE');
+
+      await _pump(t, [
+        vendorRepositoryProvider.overrideWithValue(repo),
+        openVendorTiersProvider(_gid).overrideWith((ref) async => [_tier()]),
+        vendorConsoleContextProvider(_gid).overrideWith((ref) async =>
+            VendorConsoleContext(
+                vendorTeamId: 'team-1',
+                termsTemplateId: 'terms-1',
+                vendorPresenceId: 'vp-1',
+                currentStatus: ref.watch(ctxStatus))),
+      ]);
+
+      // Vendor pauses → the controller advances locally to PAUSED.
+      await t.tap(find.text('Pause'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Paused'), findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+          t.element(find.byType(VendorConsoleScreen)));
+      // Hold the toggle controller so the refetch's loading frame (which briefly
+      // unwatches it) can't autoDispose it — isolating the N3 invariant from disposal.
+      final held = container.listen(
+          vendorToggleControllerProvider('vp-1'), (_, _) {});
+      addTearDown(held.close);
+
+      // The resolver refetches and now reports SOLD_OUT for the same presence id.
+      // Pre-N3 (key carried the status) this re-keyed the family and threw away the
+      // vendor's Pause; post-N3 (key = presence id alone) it is the SAME controller.
+      container.read(ctxStatus.notifier).state = 'SOLD_OUT';
+      container.invalidate(vendorConsoleContextProvider(_gid));
+      await t.pumpAndSettle();
+
+      expect(container.read(vendorToggleControllerProvider('vp-1')).currentStatus,
+          'PAUSED',
+          reason: 'the advanced toggle survives a status-only refetch (N3 fix)');
+      expect(find.textContaining('Paused'), findsOneWidget,
+          reason: 'display still reflects the controller, not the refetched status');
+      expect(repo.toggleCalls, 1);
     });
   });
 }

@@ -14,16 +14,17 @@ final vendorRepositoryProvider = Provider<VendorRepository>(
   (ref) => VendorRepository(ref.watch(rpcClientProvider)),
 );
 
-/// The vendor's context for a gathering (team · terms template · presence). A
-/// **seam** (see [VendorConsoleContext]): there is no in-scope RPC to resolve it,
-/// so the default yields `null` and the console degrades register/toggle to
-/// explanatory states. The app overrides this once a `vendor_console_context`
-/// resolver RPC lands (carried to F010); tests override it with a real context.
+/// The vendor's context for a gathering (team · terms template · presence · status),
+/// resolved by the real `vendor_console_context` RPC (F010). Yields `null` when the
+/// caller has no acting team for this gathering (in no vendor company, or none for
+/// this gathering) — the console then degrades register/toggle to explanatory states.
 /// `autoDispose` + `.family` so each gathering's context is isolated and freed on
-/// leave. It is a `FutureProvider` because the eventual resolver is a network read.
+/// leave. It is a `FutureProvider` because the resolver is a network read; tests
+/// override it with a fixed context.
 final vendorConsoleContextProvider =
     FutureProvider.autoDispose.family<VendorConsoleContext?, String>(
-  (ref, gatheringId) async => null,
+  (ref, gatheringId) =>
+      ref.watch(vendorRepositoryProvider).resolveConsoleContext(gatheringId),
 );
 
 /// One gathering's OPEN vendor tiers (`list_open_vendor_tiers`). `autoDispose` so
@@ -263,39 +264,31 @@ class VendorToggleState {
       );
 }
 
-/// Toggle controller keyed by `vendor_presence_id`. Seeded with the presence's
-/// current status (passed as the family arg's payload via
-/// [vendorToggleControllerProvider]'s initial read from the console context).
+/// Toggle controller keyed by `vendor_presence_id` **alone** (N3 fix, RF009).
+///
+/// **Why the key is the presence id only — not (presence id, current status):** the
+/// F009 key carried `currentStatus`, a value the console context resolver refetches
+/// and this controller ALSO advances locally on a successful toggle. Keying on it
+/// meant a context refetch that changed the status silently RE-KEYED the family — the
+/// old controller (its in-flight toggle, its just-advanced status, its error) was
+/// discarded and a fresh one seeded from the resolver's value, losing the vendor's
+/// action. Keying by the (session-stable) presence id alone means a refetch that
+/// changes only the status never re-keys: the controller is the single source of
+/// truth for the live status once it acts. Before it acts, the widget reconciles the
+/// DISPLAY from the latest context read (`toggle.currentStatus ?? ctx.currentStatus`),
+/// so build seeds a null status (the controller learns the truth from either the
+/// first successful toggle result or the reconciled display — never from a volatile key).
 final vendorToggleControllerProvider = NotifierProvider.autoDispose
-    .family<VendorToggleController, VendorToggleState, VendorToggleKey>(
+    .family<VendorToggleController, VendorToggleState, String>(
   VendorToggleController.new,
 );
 
-/// The toggle controller's family key: the presence id plus its known current
-/// status at mount, so the controller starts from truth without a fetch.
-@immutable
-class VendorToggleKey {
-  const VendorToggleKey({required this.presenceId, this.currentStatus});
-  final String presenceId;
-  final String? currentStatus;
-
-  @override
-  bool operator ==(Object other) =>
-      other is VendorToggleKey &&
-      other.presenceId == presenceId &&
-      other.currentStatus == currentStatus;
-
-  @override
-  int get hashCode => Object.hash(presenceId, currentStatus);
-}
-
 class VendorToggleController
-    extends AutoDisposeFamilyNotifier<VendorToggleState, VendorToggleKey> {
+    extends AutoDisposeFamilyNotifier<VendorToggleState, String> {
   @override
-  VendorToggleState build(VendorToggleKey key) =>
-      VendorToggleState(currentStatus: key.currentStatus);
+  VendorToggleState build(String presenceId) => const VendorToggleState();
 
-  String get _presenceId => arg.presenceId;
+  String get _presenceId => arg;
 
   /// Apply one live-status [command]. Commit-once: an in-flight toggle is never
   /// re-fired (the guard). A CLOSED (terminal) presence is refused client-side
