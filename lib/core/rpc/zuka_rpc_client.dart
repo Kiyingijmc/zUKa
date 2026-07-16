@@ -166,6 +166,18 @@ class ZukaRpcClient {
           userMessage: 'Something went wrong — try again.',
           rawCode: e.code,
         );
+      case 'P0002': // no_data_found (PL/pgSQL RAISE) — and its SQL-standard
+      case '02000': // sibling no_data. An ANTICIPATED, infra-wide hard-fail: the
+        // backend raises it in ~70 places (33 migrations) when a looked-up row
+        // is gone (tier/team/template/presence, …). It is NOT a stale-map
+        // signal, so it must NOT fall through to the default branch's "Unmapped
+        // SQLSTATE" breadcrumb (which would spam a false "map is stale" alarm on
+        // every documented hit). Surface generic copy but preserve rawCode so
+        // domain callers refine it (classifyRegisterError / classifyToggleError).
+        return ZukaRpcException(
+          userMessage: "That isn't available anymore — refresh and try again.",
+          rawCode: e.code,
+        );
       default:
         // Unmapped code — surface generic, but leave a trail: the map is stale.
         Sentry.addBreadcrumb(

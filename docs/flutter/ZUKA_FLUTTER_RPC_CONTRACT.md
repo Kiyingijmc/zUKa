@@ -208,6 +208,26 @@ every one in `ZukaRpcClient` (`VendorRepository`), never a raw `supabase.rpc`.
 > (default `null` → register/toggle degrade to explanatory states). A dedicated
 > `vendor_console_context(gid)` resolver RPC is the true next build (F010). Until
 > it lands, `register`/`toggle` are only exercisable with an injected context.
+>
+> **What is live today vs. dormant (be precise, not the three-verb headline).**
+> Of the console's three advertised capabilities, only **browse**
+> (`list_open_vendor_tiers`) is reachable and live today. **`register` and
+> `toggle` are inert in production** until F010 lands the resolver above — both
+> gate on a non-null `VendorConsoleContext`, which nothing in-app currently
+> produces. This is deliberate and disclosed, not a defect; state it plainly
+> wherever this increment is summarised.
+>
+> **Reachability / distribution posture (deliberate MVP).** `/g/:id/vendors` is a
+> top-level, **chrome-less deep-link mode** (like `/host`), and by design it has
+> **no in-app tap target yet** — no screen navigates to it. The intended MVP
+> distribution is **out-of-band**: the organiser shares the deep link
+> (`zuka://g/<id>/vendors`) directly with the vendor, mirroring how the vendor
+> `tier_id` is already distributed out-of-band from the organiser today (S037).
+> A first-party in-app entry point (an organiser-side "vendor link" affordance,
+> or a vendor account-menu item once one exists) is a later, deliberate add —
+> not a gap this increment silently left. Registering the route without a
+> reachability path is therefore the *chosen* posture here, distinct from the
+> `/inbox`·`/gift`·`/scan` reserved-but-unregistered routes in §9.5.
 
 ### `list_open_vendor_tiers(p_gathering_id uuid) → TABLE(tier_id, tier_name, vendor_category_id, price_ugx bigint, capacity int, tickets_sold int, slots_remaining int)` — S037/S040
 

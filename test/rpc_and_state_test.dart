@@ -61,6 +61,28 @@ void main() {
       expect(e.userMessage, isNot(contains('XX999')));
       expect(e.userMessage, isNot(contains('internal detail')));
     });
+
+    // RF009 F3: no_data_found is an anticipated, infra-wide code (raised in ~70
+    // backend sites). It must have an EXPLICIT case — not fall through to the
+    // default "unmapped SQLSTATE / map is stale" branch (which breadcrumbs a
+    // false alarm on every documented hit). Teeth: if the case is removed, both
+    // codes fall to default → copy becomes the bare generic line and these fail.
+    test('P0002 (no_data_found) → explicit non-generic copy, rawCode preserved',
+        () {
+      final e = map('P0002');
+      expect(e.rawCode, 'P0002',
+          reason: 'domain callers refine copy via rawCode');
+      expect(e.userMessage, isNot('Something went wrong — try again.'),
+          reason: 'must take the explicit branch, not the default fallback');
+      expect(e.userMessage, isNot(contains('P0002')));
+    });
+
+    test('02000 (no_data) → same explicit branch as P0002', () {
+      final e = map('02000');
+      expect(e.rawCode, '02000');
+      expect(e.userMessage, isNot('Something went wrong — try again.'));
+      expect(e.userMessage, equals(map('P0002').userMessage));
+    });
   });
 
   group('deriveGatheringState (temporal bucketing)', () {
