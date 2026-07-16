@@ -82,7 +82,7 @@ seed() {
 }
 
 # The 8th tier via each function, organiser-authenticated, inside the open txn.
-attendee_line() { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_O'; SELECT 'MK='||public.create_tier('$GATH'::uuid,'Attendee 8',8000,50)::text;"; }
+attendee_line() { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_O'; SELECT 'MK='||public.create_tier('$GATH'::uuid,'Attendee 8',8000,50,gen_random_uuid())::text;"; }
 vendor_line()   { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_O'; SELECT 'MK='||public.create_vendor_tier('$GATH'::uuid,'$CAT'::uuid,'Vendor 8',2)::text;"; }
 # [6b] winner: take the SAME gathering row lock the RPCs take, then RAW-insert the
 # 8th tier. Raw so NO domain_events is committed (harness never mutates the

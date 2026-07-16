@@ -1,4 +1,25 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
+
+/// Mint a random v4 UUID to use as an A1 idempotency `client_key` — one per
+/// form-fill, stable across timeout retries of the same submission. `create_gathering`
+/// and `create_tier` converge a replay carrying the same key onto the existing
+/// row instead of double-creating (S048).
+///
+/// Deliberately dependency-free: the `uuid` package is only a transitive dep, and
+/// promoting it to a direct dependency would be a stack change (ADR territory).
+/// `Random.secure()` gives cryptographically strong bytes so two form-fills never
+/// collide; the version/variant bits are set per RFC 4122 §4.4.
+String mintClientKey() {
+  final rnd = Random.secure();
+  final b = List<int>.generate(16, (_) => rnd.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40; // version 4
+  b[8] = (b[8] & 0x3f) | 0x80; // variant 10xx
+  String h(int i) => b[i].toRadixString(16).padLeft(2, '0');
+  return '${h(0)}${h(1)}${h(2)}${h(3)}-${h(4)}${h(5)}-${h(6)}${h(7)}-'
+      '${h(8)}${h(9)}-${h(10)}${h(11)}${h(12)}${h(13)}${h(14)}${h(15)}';
+}
 
 /// A venue the organiser can pick (VenuePicker source — the anon/auth-readable
 /// `venue` table, §5B). No venue-creation UI in scope this session.
@@ -165,10 +186,12 @@ int? parseIntField(String raw) {
   return v;
 }
 
-/// Where a tier row is in its (non-idempotent) lifecycle. `create_tier` has NO
-/// idempotency key — unlike `register_person` — so a dropped response plus a
-/// re-tap would create a DUPLICATE tier. [committed] is therefore terminal: a
-/// row that has a `tier_id` is never resubmitted, by anything.
+/// Where a tier row is in its lifecycle. `create_tier` is now idempotent (S048:
+/// each row carries a [TierEntry.clientKey] the backend converges a replay onto),
+/// so a dropped response + a re-tap can no longer duplicate the tier. Commit-once
+/// stays as a first line of defence — [committed] is terminal, a row with a
+/// `tier_id` is not resubmitted — but the client_key is the real guard, and it is
+/// what makes the bounded network auto-retry safe.
 enum TierStatus {
   /// Being typed. Not yet sent.
   editing,
@@ -190,6 +213,7 @@ enum TierStatus {
 class TierEntry {
   const TierEntry({
     required this.key,
+    required this.clientKey,
     this.name = '',
     this.priceText = '',
     this.capacityText = '',
@@ -206,7 +230,7 @@ class TierEntry {
   /// ordinary [TierEntry] on purpose: Skip runs through the SAME commit-once
   /// submit path as a hand-typed tier, so a re-tapped Skip cannot produce two
   /// "General entry" rows — there is one guard, not two.
-  const TierEntry.defaultFree({required this.key})
+  const TierEntry.defaultFree({required this.key, required this.clientKey})
       : name = kDefaultTierName,
         priceText = '0',
         capacityText = '', // blank = NULL = unlimited
@@ -223,6 +247,12 @@ class TierEntry {
   /// index.
   final int key;
 
+  /// The A1 idempotency `client_key` for THIS tier row — minted once when the
+  /// row is created and preserved by [copyWith] across every edit/retry, so a
+  /// dropped-response re-submit of the same row converges on the existing tier
+  /// instead of duplicating it. Passed as `create_tier(p_client_key)`.
+  final String clientKey;
+
   final String name;
   final String priceText;
   final String capacityText;
@@ -235,9 +265,10 @@ class TierEntry {
   /// A mapped, user-safe row-level failure (RPC or network), or null.
   final String? error;
 
-  /// True when [error] is a network failure — the write MAY have committed and
-  /// we cannot know (no idempotency key). Same submit-ambiguity posture as
-  /// `create_gathering` (§8): honest copy, no auto-retry, human-gated.
+  /// True when [error] is a network failure that survived the bounded auto-retry
+  /// ([OrganiserRepository] retries an idempotent `create_tier` on `isNetwork`).
+  /// The row keeps its [clientKey], so a later hand re-tap converges on the same
+  /// tier — safe, no duplicate. Calmer copy, retry stays enabled.
   final bool errorIsNetwork;
 
   final String? nameError;
@@ -304,6 +335,7 @@ class TierEntry {
   }) {
     return TierEntry(
       key: key,
+      clientKey: clientKey,
       name: name ?? this.name,
       priceText: priceText ?? this.priceText,
       capacityText: capacityText ?? this.capacityText,

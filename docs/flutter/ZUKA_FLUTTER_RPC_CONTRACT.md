@@ -126,17 +126,43 @@ The Go-Live flow (`create_gathering` → `create_tier` → `publish_gathering` �
 `go_live`) writes through these. Wrap every one in `ZukaRpcClient` — never a raw
 `supabase.rpc` in a widget/provider.
 
-### `create_tier(p_gathering_id uuid, p_tier_name text, p_price_ugx bigint, p_capacity int) → uuid` — F006
+> **S048 — both organiser writes are now idempotent.** `create_gathering` and
+> `create_tier` each take a trailing `p_client_key uuid NOT NULL`: the client mints
+> ONE key **per form-fill** (a new key when the form opens/resets; the SAME key
+> across every retry of that submission), passed via `mintClientKey()` (a
+> dependency-free v4 UUID — `lib/features/organiser/models.dart`). On a replay the
+> backend **converges on the existing row** (returns the same id, emits no second
+> domain event) instead of double-creating. Consequences for the client:
+> `OrganiserRepository` now **auto-retries a network failure** a bounded number of
+> times (safe because the write is idempotent), then surfaces the banner —
+> *bounded-then-banner*, not the old submit-ambiguity dead-end. The gathering key
+> lives on `GoLiveController` (minted in `build`/`reset`); each `TierEntry` carries
+> its own key, preserved by `copyWith` across edits/retries. Disable-on-submit and
+> commit-once stay as first-line UX, but are no longer the only guard.
+
+### `create_gathering(p_organiser_id, p_venue_id, p_title, p_starts_at, p_ends_at, p_gathering_type, p_gathering_medium, p_client_key uuid) → uuid`
+
+Creates one DRAFT `gathering` (is_discoverable=false) and returns its id.
+SECURITY DEFINER, auth-bound + impersonation-guarded (`p_organiser_id` must equal
+the `auth.uid()` person), emits `GatheringCreated` (ADR-015). Grant posture
+verified live: `authenticated` EXECUTE = t, `anon` = f (8-arg signature).
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Idempotent via `p_client_key`** | UNIQUE(organiser_id, client_key). A replay with the same key returns the **same** gathering id and emits **no** second event. A `NULL` key raises `23514`. Different organisers may reuse the same key (the scope is per-organiser) — a non-collision by construction. |
+| **Retry is safe** | A network-ambiguous failure may be re-tapped (or is auto-retried by the repo): a landed write converges. Keep the key stable across the retry; `reset()` (a genuinely new gathering) re-mints. |
+
+### `create_tier(p_gathering_id uuid, p_tier_name text, p_price_ugx bigint, p_capacity int, p_client_key uuid) → uuid` — F006 / S048
 
 Creates one `gathering_tier` row and returns its id. SECURITY DEFINER,
 auth-bound to `auth.uid()`, **ownership-guarded** (only the gathering's organiser
 may call it), **8-tier-capped** (Vol 14 Ch2 — the 9th raises `23514`), emits
 `GatheringTierCreated` (ADR-015). Grant posture verified live: `authenticated`
-EXECUTE = t, `anon` = f.
+EXECUTE = t, `anon` = f (5-arg signature).
 
 | Property | Contract the client MUST honour |
 |---|---|
-| **NOT idempotent** | Unlike `register_person` (`ON CONFLICT`), `create_tier` has **no conflict key**. A dropped response + a re-tap creates a **DUPLICATE tier**. The client enforces **commit-once**: a row that has returned a `tier_id` is *never* resubmitted, and N tiers are N separate non-atomic calls (tier 3 can fail after 1–2 land) — track per-row state, never "retry the whole list". **No blanket retry** (ADR-021 — the `40001` retry-once is `register_person`-specific; it does NOT generalise here). |
+| **Idempotent via `p_client_key`** | UNIQUE(gathering_id, client_key). Each `TierEntry` mints ONE key at creation and keeps it across retries, so a dropped-response re-tap **converges** on the existing tier (same id, no second event) instead of duplicating. The idempotency check runs BEFORE the 8-cap, so **replaying the 8th tier converges** rather than tripping the cap. A `NULL` key raises `23514`. The same key on a DIFFERENT gathering is a non-collision (scope is per-gathering). Commit-once stays as a first line of defence; N tiers are still N separate non-atomic calls (tier 3 can fail after 1–2 land) — track per-row state, never "retry the whole list". |
 | **`p_price_ugx` is BIGINT integer UGX** | Whole shillings (SOUL.md; UGX has no subunit). Parse the field to `int` (`parseIntField`) or reject — **no `double`/`num`/float anywhere on the price path**. The client rejects decimals/separators/negatives/blank BEFORE the call; the RPC's `23514` (`price_ugx >= 0`) is a **backstop, not the first line of defence**. `0` renders **"Free"**, never "UGX 0" (PriceText law). |
 | **`p_capacity` null = unlimited** | Blank field → `NULL`. Same integer parser as price. The schema permits `capacity = 0` (a tier sold out from birth → `ZK410` on first claim) — the **client rejects 0**; `create_tier` does not. |
 | **⚠ `p_tier_name` is LOAD-BEARING, not a label** | `claim_free_ticket` and the paid path's `_issue_pending_ticket` derive the ticket's class: `ticket_type := lower(tier_name)`, kept iff it is one of **`standard · group · table · vip · streaming · comp · staff`**, else coerced to `standard`. So a tier literally named **"Comp"** or **"Staff"** mints comp/staff tickets. This is the deliberately-open S007/S008 `ticket_type`-FK gap — do **not** "fix" it in the client, but any tier-naming UI must know those seven names are magic. `General entry` (the Skip default) → `standard`, the intended safe class. |

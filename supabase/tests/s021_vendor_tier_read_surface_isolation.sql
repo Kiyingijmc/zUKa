@@ -132,7 +132,7 @@ BEGIN
       FROM public.save_vendor_terms_template('S026 pitch terms; Zuka commission applies.');
     PERFORM set_config('s021.template', v_tid::text, true);
 
-    v_attendee := public.create_tier('62100000-0000-0000-0000-000000000001','General S026', 5000, 100);
+    v_attendee := public.create_tier('62100000-0000-0000-0000-000000000001','General S026', 5000, 100, gen_random_uuid());
     PERFORM set_config('s021.attendee_tier', v_attendee::text, true);
 
     v_vendor := public.create_vendor_tier(
@@ -142,9 +142,9 @@ BEGIN
 
     -- GL (live) + GD (digital): attendee @5000 + vendor @500 each, so nearby's
     -- live_now and digital_only MIN subqueries also see a vendor tier to exclude.
-    PERFORM public.create_tier('62100000-0000-0000-0000-000000000002','General GL', 5000, 100);
+    PERFORM public.create_tier('62100000-0000-0000-0000-000000000002','General GL', 5000, 100, gen_random_uuid());
     PERFORM public.create_vendor_tier('62100000-0000-0000-0000-000000000002','ca210000-0000-0000-0000-0000000000f0','Food Pitch GL', 4);
-    PERFORM public.create_tier('62100000-0000-0000-0000-000000000003','General GD', 5000, 100);
+    PERFORM public.create_tier('62100000-0000-0000-0000-000000000003','General GD', 5000, 100, gen_random_uuid());
     PERFORM public.create_vendor_tier('62100000-0000-0000-0000-000000000003','ca210000-0000-0000-0000-0000000000f0','Food Pitch GD', 4);
 END $$;
 

@@ -56,8 +56,12 @@ class OrganiserRepository {
   }
 
   /// `create_gathering(...)` → the new gathering's id (status DRAFT,
-  /// is_discoverable=false). Money-free; no idempotency key server-side, so the
-  /// caller MUST disable-on-submit to avoid a double-create (§8).
+  /// is_discoverable=false). Money-free. **Idempotent (S048 A1):** [clientKey] is
+  /// a per-form-fill key the backend converges a replay onto — a dropped response
+  /// + a re-tap returns the SAME id instead of double-creating. So a
+  /// network-ambiguous failure is now SAFE to retry (bounded, [_withIdempotentRetry]);
+  /// disable-on-submit stays as UX, but it is no longer the only guard (§8's
+  /// submit-ambiguity state is deleted).
   Future<String> createGathering({
     required String organiserPersonId,
     required String? venueId,
@@ -66,8 +70,9 @@ class OrganiserRepository {
     required DateTime endsAt,
     required String gatheringType,
     required String gatheringMedium,
+    required String clientKey,
   }) async {
-    final id = await _rpc.call('create_gathering', params: {
+    final id = await _withIdempotentRetry(() => _rpc.call('create_gathering', params: {
       'p_organiser_id': organiserPersonId,
       'p_venue_id': venueId,
       'p_title': title.trim(),
@@ -75,8 +80,28 @@ class OrganiserRepository {
       'p_ends_at': endsAt.toUtc().toIso8601String(),
       'p_gathering_type': gatheringType,
       'p_gathering_medium': gatheringMedium,
-    });
+      'p_client_key': clientKey,
+    }));
     return id as String;
+  }
+
+  /// Bounded auto-retry for the two organiser writes. Both now carry an A1
+  /// `client_key`, so a network-ambiguous failure is safe to replay — a landed
+  /// write converges on the same row. Retry ONLY on `isNetwork`, at most
+  /// [_kNetworkRetries] extra attempts, then let the last exception surface for
+  /// the caller's banner (bounded-then-banner). This is NOT a blanket retry
+  /// (ADR-021): it is scoped to network failures of an idempotent call, exactly
+  /// the register_person precedent generalised to the keyed organiser writes. The
+  /// per-call 10s [ZukaRpcClient] timeout is the natural spacing between attempts.
+  static const int _kNetworkRetries = 2;
+  Future<T> _withIdempotentRetry<T>(Future<T> Function() op) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await op();
+      } on ZukaRpcException catch (e) {
+        if (!e.isNetwork || attempt >= _kNetworkRetries) rethrow;
+      }
+    }
   }
 
   /// `publish_gathering(id)` — DRAFT → PUBLISHED (is_discoverable=true). The
@@ -97,12 +122,11 @@ class OrganiserRepository {
   /// accepts DRAFT/PUBLISHED/ACTIVE/LIVE — so a tier can legally be added even
   /// AFTER go-live (the R1 post-live retry path).
   ///
-  /// **NOT idempotent** — unlike `register_person`, `create_tier` has no
-  /// conflict key. A dropped response + a re-tap would create a DUPLICATE tier.
-  /// The caller (GoLiveController) MUST enforce commit-once: a row that has
-  /// returned an id is never resubmitted, and there is no blanket retry
-  /// (ADR-021 — the `40001` retry-once is specific to the idempotent
-  /// `register_person`, it does not generalise here).
+  /// **Idempotent (S048 A1):** [clientKey] is a per-tier-row key the backend
+  /// converges a replay onto — a dropped response + a re-tap returns the SAME id
+  /// instead of creating a DUPLICATE tier. The caller (GoLiveController) still
+  /// enforces commit-once as a first line of defence, but the client_key is what
+  /// makes a network-ambiguous retry safe ([_withIdempotentRetry], bounded).
   ///
   /// [priceUgx] is BIGINT integer UGX (SOUL.md) — the caller parses to `int`
   /// with `parseIntField`; no `double` ever touches this path. [capacity] null
@@ -114,13 +138,15 @@ class OrganiserRepository {
     required String tierName,
     required int priceUgx,
     required int? capacity,
+    required String clientKey,
   }) async {
-    final id = await _rpc.call('create_tier', params: {
+    final id = await _withIdempotentRetry(() => _rpc.call('create_tier', params: {
       'p_gathering_id': gatheringId,
       'p_tier_name': tierName.trim(),
       'p_price_ugx': priceUgx,
       'p_capacity': capacity,
-    });
+      'p_client_key': clientKey,
+    }));
     return id as String;
   }
 

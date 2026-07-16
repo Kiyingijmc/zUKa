@@ -419,7 +419,8 @@ BEGIN
         now() + interval '5 days',
         now() + interval '5 days' + interval '4 hours',   -- p_ends_at (7-arg signature since S011)
         'concert',
-        'physical');
+        'physical',
+        gen_random_uuid());
     RAISE EXCEPTION '[FAIL] create_gathering impersonation SUCCEEDED (should be denied)';
 EXCEPTION
     WHEN insufficient_privilege THEN

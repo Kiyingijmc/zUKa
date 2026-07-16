@@ -516,7 +516,7 @@ DECLARE v_gathering_id UUID; v_bad_sqlstate TEXT;
 BEGIN
     v_gathering_id := public.create_gathering(
         '11111111-1111-1111-1111-111111110011'::uuid, NULL, 'Create Gathering Regression S011',
-        now() + interval '2 hours', now() + interval '6 hours', 'concert', 'physical'
+        now() + interval '2 hours', now() + interval '6 hours', 'concert', 'physical', gen_random_uuid()
     );
     IF v_gathering_id IS NULL THEN
         RAISE EXCEPTION '[FAIL][13a] create_gathering() returned NULL';
@@ -525,7 +525,7 @@ BEGIN
     BEGIN
         PERFORM public.create_gathering(
             '11111111-1111-1111-1111-111111110011'::uuid, NULL, 'Bad Duration S011',
-            now() + interval '2 hours', now() + interval '1 hour', 'concert', 'physical'
+            now() + interval '2 hours', now() + interval '1 hour', 'concert', 'physical', gen_random_uuid()
         );
         v_bad_sqlstate := 'NO_EXCEPTION_RAISED';
     EXCEPTION WHEN OTHERS THEN

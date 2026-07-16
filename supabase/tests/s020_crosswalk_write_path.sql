@@ -413,7 +413,7 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_tier UUID; v_price BIGINT; v_cat UUID;
 BEGIN
-    v_tier := public.create_tier('62000000-0000-0000-0000-000000000001','General S024',5000,100);
+    v_tier := public.create_tier('62000000-0000-0000-0000-000000000001','General S024',5000,100, gen_random_uuid());
     RESET ROLE;
     SELECT price_ugx, vendor_category_id INTO v_price, v_cat
       FROM public.gathering_tier WHERE id = v_tier;
@@ -451,7 +451,7 @@ DECLARE i INT; v_cnt INT; v_msg TEXT := '';
 BEGIN
     -- 4 attendee tiers (create_tier) + 4 vendor tiers (create_vendor_tier) = 8.
     FOR i IN 1..4 LOOP
-        PERFORM public.create_tier('62000000-0000-0000-0000-000000000002','Attendee '||i, 1000*i, 50);
+        PERFORM public.create_tier('62000000-0000-0000-0000-000000000002','Attendee '||i, 1000*i, 50, gen_random_uuid());
     END LOOP;
     FOR i IN 1..4 LOOP
         PERFORM public.create_vendor_tier(

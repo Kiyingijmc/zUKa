@@ -14,6 +14,7 @@ import 'package:zuka/core/rpc/rpc_providers.dart';
 import 'package:zuka/features/discovery/city_pulse_screen.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/organiser/auth_repository.dart';
+import 'package:zuka/features/organiser/models.dart';
 import 'package:zuka/features/organiser/organiser_repository.dart';
 
 /// Sacred **proof #1** end-to-end on a real device against REAL local Supabase:
@@ -107,6 +108,7 @@ void main() {
         endsAt: now.add(const Duration(hours: 3)),
         gatheringType: 'music',
         gatheringMedium: 'physical',
+        clientKey: mintClientKey(),
       );
       final createOnlyMs = sw.elapsedMilliseconds; // pre-tier baseline
 
@@ -116,6 +118,7 @@ void main() {
         tierName: 'General entry',
         priceUgx: 0,
         capacity: null,
+        clientKey: mintClientKey(),
       );
       final afterTierMs = sw.elapsedMilliseconds;
 

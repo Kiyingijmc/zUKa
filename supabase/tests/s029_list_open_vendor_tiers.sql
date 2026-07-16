@@ -107,7 +107,7 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_open UUID; v_full UUID; v_inactive UUID; v_term UUID;
 BEGIN
-    PERFORM public.create_tier('63700000-0000-0000-0000-000000000001','General S037', 5000, 100);
+    PERFORM public.create_tier('63700000-0000-0000-0000-000000000001','General S037', 5000, 100, gen_random_uuid());
 
     v_open := public.create_vendor_tier(
         '63700000-0000-0000-0000-000000000001',

@@ -105,15 +105,15 @@ DO $$
 DECLARE v_tpl UUID;
 BEGIN
     -- G1: free @0 (cap 100), paid @5000 (cap 100), vendor tier.
-    PERFORM set_config('s025.g1_free', public.create_tier('02510000-0000-0000-0000-000000000001','Free GA S028', 0, 100)::text, true);
-    PERFORM set_config('s025.g1_paid', public.create_tier('02510000-0000-0000-0000-000000000001','Paid VIP S028', 5000, 100)::text, true);
+    PERFORM set_config('s025.g1_free', public.create_tier('02510000-0000-0000-0000-000000000001','Free GA S028', 0, 100, gen_random_uuid())::text, true);
+    PERFORM set_config('s025.g1_paid', public.create_tier('02510000-0000-0000-0000-000000000001','Paid VIP S028', 5000, 100, gen_random_uuid())::text, true);
     SELECT template_id INTO v_tpl FROM public.save_vendor_terms_template('S028 pitch terms; Zuka commission applies.');
     PERFORM set_config('s025.g1_vendor',
         public.create_vendor_tier('02510000-0000-0000-0000-000000000001','025ca000-0000-0000-0000-0000000000f0','Food Pitch S028', 4)::text, true);
     -- G2: free @0 capacity 1.
-    PERFORM set_config('s025.g2_cap1', public.create_tier('02510000-0000-0000-0000-000000000002','Free Cap1 S028', 0, 1)::text, true);
+    PERFORM set_config('s025.g2_cap1', public.create_tier('02510000-0000-0000-0000-000000000002','Free Cap1 S028', 0, 1, gen_random_uuid())::text, true);
     -- G3: free @0 capacity NULL (unlimited).
-    PERFORM set_config('s025.g3_unl',  public.create_tier('02510000-0000-0000-0000-000000000003','Free Unlimited S028', 0, NULL)::text, true);
+    PERFORM set_config('s025.g3_unl',  public.create_tier('02510000-0000-0000-0000-000000000003','Free Unlimited S028', 0, NULL, gen_random_uuid())::text, true);
 END $$;
 RESET ROLE;
 

@@ -99,7 +99,7 @@ BEGIN
     v_g_main := public.create_gathering(
         c_org, c_venue, 'S004 Skyline Live',
         now() + interval '7 days', now() + interval '7 days' + interval '4 hours',
-        'concert', 'physical');
+        'concert', 'physical', gen_random_uuid());
 
     SELECT status, is_discoverable INTO v_status, v_disc
       FROM public.gathering WHERE id = v_g_main;
@@ -117,7 +117,7 @@ BEGIN
     v_g_draft := public.create_gathering(
         c_org, c_venue, 'S004 Hidden Draft',
         now() + interval '9 days', now() + interval '9 days' + interval '4 hours',
-        'comedy', 'physical');
+        'comedy', 'physical', gen_random_uuid());
 
     -- =====================================================================
     -- STEP 3 — publish_gathering (DRAFT -> PUBLISHED)  [1-arg, auth-bound]

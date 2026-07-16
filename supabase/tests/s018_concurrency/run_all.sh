@@ -33,6 +33,8 @@ PROOFS=(
   "s018_10_free_claim_cap_race.sh|S028 free-claim cap race + free/paid partition"
   "s018_11_engine_cap_zk410_race.sh|S029 paid-engine cap race, loser code ZK410"
   "s018_12_recovery_last_slot_race.sh|S030 EXPIRED-recovery vs live claim, last slot"
+  "s018_13_create_gathering_idempotency_race.sh|S048 create_gathering idempotency double-tap race"
+  "s018_14_create_tier_idempotency_race.sh|S048 create_tier idempotency double-tap race"
 )
 
 fails=0; rows=""

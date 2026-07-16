@@ -37,6 +37,7 @@ class FakeOrgRepo extends OrganiserRepository {
   FakeOrgRepo() : super(ZukaRpcClient(_dummy), _dummy);
 
   final calls = <String>[];
+  final createKeys = <String>[]; // the client_key each createGathering received
   int createCount = 0, publishCount = 0, goLiveCount = 0;
   ZukaRpcException? createError, publishError, goLiveError;
 
@@ -53,9 +54,11 @@ class FakeOrgRepo extends OrganiserRepository {
     required DateTime endsAt,
     required String gatheringType,
     required String gatheringMedium,
+    required String clientKey,
   }) async {
     createCount++;
     calls.add('create');
+    createKeys.add(clientKey);
     if (createGate != null) await createGate!.future;
     if (createError != null) throw createError!;
     return 'gid-1';
@@ -215,8 +218,11 @@ void main() {
       expect(s.isOfflineError, isFalse);
     });
 
-    test('an offline create shows the submit-ambiguity banner (no auto-retry)',
-        () async {
+    test('a surviving offline create shows the network banner; controller does '
+        'not loop', () async {
+      // The repo owns the bounded auto-retry (S048). At the controller boundary
+      // a surviving network error lands back on the form with the network banner,
+      // and the controller fires the repo call once (no retry loop of its own).
       final repo = FakeOrgRepo()
         ..createError = const ZukaRpcException(
             userMessage: 'net', isNetwork: true);
@@ -228,8 +234,33 @@ void main() {
       final s = c.read(goLiveControllerProvider);
       expect(s.phase, GoLivePhase.form);
       expect(s.isOfflineError, isTrue);
-      expect(s.bannerError, contains("couldn’t confirm"));
-      expect(repo.createCount, 1, reason: 'must not auto-retry create');
+      expect(s.bannerError, contains('network is slow'));
+      expect(repo.createCount, 1, reason: 'controller does not loop the repo call');
+    });
+
+    test('the gathering client_key is stable across a retry and re-minted on '
+        'reset (A1)', () async {
+      // A network failure keeps the form; re-submitting reuses the SAME
+      // client_key (a converged replay lands on the same gathering). reset()
+      // starts a genuinely new gathering → a NEW key.
+      final repo = FakeOrgRepo()
+        ..createError = const ZukaRpcException(
+            userMessage: 'net', isNetwork: true);
+      final c = await _container(repo);
+      final ctrl = c.read(goLiveControllerProvider.notifier);
+
+      await ctrl.createGathering(_validDraft()); // fails, stays on form
+      await ctrl.createGathering(_validDraft()); // retry, same form-fill
+      expect(repo.createKeys.length, 2);
+      expect(repo.createKeys[0], repo.createKeys[1],
+          reason: 'a retry of the same form reuses the client_key');
+      expect(repo.createKeys[0], hasLength(36), reason: 'a real v4 UUID');
+
+      ctrl.reset();
+      repo.createError = null;
+      await ctrl.createGathering(_validDraft());
+      expect(repo.createKeys.last, isNot(repo.createKeys[0]),
+          reason: 'reset re-mints — a new gathering, not a converge target');
     });
 
     test('disable-on-submit: a second create while one is in flight is a no-op',

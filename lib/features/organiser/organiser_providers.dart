@@ -125,7 +125,10 @@ final goLiveControllerProvider =
 
 class GoLiveController extends Notifier<GoLiveState> {
   @override
-  GoLiveState build() => const GoLiveState();
+  GoLiveState build() {
+    _gatheringClientKey = mintClientKey();
+    return const GoLiveState();
+  }
 
   OrganiserRepository get _repo => ref.read(organiserRepositoryProvider);
 
@@ -134,8 +137,18 @@ class GoLiveController extends Notifier<GoLiveState> {
   /// never land on a row that a shifting list index would mis-identify.
   int _nextTierKey = 0;
 
+  /// The A1 idempotency `client_key` for the CURRENT gathering form-fill. Minted
+  /// once per form (in [build] and re-minted on [reset]) and stable across every
+  /// retry of the same submission, so a dropped-response re-tap converges on the
+  /// existing gathering instead of double-creating (S048). A fresh create form
+  /// (reset) gets a NEW key — a genuinely new gathering, not a converge target.
+  late String _gatheringClientKey;
+
   /// Back to a clean create form (new gathering, or after a completed one).
-  void reset() => state = const GoLiveState();
+  void reset() {
+    _gatheringClientKey = mintClientKey();
+    state = const GoLiveState();
+  }
 
   /// §5B submit → `create_gathering`. The screen validates first; this assumes a
   /// valid [draft]. Disable-on-submit is enforced by the submitting phase (no
@@ -160,6 +173,7 @@ class GoLiveController extends Notifier<GoLiveState> {
         endsAt: draft.endsAt!,
         gatheringType: draft.type!.token,
         gatheringMedium: draft.medium.token,
+        clientKey: _gatheringClientKey,
       );
       state = GoLiveState(
         phase: GoLivePhase.ready,
@@ -167,15 +181,15 @@ class GoLiveController extends Notifier<GoLiveState> {
         title: draft.title.trim(),
       );
     } on ZukaRpcException catch (e) {
-      // A network timeout AFTER the write may have committed — we cannot know
-      // (no idempotency key), so we do NOT auto-retry create (§8
-      // submit-ambiguity). Back to the form with honest copy; values are kept
-      // by the screen's own state.
+      // The write is idempotent now (S048 client_key) and the repo already
+      // auto-retried a network failure a bounded number of times. If it still
+      // failed, surface honest copy and let the human re-tap — a landed write
+      // converges on the same gathering, so re-tapping is safe (the §8
+      // submit-ambiguity state is gone). Values are kept by the screen's state.
       state = state.copyWith(
         phase: GoLivePhase.form,
         bannerError: e.isNetwork
-            ? 'We couldn’t confirm that saved — reconnect and check before '
-                'creating again.'
+            ? 'The network is slow right now — try again in a moment.'
             : e.userMessage,
         isOfflineError: e.isNetwork,
       );
@@ -212,7 +226,7 @@ class GoLiveController extends Notifier<GoLiveState> {
   void addTierRow() {
     if (state.tiers.length >= kMaxTiersPerGathering) return;
     state = state.copyWith(
-      tiers: [...state.tiers, TierEntry(key: _nextTierKey++)],
+      tiers: [...state.tiers, TierEntry(key: _nextTierKey++, clientKey: mintClientKey())],
     );
   }
 
@@ -244,13 +258,13 @@ class GoLiveController extends Notifier<GoLiveState> {
     ]);
   }
 
-  /// The commit-once submit. Validates, then calls `create_tier` exactly once
-  /// for a row that has never committed. On success the row is [committed] with
-  /// its server `tier_id` and is never sent again. On a hard rejection the row
-  /// is [failed] and safely fixable (the write did not land). On a network
-  /// failure the write MAY have landed and we cannot know (no idempotency key),
-  /// so — exactly like `createGathering` (§8) — we surface honest copy, do NOT
-  /// auto-retry, and leave the human to check before adding again.
+  /// The commit-once submit. Validates, then calls `create_tier` for a row that
+  /// has never committed. On success the row is [committed] with its server
+  /// `tier_id` and is never sent again. On a hard rejection the row is [failed]
+  /// and safely fixable (the write did not land). On a network failure the repo
+  /// already auto-retried (bounded); if it still failed, the row's stable
+  /// [TierEntry.clientKey] makes a hand re-tap converge on the same tier — safe,
+  /// no duplicate (S048; the §8 submit-ambiguity posture is gone).
   Future<void> submitTier(int key) async {
     final gid = state.gatheringId;
     if (gid == null) return;
@@ -278,6 +292,7 @@ class GoLiveController extends Notifier<GoLiveState> {
         tierName: validated.name,
         priceUgx: validated.priceUgx!, // validated ⇒ parses cleanly
         capacity: validated.capacity, // blank ⇒ null ⇒ unlimited
+        clientKey: validated.clientKey, // stable across retries ⇒ converges
       );
       final cur = _tier(key);
       if (cur == null) return; // row vanished mid-flight (can't happen: busy)
@@ -292,8 +307,7 @@ class GoLiveController extends Notifier<GoLiveState> {
       _replaceTier(cur.copyWith(
         status: TierStatus.failed,
         error: e.isNetwork
-            ? 'We couldn’t confirm that saved — reconnect and check before '
-                'adding it again.'
+            ? 'The network is slow right now — try again in a moment.'
             : e.userMessage,
         errorIsNetwork: e.isNetwork,
       ));
@@ -325,7 +339,7 @@ class GoLiveController extends Notifier<GoLiveState> {
     } else {
       key = _nextTierKey++;
       state = state.copyWith(
-        tiers: [...state.tiers, TierEntry.defaultFree(key: key)],
+        tiers: [...state.tiers, TierEntry.defaultFree(key: key, clientKey: mintClientKey())],
       );
     }
 

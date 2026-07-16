@@ -47,11 +47,12 @@ SELECT public.create_gathering(
     now() - interval '5 min',
     now() + interval '3 h',
     'music',
-    'physical'
+    'physical',
+    gen_random_uuid()
 ) AS gathering_id \gset
 
 -- Ruling (A): the Skip default tier — General entry, price 0, unlimited.
-SELECT public.create_tier(:'gathering_id'::uuid, 'General entry', 0, NULL) AS tier_id \gset
+SELECT public.create_tier(:'gathering_id'::uuid, 'General entry', 0, NULL, gen_random_uuid()) AS tier_id \gset
 SELECT set_config('f006.gid', :'gathering_id', true),
        set_config('f006.tid', :'tier_id',      true);
 

@@ -95,15 +95,15 @@ SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     -- G1 shape tiers.
-    PERFORM set_config('s026.g1_free',    public.create_tier('02610000-0000-0000-0000-000000000001','Free GA',        0,   100)::text, true);
-    PERFORM set_config('s026.g1_lowrem',  public.create_tier('02610000-0000-0000-0000-000000000001','Low remaining',  3000, 8)::text, true);
-    PERFORM set_config('s026.g1_highrem', public.create_tier('02610000-0000-0000-0000-000000000001','High remaining', 4000, 100)::text, true);
-    PERFORM set_config('s026.g1_unl',     public.create_tier('02610000-0000-0000-0000-000000000001','Unlimited',      5000, NULL)::text, true);
-    PERFORM set_config('s026.g1_sold',    public.create_tier('02610000-0000-0000-0000-000000000001','Sold out',       6000, 1)::text, true);
-    PERFORM set_config('s026.g1_inact',   public.create_tier('02610000-0000-0000-0000-000000000001','Inactive',       7000, 50)::text, true);
+    PERFORM set_config('s026.g1_free',    public.create_tier('02610000-0000-0000-0000-000000000001','Free GA',        0,   100, gen_random_uuid())::text, true);
+    PERFORM set_config('s026.g1_lowrem',  public.create_tier('02610000-0000-0000-0000-000000000001','Low remaining',  3000, 8, gen_random_uuid())::text, true);
+    PERFORM set_config('s026.g1_highrem', public.create_tier('02610000-0000-0000-0000-000000000001','High remaining', 4000, 100, gen_random_uuid())::text, true);
+    PERFORM set_config('s026.g1_unl',     public.create_tier('02610000-0000-0000-0000-000000000001','Unlimited',      5000, NULL, gen_random_uuid())::text, true);
+    PERFORM set_config('s026.g1_sold',    public.create_tier('02610000-0000-0000-0000-000000000001','Sold out',       6000, 1, gen_random_uuid())::text, true);
+    PERFORM set_config('s026.g1_inact',   public.create_tier('02610000-0000-0000-0000-000000000001','Inactive',       7000, 50, gen_random_uuid())::text, true);
     -- G2 race tiers.
-    PERFORM set_config('s026.g2_free1',   public.create_tier('02610000-0000-0000-0000-000000000002','Free cap1',      0,   1)::text, true);
-    PERFORM set_config('s026.g2_paid1',   public.create_tier('02610000-0000-0000-0000-000000000002','Paid cap1',      5000, 1)::text, true);
+    PERFORM set_config('s026.g2_free1',   public.create_tier('02610000-0000-0000-0000-000000000002','Free cap1',      0,   1, gen_random_uuid())::text, true);
+    PERFORM set_config('s026.g2_paid1',   public.create_tier('02610000-0000-0000-0000-000000000002','Paid cap1',      5000, 1, gen_random_uuid())::text, true);
 END $$;
 RESET ROLE;
 

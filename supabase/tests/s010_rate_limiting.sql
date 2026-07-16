@@ -380,7 +380,7 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_tier UUID;
 BEGIN
-    v_tier := public.create_tier('55555555-0010-0000-0000-000000000002'::uuid, 'Standard', 20000, 10);
+    v_tier := public.create_tier('55555555-0010-0000-0000-000000000002'::uuid, 'Standard', 20000, 10, gen_random_uuid());
     PERFORM set_config('s010.e2e_tier', v_tier::text, true);
     PERFORM public.publish_gathering('55555555-0010-0000-0000-000000000002'::uuid);
     PERFORM public.go_live('55555555-0010-0000-0000-000000000002'::uuid);

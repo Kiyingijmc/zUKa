@@ -334,9 +334,9 @@ SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     PERFORM set_config('s044.tier_inactive',
-        public.create_tier('03310000-0000-0000-0000-000000000001','S044 Inactive Tier', 5000, 50)::text, true);
+        public.create_tier('03310000-0000-0000-0000-000000000001','S044 Inactive Tier', 5000, 50, gen_random_uuid())::text, true);
     PERFORM set_config('s044.tier_draft_g',
-        public.create_tier('03310000-0000-0000-0000-000000000002','S044 Draft Gathering Tier', 5000, 50)::text, true);
+        public.create_tier('03310000-0000-0000-0000-000000000002','S044 Draft Gathering Tier', 5000, 50, gen_random_uuid())::text, true);
 END $$;
 RESET ROLE;
 

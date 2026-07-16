@@ -72,7 +72,12 @@ void main() {
 
   group('TierEntry.validated — the fields create_tier does NOT check', () {
     TierEntry row({String name = 'VIP', String price = '5000', String cap = ''}) =>
-        TierEntry(key: 1, name: name, priceText: price, capacityText: cap);
+        TierEntry(
+            key: 1,
+            clientKey: 'test-client-key-1',
+            name: name,
+            priceText: price,
+            capacityText: cap);
 
     test('a clean priced tier validates', () {
       final v = row().validated();
@@ -113,7 +118,7 @@ void main() {
     });
 
     test('the default free tier is valid and derives ticket_type=standard', () {
-      const t = TierEntry.defaultFree(key: 9);
+      const t = TierEntry.defaultFree(key: 9, clientKey: 'test-client-key-9');
       final v = t.validated();
       expect(v.hasFieldErrors, isFalse);
       expect(v.priceUgx, 0);

@@ -164,7 +164,7 @@ DO $$
 DECLARE v_tier_id UUID; v_gid UUID; v_name TEXT; v_price BIGINT; v_cap INT;
 BEGIN
     v_tier_id := public.create_tier(
-        '44444444-0000-0000-0000-000000000002'::uuid, 'Early Bird', 9000, 30
+        '44444444-0000-0000-0000-000000000002'::uuid, 'Early Bird', 9000, 30, gen_random_uuid()
     );
     SELECT gathering_id, tier_name, price_ugx, capacity
       INTO v_gid, v_name, v_price, v_cap
@@ -188,7 +188,7 @@ SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     PERFORM public.create_tier(
-        '44444444-0000-0000-0000-000000000002'::uuid, 'Rogue', 1000, 5
+        '44444444-0000-0000-0000-000000000002'::uuid, 'Rogue', 1000, 5, gen_random_uuid()
     );
     RAISE EXCEPTION '[FAIL][2] non-organiser create_tier SUCCEEDED (ownership guard broken)';
 EXCEPTION
@@ -208,7 +208,7 @@ SET LOCAL ROLE anon;
 DO $$
 BEGIN
     PERFORM public.create_tier(
-        '44444444-0000-0000-0000-000000000002'::uuid, 'Anon Rogue', 1000, 5
+        '44444444-0000-0000-0000-000000000002'::uuid, 'Anon Rogue', 1000, 5, gen_random_uuid()
     );
     RAISE EXCEPTION '[FAIL][3] anon create_tier SUCCEEDED (must be denied)';
 EXCEPTION
@@ -227,9 +227,9 @@ DO $$
 DECLARE v_anon BOOLEAN; v_auth BOOLEAN;
 BEGIN
     SELECT has_function_privilege('anon',
-        'public.create_tier(uuid,text,bigint,int)', 'EXECUTE') INTO v_anon;
+        'public.create_tier(uuid,text,bigint,int,uuid)', 'EXECUTE') INTO v_anon;
     SELECT has_function_privilege('authenticated',
-        'public.create_tier(uuid,text,bigint,int)', 'EXECUTE') INTO v_auth;
+        'public.create_tier(uuid,text,bigint,int,uuid)', 'EXECUTE') INTO v_auth;
     IF v_anon = false AND v_auth = true THEN
         RAISE NOTICE '[PASS][4] anon EXECUTE=false, authenticated EXECUTE=true (grants correct)';
     ELSE
@@ -261,7 +261,7 @@ BEGIN
         SET LOCAL ROLE authenticated;
         BEGIN
             PERFORM public.create_tier(
-                '44444444-0000-0000-0000-000000000009'::uuid, 'Too Late ' || st, 5000, 10
+                '44444444-0000-0000-0000-000000000009'::uuid, 'Too Late ' || st, 5000, 10, gen_random_uuid()
             );
             -- if we get here, the guard failed for this state
             RESET ROLE;
@@ -295,12 +295,12 @@ DO $$
 DECLARE v_price_ok BOOLEAN := false; v_cap_ok BOOLEAN := false;
 BEGIN
     BEGIN
-        PERFORM public.create_tier('44444444-0000-0000-0000-000000000002'::uuid, 'NegPrice', -1, 10);
+        PERFORM public.create_tier('44444444-0000-0000-0000-000000000002'::uuid, 'NegPrice', -1, 10, gen_random_uuid());
     EXCEPTION WHEN check_violation THEN v_price_ok := true;
               WHEN OTHERS THEN RAISE EXCEPTION '[FAIL][6a] neg price raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
     END;
     BEGIN
-        PERFORM public.create_tier('44444444-0000-0000-0000-000000000002'::uuid, 'NegCap', 1000, -5);
+        PERFORM public.create_tier('44444444-0000-0000-0000-000000000002'::uuid, 'NegCap', 1000, -5, gen_random_uuid());
     EXCEPTION WHEN check_violation THEN v_cap_ok := true;
               WHEN OTHERS THEN RAISE EXCEPTION '[FAIL][6b] neg cap raised % (%) — expected check_violation', SQLSTATE, SQLERRM;
     END;
@@ -322,12 +322,12 @@ DECLARE i INT; v_ok INT := 0; v_ninth_blocked BOOLEAN := false;
 BEGIN
     FOR i IN 1..8 LOOP
         PERFORM public.create_tier(
-            '44444444-0000-0000-0000-00000000000a'::uuid, 'Tier ' || i, 1000 * i, 10
+            '44444444-0000-0000-0000-00000000000a'::uuid, 'Tier ' || i, 1000 * i, 10, gen_random_uuid()
         );
         v_ok := v_ok + 1;
     END LOOP;
     BEGIN
-        PERFORM public.create_tier('44444444-0000-0000-0000-00000000000a'::uuid, 'Tier 9', 9000, 10);
+        PERFORM public.create_tier('44444444-0000-0000-0000-00000000000a'::uuid, 'Tier 9', 9000, 10, gen_random_uuid());
         RAISE EXCEPTION '[FAIL][7] 9th tier SUCCEEDED (cap not enforced)';
     EXCEPTION WHEN check_violation THEN
         v_ninth_blocked := true;
@@ -614,7 +614,7 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_tier UUID;
 BEGIN
-    v_tier := public.create_tier('44444444-0000-0000-0000-00000000000c'::uuid, 'Standard', 20000, 10);
+    v_tier := public.create_tier('44444444-0000-0000-0000-00000000000c'::uuid, 'Standard', 20000, 10, gen_random_uuid());
     PERFORM set_config('s008.e2e_tier', v_tier::text, true);
     PERFORM public.publish_gathering('44444444-0000-0000-0000-00000000000c'::uuid);
     PERFORM public.go_live('44444444-0000-0000-0000-00000000000c'::uuid);

@@ -340,7 +340,8 @@ BEGIN
         now() + interval '7 days',
         now() + interval '7 days' + interval '4 hours',
         'concert',
-        'physical'
+        'physical',
+        gen_random_uuid()
     );
     IF v_gath IS NULL THEN RAISE EXCEPTION '[9][FAIL] create_gathering returned NULL'; END IF;
     SELECT status, organiser_id INTO v_status, v_org FROM public.gathering WHERE id = v_gath;
@@ -363,7 +364,8 @@ BEGIN
         now() + interval '7 days',
         now() + interval '7 days' + interval '4 hours',
         'concert',
-        'physical'
+        'physical',
+        gen_random_uuid()
     );
     RAISE EXCEPTION '[10][FAIL] create_gathering accepted a caller with no Person';
 EXCEPTION

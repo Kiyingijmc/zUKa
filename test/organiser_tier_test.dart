@@ -10,11 +10,12 @@ import 'package:zuka/features/organiser/models.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/organiser/organiser_repository.dart';
 
-/// F006 commit-once teeth. `create_tier` is NOT idempotent (no conflict key),
-/// so the controller is the only thing standing between a dropped response /
-/// re-tap and a DUPLICATE tier. These tests hard-fail if a committed row is
-/// ever resubmitted — INCLUDING on the Skip path (ruling (A) puts a
-/// non-idempotent `create_tier` on the default path).
+/// F006 commit-once teeth + S048 idempotency-key wiring. `create_tier` is now
+/// idempotent (each tier row carries a stable `client_key` the backend converges
+/// a replay onto), but the controller STILL enforces commit-once as a first line
+/// of defence — these tests hard-fail if a committed row is ever resubmitted,
+/// INCLUDING on the Skip path. They also pin that each row mints exactly one
+/// client_key and keeps it across retries (the A1 contract).
 final _dummy = SupabaseClient('http://localhost', 'k');
 
 class _FakeAuth extends AuthRepository {
@@ -29,6 +30,7 @@ class FakeTierRepo extends OrganiserRepository {
   int createTierCount = 0;
   final createdNames = <String>[];
   final createdArgs = <(int price, int? cap)>[];
+  final createdTierKeys = <String>[]; // the client_key each create_tier received
   int _idSeq = 0;
 
   /// When set, createTier waits on this before completing (double-tap race).
@@ -46,6 +48,7 @@ class FakeTierRepo extends OrganiserRepository {
     required DateTime endsAt,
     required String gatheringType,
     required String gatheringMedium,
+    required String clientKey,
   }) async =>
       'gid-1';
 
@@ -55,10 +58,12 @@ class FakeTierRepo extends OrganiserRepository {
     required String tierName,
     required int priceUgx,
     required int? capacity,
+    required String clientKey,
   }) async {
     createTierCount++;
     createdNames.add(tierName);
     createdArgs.add((priceUgx, capacity));
+    createdTierKeys.add(clientKey);
     if (gate != null) await gate!.future;
     final err = nextError;
     if (err != null) {
@@ -173,8 +178,12 @@ void main() {
       expect(repo.createTierCount, 2);
     });
 
-    test('a network failure surfaces the ambiguity banner, no auto-retry',
+    test('a surviving network failure surfaces the banner; controller does not loop',
         () async {
+      // The repo owns the bounded auto-retry (tested at the repo level). At the
+      // controller boundary, a ZukaRpcException that survives it lands the row
+      // in failed with the network banner — and the controller fires the repo
+      // call exactly once (it does not add its own retry loop on top).
       final (c, ctrl, repo) = await _atTierStep();
       ctrl.addTierRow();
       final key = c.read(goLiveControllerProvider).tiers.single.key;
@@ -186,8 +195,40 @@ void main() {
       final row = c.read(goLiveControllerProvider).tiers.single;
       expect(row.status, TierStatus.failed);
       expect(row.errorIsNetwork, isTrue);
-      expect(row.error, contains('couldn’t confirm'));
-      expect(repo.createTierCount, 1, reason: 'must not auto-retry');
+      expect(row.error, contains('network is slow'));
+      expect(repo.createTierCount, 1, reason: 'controller does not loop the repo call');
+    });
+
+    test('a tier row keeps ONE client_key across a failed-then-retried submit',
+        () async {
+      // A1: the row mints its client_key once and preserves it across retries,
+      // so a converged replay lands on the same tier. A distinct row → a distinct
+      // key.
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'VIP', priceText: '50000');
+      repo.nextError =
+          const ZukaRpcException(userMessage: 'net', isNetwork: true);
+      await ctrl.submitTier(key); // fails
+      await ctrl.submitTier(key); // retries the SAME row
+      expect(repo.createdTierKeys.length, 2);
+      expect(repo.createdTierKeys[0], repo.createdTierKeys[1],
+          reason: 'retry reuses the row\'s client_key (converges, no duplicate)');
+      expect(repo.createdTierKeys[0], hasLength(36),
+          reason: 'a real v4 UUID client_key');
+
+      // A second, distinct row must mint a DIFFERENT key.
+      ctrl.addTierRow();
+      final key2 = c
+          .read(goLiveControllerProvider)
+          .tiers
+          .firstWhere((t) => t.key != key && !t.isCommitted)
+          .key;
+      ctrl.editTier(key2, name: 'Ordinary', priceText: '10000');
+      await ctrl.submitTier(key2);
+      expect(repo.createdTierKeys.last, isNot(repo.createdTierKeys[0]),
+          reason: 'a distinct tier row → a distinct client_key');
     });
 
     test('an invalid row fires NO RPC and shows field errors', () async {
