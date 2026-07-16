@@ -1086,17 +1086,32 @@ _index_insert() {
   fi
 }
 
-# After a founder-directed (NDS) session finalizes, its track pointer must fall
-# back to the awaiting-direction schema — otherwise `zuka status` keeps showing the
-# just-finished session as "next" and `zuka run NDS` would silently re-run it
-# (cmd_run only checks job phase, not pointer staleness). ONLY the founder-directed
-# track resets here; the auto-chained S/F pointers (NEXT.md / FLUTTER_NEXT.md) are
-# refreshed by the session itself (§6), never by the orchestrator — so leave them
-# alone. Rewrites ONLY the machine-readable frontmatter block; the founder-maintained
-# prose log below it is untouched. Echoes the pointer path when it rewrote one.
+# After a session finalizes, its track pointer must fall back to a no-session_id
+# placeholder — otherwise `zuka status` keeps showing the just-finished session as
+# "next" and `zuka run <track>` would silently re-run it (cmd_run only checks job
+# phase, not pointer staleness), burning a build on the premise-check no-op.
+#
+# This resets ALL THREE tracks. It once fired for NDS only, on the assumption that
+# the auto-chained S/F pointers (NEXT.md / FLUTTER_NEXT.md) were refreshed by the
+# session itself at its §6. That assumption holds only for an interactive session:
+# under a headless Phase-2 run the orchestrator preamble explicitly forbids the build
+# job from touching a pointer (§6 is the orchestrator's job), so nothing refreshed
+# them at all — confirmed live 2026-07-16, when S045's finalize left NEXT.md holding
+# its own finished prompt and S044's pointer needed restoring by hand.
+#
+# The reset leaves the track AWAITING an explicit `zuka go` / `zuka backlog promote`;
+# it never auto-queues the next item. Rewrites ONLY the machine-readable frontmatter
+# block; the founder-maintained prose log below it is untouched. Echoes the pointer
+# path when it rewrote one.
 _reset_directed_pointer() {
-  local id="$1" track="$2" ptr body owed=""
-  [ "$track" = NDS ] || return 0
+  local id="$1" track="$2" ptr body owed="" label mode
+  # next_mode names what the track now awaits — cmd_status renders from it.
+  case "$track" in
+    S)   label="S-track (backend session chain)"; mode="awaiting-promote" ;;
+    F)   label="F-track (Flutter session chain)"; mode="awaiting-promote" ;;
+    NDS) label="NDS-track (founder-directed)";    mode="founder-directed" ;;
+    *)   return 0 ;;
+  esac
   ptr="$(pointer_for "$track")" || return 0
   [ -f "$ptr" ] || return 0
   # mirror the R-series check finalize already does: only claim a review is owed
@@ -1108,11 +1123,11 @@ _reset_directed_pointer() {
   {
     echo '---'
     echo '# ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──'
-    echo 'pointer_for:    "NDS-track (founder-directed)"'
+    printf 'pointer_for:    "%s"\n' "$label"
     printf 'last_session:   "%s"\n' "$id"
     echo 'last_status:    "DONE"'
     printf 'date:           "%s"\n' "$TODAY"
-    echo 'next_mode:      "founder-directed"'
+    printf 'next_mode:      "%s"\n' "$mode"
     [ -n "$owed" ] && printf 'review_owed:    "%s"\n' "$owed"
     echo '# ─────────────────────────────────────────────────────────────────────────────'
     echo '---'
@@ -1177,15 +1192,16 @@ _finalize() {
     log "[$id] registered R$id in the R-series ledger"
   fi
   _harvest_carries "$id"   # Phase 3: pull ZUKA-CARRY lines from the review into _BACKLOG.md
-  # Founder-directed track: reset its pointer to the awaiting-direction schema so
-  # status/run stop treating the finished session as "next" (no-op for S/F tracks).
+  # Reset this track's pointer to a no-session_id placeholder so status/run stop
+  # treating the finished session as "next" — S/F (NEXT.md/FLUTTER_NEXT.md, awaiting
+  # a promote) as well as NDS (NEXT_DIRECTED.md, awaiting founder direction).
   local dir_ptr; dir_ptr="$(_reset_directed_pointer "$id" "$track")"
   # explicit-path stage AND explicit-pathspec commit — a bare `git commit` here
   # swept anything the founder had pre-staged in root into the finalize commit.
   local fin_paths=("$INDEX")
   [ -f "$arch" ] && fin_paths+=("$arch")
   [ -f "$BACKLOG" ] && fin_paths+=("$BACKLOG")
-  [ -n "$dir_ptr" ] && [ -f "$dir_ptr" ] && fin_paths+=("$dir_ptr")   # reset NDS pointer lands atomically
+  [ -n "$dir_ptr" ] && [ -f "$dir_ptr" ] && fin_paths+=("$dir_ptr")   # reset track pointer lands atomically
   # persist the independent review report too (the R-series audit record) — the review
   # job writes it but does not commit it, so finalize owns landing it (S035 leftover)
   [ -f "$ROOT/docs/session-reviews/R$id.md" ] && fin_paths+=("$ROOT/docs/session-reviews/R$id.md")

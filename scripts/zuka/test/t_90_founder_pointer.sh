@@ -1,8 +1,9 @@
-# Founder-directed (NDS) pointer reset on finalize. After an NDS session finalizes,
-# its pointer (NEXT_DIRECTED.md) must fall back to the awaiting-direction schema so
-# `zuka status`/`zuka run NDS` stop treating the finished session as "next". The
-# auto-chained S/F pointers must be left untouched (that refresh is the session's §6
-# job, not the orchestrator's).
+# Track-pointer reset on finalize. After ANY session finalizes, its track pointer must
+# fall back to a no-session_id placeholder so `zuka status`/`zuka run <track>` stop
+# treating the finished session as "next". NDS (NEXT_DIRECTED.md) awaits founder
+# direction; S/F (NEXT.md / FLUTTER_NEXT.md) await an explicit promote. Under headless
+# Phase-2 the orchestrator forbids the build job from doing §6's pointer refresh, so
+# finalize owns this reset for every track (generalized from NDS-only, S047 2026-07-16).
 
 ptr="docs/sessions/NEXT_DIRECTED.md"
 
@@ -38,17 +39,35 @@ if [ -n "$(git -C "$FIX" status --porcelain "$ptr")" ]; then
   _no "NDS pointer committed by finalize (not left dirty)"
 else _ok "NDS pointer committed by finalize (not left dirty)"; fi
 
-# ── 2 · S-track finalize leaves NEXT.md untouched (orchestrator must not reset it) ──
+# ── 2 · S-track finalize resets NEXT.md to the awaiting-promote placeholder ──
+nptr="docs/sessions/NEXT.md"
 phase2_fixture
 seed_run_pointer S060 s-track infra approved
+assert_file_contains "$FIX/$nptr" 'session_id:'         # seeded as a filled prompt
 zk run S
 assert_rc 0
+assert_state S060 phase awaiting-gate
 zk confirm S060
 assert_rc 0
 assert_contains "SESSION S060 — DONE"
-# NEXT.md keeps its filled-prompt schema; finalize did NOT rewrite it to awaiting-direction
-assert_file_contains "$FIX/docs/sessions/NEXT.md" 'session_id:'
-assert_file_not_contains "$FIX/docs/sessions/NEXT.md" 'next_mode:'
-assert_file_not_contains "$FIX/docs/sessions/NEXT.md" 'last_session:'
+# frontmatter reset to the awaiting-promote schema (S/F variant of block 1)
+assert_file_contains "$FIX/$nptr" 'last_session:   "S060"'
+assert_file_contains "$FIX/$nptr" 'last_status:    "DONE"'
+assert_file_contains "$FIX/$nptr" 'next_mode:      "awaiting-promote"'
+assert_file_contains "$FIX/$nptr" 'pointer_for:    "S-track (backend session chain)"'
+# no leftover filled-prompt session_id — this is what makes status/run treat it as awaiting
+assert_file_not_contains "$FIX/$nptr" 'session_id:'
+# the mock review wrote RS060.md → review_owed recorded
+assert_file_contains "$FIX/$nptr" 'review_owed:    "RS060"'
+# founder-maintained prose body left intact
+assert_file_contains "$FIX/$nptr" "# S060 — s-track"
+# run refuses to re-run the finished session (no session_id in the awaiting schema)
+zk run S
+assert_rc 1
+assert_contains "no session_id"
+# the reset landed inside the finalize commit — pointer is clean in git afterwards
+if [ -n "$(git -C "$FIX" status --porcelain "$nptr")" ]; then
+  _no "S pointer committed by finalize (not left dirty)"
+else _ok "S pointer committed by finalize (not left dirty)"; fi
 
 phase2_reset_env
