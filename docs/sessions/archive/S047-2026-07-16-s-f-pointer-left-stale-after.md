@@ -4,7 +4,7 @@ session_id:    "S047"
 date:          "2026-07-16"
 slug:          "s-f-pointer-left-stale-after"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "infra"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
