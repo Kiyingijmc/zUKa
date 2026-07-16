@@ -188,6 +188,7 @@ cmd_backlog() {
     add)
       local desc="" track="" source="brainstorm" needs="" unblocks=""
       while [ $# -gt 0 ]; do case "$1" in
+        --track|--source|--needs|--unblocks) [ $# -ge 2 ] || die "backlog add: $1 needs a value" ;;&
         --track) track="$2"; shift 2 ;;
         --source) source="$2"; shift 2 ;;
         --needs) needs="$2"; shift 2 ;;
@@ -258,17 +259,18 @@ _fill_prompt() {  # $1=srcfile $2=destfile  vars: ID DATE SLUG PARENT DOMAIN NEE
     -e "s|\{\{slug\}\}|$SLUG|g" \
     -e "s|\{\{parent_session\}\}|$PARENT|g" \
     "$1" > "$2"
-  # inject advisory deps as frontmatter, just after task_domain, if provided
-  if [ -n "${NEEDS:-}" ] || [ -n "${UNBLOCKS:-}" ]; then
-    local tmp; tmp="$(mktemp)"
-    awk -v needs="${NEEDS:-}" -v unb="${UNBLOCKS:-}" '
-      /^task_domain:/ {print;
-        if (needs!="") printf "needs:         \"%s\"            # advisory cross-track dep (ADR-031)\n", needs;
-        if (unb!="")   printf "unblocks:      \"%s\"            # advisory cross-track dep (ADR-031)\n", unb;
-        next}
-      {print}
-    ' "$2" > "$tmp" && mv "$tmp" "$2"
-  fi
+  # inject spec-gate + advisory-dep frontmatter, just after task_domain. Every
+  # minted prompt starts spec_state=draft — `zuka run` refuses it until a human
+  # (or `zuka approve` after review) flips it to approved (ADR-031 amendment).
+  local tmp; tmp="$(mktemp)"
+  awk -v needs="${NEEDS:-}" -v unb="${UNBLOCKS:-}" '
+    /^task_domain:/ && !done {print; done=1;
+      print "spec_state:    \"draft\"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)";
+      if (needs!="") printf "needs:         \"%s\"            # advisory cross-track dep (ADR-031)\n", needs;
+      if (unb!="")   printf "unblocks:      \"%s\"            # advisory cross-track dep (ADR-031)\n", unb;
+      next}
+    {print}
+  ' "$2" > "$tmp" && mv "$tmp" "$2"
 }
 
 cmd_session() {
@@ -278,6 +280,7 @@ cmd_session() {
   valid_track "$track" || die "session new <S|F|NDS> [--slug s] [--from-backlog slug] [--domain d] [--parent p] [--needs s] [--unblocks s]"
   local SLUG="" FROM="" DOMAIN="" PARENT="none" NEEDS="" UNBLOCKS=""
   while [ $# -gt 0 ]; do case "$1" in
+    --slug|--from-backlog|--domain|--parent|--needs|--unblocks) [ $# -ge 2 ] || die "session new: $1 needs a value" ;;&
     --slug) SLUG="$2"; shift 2 ;;
     --from-backlog) FROM="$2"; shift 2 ;;
     --domain) DOMAIN="$2"; shift 2 ;;
@@ -345,6 +348,151 @@ cmd_promote() {  # backlog promote <slug> [track]
     [ "$track" = "?" ] && die "backlog '$slug' has no track; pass one: backlog promote $slug <S|F|NDS>"
   fi
   cmd_session new "$track" --from-backlog "$slug"
+}
+
+# ══ Spec gate (ADR-031 amendment) — idea → drafted spec → human approve → run ═
+# `zuka spec` fills §2/§4 of a freshly minted prompt via a headless model whose
+# output lands ONLY in a staging file; zuka validates it and splices it into the
+# authoritative prompt itself (the advisor invariant, applied to specs). A human
+# then reviews and `zuka approve`s — `zuka run` refuses anything unapproved.
+_track_of_id() { case "$1" in NDS[0-9]*) echo NDS ;; S[0-9]*) echo S ;; F[0-9]*) echo F ;; *) return 1 ;; esac; }
+
+_spec_block() {  # <file> <TAG> → body between '<<<ZUKA:TAG>>>' and '<<<ZUKA:END>>>'
+  awk -v b="<<<ZUKA:$2>>>" '$0==b{f=1;next} f && $0=="<<<ZUKA:END>>>"{exit} f{print}' "$1" 2>/dev/null
+}
+_splice_inline() {  # <file> <needle> <replacement> — replace needle inside its first matching line
+  local f="$1" ph="$2" r="$3" tmp; tmp="$(mktemp)"
+  awk -v ph="$ph" -v r="$r" '{ if (!done) { i=index($0,ph); if (i) { print substr($0,1,i-1) r substr($0,i+length(ph)); done=1; next } } print }' "$f" > "$tmp" && mv "$tmp" "$f"
+}
+_splice_lines() {  # <file> <needle> <blockfile> — first line containing needle → block; later ones deleted
+  local f="$1" ph="$2" bf="$3" tmp; tmp="$(mktemp)"
+  awk -v ph="$ph" -v bf="$bf" '
+    index($0,ph) { if (!done) { while ((getline l < bf) > 0) print l; close(bf); done=1 }; next }
+    {print}
+  ' "$f" > "$tmp" && mv "$tmp" "$f"
+}
+
+cmd_spec() {
+  local arg="${1:-}"; [ -n "$arg" ] || die "spec <ID|track>"
+  local id track
+  if valid_track "$arg"; then
+    track="$arg"; local p; p="$(pointer_for "$track")"; [ -f "$p" ] || die "no pointer for $track"
+    id="$(_fm "$p" session_id)"; [ -n "$id" ] || die "pointer $(basename "$p") has no session_id — promote something first"
+  else
+    id="$arg"; track="$(_track_of_id "$id")" || die "spec: '$id' is neither a session id nor a track"
+  fi
+  local ptr; ptr="$(pointer_for "$track")"
+  local arch; arch="$(ls "$ARCHIVE/$id"-*.md 2>/dev/null | head -1)"
+  [ -n "$arch" ] || die "no archive draft for $id (mint one: zuka backlog promote <slug>)"
+  grep -qF '{{ONE-LINE TASK TITLE}}' "$arch" || die "[$id] §2 is already filled — nothing to draft (edit by hand, then: zuka approve $id)"
+  local slug; slug="$(_fm "$arch" slug)"
+  local row desc
+  row="$(_backlog_rows | while read -r r; do [ "$(_row_slug "$r")" = "$slug" ] && echo "$r"; done)"
+  desc=""; [ -n "$row" ] && desc="$(_row_desc "$row")"; [ -z "$desc" ] && desc="$slug"
+
+  mkdir -p "$STATE_DIR"
+  local promptf="$STATE_DIR/$id.spec-prompt.md" outf="$STATE_DIR/$id.spec.out"
+  {
+    echo "You are the ZUKA orchestrator's SPEC DRAFTER (ADR-031 amendment). Draft the §2/§4 spec"
+    echo "for ONE session. Be concrete and testably scoped; do not invent APIs — ground every"
+    echo "deliverable in what this repo actually contains (read it). One session, ONE task."
+    echo
+    echo "Session: $id ($track) · slug: $slug"
+    echo "Idea (from the backlog): $desc"
+    echo
+    echo "Known task domains (pick the single best fit, or leave the block empty):"
+    echo "  payment_rails trust_os smart_bucket_qr schema_change event_discovery ticketing"
+    echo "  offline_sync revenue_model legal_compliance ui_ux research scope_check error_triage flutter_client infra"
+    echo
+    echo "OUTPUT CONTRACT — emit ONLY these blocks, each opened by its marker line and closed by a"
+    echo "line reading exactly <<<ZUKA:END>>>. No prose outside the blocks."
+    echo "  <<<ZUKA:TITLE>>>   one line — the task title"
+    echo "  <<<ZUKA:WHY>>>     1-2 lines — why it matters / what it unblocks"
+    echo "  <<<ZUKA:TASK>>>    bullets — the exact, testable scope"
+    echo "  <<<ZUKA:OUT>>>     bullets — explicitly OUT of scope"
+    echo "  <<<ZUKA:DOD>>>     '- [ ]' checklist lines — concrete, verifiable outcomes"
+    echo "  <<<ZUKA:VOLS>>>    one line — relevant Bible volumes / ADRs (optional)"
+    echo "  <<<ZUKA:DOMAIN>>>  one token from the domain list above (optional)"
+  } > "$promptf"
+  local model; model="$(_model_for spec)"
+  log "[$id] drafting spec (model=${model:-default})…"
+  # Staging invariant (the advisor rule): the model writes ONLY to $outf. Real
+  # mode runs read-only (plan permission mode) — the model must not edit files.
+  if [ -n "${ZUKA_RUNNER:-}" ]; then
+    "$ZUKA_RUNNER" spec "$id" "$ROOT" "$promptf" "$outf" "$model" >/dev/null 2>&1 || true
+  else
+    ( cd "$ROOT" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode plan} ${model:+--model "$model"} < "$promptf" ) > "$outf" 2>/dev/null || true
+  fi
+
+  # validate the staged draft — a bad draft leaves the prompt UNTOUCHED
+  local title why domain vols err=""
+  title="$(_spec_block "$outf" TITLE | head -1)"
+  why="$(_spec_block "$outf" WHY | paste -sd' ' -)"
+  vols="$(_spec_block "$outf" VOLS | head -1)"
+  domain="$(_spec_block "$outf" DOMAIN | head -1 | tr -d '[:space:]')"
+  local taskf outb dodf
+  taskf="$(mktemp)"; _spec_block "$outf" TASK > "$taskf"
+  outb="$(mktemp)";  _spec_block "$outf" OUT  > "$outb"
+  dodf="$(mktemp)";  _spec_block "$outf" DOD  > "$dodf"
+  [ -n "$title" ] || err="missing TITLE"
+  [ -s "$taskf" ] || err="${err:+$err, }empty TASK"
+  [ -s "$outb" ]  || err="${err:+$err, }empty OUT"
+  grep -q '^- \[ \]' "$dodf" || err="${err:+$err, }DOD has no '- [ ]' lines"
+  { [ -z "$domain" ] || echo "$domain" | grep -qE '^[a-z_]+$'; } || err="${err:+$err, }malformed DOMAIN '$domain'"
+  if [ -n "$err" ]; then
+    rm -f "$taskf" "$outb" "$dodf"
+    _notify failed "$id" "spec draft invalid ($err) — raw output: $outf"
+    die "[$id] spec draft invalid ($err) — prompt untouched; raw model output kept at $outf"
+  fi
+
+  # splice into the ARCHIVE draft (authoritative), then refresh the pointer copy
+  _splice_inline "$arch" '{{ONE-LINE TASK TITLE}}' "$title"
+  _splice_inline "$arch" '{{1–2 lines}}' "$why"
+  [ -n "$vols" ] && _splice_inline "$arch" '{{e.g. Vol 14 Ticketing; ADR-015}}' "$vols"
+  _splice_lines  "$arch" '{{bullet the concrete' "$taskf"
+  _splice_lines  "$arch" '{{list adjacent' "$outb"
+  _splice_lines  "$arch" '{{concrete outcome' "$dodf"
+  rm -f "$taskf" "$outb" "$dodf"
+  [ -n "$domain" ] && sed -i -E "s|^task_domain:.*|task_domain:   \"$domain\"|" "$arch"
+  if grep -qE '^spec_state:' "$arch"; then
+    sed -i -E 's|^spec_state:.*|spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)|' "$arch"
+  else  # legacy draft minted before the spec gate — inject the field
+    local tmp; tmp="$(mktemp)"
+    awk '!d && /^task_domain:/ {print; print "spec_state:    \"draft\"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)"; d=1; next} {print}' "$arch" > "$tmp" && mv "$tmp" "$arch"
+  fi
+  cp "$arch" "$ptr"
+  _notify spec-ready "$id" "spec drafted ($title) — review $(basename "$ptr"), then: zuka approve $id"
+  echo "spec drafted for $id  →  $arch"
+  echo "  title: $title"
+  [ -n "$domain" ] && echo "  domain: $domain"
+  echo
+  echo "NEXT: review/edit §2 + §4, then:  zuka approve $id   →   zuka run $track"
+}
+
+cmd_approve() {
+  local id="${1:-}"; [ -n "$id" ] || die "approve <ID>"
+  local track; track="$(_track_of_id "$id")" || die "approve: '$id' is not a session id"
+  local arch; arch="$(ls "$ARCHIVE/$id"-*.md 2>/dev/null | head -1)"
+  [ -n "$arch" ] || die "no archive draft for $id"
+  grep -qF '{{ONE-LINE TASK TITLE}}' "$arch" && die "[$id] §2 still holds template placeholders — draft it first (zuka spec $id) or fill by hand"
+  if grep -qE '^spec_state:' "$arch"; then
+    sed -i -E 's|^spec_state:.*|spec_state:    "approved"|' "$arch"
+  else
+    local tmp; tmp="$(mktemp)"
+    awk '!d && /^task_domain:/ {print; print "spec_state:    \"approved\""; d=1; next} {print}' "$arch" > "$tmp" && mv "$tmp" "$arch"
+  fi
+  cp "$arch" "$(pointer_for "$track")"
+  echo "[$id] spec approved"
+  echo "NEXT: zuka run $track"
+}
+
+cmd_auto() {  # idea → session in one move: promote the top-ranked ready slug + draft its spec
+  local track="${1:-}"; valid_track "$track" || die "auto <S|F|NDS>"
+  cmd_go "$track"
+  local ptr id; ptr="$(pointer_for "$track")"; id="$(_fm "$ptr" session_id)"
+  [ -n "$id" ] || die "auto: promotion left no session_id in $(basename "$ptr")"
+  echo
+  cmd_spec "$id"
 }
 
 # ── dependency board ─────────────────────────────────────────────────────────
@@ -490,7 +638,40 @@ cmd_status() {
 STATE_DIR="$ROOT/.claude/state"
 RISKY_DOMAINS="payment_rails trust_os smart_bucket_qr schema_change"
 GATE_SECONDS="${ZUKA_GATE_SECONDS:-600}"   # 10-min countdown (override for tests)
-GATE_POLL="${ZUKA_GATE_POLL:-5}"
+
+# ── model policy: role + risk + escalate ─────────────────────────────────────
+# Per-role defaults (cheap where the stakes are low, strong where they aren't);
+# a risky domain forces the STRONG model for build/remediate/review; a retry
+# after CHANGES / pgTAP FAIL escalates one tier (haiku→sonnet→opus, opus caps).
+ZUKA_MODEL_ADVISOR="${ZUKA_MODEL_ADVISOR:-haiku}"
+ZUKA_MODEL_SPEC="${ZUKA_MODEL_SPEC:-sonnet}"
+ZUKA_MODEL_BUILD="${ZUKA_MODEL_BUILD:-opus}"
+ZUKA_MODEL_REVIEW="${ZUKA_MODEL_REVIEW:-sonnet}"
+ZUKA_MODEL_STRONG="${ZUKA_MODEL_STRONG:-opus}"
+_tier_up() { case "$1" in haiku) echo sonnet ;; sonnet) echo opus ;; *) echo "$1" ;; esac; }
+_model_for() {  # <role> [domain] [escalated 0|1] → model alias for the job
+  local role="$1" domain="${2:-}" esc="${3:-0}" m=""
+  case "$role" in
+    advisor)         m="$ZUKA_MODEL_ADVISOR" ;;
+    spec)            m="$ZUKA_MODEL_SPEC" ;;
+    build|remediate) m="$ZUKA_MODEL_BUILD" ;;
+    review)          m="$ZUKA_MODEL_REVIEW" ;;
+  esac
+  if [ -n "$domain" ] && _is_risky "$domain"; then
+    case "$role" in build|remediate|review) m="$ZUKA_MODEL_STRONG" ;; esac
+  fi
+  [ "$esc" = 1 ] && m="$(_tier_up "$m")"
+  echo "$m"
+}
+
+# ── notifications: best-effort hook, never blocks the loop ───────────────────
+# ZUKA_NOTIFY_CMD (if set) is called: <event> <id> <message>. Fired on gate-armed,
+# hold, spec-ready, finalized, failed, blocked. Example (WSL → Windows toast):
+#   ZUKA_NOTIFY_CMD='powershell.exe -c New-BurntToastNotification -Text'  (or an ntfy curl wrapper)
+_notify() {  # <event> <id> <msg>
+  [ -n "${ZUKA_NOTIFY_CMD:-}" ] || return 0
+  ( timeout 10 $ZUKA_NOTIFY_CMD "$1" "$2" "$3" >/dev/null 2>&1 || true ) &
+}
 # In-loop pgTAP execution (loop-must-execute-pgtap — the S037 lesson: a test that
 # ERRORED sailed through build+review+security because none RAN it, and would have
 # gone red in CI). The loop now EXECUTES the suite the way CI does. Degradable.
@@ -508,14 +689,14 @@ _state_get() { local f="$STATE_DIR/$1.json"; [ -f "$f" ] && jq -r --arg k "$2" '
 _fm() { grep -m1 -E "^$2:" "$1" 2>/dev/null | sed -E "s/^$2:[[:space:]]*\"?([^\"]*)\"?.*/\1/"; }
 
 # Single indirection point so tests can inject a mock builder/reviewer.
-# ZUKA_RUNNER (if set) is called: <role> <id> <worktree> <promptfile> <logfile>.
-# Default: run `claude` headless inside the worktree.
+# ZUKA_RUNNER (if set) is called: <role> <id> <worktree> <promptfile> <logfile> [model].
+# Default: run `claude` headless inside the worktree, on the policy-chosen model.
 _run_job() {
-  local role="$1" id="$2" wt="$3" prompt="$4" logf="$5"
-  if [ -n "${ZUKA_RUNNER:-}" ]; then "$ZUKA_RUNNER" "$role" "$id" "$wt" "$prompt" "$logf"; return $?; fi
+  local role="$1" id="$2" wt="$3" prompt="$4" logf="$5" model="${6:-}"
+  if [ -n "${ZUKA_RUNNER:-}" ]; then "$ZUKA_RUNNER" "$role" "$id" "$wt" "$prompt" "$logf" "$model"; return $?; fi
   # Feed the prompt on STDIN, not as an argv (session prompts start with '---',
   # which an argv parser reads as an unknown option — caught by the S900 live run).
-  ( cd "$wt" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode acceptEdits} < "$prompt" ) >"$logf" 2>&1
+  ( cd "$wt" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode acceptEdits} ${model:+--model "$model"} < "$prompt" ) >"$logf" 2>&1
 }
 
 # Prepended to the build + remediation jobs: the orchestrator — not the session —
@@ -565,6 +746,40 @@ Write your report to docs/session-reviews/R$2.md. End the report with EXACTLY ON
   ZUKA-VERDICT: PASS      (no actionable findings)
   ZUKA-VERDICT: CHANGES   (findings a remediation pass must address)
 EOF
+}
+
+# Reviewer containment — ENFORCEMENT of the prompt's "write ONLY your report"
+# constraint (it was convention-only; an acceptEdits reviewer can edit code).
+# After the review job, revert every worktree change EXCEPT the report file.
+_contain_reviewer() {  # <id> <worktree>
+  local id="$1" wt="$2" rpt="docs/session-reviews/R$id.md" saved="" stray
+  stray="$(git -C "$wt" status --porcelain 2>/dev/null | grep -vF -- "$rpt" || true)"
+  [ -n "$stray" ] || return 0
+  warn "[$id] reviewer touched files outside its report — reverting:"
+  printf '%s\n' "$stray" >&2
+  [ -f "$wt/$rpt" ] && { saved="$(mktemp)"; cp "$wt/$rpt" "$saved"; }
+  git -C "$wt" checkout -q -- . 2>/dev/null || true
+  git -C "$wt" clean -qfd 2>/dev/null || true
+  if [ -n "$saved" ]; then mkdir -p "$wt/docs/session-reviews"; cp "$saved" "$wt/$rpt"; rm -f "$saved"; fi
+}
+
+# One independent review pass (fresh job, never the builder). Sets state
+# `verdict` (PASS|CHANGES|UNKNOWN). $5=1 runs on the escalated model tier.
+_run_review() {  # <id> <wt> <track> <slug> [escalated]
+  local id="$1" wt="$2" track="$3" slug="$4" esc="${5:-0}"
+  _state_set "$id" phase reviewing; log "[$id] independent review$([ "$esc" = 1 ] && echo ' (escalated re-review)')…"
+  local model; model="$(_model_for review "$(_state_get "$id" domain)" "$esc")"
+  _state_set "$id" model_review "$model"
+  _make_review_prompt "$track" "$id" "$slug" > "$STATE_DIR/$id.review-prompt.md"
+  _run_job review "$id" "$wt" "$STATE_DIR/$id.review-prompt.md" "$STATE_DIR/$id.review.log" "$model"
+  _contain_reviewer "$id" "$wt"
+  # Parse the verdict from the review REPORT and the review LOG (stdout): a reviewer
+  # following the full template prints ZUKA-VERDICT to stdout, not always into the
+  # file (the S034 full-template run: verdict CHANGES was in the log, not RS034.md).
+  local revfile="$wt/docs/session-reviews/R$id.md" revlog="$STATE_DIR/$id.review.log"
+  local verdict; verdict="$(grep -hm1 -oE 'ZUKA-VERDICT:[[:space:]]*(PASS|CHANGES)' "$revfile" "$revlog" 2>/dev/null | grep -oE 'PASS|CHANGES' | head -1)"
+  [ -z "$verdict" ] && verdict="UNKNOWN"
+  _state_set "$id" verdict "$verdict"; log "[$id] review verdict: $verdict"
 }
 
 # ── in-loop pgTAP execution (loop-must-execute-pgtap — the S037 lesson) ──────
@@ -681,10 +896,18 @@ _run_tests() {
 cmd_run() {
   local track="${1:-}"; valid_track "$track" || die "run <S|F|NDS>"
   [ -f "$STATE_DIR/PAUSE_ALL" ] && die "global PAUSE_ALL is set ($STATE_DIR/PAUSE_ALL) — remove it to run"
+  _doctor_hard || die "preflight failed — fix the ✗ items above (full check: zuka doctor)"
   local ptr; ptr="$(pointer_for "$track")"; [ -f "$ptr" ] || die "no pointer for $track"
   local id slug domain
   id="$(_fm "$ptr" session_id)"; slug="$(_fm "$ptr" slug)"; domain="$(_fm "$ptr" task_domain)"
   [ -n "$id" ] || die "pointer $(basename "$ptr") has no session_id — is it a filled prompt (not the directed-wait schema)?"
+  # spec gate: a drafted-but-unapproved spec must never burn a build (ADR-031 amendment).
+  local specst; specst="$(_fm "$ptr" spec_state)"
+  if [ -z "$specst" ]; then
+    warn "[$id] legacy prompt (no spec_state) — treating as approved"
+  elif [ "$specst" != approved ] && [ -z "${ZUKA_FORCE:-}" ]; then
+    die "[$id] spec not approved (spec_state=$specst) — review $(basename "$ptr"), then: zuka approve $id   (ZUKA_FORCE=1 overrides)"
+  fi
   local phase; phase="$(_state_get "$id" phase)"
   case "$phase" in building|reviewing|remediating|awaiting-gate|finalizing) die "$id already active (phase=$phase) — see: zuka status" ;; esac
 
@@ -702,12 +925,18 @@ cmd_run() {
   _state_set "$id" pid "$$"; _state_set "$id" boot_id "$(_boot_id)"   # for crash/reboot recovery
 
   # 1 · BUILD
-  _state_set "$id" phase building; log "[$id] building ($track/$domain)…"
+  local build_model; build_model="$(_model_for build "$domain" 0)"
+  _state_set "$id" model_build "$build_model"
+  _state_set "$id" phase building; log "[$id] building ($track/$domain, model=${build_model:-default})…"
   cp "$ptr" "$STATE_DIR/$id.prompt.md"                          # clean prompt — archived at finalize
   { _orchestrator_preamble; cat "$STATE_DIR/$id.prompt.md"; } > "$STATE_DIR/$id.build-fed.md"
-  _run_job build "$id" "$wt" "$STATE_DIR/$id.build-fed.md" "$STATE_DIR/$id.build.log"
+  _run_job build "$id" "$wt" "$STATE_DIR/$id.build-fed.md" "$STATE_DIR/$id.build.log" "$build_model"
   local rc=$?
-  if [ $rc -ne 0 ]; then _state_set "$id" phase failed; rm -f "$STATE_DIR/$id.running"; die "[$id] build FAILED (rc=$rc) — see $STATE_DIR/$id.build.log"; fi
+  if [ $rc -ne 0 ]; then
+    _state_set "$id" phase failed; rm -f "$STATE_DIR/$id.running"
+    _notify failed "$id" "build FAILED (rc=$rc) — $STATE_DIR/$id.build.log"
+    die "[$id] build FAILED (rc=$rc) — see $STATE_DIR/$id.build.log"
+  fi
   # snapshot the build's work so the INDEPENDENT review always audits COMMITTED
   # state — a builder that stops without committing must not blind the reviewer
   # (the S900 live run: uncommitted marker → review read 'missing' → false CHANGES).
@@ -720,16 +949,8 @@ cmd_run() {
   local test_result; test_result="$(_state_get "$id" test_result)"; log "[$id] pgTAP: $test_result"
 
   # 2 · REVIEW (independent — fresh job, never the builder)
-  _state_set "$id" phase reviewing; log "[$id] independent review…"
-  _make_review_prompt "$track" "$id" "$slug" > "$STATE_DIR/$id.review-prompt.md"
-  _run_job review "$id" "$wt" "$STATE_DIR/$id.review-prompt.md" "$STATE_DIR/$id.review.log"
-  # Parse the verdict from the review REPORT and the review LOG (stdout): a reviewer
-  # following the full template prints ZUKA-VERDICT to stdout, not always into the
-  # file (the S034 full-template run: verdict CHANGES was in the log, not RS034.md).
-  local revfile="$wt/docs/session-reviews/R$id.md" revlog="$STATE_DIR/$id.review.log"
-  local verdict; verdict="$(grep -hm1 -oE 'ZUKA-VERDICT:[[:space:]]*(PASS|CHANGES)' "$revfile" "$revlog" 2>/dev/null | grep -oE 'PASS|CHANGES' | head -1)"
-  [ -z "$verdict" ] && verdict="UNKNOWN"
-  _state_set "$id" verdict "$verdict"; log "[$id] review verdict: $verdict"
+  _run_review "$id" "$wt" "$track" "$slug" 0
+  local verdict; verdict="$(_state_get "$id" verdict)"
 
   # Executed tests are GROUND TRUTH — a real FAIL overrides a PASS/UNKNOWN review verdict
   # (S037: build+review+security all missed a test that never ran).
@@ -738,21 +959,34 @@ cmd_run() {
     verdict=CHANGES; _state_set "$id" verdict CHANGES
   fi
 
-  # 3 · REMEDIATE (only on CHANGES; in the ORIGINAL track's worktree)
+  # 3 · REMEDIATE (only on CHANGES; in the ORIGINAL track's worktree, one tier up),
+  # then RE-TEST and RE-REVIEW. The old loop trusted remediation blind — a CHANGES
+  # verdict auto-merged with only its test-shaped findings verified. Now the gate
+  # only ever auto-proceeds on an actual PASS verdict (see _arm_gate).
   if [ "$verdict" = CHANGES ]; then
-    _state_set "$id" phase remediating; log "[$id] remediation pass…"
+    local rem_model; rem_model="$(_model_for remediate "$domain" 1)"
+    _state_set "$id" model_remediate "$rem_model"
+    _state_set "$id" phase remediating; log "[$id] remediation pass (model=${rem_model:-default})…"
     { _orchestrator_preamble
       printf 'Read docs/session-reviews/R%s.md in this worktree. Apply EVERY actionable finding, re-run the verification the session prompt requires, then commit forward-only by explicit path. Do NOT expand scope beyond the findings, and (per the orchestrator context above) do NOT touch _INDEX / archive / the pointers / _BACKLOG — the orchestrator owns those.\n' "$id"
       if [ "$test_result" = FAIL ]; then
         printf '\nGROUND-TRUTH TEST FAILURE (not a review opinion): the pgTAP suite FAILED when the orchestrator EXECUTED it. Fix the failure(s) so every supabase/tests/*.sql passes under a clean `supabase db reset` + `psql -v ON_ERROR_STOP=1`. Tail of the executed test log:\n```\n%s\n```\n' "$(tail -30 "$STATE_DIR/$id.test.log" 2>/dev/null)"
       fi
     } > "$STATE_DIR/$id.remediate-prompt.md"
-    _run_job remediate "$id" "$wt" "$STATE_DIR/$id.remediate-prompt.md" "$STATE_DIR/$id.remediate.log"
+    _run_job remediate "$id" "$wt" "$STATE_DIR/$id.remediate-prompt.md" "$STATE_DIR/$id.remediate.log" "$rem_model"
     # snapshot remediation output, then RE-EXECUTE the suite — did the fix actually work?
     if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
       git -C "$wt" add -A && git -C "$wt" commit -q -m "chore($id): snapshot remediation output" || true
     fi
     _run_tests "$id" "$wt"; test_result="$(_state_get "$id" test_result)"; log "[$id] pgTAP after remediation: $test_result"
+    # 3b · RE-REVIEW (escalated) — verify the remediation actually addressed the
+    # findings; a still-CHANGES (or UNKNOWN) verdict HOLDs at the gate.
+    _run_review "$id" "$wt" "$track" "$slug" 1
+    verdict="$(_state_get "$id" verdict)"
+    if [ "$test_result" = FAIL ]; then
+      log "[$id] pgTAP still FAILING after remediation → forcing verdict CHANGES"
+      verdict=CHANGES; _state_set "$id" verdict CHANGES
+    fi
   fi
 
   _arm_gate "$id"
@@ -763,13 +997,15 @@ _gate_summary() {
   echo "──────────────────────────────────────────────"
   echo "  GATE · $id ($(_state_get "$id" slug))  domain=$(_state_get "$id" domain)  risky=$(_state_get "$id" risky)"
   echo "  review verdict: $(_state_get "$id" verdict)   pgTAP: $(_state_get "$id" test_result)$(m="$(_state_get "$id" test_mode)"; [ -n "$m" ] && echo " ($m)")   report: docs/session-reviews/R$id.md"
+  echo "  models: build=$(_state_get "$id" model_build)$(rm="$(_state_get "$id" model_remediate)"; [ -n "$rm" ] && echo " remediate=$rm")  review=$(_state_get "$id" model_review)"
   [ "$(_state_get "$id" test_mode)" = nondestructive ] && echo "  note: pgTAP ran NON-DESTRUCTIVE (not clean-apply) — for grant/security items verify effective ACL by hand or re-run ZUKA_TEST_RESET=1"
   if [ "$(_state_get "$id" gate_deadline)" = 0 ]; then
-    local why tr; tr="$(_state_get "$id" test_result)"
+    local why tr vd; tr="$(_state_get "$id" test_result)"; vd="$(_state_get "$id" verdict)"
     if   [ "$(_state_get "$id" risky)" = true ]; then why="high-blast-radius domain"
     elif [ "$tr" = FAIL ]; then why="pgTAP FAILED — see $STATE_DIR/$id.test.log"
     elif [ "$tr" = SKIP ]; then why="pgTAP NOT executed (DB unavailable) — change is unverified"
-    else why="unresolved review verdict ($(_state_get "$id" verdict))"; fi
+    elif [ "$vd" = CHANGES ]; then why="review findings unresolved after remediation (CHANGES) — inspect R$id.md + worktree"
+    else why="unresolved review verdict ($vd)"; fi
     echo "  ⚠ HOLD ($why) — NO auto-proceed. Explicit confirm required:"
   else
     echo "  auto-proceeds in ${GATE_SECONDS}s unless you act:"
@@ -786,13 +1022,16 @@ _arm_gate() {
   risky="$(_state_get "$id" risky)"; verdict="$(_state_get "$id" verdict)"; test_result="$(_state_get "$id" test_result)"
   _state_set "$id" phase awaiting-gate
   _state_set "$id" paused false
-  # HOLD (deadline 0, never auto-proceeds) on: a risky domain · an UNKNOWN review verdict
-  # (no clear PASS/CHANGES — the S034 run) · pgTAP FAIL or SKIP (a change whose tests failed,
-  # or could NOT be executed, must never auto-merge — the S037 lesson made concrete).
-  if [ "$risky" = true ] || [ "$verdict" = UNKNOWN ] || [ "$test_result" = FAIL ] || [ "$test_result" = SKIP ]; then
+  # Auto-proceed ONLY on a clean bill: review PASS · tests PASS or NONE · non-risky
+  # domain. Everything else HOLDs (deadline 0, explicit confirm): risky domains,
+  # UNKNOWN verdicts (S034), pgTAP FAIL/SKIP (S037), and — new — a CHANGES verdict
+  # that survived remediation + re-review (the old loop auto-merged those blind).
+  if [ "$risky" = true ] || [ "$verdict" != PASS ] || { [ "$test_result" != PASS ] && [ "$test_result" != NONE ]; }; then
     _state_set "$id" gate_deadline 0
+    _notify hold "$id" "HOLD at gate: verdict=$verdict pgTAP=$test_result risky=$risky — zuka confirm/reject $id"
   else
     now="$(date +%s)"; _state_set "$id" gate_deadline "$((now+GATE_SECONDS))"
+    _notify gate-armed "$id" "gate armed: auto-proceeds in ${GATE_SECONDS}s — zuka confirm/pause/reject $id"
   fi
   _gate_summary "$id"
 }
@@ -849,17 +1088,32 @@ _index_insert() {
 
 _finalize() {
   local id="$1" wt branch slug domain
+  # tick (ticker) and a human confirm can race to this point — first one in wins
+  # (TOCTOU on phase=awaiting-gate); the lock dir makes the second a no-op.
+  if ! mkdir "$STATE_DIR/$id.finalize.lock" 2>/dev/null; then
+    log "[$id] finalize already in progress — skipping duplicate"; return 0
+  fi
+  _fin_fail() {  # <phase> <notify-msg> — release lock + mark + notify, then die
+    _state_set "$id" phase "$1"; rm -f "$STATE_DIR/$id.running"
+    rmdir "$STATE_DIR/$id.finalize.lock" 2>/dev/null
+    _notify blocked "$id" "$2"
+    die "[$id] $2"
+  }
   wt="$(_state_get "$id" worktree)"; branch="$(_state_get "$id" branch)"
   slug="$(_state_get "$id" slug)"; domain="$(_state_get "$id" domain)"
   _state_set "$id" phase finalizing; log "[$id] finalizing…"
+  # ff-merge lands on the CHECKED-OUT branch — assert it is actually main
+  # (finalizing while root sits on a feature branch would merge there silently).
+  local cur; cur="$(git -C "$ROOT" symbolic-ref --short HEAD 2>/dev/null)"
+  [ "$cur" = main ] || _fin_fail blocked "root repo is on '$cur', not main — switch to main, then zuka confirm $id"
   # isolated branch → safe to sweep any uncommitted worktree remainder onto it
   if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
     git -C "$wt" add -A && git -C "$wt" commit -q -m "chore($id): finalize remaining worktree changes ($slug)" || true
   fi
   # ff-merge; rebase onto main first if main advanced (never a merge commit)
   if ! git -C "$ROOT" merge --ff-only "$branch" >/dev/null 2>&1; then
-    git -C "$wt" rebase main >/dev/null 2>&1 || { _state_set "$id" phase blocked; rm -f "$STATE_DIR/$id.running"; die "[$id] cannot rebase onto main — resolve manually; worktree kept"; }
-    git -C "$ROOT" merge --ff-only "$branch" >/dev/null 2>&1 || { _state_set "$id" phase blocked; rm -f "$STATE_DIR/$id.running"; die "[$id] ff-merge failed post-rebase — resolve manually; worktree kept"; }
+    git -C "$wt" rebase main >/dev/null 2>&1 || _fin_fail blocked "cannot rebase onto main — resolve manually; worktree kept"
+    git -C "$ROOT" merge --ff-only "$branch" >/dev/null 2>&1 || _fin_fail blocked "ff-merge failed post-rebase — resolve manually; worktree kept"
   fi
   # The orchestrator — not the session — owns the archive + _INDEX row. Archive the
   # ACTUAL run prompt (status DONE); create it if the session/promote left none.
@@ -887,26 +1141,24 @@ _finalize() {
     log "[$id] registered R$id in the R-series ledger"
   fi
   _harvest_carries "$id"   # Phase 3: pull ZUKA-CARRY lines from the review into _BACKLOG.md
-  # explicit-path stage (never a blanket add near sibling sessions); no AI trailer
-  git -C "$ROOT" add "$INDEX" "$arch" >/dev/null 2>&1 || true
-  [ -f "$BACKLOG" ] && git -C "$ROOT" add "$BACKLOG" >/dev/null 2>&1 || true
+  # explicit-path stage AND explicit-pathspec commit — a bare `git commit` here
+  # swept anything the founder had pre-staged in root into the finalize commit.
+  local fin_paths=("$INDEX")
+  [ -f "$arch" ] && fin_paths+=("$arch")
+  [ -f "$BACKLOG" ] && fin_paths+=("$BACKLOG")
   # persist the independent review report too (the R-series audit record) — the review
   # job writes it but does not commit it, so finalize owns landing it (S035 leftover)
-  [ -f "$ROOT/docs/session-reviews/R$id.md" ] && git -C "$ROOT" add "docs/session-reviews/R$id.md" >/dev/null 2>&1 || true
-  git -C "$ROOT" commit -q -m "chore($id): finalize — status DONE + _INDEX row ($slug)" >/dev/null 2>&1 || true
+  [ -f "$ROOT/docs/session-reviews/R$id.md" ] && fin_paths+=("$ROOT/docs/session-reviews/R$id.md")
+  git -C "$ROOT" add -- "${fin_paths[@]}" >/dev/null 2>&1 || true
+  git -C "$ROOT" commit -q -m "chore($id): finalize — status DONE + _INDEX row ($slug)" -- "${fin_paths[@]}" >/dev/null 2>&1 || true
   local sha; sha="$(git -C "$ROOT" rev-parse HEAD)"
   rm -f "$STATE_DIR/$id.running"
   _state_set "$id" phase done; _state_set "$id" final_sha "$sha"
   git -C "$ROOT" worktree remove "$wt" --force >/dev/null 2>&1 || true
+  rmdir "$STATE_DIR/$id.finalize.lock" 2>/dev/null
   git -C "$ROOT" merge-base --is-ancestor "$sha" main 2>/dev/null && log "[$id] sha $sha verified on main"
+  _notify finalized "$id" "DONE — merged to main at $sha ($slug)"
   echo "SESSION $id — DONE (zuka)  ·  final main sha: $sha  ·  _INDEX + archive committed"
-}
-
-_gate_signal() {  # <verb> <id>
-  local verb="$1" id="${2:-}"; [ -n "$id" ] || die "$verb <ID>"
-  local phase; phase="$(_state_get "$id" phase)"
-  [ "$phase" = awaiting-gate ] || die "$id is not at a gate (phase=${phase:-none})"
-  touch "$STATE_DIR/$id.$verb"; echo "[$id] $verb signal sent"
 }
 
 # ══ PHASE 2b — crash / reboot recovery ═══════════════════════════════════════
@@ -928,7 +1180,7 @@ _recover_pass() {  # heal jobs orphaned by a crash/reboot; echo count healed (qu
       building|testing|reviewing|remediating)
         _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase interrupted; n=$((n+1)); } ;;
       finalizing)
-        _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; _state_set "$id" phase blocked; n=$((n+1)); } ;;
+        _job_alive "$id" || { rm -f "$STATE_DIR/$id.running"; rmdir "$STATE_DIR/$id.finalize.lock" 2>/dev/null; _state_set "$id" phase blocked; n=$((n+1)); } ;;
     esac
   done
   echo "$n"
@@ -1046,7 +1298,10 @@ cmd_digest() {  # read-only founder analytics board — mutates nothing
     local c
     c="$(awk -F'|' -v tr="$track" -v cut="$cutoff" 'NF>=5{id=$2;dt=$3;st=$5;
       gsub(/[[:space:]]/,"",id);gsub(/^[ \t]+|[ \t]+$/,"",dt);gsub(/^[ \t]+|[ \t]+$/,"",st);
-      if(st=="DONE" && id ~ "^"tr"[0-9]"){cmd="date -d \""dt"\" +%s"; cmd|getline e; close(cmd); if(e>=cut)n++}} END{print n+0}' "$INDEX" 2>/dev/null)"
+      # dt feeds a shell command below — accept ONLY a strict YYYY-MM-DD cell
+      # (anything else in the ledger must not reach the shell; injection guard)
+      if(st=="DONE" && id ~ "^"tr"[0-9]" && dt ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/){
+        cmd="date -d \""dt"\" +%s"; cmd|getline e; close(cmd); if(e>=cut)n++}} END{print n+0}' "$INDEX" 2>/dev/null)"
     printf '    %-4s %s\n' "$track" "$c"
   done
   return 0
@@ -1082,10 +1337,11 @@ cmd_brainstorm() {
     echo "--- CURRENT BACKLOG ---"; _backlog_rows
   } > "$promptf"
   # Invariant 1: the model's output goes ONLY to $ADVISOR. Injectable runner for tests/CI.
+  local model; model="$(_model_for advisor)"
   if [ -n "${ZUKA_RUNNER:-}" ]; then
-    "$ZUKA_RUNNER" advise "${track:-all}" "$ROOT" "$promptf" "$outf" > "$outf" 2>/dev/null || true
+    "$ZUKA_RUNNER" advise "${track:-all}" "$ROOT" "$promptf" "$outf" "$model" > "$outf" 2>/dev/null || true
   else
-    ( cd "$ROOT" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode plan} < "$promptf" ) > "$outf" 2>/dev/null || true
+    ( cd "$ROOT" && ${ZUKA_CLAUDE_CMD:-claude} ${ZUKA_CLAUDE_FLAGS:--p --permission-mode plan} ${model:+--model "$model"} < "$promptf" ) > "$outf" 2>/dev/null || true
   fi
   {
     echo "# ZUKA advisor — candidate ideas (staging only; import to accept)"
@@ -1248,9 +1504,55 @@ cmd_ticker() {
   esac
 }
 
+# ══ doctor — environment preflight ═══════════════════════════════════════════
+_doctor_hard() {  # the blocking essentials; rc1 (with ✗ lines) if anything critical is missing
+  local bad=0 b
+  for b in git jq awk sed; do
+    command -v "$b" >/dev/null 2>&1 || { echo "  ✗ missing binary: $b" >&2; bad=1; }
+  done
+  if [ -z "${ZUKA_RUNNER:-}" ] && ! command -v "${ZUKA_CLAUDE_CMD:-claude}" >/dev/null 2>&1; then
+    echo "  ✗ headless runner '${ZUKA_CLAUDE_CMD:-claude}' not found (and no ZUKA_RUNNER)" >&2; bad=1
+  fi
+  [ -f "$TEMPLATE" ] || { echo "  ✗ missing $TEMPLATE" >&2; bad=1; }
+  [ -f "$SESS/_REVIEW_TEMPLATE.md" ] || { echo "  ✗ missing $SESS/_REVIEW_TEMPLATE.md" >&2; bad=1; }
+  if [ -f "$INDEX" ]; then
+    grep -q 'ZUKA-BUILD-ROWS-END'  "$INDEX" || { echo "  ✗ $INDEX lacks the ZUKA-BUILD-ROWS-END marker" >&2; bad=1; }
+    grep -q 'ZUKA-REVIEW-ROWS-END' "$INDEX" || { echo "  ✗ $INDEX lacks the ZUKA-REVIEW-ROWS-END marker" >&2; bad=1; }
+  else echo "  ✗ missing $INDEX" >&2; bad=1; fi
+  if [ -f "$BACKLOG" ]; then
+    grep -q 'ZUKA-BACKLOG-TABLE' "$BACKLOG" || { echo "  ✗ $BACKLOG lacks the ZUKA-BACKLOG-TABLE marker" >&2; bad=1; }
+    grep -q 'ZUKA-PROMOTED-LOG'  "$BACKLOG" || { echo "  ✗ $BACKLOG lacks the ZUKA-PROMOTED-LOG marker" >&2; bad=1; }
+  else echo "  ✗ missing $BACKLOG" >&2; bad=1; fi
+  return "$bad"
+}
+
+cmd_doctor() {
+  echo "zuka doctor — environment preflight  ($TODAY)"
+  echo "  root: $ROOT"
+  local hard=ok
+  if _doctor_hard; then echo "  ✓ hard requirements OK (binaries · headless runner · templates · ledger markers)"; else hard=fail; fi
+  # soft checks — the loop degrades safely without these, so warn only
+  command -v tmux >/dev/null 2>&1 && echo "  ✓ tmux" || warn "  ~ tmux missing (zuka up/attach unavailable)"
+  if command -v psql >/dev/null 2>&1; then
+    if psql "$ZUKA_TEST_DB_URL" -c 'SELECT 1' >/dev/null 2>&1; then echo "  ✓ test DB reachable"
+    else warn "  ~ test DB unreachable at $ZUKA_TEST_DB_URL (pgTAP → SKIP → gates HOLD)"; fi
+  else warn "  ~ psql missing (pgTAP runs will SKIP → gates HOLD)"; fi
+  command -v docker >/dev/null 2>&1 && echo "  ✓ docker" || warn "  ~ docker missing (supabase_db heal unavailable)"
+  [ -n "${SUPABASE_GO_BINARY:-}" ] && echo "  ✓ SUPABASE_GO_BINARY resolved" || warn "  ~ supabase-go not resolved (clean-apply resets may fail; see script header)"
+  local cur; cur="$(git -C "$ROOT" symbolic-ref --short HEAD 2>/dev/null)"
+  [ "$cur" = main ] && echo "  ✓ root on main" || warn "  ~ root is on '${cur:-detached}' — finalize BLOCKS until you switch to main"
+  [ -f "$STATE_DIR/PAUSE_ALL" ] && warn "  ~ PAUSE_ALL sentinel present — zuka run is disabled"
+  if [ -f "$STATE_DIR/ticker.pid" ] && ! kill -0 "$(cat "$STATE_DIR/ticker.pid" 2>/dev/null)" 2>/dev/null; then
+    warn "  ~ stale ticker.pid (ticker not actually running) — zuka start relaunches it"
+  fi
+  [ "$hard" = ok ] || { echo "doctor: HARD failures above — fix them before 'zuka run'"; return 1; }
+  echo "doctor: OK"
+}
+
 cmd_start() {
   echo "== zuka start =="
-  cmd_recover
+  cmd_doctor || true    # surface problems loudly; recover/ticker still proceed
+  echo; cmd_recover
   echo; cmd_ticker start
   echo
   if tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
@@ -1284,29 +1586,43 @@ zuka — ZUKA session-chain orchestrator
   zuka deps                          advisory cross-track dependency board
   zuka next <S|F|NDS>                recommend the next backlog item for a track
   zuka up | down | attach            manage the 'zuka-app' tmux session (0:supabase 1:flutter 2:brainstorming)
+  zuka doctor                        environment preflight (hard: binaries/templates/markers · soft: tmux/DB/branch)
 
- Phase 2 — gated headless loop (build → EXECUTE pgTAP → independent review → remediate → gate → finalize):
-  zuka run <S|F|NDS>                 build → run pgTAP (clean-apply, like CI) → review → remediate → ARM the gate
+ Spec gate (idea → approved spec → build; ADR-031 amendment):
+  zuka spec <ID|track>               model-draft §2 (one task) + §4 (DoD) + domain into the minted prompt
+                                       (staged + validated — the model never edits the prompt directly)
+  zuka approve <ID>                  human sign-off: flip spec_state draft→approved (run refuses drafts)
+  zuka auto <S|F|NDS>                one move: promote the top-ranked ready idea + draft its spec, then
+                                       notify — review, 'zuka approve', 'zuka run'
+
+ Phase 2 — gated headless loop (build → EXECUTE pgTAP → independent review → remediate → RE-review → gate → finalize):
+  zuka run <S|F|NDS>                 build → run pgTAP → review → (remediate → re-test → re-review) → ARM the gate
+                                       auto-proceed ONLY on review PASS + pgTAP PASS/NONE + non-risky domain
   zuka tick                          drive armed gates once (auto-proceed the due ones); run on a timer:
                                        watch -n 30 'scripts/zuka/zuka tick'   (or pg_cron)
-  zuka confirm <ID>                  proceed through the gate now → finalize
+  zuka confirm <ID>                  proceed through the gate now → finalize (root must be on main)
   zuka pause <ID>                    stop the countdown; hold for an explicit confirm/reject
   zuka reject <ID>                   abort at the gate; keep the worktree for inspection
   zuka recover                       heal jobs orphaned by a crash/reboot (also auto-run inside tick)
 
  Lifecycle (WSL: run 'zuka start' when you open your terminal):
-  zuka start                         recover + launch the background ticker (auto-proceed)
+  zuka start                         doctor + recover + launch the background ticker (auto-proceed)
   zuka stop                          stop the background ticker
   zuka ticker start|stop|status      manage the background tick loop directly
 
  Env: ZUKA_RUNNER (mock/custom runner) · ZUKA_CLAUDE_CMD (default 'claude') ·
-      ZUKA_CLAUDE_FLAGS (default '-p --permission-mode acceptEdits') ·
+      ZUKA_CLAUDE_FLAGS (default '-p --permission-mode acceptEdits'; advisor/spec default to plan mode) ·
       ZUKA_GATE_SECONDS (default 600) · ZUKA_TMUX_SESSION · PAUSE_ALL sentinel in .claude/state/ ·
-      ZUKA_TEST_DB_URL · ZUKA_TEST_RESET_TIMEOUT (default 300) · ZUKA_SKIP_TESTS=1 (skip→HOLD) · ZUKA_SUPABASE_CMD
+      ZUKA_TEST_DB_URL · ZUKA_TEST_RESET_TIMEOUT (default 300) · ZUKA_SKIP_TESTS=1 (skip→HOLD) · ZUKA_SUPABASE_CMD ·
+      ZUKA_NOTIFY_CMD (called: <event> <id> <msg> on gate-armed/hold/spec-ready/finalized/failed/blocked)
+ Models (role + risk + escalate): ZUKA_MODEL_ADVISOR=haiku · ZUKA_MODEL_SPEC=sonnet · ZUKA_MODEL_BUILD=opus ·
+      ZUKA_MODEL_REVIEW=sonnet · ZUKA_MODEL_STRONG=opus (forced for build/review in risky domains;
+      remediation + re-review run one tier up: haiku→sonnet→opus)
  Gate exemption: payment_rails/trust_os/smart_bucket_qr/schema_change never auto-proceed.
  pgTAP gate: a suite that FAILs forces CHANGES+remediate; FAIL or SKIP (DB down) HOLDs — never a false PASS.
+ Review gate: only a PASS verdict can auto-proceed; CHANGES-after-remediation and UNKNOWN always HOLD.
 
-Adoption: ADR-031 (ACCEPTED 2026-07-14).
+Adoption: ADR-031 (ACCEPTED 2026-07-14) · spec-gate/models/doctor amendment 2026-07-16.
 EOF
 }
 
@@ -1331,6 +1647,10 @@ main() {
     reject)  cmd_reject "$@" ;;
     recover) cmd_recover "$@" ;;
     idea)    cmd_backlog add "$@" ;;
+    spec)    cmd_spec "$@" ;;
+    approve) cmd_approve "$@" ;;
+    auto)    cmd_auto "$@" ;;
+    doctor)  cmd_doctor "$@" ;;
     plan)    cmd_plan "$@" ;;
     brainstorm) cmd_brainstorm "$@" ;;
     digest)  cmd_digest "$@" ;;
