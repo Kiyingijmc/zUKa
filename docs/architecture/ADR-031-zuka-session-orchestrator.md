@@ -155,3 +155,50 @@ amendment. Five binding invariants:
 
 **Reversibility:** disabling `zuka brainstorm` leaves the deterministic spine
 fully functional; the amendment adds no dependency.
+
+---
+
+## Amendment (2026-07-16) — spec gate · model policy · hardened loop
+
+Founder-directed brainstorm + implementation, same session. Design record:
+`docs/superpowers/specs/2026-07-16-zuka-v2-spec-gate-models-design.md`.
+No new dependency (bash + jq + git only) — the ADR's stack constraint holds.
+
+**1 · Spec gate (idea → approved spec → build).** Minted prompts carry
+`spec_state: "draft"`; `zuka spec <ID|track>` has a model draft §2/§4/domain into
+a STAGING file which zuka validates and splices itself (the advisor invariant —
+the model never touches authoritative files; real mode is `--permission-mode plan`).
+`zuka approve <ID>` is the human sign-off; `zuka run` refuses unapproved specs
+(legacy prompts warn; `ZUKA_FORCE=1` overrides). `zuka auto <track>` chains
+promote-top-ranked + spec-draft and STOPS at the human gate.
+
+**2 · Model policy (role + risk + escalate).** Per-role defaults
+(`ZUKA_MODEL_ADVISOR=haiku · SPEC=sonnet · BUILD=opus · REVIEW=sonnet`); risky
+domains force `ZUKA_MODEL_STRONG=opus` for build/review; remediation and the
+re-review run one tier up (haiku→sonnet→opus). Chosen models are recorded in
+job state and shown at the gate.
+
+**3 · Hardened loop.** (a) After remediation the suite is RE-EXECUTED and an
+independent RE-REVIEW runs; the gate auto-proceeds ONLY on
+`verdict=PASS ∧ pgTAP∈{PASS,NONE} ∧ non-risky` — a surviving CHANGES now HOLDs
+(previously it auto-merged with only test-shaped findings verified).
+(b) Reviewer containment is ENFORCED: post-review worktree changes outside
+`docs/session-reviews/R<ID>.md` are reverted and logged. (c) `_finalize` takes a
+lock (tick × confirm race), asserts root is on `main`, and commits by explicit
+pathspec (a bare `git commit` used to sweep pre-staged founder files).
+(d) `cmd_digest` shells out `date -d` only for strict `YYYY-MM-DD` ledger cells.
+(e) Dead code removed (`_gate_signal`, `GATE_POLL`).
+
+**4 · Operability.** `zuka doctor` (hard: binaries/runner/templates/ledger
+markers → rc1; soft: tmux/DB/docker/supabase-go/branch/ticker) — run in full by
+`zuka start`, hard-subset before every `zuka run`. `ZUKA_NOTIFY_CMD` hook fires
+on gate-armed/hold/spec-ready/finalized/failed/blocked (best-effort, 10 s cap).
+
+**5 · Tests.** Phase 2 finally has coverage: `test/t_80_phase2.sh` (full loop on
+a mock `ZUKA_RUNNER`: finalize, escalation, HOLD matrix, containment, lock,
+off-main block) + `test/t_85_spec_model.sh` (spec lifecycle, `zuka auto`,
+doctor). Suite: 135 passing.
+
+**Autonomy posture unchanged:** two human checkpoints (spec approve, merge gate);
+money/trust exemptions, the NDS founder gate, and the Cat-2 premise gate are
+untouched.
