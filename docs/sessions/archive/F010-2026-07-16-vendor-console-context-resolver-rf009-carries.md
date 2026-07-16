@@ -4,7 +4,7 @@ session_id:    "F010"
 date:          "2026-07-16"
 slug:          "vendor-console-context-resolver-rf009-carries"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
