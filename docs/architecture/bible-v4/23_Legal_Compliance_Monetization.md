@@ -78,6 +78,13 @@ LAYER 2 — MARKET-SPECIFIC FLOOR (per Legal Addendum)
 LAYER 3 — PRODUCT-SPECIFIC CHOICES (documented per volume)
 ```
 
+> **Retention register.** Where a store retains a `person(id)` reference under the
+> append-only / `ON DELETE RESTRICT` posture (the Layer-1 "append-only corrections"
+> rule met against the DPPA erasure right), the store, its lawful basis, its
+> retention, and its erasure posture are recorded in
+> `docs/architecture/DPPA_RETENTION_REGISTER.md`. First entry: the vendor-terms
+> consent pair (S020 `zuka-legal` finding).
+
 ---
 
 ## Chapter 5 — ⚠ The Most Urgent Real-World Action
