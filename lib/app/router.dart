@@ -5,6 +5,7 @@ import '../features/discovery/gathering_detail_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
+import '../features/vendor/vendor_console_screen.dart';
 import 'app_shell.dart';
 
 /// The app's route table (ADR-028 §2 — go_router, declarative + deep-link
@@ -18,10 +19,15 @@ import 'app_shell.dart';
 /// TOP-LEVEL, chrome-less route (like `/host`): a focused reading surface, not a
 /// tab context, so Back returns to the feed rather than surfacing a tab bar.
 ///
-/// RESERVED routes (§9.5 — `/inbox`, `/gift/:token`, `/g/:id/vendors`, `/scan`)
-/// stay deliberately NOT registered: a registered dead route is dormant surface.
-/// They hang off this same router later with no shell rework — that is the whole
-/// point of the Two-Doors structure.
+/// `/g/:id/vendors` (F009) is now registered — the vendor console, a top-level,
+/// chrome-less *mode* (like `/host`): an authenticated vendor browses a
+/// gathering's open vendor tiers, registers a credential, and toggles its live
+/// status. It is NOT a person-shell tab and NOT the attendee vendor feed.
+///
+/// RESERVED routes (§9.5 — `/inbox`, `/gift/:token`, `/scan`) stay deliberately
+/// NOT registered: a registered dead route is dormant surface. They hang off this
+/// same router later with no shell rework — that is the whole point of the
+/// Two-Doors structure.
 ///
 /// [initialLocation] is injectable for the §9.6 back-stack tests (cold deep
 /// link seeding); production always starts at `/`.
@@ -86,6 +92,17 @@ GoRouter buildRouter({String initialLocation = '/'}) {
         builder: (context, state) => GatheringDetailScreen(
           gatheringId: state.pathParameters['gatheringId']!,
         ),
+        routes: [
+          // §9.5 vendor console (F009). A child of `/g/:id` so `zuka://g/<id>/vendors`
+          // deep-links land here; addressed by the same gathering id.
+          GoRoute(
+            path: 'vendors',
+            name: 'vendor-console',
+            builder: (context, state) => VendorConsoleScreen(
+              gatheringId: state.pathParameters['gatheringId']!,
+            ),
+          ),
+        ],
       ),
     ],
   );

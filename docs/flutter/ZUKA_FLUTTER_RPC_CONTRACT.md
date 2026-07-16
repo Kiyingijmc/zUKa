@@ -191,3 +191,63 @@ paid path will reuse the same AccountSheet.
 | **DPPA consent is a TYPED argument, never implied** | `p_consent_data_processing` is captured as an **explicit, un-pre-checked** opt-in in the sheet and passed as a boolean; a refused consent (or blank name) raises `23514` → mapped copy. The client validates consent BEFORE the call (a refused consent is a clean dead-end: no account, no ticket, no dark pattern) — the `23514` is a backstop. **Never fabricate consent** (DPPA §12): the confirm-then-provision path only provisions when consent was explicitly stashed `true`. |
 | **`40001` retry-once — the ONLY safe retry** | The extreme-race branch marks `40001` retriable; because `register_person` is idempotent, `OrganiserRepository.registerPerson` retries it **once**. This does NOT generalise (ADR-021) — `claim_free_ticket`/`create_tier` get no such retry. |
 | **No PII on any wire the client adds** | Password goes straight to Supabase Auth (never logged, never a Sentry breadcrumb, never in a `domain_events` payload). `register_person` writes no raw PII to the append-only store. |
+
+## 8. The vendor-console RPCs (F009)
+
+The vendor console (`/g/:id/vendors`, `lib/features/vendor/`) browses open vendor
+tiers, registers a credential, and toggles a team's live status. All three RPCs
+are **`authenticated`-only** (anon REVOKEd from EXECUTE), SECURITY DEFINER, and
+**membership-guarded** server-side via `_vendor_company_ids_for_caller()` — the
+client passes only ids, never a company/person/team-membership assertion. Wrap
+every one in `ZukaRpcClient` (`VendorRepository`), never a raw `supabase.rpc`.
+
+> **Console-context seam (the console's next dependency).** There is no in-scope
+> RPC that resolves *my* vendor team + presence for a gathering — `vendor_feed`
+> is the attendee-facing, attendance-gated path, not a vendor-self lookup. The
+> console injects team / terms-template / presence via `vendorConsoleContextProvider`
+> (default `null` → register/toggle degrade to explanatory states). A dedicated
+> `vendor_console_context(gid)` resolver RPC is the true next build (F010). Until
+> it lands, `register`/`toggle` are only exercisable with an injected context.
+
+### `list_open_vendor_tiers(p_gathering_id uuid) → TABLE(tier_id, tier_name, vendor_category_id, price_ugx bigint, capacity int, tickets_sold int, slots_remaining int)` — S037/S040
+
+The vendor's **discovery** read: a gathering's OPEN vendor tiers for the calling
+company. Read-only, no funds move, no event emitted. Grant posture verified live:
+`authenticated`=t, `anon`=f.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Zero rows = clean empty state, NOT an error** | A **non-vendor** authenticated caller (not a member of any vendor company) gets **zero rows**, not a raise (S037). Render the neutral empty ("No open vendor tiers…"), never an error banner. Anon can't EXECUTE (`42501` → the wrapper's generic error). |
+| **"Open" is pre-filtered server-side** | The RPC already applies the engine's availability predicate — `is_active` · capacity slack · **`price_ugx > 0`** (S040 discovery/registerable parity — a zero/negative-price vendor tier is *never* listed, so the console never shows a "Free" vendor tier) · gathering status ∈ `PUBLISHED/ACTIVE/LIVE`. Every tier here is one `register_vendor_credential` could actually acquire. |
+| **`slots_remaining` is a real count or NULL** | `NULL` when capacity is unlimited — render nothing, **never a fabricated number** (same discipline as `gathering_detail`'s `remaining`). |
+| **Bound** | Naturally bounded — one gathering, tiers capped at 8 (Vol 14 Ch2). No artificial `LIMIT`, so **no extra ceiling to design around** beyond the 8-tier cap already in §5. |
+
+### `register_vendor_credential(p_gathering_id uuid, p_tier_id uuid, p_vendor_team_id uuid, p_terms_template_id uuid) → TABLE(ticket_id, ticket_ref, amount_ugx bigint, tx_ref, vendor_team_id)` — S023/S026
+
+Mints a **PAYMENT_PENDING** vendor credential (it charges through the purchase
+engine) and returns the amount owed + `tx_ref`. **F009 reports the pending
+credential only — it does NOT build the MoMo/Flutterwave settlement** (a separate
+money-gated session). **Param order matches the LIVE signature** (gid, tid, team,
+terms) — named params, so order is documentary, but pinned in `VendorRepository`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **NOT idempotent beyond the one-credential unique guard** | A repeat for a team that already holds an active credential raises **`23505`** (`unique_violation`). The console treats `23505` as a **SOFT "already registered"** state (not a red error), mirroring `claim_free_ticket`'s `ZK409`. |
+| **Commit-once (client-side, load-bearing)** | Because it creates a real pending ticket and is not blind-idempotent, the client fires it **exactly once** per gathering: an in-flight or terminal-success registration is never resubmitted (`VendorRegisterController` guard, mutation-teeth pinned). **No blanket retry** (ADR-021). |
+| **Documented hard-fails → vendor copy (keyed on CODE)** | `23505` → soft "already registered" · `23514` (`check_violation`: **fee not cleared** · **terms not current/accepted** · **tier is not a vendor tier** · terms/organiser mismatch — all share this code, so the copy names fee + terms) → *"…settle any outstanding platform fee and accept the current vendor terms…"* · `no_data_found` (P0002/02000: tier/team/template gone) → *"That tier isn't available anymore."* · `42501` (no session / no Person / not a member) → *"Your account isn't set up…"* · network/timeout → the register **MAY** have landed → *"…check before registering again."*, no auto-retry (a landed re-tap returns `23505` → soft success). |
+| **Money settles VENDOR-DIRECT** | The pending credential's `amount_ugx` settles via Flutterwave to the vendor's own rail (Route A prepaid platform fee); ZUKA is **not** an aggregator (NPS Act 2020). The console renders the amount owed, never moves or holds funds. |
+
+### `vendor_status_toggle(p_vendor_presence_id uuid, p_command text) → TABLE(vendor_presence_id, old_status, new_status)` — S023
+
+The vendor **live-status console**. Requires a `vendor_presence` row (created at
+gate check-in); a team that registered but hasn't checked in has **no presence
+row** → the toggle is hidden behind explanatory copy, never a raw
+`no_data_found`. Emits exactly one `VendorStatusChanged` (ADR-015, append-only).
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Command vocabulary is the wire contract** | Send one of **`OPEN` / `PAUSE` / `SOLD_OUT` / `DONE`** (→ status `LIVE` / `PAUSED` / `SOLD_OUT` / `CLOSED`). Never send a lifecycle status directly. Modelled as `VendorStatusCommand` whose `.wire` is the exact string. |
+| **`DONE`/CLOSED is TERMINAL** | A CLOSED presence cannot be re-toggled (`23514` server-side). The client guards it too — a closed listing shows no command buttons (`availableCommands` returns empty). |
+| **Commit-once** | An in-flight toggle is never re-fired (`VendorToggleController` guard, mutation-teeth pinned); disable-on-submit across all command buttons while one is in flight. No auto-retry (ADR-021). |
+| **Hard-fails → copy** | `no_data_found` (P0002/02000) → *"This listing isn't active…"* · `23514` (CLOSED terminal / unknown command — the console never sends the latter) → *"This listing is closed…"* · `42501` (not a member) → *"You're not allowed…"* · network/timeout → *"…check your connection and try again."* |
+| **No cache** | Not in `kNoCacheRpcs` (that list is admission-verification only, ADR-021), but a status change is a live write — the console reads its result directly, never a cached prior status. |

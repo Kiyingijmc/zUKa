@@ -1,0 +1,356 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/rpc/rpc_providers.dart';
+import '../../core/rpc/zuka_rpc_exception.dart';
+import 'vendor_models.dart';
+import 'vendor_repository.dart';
+
+// Hand-written Riverpod (ADR-028 §1 deviation-with-cause, same as
+// discovery_providers.dart / ticket_claim_providers.dart — build_runner is
+// unusable in this WSL2 env). Ordinary providers.
+
+final vendorRepositoryProvider = Provider<VendorRepository>(
+  (ref) => VendorRepository(ref.watch(rpcClientProvider)),
+);
+
+/// The vendor's context for a gathering (team · terms template · presence). A
+/// **seam** (see [VendorConsoleContext]): there is no in-scope RPC to resolve it,
+/// so the default yields `null` and the console degrades register/toggle to
+/// explanatory states. The app overrides this once a `vendor_console_context`
+/// resolver RPC lands (carried to F010); tests override it with a real context.
+/// `autoDispose` + `.family` so each gathering's context is isolated and freed on
+/// leave. It is a `FutureProvider` because the eventual resolver is a network read.
+final vendorConsoleContextProvider =
+    FutureProvider.autoDispose.family<VendorConsoleContext?, String>(
+  (ref, gatheringId) async => null,
+);
+
+/// One gathering's OPEN vendor tiers (`list_open_vendor_tiers`). `autoDispose` so
+/// leaving the console frees it; `.family` so each gathering is isolated.
+/// Re-fetched on `ref.invalidate` (the Retry affordance).
+final openVendorTiersProvider =
+    FutureProvider.autoDispose.family<List<OpenVendorTier>, String>(
+  (ref, gatheringId) =>
+      ref.watch(vendorRepositoryProvider).listOpenTiers(gatheringId),
+);
+
+// ===========================================================================
+// Register a vendor credential — commit-once controller, keyed by gathering.
+// ===========================================================================
+
+/// Where a gathering's vendor-credential registration sits. `idle` before any
+/// tap; `registering` while the one in-flight call runs; `registered` on a fresh
+/// mint; `alreadyRegistered` on the idempotent `23505` (the team already holds a
+/// credential — a SUCCESS-shaped state, never a red error); `error` for a mapped
+/// failure the vendor can act on.
+enum RegisterPhase { idle, registering, registered, alreadyRegistered, error }
+
+@immutable
+class VendorRegisterState {
+  const VendorRegisterState({
+    this.tierId,
+    this.phase = RegisterPhase.idle,
+    this.credential,
+    this.error,
+    this.errorIsNetwork = false,
+  });
+
+  /// The tier the current/last registration targets. Locks the action to one
+  /// tier once it is terminal — one credential per team per gathering.
+  final String? tierId;
+  final RegisterPhase phase;
+
+  /// The minted PAYMENT_PENDING credential on a fresh [RegisterPhase.registered];
+  /// null for [RegisterPhase.alreadyRegistered] (the `23505` path returns none).
+  final RegisteredCredential? credential;
+
+  final String? error;
+  final bool errorIsNetwork;
+
+  /// True once a credential is (or was already) held — the register action is
+  /// spent for this gathering, whichever tier.
+  bool get isTerminalSuccess =>
+      phase == RegisterPhase.registered ||
+      phase == RegisterPhase.alreadyRegistered;
+
+  VendorRegisterState copyWith({
+    String? tierId,
+    RegisterPhase? phase,
+    RegisteredCredential? credential,
+    String? error,
+    bool? errorIsNetwork,
+    bool clearError = false,
+  }) =>
+      VendorRegisterState(
+        tierId: tierId ?? this.tierId,
+        phase: phase ?? this.phase,
+        credential: credential ?? this.credential,
+        error: clearError ? null : (error ?? this.error),
+        errorIsNetwork: clearError ? false : (errorIsNetwork ?? this.errorIsNetwork),
+      );
+}
+
+final vendorRegisterControllerProvider = NotifierProvider.autoDispose
+    .family<VendorRegisterController, VendorRegisterState, String>(
+  VendorRegisterController.new,
+);
+
+class VendorRegisterController
+    extends AutoDisposeFamilyNotifier<VendorRegisterState, String> {
+  @override
+  VendorRegisterState build(String gatheringId) => const VendorRegisterState();
+
+  String get _gatheringId => arg;
+
+  /// The commit-once registration. Fires `register_vendor_credential` **exactly
+  /// once** per not-already-terminal state — a registration in flight or already
+  /// succeeded is NEVER resubmitted (the guard). `register_vendor_credential` is
+  /// NOT blind-idempotent (only the one-credential unique guard backstops a
+  /// dropped response), so this client-side commit-once is load-bearing, not
+  /// polish. On `23505` → [RegisterPhase.alreadyRegistered] (soft success). On a
+  /// network-ambiguous failure the vendor re-checks by hand (no auto-retry —
+  /// ADR-021; a landed register returns `23505` on re-tap → soft success).
+  Future<void> register({
+    required String tierId,
+    required String vendorTeamId,
+    required String termsTemplateId,
+  }) async {
+    if (state.phase == RegisterPhase.registering || state.isTerminalSuccess) {
+      return;
+    }
+
+    state = state.copyWith(
+      tierId: tierId,
+      phase: RegisterPhase.registering,
+      clearError: true,
+    );
+
+    try {
+      final credential = await ref.read(vendorRepositoryProvider).registerCredential(
+            gatheringId: _gatheringId,
+            tierId: tierId,
+            vendorTeamId: vendorTeamId,
+            termsTemplateId: termsTemplateId,
+          );
+      state = state.copyWith(
+        phase: RegisterPhase.registered,
+        credential: credential,
+      );
+    } on ZukaRpcException catch (e) {
+      final outcome = classifyRegisterError(e);
+      if (outcome.alreadyRegistered) {
+        state = state.copyWith(phase: RegisterPhase.alreadyRegistered);
+        return;
+      }
+      state = state.copyWith(
+        phase: RegisterPhase.error,
+        error: outcome.message,
+        errorIsNetwork: outcome.isNetwork,
+      );
+    }
+  }
+}
+
+/// The classified outcome of a failed register — pure, so a test pins each
+/// documented hard-fail CODE to its copy without a widget or a network.
+@immutable
+class RegisterErrorOutcome {
+  const RegisterErrorOutcome({
+    required this.message,
+    this.alreadyRegistered = false,
+    this.isNetwork = false,
+  });
+  final String message;
+  final bool alreadyRegistered;
+  final bool isNetwork;
+}
+
+/// Map a [ZukaRpcException] from `register_vendor_credential` to vendor-facing
+/// copy, keyed on its documented SQLSTATE. The transport wrapper
+/// ([ZukaRpcClient]) already produced user-safe *generic* copy; this refines it
+/// for the register domain (the same pattern the free-claim controller uses for
+/// `ZK409`). Never surfaces a raw Postgres constraint or message.
+///
+/// Documented hard-fails (register_vendor_credential, 20260709120000):
+///   * `23505` unique_violation — one credential per team per gathering (SOFT:
+///     the team already holds one; not a red error).
+///   * `23514` check_violation — platform fee not cleared · terms not
+///     current/accepted · tier is not a vendor tier · terms/organiser mismatch.
+///   * `no_data_found` (P0002/02000) — the tier / team / terms template is gone.
+///   * `42501` insufficient_privilege — no session / no Person / not a company
+///     member.
+///   * network/timeout — the register MAY have landed; re-check, never retry.
+RegisterErrorOutcome classifyRegisterError(ZukaRpcException e) {
+  if (e.isNetwork) {
+    return const RegisterErrorOutcome(
+      message:
+          "We couldn't confirm your registration went through — check before "
+          'registering again.',
+      isNetwork: true,
+    );
+  }
+  switch (e.rawCode) {
+    case '23505':
+      return const RegisterErrorOutcome(
+        message: 'Your team already has a credential for this gathering.',
+        alreadyRegistered: true,
+      );
+    case '23514':
+      return const RegisterErrorOutcome(
+        message:
+            "You can't register this tier yet — settle any outstanding platform "
+            'fee and accept the current vendor terms, then try again.',
+      );
+    case 'P0002':
+    case '02000':
+      return const RegisterErrorOutcome(
+        message: "That tier isn't available anymore.",
+      );
+    case '42501':
+      return const RegisterErrorOutcome(
+        message: "Your account isn't set up to register for this gathering.",
+      );
+    default:
+      return RegisterErrorOutcome(message: e.userMessage);
+  }
+}
+
+// ===========================================================================
+// Live-status toggle — commit-once controller, keyed by vendor_presence id.
+// ===========================================================================
+
+enum TogglePhase { idle, toggling, error }
+
+@immutable
+class VendorToggleState {
+  const VendorToggleState({
+    this.currentStatus,
+    this.inFlight,
+    this.phase = TogglePhase.idle,
+    this.error,
+    this.errorIsNetwork = false,
+  });
+
+  /// The presence's live lifecycle status (`LIVE`/`PAUSED`/`SOLD_OUT`/`CLOSED`).
+  final String? currentStatus;
+
+  /// The command being applied right now (drives per-button spinners); null when
+  /// idle.
+  final VendorStatusCommand? inFlight;
+
+  final TogglePhase phase;
+  final String? error;
+  final bool errorIsNetwork;
+
+  bool get isClosed => currentStatus == 'CLOSED';
+
+  VendorToggleState copyWith({
+    String? currentStatus,
+    VendorStatusCommand? inFlight,
+    TogglePhase? phase,
+    String? error,
+    bool? errorIsNetwork,
+    bool clearInFlight = false,
+    bool clearError = false,
+  }) =>
+      VendorToggleState(
+        currentStatus: currentStatus ?? this.currentStatus,
+        inFlight: clearInFlight ? null : (inFlight ?? this.inFlight),
+        phase: phase ?? this.phase,
+        error: clearError ? null : (error ?? this.error),
+        errorIsNetwork: clearError ? false : (errorIsNetwork ?? this.errorIsNetwork),
+      );
+}
+
+/// Toggle controller keyed by `vendor_presence_id`. Seeded with the presence's
+/// current status (passed as the family arg's payload via
+/// [vendorToggleControllerProvider]'s initial read from the console context).
+final vendorToggleControllerProvider = NotifierProvider.autoDispose
+    .family<VendorToggleController, VendorToggleState, VendorToggleKey>(
+  VendorToggleController.new,
+);
+
+/// The toggle controller's family key: the presence id plus its known current
+/// status at mount, so the controller starts from truth without a fetch.
+@immutable
+class VendorToggleKey {
+  const VendorToggleKey({required this.presenceId, this.currentStatus});
+  final String presenceId;
+  final String? currentStatus;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VendorToggleKey &&
+      other.presenceId == presenceId &&
+      other.currentStatus == currentStatus;
+
+  @override
+  int get hashCode => Object.hash(presenceId, currentStatus);
+}
+
+class VendorToggleController
+    extends AutoDisposeFamilyNotifier<VendorToggleState, VendorToggleKey> {
+  @override
+  VendorToggleState build(VendorToggleKey key) =>
+      VendorToggleState(currentStatus: key.currentStatus);
+
+  String get _presenceId => arg.presenceId;
+
+  /// Apply one live-status [command]. Commit-once: an in-flight toggle is never
+  /// re-fired (the guard). A CLOSED (terminal) presence is refused client-side
+  /// before the call — the server refuses it too (`23514`), so this is
+  /// belt-and-braces. On success the local status advances to the new lifecycle
+  /// state. No auto-retry (ADR-021).
+  Future<void> toggle(VendorStatusCommand command) async {
+    if (state.phase == TogglePhase.toggling || state.isClosed) return;
+
+    state = state.copyWith(
+      inFlight: command,
+      phase: TogglePhase.toggling,
+      clearError: true,
+    );
+
+    try {
+      final result = await ref.read(vendorRepositoryProvider).toggleStatus(
+            vendorPresenceId: _presenceId,
+            command: command,
+          );
+      state = state.copyWith(
+        currentStatus: result.newStatus,
+        phase: TogglePhase.idle,
+        clearInFlight: true,
+      );
+    } on ZukaRpcException catch (e) {
+      state = state.copyWith(
+        phase: TogglePhase.error,
+        error: classifyToggleError(e),
+        errorIsNetwork: e.isNetwork,
+        clearInFlight: true,
+      );
+    }
+  }
+}
+
+/// Map a `vendor_status_toggle` failure to vendor-facing copy. Documented codes:
+///   * `no_data_found` (P0002/02000) — the presence row is gone.
+///   * `23514` check_violation — the listing is CLOSED (terminal) or an unknown
+///     command (the console never sends one).
+///   * `42501` insufficient_privilege — not a member of the owning company.
+///   * network/timeout — the change MAY have landed; the vendor re-checks.
+String classifyToggleError(ZukaRpcException e) {
+  if (e.isNetwork) {
+    return "We couldn't update your live status — check your connection and try again.";
+  }
+  switch (e.rawCode) {
+    case 'P0002':
+    case '02000':
+      return "This listing isn't active — refresh and try again.";
+    case '23514':
+      return 'This listing is closed and can no longer change.';
+    case '42501':
+      return "You're not allowed to change this listing's status.";
+    default:
+      return e.userMessage;
+  }
+}
