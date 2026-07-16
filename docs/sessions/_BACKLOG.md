@@ -27,7 +27,7 @@
 | vendor-rate-authoring | S | inbox | discovered | | | 2026-07-09 | In-app write path for `vendor_credential_fee` (platform/ops role, not organiser — Ch 3H); removes the superuser-seed dependency [S024 offcut 1] |
 | seed-vendor-credential-fees | ? | inbox | discovered | | | 2026-07-09 | LAUNCH-CHECKLIST (not a build session): seed real `vendor_credential_fee` rows before any organiser creates a vendor tier; write-path inert until then [S024 offcut 2] |
 | legal-credential-fee-collection | S | inbox | discovered | | | 2026-07-09 | zuka-legal money-routing/NPS-Act aggregator review of the credential-fee COLLECTION path (register→Flutterwave); reviewer posture ≠ legal ruling [S024 F-③] |
-| settlement-exclude-vendor-tickets | S | inbox | review-carry | | | 2026-07-06 | HARD (to counsel): any future settlement/payout MUST exclude `ticket_type='vendor'` or ZUKA routes vendor money like an aggregator [S020 zuka-legal] |
+| settlement-exclude-vendor-tickets | S | promoted | review-carry | | | 2026-07-06 | HARD (to counsel): any future settlement/payout MUST exclude `ticket_type='vendor'` or ZUKA routes vendor money like an aggregator [S020 zuka-legal] |
 | anon-revoke-vendor-tables | S | promoted | review-carry | | | 2026-07-05 | Defense-in-depth: explicit `REVOKE SELECT … FROM anon` on the 4 vendor tables so RLS isn't the sole backstop (+ its own test) [S020 LOW] |
 | dppa-vendor-terms-retention | S | inbox | review-carry | | | 2026-07-06 | DPPA retention-register note: `vendor_terms_acceptance` + `VendorTermsAccepted` retain `person_id` permanently (append-only ↔ erasure tension) [S020 zuka-legal] |
 | tx-ref-payments-index | S | promoted | review-carry | | | 2026-07-01 | Small forward-only `tx_ref` payments index; mechanical, no money-logic/legal exposure [R007-F2] |
@@ -51,6 +51,7 @@
 | reset-path-refinement-supabase-db-reset | S | inbox | discovered |  |  | 2026-07-15 | reset-path refinement: 'supabase db reset' DOES work on this WSL box if you 'docker stop supabase_db_zuka' FIRST (graceful stop → reset recreates the container cleanly, no SIGKILL 'could not kill container' race). Proven during the 2026-07-15 re-baseline (90/90 migrations clean-applied; only snag = the reset is slow on the WSL disk, needs a generous timeout ~600s+, and its built-in seed step loads supabase/seed.sql which is absent — the dev organiser is a separate supabase/dev_seed/seed_dev_organiser.sh). REFINEMENT: make _run_tests' ZUKA_TEST_RESET=1 path 'docker stop' the db container before 'supabase db reset' + bump ZUKA_TEST_RESET_TIMEOUT, so the clean-apply oracle works reliably here instead of relying on _heal after a kill. |
 | orchestrator-run-flutter-verify-for-client | S | inbox | brainstorm |  |  | 2026-07-16 | orchestrator-run-flutter-verify-for-client-domains _run_tests only executes pgTAP (supabase/tests/*.sql); a flutter_client session shows pgTAP:NONE and, non-risky+PASS, auto-proceeds WITHOUT running the real gate (flutter analyze + flutter test + mutation-teeth). Add a client-verify phase for task_domain=flutter_client, mirroring the pgTAP net. Found finalizing F007 (analyze caught an unused-import DoD miss the loop PASSed). |
 | orchestrator-gate-honor-money-identity-flags | S | inbox | brainstorm |  |  | 2026-07-16 | orchestrator-gate-honor-money-identity-flags _arm_gate HOLDs only on _is_risky (task_domain in payment_rails/trust_os/smart_bucket_qr/schema_change). It IGNORES the touches_money / touches_trust_or_identity frontmatter flags — so a flutter_client session that touches money (F006) or identity (F008) AUTO-PROCEEDS at the gate without the plan-gate/security/legal review CLAUDE.md requires. Fix: risky := _is_risky(domain) OR touches_money OR touches_trust_or_identity. Found authoring F008. |
+| add-non-zero-site-floor-to | S | inbox | review-carry |  |  | 2026-07-16 | Add non-zero site floor to check_event_registry.sh (`[ "$insert_count" -gt 0 ] // exit 1`) — closes the RS041-A1 vacuous-pass branch if migrations/ is empty/renamed. Mechanical, do next time the script is touched. |
 <!-- /ZUKA-BACKLOG-TABLE -->
 
 ## Promoted (audit trail — moved out of the inbox)
@@ -75,4 +76,5 @@
 - retired zuka-run-supabase-db-reset-is (delivered by S038, confirmed DONE in _INDEX) — zuka triage 2026-07-15
 - vendor-tier-discovery-price-filter-optionally → minted S040 (2026-07-15)
 - registry-completeness-sweep-mechanically-diff-every → minted S041 (2026-07-16)
+- settlement-exclude-vendor-tickets → minted S042 (2026-07-16)
 <!-- /ZUKA-PROMOTED-LOG -->
