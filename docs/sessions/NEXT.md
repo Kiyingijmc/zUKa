@@ -1,12 +1,12 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S042"
+session_id:    "S043"
 date:          "2026-07-16"
-slug:          "settlement-exclude-vendor-tickets"
+slug:          "dppa-vendor-terms-retention"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "legal_compliance"
-spec_state:    "approved"
+task_domain:   "legal_compliance"   # DPPA retention register (docs-only); routes through zuka-legal
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -19,7 +19,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S042 · 2026-07-16 · "settlement-exclude-vendor-tickets"
+### Session S043 · 2026-07-16 · "dppa-vendor-terms-retention"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -75,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S042 -b session/S042
-  cd .claude/worktrees/S042
+  git worktree add .claude/worktrees/S043 -b session/S043
+  cd .claude/worktrees/S043
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -171,25 +171,47 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Codify vendor-ticket settlement exclusion as a binding ADR-026 invariant
+**Task title:** Open the DPPA retention register and record the `vendor_terms_acceptance` /
+`VendorTermsAccepted` permanent-`person_id` retention (append-only ↔ erasure tension).
 
-**Why it matters / what it unblocks:** Locks the S020 zuka-legal HARD finding into ADR-026 (the organiser payout/settlement ADR) before any settlement/payout feature is built, so ZUKA cannot drift into unlicensed payment-aggregator posture under the NPS Act 2020.
+**Why it matters / what it unblocks:** DPPA 2019 grants data-subject erasure, but two places
+retain a person reference **permanently**: `vendor_terms_acceptance.accepted_by_person_id`
+(`REFERENCES person(id) ON DELETE RESTRICT`) and the ADR-015 append-only `VendorTermsAccepted`
+DomainEvent payload. S020 zuka-legal flagged this tension with no home to record it. ZUKA has
+**no retention register** yet — a DPPA compliance artifact the founder needs before scale (CLAUDE.md
+§8). This session creates that register and lands its first, already-known entry, so the
+erasure-vs-immutability posture is written down and auditable instead of tribal knowledge.
 
 **Exact scope (what "doing this task" means):**
-- Read docs/architecture/ADR-026.md in full, including its "Actions before code" / pre-build checklist
-- Add an explicit, unmissable invariant to ADR-026: any settlement/payout query, function, or view MUST filter/exclude `ticket_type='vendor'` rows
-- State the rationale in that invariant: vendor credential fees ride the `ticket` table (`ticket_type='vendor'`) as ZUKA's own B2B revenue, not organiser ticket revenue (S020 zuka-legal finding) — settling those rows to an organiser would route vendor money like an aggregator, violating CLAUDE.md's locked "vendor order money is vendor-direct" posture
-- Anchor the invariant to the concrete schema it targets: the `ticket.ticket_type` CHECK constraint (added in `supabase/migrations/20260705110000_vendor_credential_presence.sql`) that admits `'vendor'` as a valid value
-- Add this exclusion as a required item in ADR-026's pre-build checklist, gating any future Vol 14 Ch 13 organiser-settlement implementation
-- Reference (do not build) the follow-up enforcement mechanism — backlog item `settlement-vendor-ticket-exclusion-test-pgtap` — as the pgTAP guard that will turn this documented invariant into an executable check once real settlement code exists
+- Create `docs/architecture/DPPA_RETENTION_REGISTER.md` — a new canonical register: what personal-
+  data reference each store retains, for how long, the lawful basis, and the erasure posture.
+- Land its **first entry** for the vendor-terms consent pair, grounded in the live schema:
+  - `vendor_terms_acceptance` (`supabase/migrations/20260706100000_vendor_organiser_setup.sql:172-186`)
+    — retains `accepted_by_person_id` permanently via `ON DELETE RESTRICT`.
+  - `VendorTermsAccepted` DomainEvent — the ADR-015 immutable consent record (append-only; the same
+    migration header at `:16-40` states the event, not the table, is the protected consent record).
+- Record the **reconciliation** already implied by the design: what is retained is a bare `person(id)`
+  **UUID foreign key**, not raw PII; identifying PII lives in `public.person` and is erasable/
+  crypto-shreddable there (the `CONCEPT_EventStore_PII_Erasure.md` Option-1 pattern), leaving the
+  retained UUID an orphaned pseudonym. State the lawful basis (proof-of-consent / legal obligation)
+  and that the FK is `ON DELETE RESTRICT` **by design**, so erasure is a `person`-row PII action, not
+  a row delete here.
+- Link the register from where a reader would look: a one-line pointer in Vol 23
+  (`23_Legal_Compliance_Monetization.md`) and cross-refs to ADR-015 and `CONCEPT_EventStore_PII_Erasure`.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Writing any settlement/payout SQL, migration, view, or RPC — none exists yet; ADR-026's "Actions before code" gates that on legal/Flutterwave subaccount sign-off, not this session
-- Writing the pgTAP enforcement test itself (separate backlog item, needs real settlement code to test against)
-- Any change to `vendor_order`, `commission_debt_ledger`, or existing vendor-fee-via-ticket-price flows
-- Organiser settlement-account onboarding (Vol 14 Ch 13) — still blocked on Flutterwave subaccount research + counsel per ADR-026 §Decision
+- **No schema / migration / RLS / function change.** This is documentation only — do not alter
+  `vendor_terms_acceptance`, the FK, the event, or `person`. Forward-only, but nothing to migrate here.
+- **No erasure runbook, no `PersonDataErased`/crypto-shred implementation, no new numbered ADR.**
+  Ratifying the erasure *mechanism* is a separate, larger session — this only records the tension.
+- **Do not audit every consent/PII table** (tickets, orders, notifications). One register + one entry;
+  the register's format makes adding future entries cheap. List others as future entries by name only.
+- No promises about DPPA compliance status — this is an input for qualified Ugandan counsel (§8),
+  recorded as such, never asserted as legal conclusion.
 
-**Relevant Bible volume(s) / ADRs:** ADR-026 (Ticket-Payment Settlement & NPS-Act Aggregator Posture) · Vol 14 Ch 13 Ticketing_Commerce (Organiser Payout/Settlement) · Vol 23 Legal_Compliance_Monetization
+**Relevant Bible volume(s) / ADRs:** Vol 23 Legal_Compliance_Monetization · **ADR-015** (append-only
+Event Store) · `docs/concepts/CONCEPT_EventStore_PII_Erasure.md` (the erasure pattern) · Uganda **DPPA
+2019** · CLAUDE.md §8 (standing compliance flag). Origin: S020 zuka-legal HARD finding.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -271,11 +293,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] ADR-026 contains a clearly labeled invariant: any future settlement/payout logic must exclude `ticket_type='vendor'`
-- [ ] The invariant cites its origin (S020 zuka-legal finding; backlog item `settlement-exclude-vendor-tickets`) and its schema anchor (`ticket.ticket_type` CHECK constraint)
-- [ ] ADR-026's pre-build checklist explicitly lists this exclusion as a required gate before any organiser settlement/payout implementation
-- [ ] The invariant references (without implementing) `settlement-vendor-ticket-exclusion-test-pgtap` as the future executable guard
-- [ ] No SQL, migration, or application code is changed — session is documentation-only (ADR-026 edit)
+- [ ] `docs/architecture/DPPA_RETENTION_REGISTER.md` exists with a reusable entry format (store · retained personal-data reference · lawful basis · retention · erasure posture).
+- [ ] The vendor-terms entry is present and cites live `file:line` for both retention points (`vendor_terms_acceptance.accepted_by_person_id` FK + the `VendorTermsAccepted` event), verified against the current tree — not from memory.
+- [ ] The entry states the reconciliation explicitly: retained value is a bare `person(id)` UUID (not PII); erasure is a `person`-row action (CONCEPT_EventStore_PII_Erasure Option 1), FK is `ON DELETE RESTRICT` by design.
+- [ ] Vol 23 carries a one-line pointer to the register; no other file's semantics changed.
+- [ ] Zero schema/migration/RLS/function edits (confirm the diff touches only `.md` files).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -428,14 +450,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S042-2026-07-16-settlement-exclude-vendor-tickets.md
+   docs/sessions/archive/S043-2026-07-16-dppa-vendor-terms-retention.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S042 | 2026-07-16 | settlement-exclude-vendor-tickets | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S043 | 2026-07-16 | dppa-vendor-terms-retention | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -465,12 +487,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S042 — {{status}}
+SESSION S043 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS042
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS043
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
