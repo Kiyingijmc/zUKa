@@ -13,6 +13,7 @@ setup_fixture() {
   ( cd "$FIX"
     git init -q; git config user.email t@t; git config user.name t
     mkdir -p docs/sessions/archive docs/session-reviews .claude/state
+    : > docs/sessions/_REVIEW_TEMPLATE.md
     cat > docs/sessions/_BACKLOG.md <<'EOF'
 # backlog
 <!-- ZUKA-BACKLOG-TABLE -->
@@ -27,7 +28,11 @@ EOF
 # index
 | ID | Date | Slug | Status | Domain | Notes | Parent |
 |----|------|------|--------|--------|-------|--------|
-<!-- ZUKA-INDEX-BUILD -->
+<!-- ZUKA-BUILD-ROWS-END -->
+## R-series
+| ID | Date | Session | Status | Verdict | Report |
+|----|------|---------|--------|---------|--------|
+<!-- ZUKA-REVIEW-ROWS-END -->
 EOF
     cat > docs/sessions/_TEMPLATE.md <<'EOF'
 ---
@@ -39,13 +44,115 @@ task_domain:   ""
 status:        "DRAFT"
 ---
 # {{session_id}} — {{slug}}
+
+## 2 · THE ONE TASK (scope is sacred)
+
+**Task title:** {{ONE-LINE TASK TITLE}}
+
+**Why it matters / what it unblocks:** {{1–2 lines}}
+
+**Exact scope (what "doing this task" means):**
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+
+**Explicitly OUT of scope (do NOT touch this session):**
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+
+## 4 · DEFINITION OF DONE (testable checklist for THIS task)
+
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly"}}
+- [ ] {{concrete outcome 2 — e.g. "the flows touched still pass"}}
 EOF
     : > docs/sessions/NEXT.md
     : > docs/sessions/FLUTTER_NEXT.md
     : > docs/sessions/NEXT_DIRECTED.md
-    git add -A; git commit -qm seed )
+    git add -A; git commit -qm seed
+    git branch -M main )
   cd "$FIX" || return 1
 }
+
+# ── Phase-2 helpers ──────────────────────────────────────────────────────────
+make_mock_runner() {  # writes $FIX/mock_runner.sh; behavior driven by MOCK_* env
+  mkdir -p "$FIX/mock"; export MOCK_DIR="$FIX/mock"
+  cat > "$FIX/mock_runner.sh" <<'EOF'
+#!/usr/bin/env bash
+# args: <role> <id> <wt|root> <promptfile> <logfile|outfile> [model]
+role="$1" id="$2" wt="$3" logf="$5" model="${6:-}"
+mkdir -p "$MOCK_DIR"; echo "$role:$model" >> "$MOCK_DIR/calls.log"
+case "$role" in
+  build)
+    echo built > "$wt/artifact.txt" ;;
+  review)
+    n=$(( $(cat "$MOCK_DIR/reviews" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$MOCK_DIR/reviews"
+    v="${MOCK_VERDICT_1:-PASS}"; [ "$n" -ge 2 ] && v="${MOCK_VERDICT_2:-${MOCK_VERDICT_1:-PASS}}"
+    mkdir -p "$wt/docs/session-reviews"
+    { echo "# mock review $n"; echo "ZUKA-VERDICT: $v"; } > "$wt/docs/session-reviews/R$id.md"
+    [ -n "${MOCK_REVIEW_STRAY:-}" ] && echo hacked > "$wt/$MOCK_REVIEW_STRAY" ;;
+  remediate)
+    echo remediated >> "$wt/artifact.txt" ;;
+  spec)
+    if [ -n "${MOCK_SPEC_GARBAGE:-}" ]; then echo "free-form prose, no blocks" > "$logf"
+    else cat > "$logf" <<'SPEC'
+<<<ZUKA:TITLE>>>
+Wire the frobnicator RPC
+<<<ZUKA:END>>>
+<<<ZUKA:WHY>>>
+Unblocks the ticketing flow end-to-end.
+<<<ZUKA:END>>>
+<<<ZUKA:TASK>>>
+- add the rpc
+- add its pgTAP suite
+<<<ZUKA:END>>>
+<<<ZUKA:OUT>>>
+- no UI changes
+<<<ZUKA:END>>>
+<<<ZUKA:DOD>>>
+- [ ] rpc exists and is REVOKEd from anon
+- [ ] pgTAP suite green
+<<<ZUKA:END>>>
+<<<ZUKA:VOLS>>>
+Vol 14; ADR-015
+<<<ZUKA:END>>>
+<<<ZUKA:DOMAIN>>>
+ticketing
+<<<ZUKA:END>>>
+SPEC
+    fi ;;
+esac
+exit 0
+EOF
+  chmod +x "$FIX/mock_runner.sh"
+}
+
+phase2_fixture() {  # fresh fixture wired for headless-loop tests
+  setup_fixture
+  make_mock_runner
+  export ZUKA_RUNNER="$FIX/mock_runner.sh"
+}
+
+seed_run_pointer() {  # <id> <slug> <domain> [spec_state] — a filled, runnable NEXT.md
+  local id="$1" sl="$2" dm="$3" st="${4:-approved}"
+  cat > "$FIX/docs/sessions/NEXT.md" <<EOF
+---
+session_id:    "$id"
+date:          "2026-07-16"
+slug:          "$sl"
+task_domain:   "$dm"
+spec_state:    "$st"
+status:        "READY"
+---
+# $id — $sl
+Do the one task.
+EOF
+}
+
+state_get() { jq -r --arg k "$2" '.[$k] // ""' "$FIX/.claude/state/$1.json" 2>/dev/null; }
+assert_state() {  # <id> <key> <expected>
+  local got; got="$(state_get "$1" "$2")"
+  if [ "$got" = "$3" ]; then _ok "state $1.$2=$3"; else _no "state $1.$2=$3 (got '$got')" "$OUT"; fi
+}
+phase2_reset_env() { unset ZUKA_RUNNER MOCK_DIR MOCK_REVIEW_STRAY MOCK_SPEC_GARBAGE MOCK_VERDICT_1 MOCK_VERDICT_2 2>/dev/null; }
 
 zk() { OUT="$("$REAL_ZUKA" "$@" 2>&1)"; RC=$?; return 0; }
 
