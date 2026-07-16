@@ -1,11 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S043"
+session_id:    "S044"
 date:          "2026-07-16"
-slug:          "dppa-vendor-terms-retention"
+slug:          "shared-tier-is-open-predicate-extract"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "legal_compliance"   # DPPA retention register (docs-only); routes through zuka-legal
+task_domain:   "schema_change"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
@@ -19,7 +19,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S043 · 2026-07-16 · "dppa-vendor-terms-retention"
+### Session S044 · 2026-07-16 · "shared-tier-is-open-predicate-extract"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -75,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S043 -b session/S043
-  cd .claude/worktrees/S043
+  git worktree add .claude/worktrees/S044 -b session/S044
+  cd .claude/worktrees/S044
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -171,47 +171,25 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Open the DPPA retention register and record the `vendor_terms_acceptance` /
-`VendorTermsAccepted` permanent-`person_id` retention (append-only ↔ erasure tension).
+**Task title:** Extract shared `_tier_is_open()` predicate for vendor-tier availability (RS037-A1)
 
-**Why it matters / what it unblocks:** DPPA 2019 grants data-subject erasure, but two places
-retain a person reference **permanently**: `vendor_terms_acceptance.accepted_by_person_id`
-(`REFERENCES person(id) ON DELETE RESTRICT`) and the ADR-015 append-only `VendorTermsAccepted`
-DomainEvent payload. S020 zuka-legal flagged this tension with no home to record it. ZUKA has
-**no retention register** yet — a DPPA compliance artifact the founder needs before scale (CLAUDE.md
-§8). This session creates that register and lands its first, already-known entry, so the
-erasure-vs-immutability posture is written down and auditable instead of tribal knowledge.
+**Why it matters / what it unblocks:** `_issue_pending_ticket` (supabase/migrations/20260711110003_zk410_soldout_code.sql) and `list_open_vendor_tiers` (supabase/migrations/20260715140000_fn_list_open_vendor_tiers_price_gt_zero.sql) each hand-encode the same "is this tier open" logic — `is_active`, capacity slack (`capacity IS NULL OR tickets_sold < capacity`), and gathering status `IN ('PUBLISHED','ACTIVE','LIVE')` — as separately-typed literals. A future edit to any one of these three conditions in only one function silently desyncs discovery from what the purchase engine will actually accept, reopening the exact "listed but rejects at registration" class of bug S040 just fixed for price.
 
 **Exact scope (what "doing this task" means):**
-- Create `docs/architecture/DPPA_RETENTION_REGISTER.md` — a new canonical register: what personal-
-  data reference each store retains, for how long, the lawful basis, and the erasure posture.
-- Land its **first entry** for the vendor-terms consent pair, grounded in the live schema:
-  - `vendor_terms_acceptance` (`supabase/migrations/20260706100000_vendor_organiser_setup.sql:172-186`)
-    — retains `accepted_by_person_id` permanently via `ON DELETE RESTRICT`.
-  - `VendorTermsAccepted` DomainEvent — the ADR-015 immutable consent record (append-only; the same
-    migration header at `:16-40` states the event, not the table, is the protected consent record).
-- Record the **reconciliation** already implied by the design: what is retained is a bare `person(id)`
-  **UUID foreign key**, not raw PII; identifying PII lives in `public.person` and is erasable/
-  crypto-shreddable there (the `CONCEPT_EventStore_PII_Erasure.md` Option-1 pattern), leaving the
-  retained UUID an orphaned pseudonym. State the lawful basis (proof-of-consent / legal obligation)
-  and that the FK is `ON DELETE RESTRICT` **by design**, so erasure is a `person`-row PII action, not
-  a row delete here.
-- Link the register from where a reader would look: a one-line pointer in Vol 23
-  (`23_Legal_Compliance_Monetization.md`) and cross-refs to ADR-015 and `CONCEPT_EventStore_PII_Erasure`.
+- New forward-only migration adding `public._tier_is_open(p_is_active BOOLEAN, p_capacity INT, p_tickets_sold INT, p_gathering_status TEXT) RETURNS BOOLEAN` (STABLE, no table access, no auth/DEFINER needed — pure predicate over its args), implemented via the exact same sub-expressions currently inlined in both call sites: `p_is_active AND (p_capacity IS NULL OR p_tickets_sold < p_capacity) AND p_gathering_status IN ('PUBLISHED','ACTIVE','LIVE')`.
+- `REVOKE EXECUTE … FROM PUBLIC` + explicit `GRANT` to `authenticated` (repo convention — every new function gets an explicit ACL statement, not the Postgres default).
+- `CREATE OR REPLACE public.list_open_vendor_tiers(p_gathering_id UUID)`: replace its three inline predicate lines (`is_active = true`, capacity-slack, `g.status IN (...)`) with one call `public._tier_is_open(gt.is_active, gt.capacity, gt.tickets_sold, g.status)`. `gt.price_ugx > 0` stays as its own separate line (out of scope — see below). No other line changes (byte-preservation discipline per the S040 migration's own header).
+- `CREATE OR REPLACE public._issue_pending_ticket(...)`: rewrite the tier-active check and the capacity/sold-out check so their boolean tests are sourced from the same expressions `_tier_is_open` uses (e.g. by decomposing `_tier_is_open` into the shared sub-expressions and having the engine test the equivalent sub-condition, or by calling `_tier_is_open` and then re-deriving which specific sub-condition failed only for message purposes). The gathering-status check (currently before the tier row lock) and the tier-active/capacity checks (currently after the lock, each with distinct `RAISE EXCEPTION`) must keep their existing ERRCODEs and messages (`check_violation` for inactive tier, `check_violation` for bad gathering status, `ZK410` for sold-out) byte-identical — only the *source* of each boolean test changes, not the control flow, lock order, or exception text.
+- New pgTAP test file (e.g. `supabase/tests/s044_tier_is_open_predicate.sql`) exercising `_tier_is_open` directly across each boundary: inactive tier, tier at capacity, tier with NULL (unlimited) capacity, gathering in a non-ticketable status, and the all-conditions-true case.
+- Re-run the existing regression set unmodified: `s018` concurrency harness (engine capacity race), `s029`/`s032` (`list_open_vendor_tiers`), and the ZK410 sold-out test — all must still pass with identical outcomes.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **No schema / migration / RLS / function change.** This is documentation only — do not alter
-  `vendor_terms_acceptance`, the FK, the event, or `person`. Forward-only, but nothing to migrate here.
-- **No erasure runbook, no `PersonDataErased`/crypto-shred implementation, no new numbered ADR.**
-  Ratifying the erasure *mechanism* is a separate, larger session — this only records the tension.
-- **Do not audit every consent/PII table** (tickets, orders, notifications). One register + one entry;
-  the register's format makes adding future entries cheap. List others as future entries by name only.
-- No promises about DPPA compliance status — this is an input for qualified Ugandan counsel (§8),
-  recorded as such, never asserted as legal conclusion.
+- The `price_ugx > 0` predicate — stays a separate, tier-type-specific line in both `list_open_vendor_tiers` and the engine (S040 already scoped it deliberately out of the "open" concept).
+- `claim_free_ticket` (free-ticket engine) — not named in the backlog item; its capacity/status checks are a separate concern and untouched here.
+- Any client-side (Flutter/RPC contract) changes — this is a server-side predicate refactor with no wire-shape or error-code change.
+- Any RLS policy changes — `_tier_is_open` touches no table directly.
 
-**Relevant Bible volume(s) / ADRs:** Vol 23 Legal_Compliance_Monetization · **ADR-015** (append-only
-Event Store) · `docs/concepts/CONCEPT_EventStore_PII_Erasure.md` (the erasure pattern) · Uganda **DPPA
-2019** · CLAUDE.md §8 (standing compliance flag). Origin: S020 zuka-legal HARD finding.
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ch2/Ch11 (tiers, price); parents 20260709120000, 20260711110003, 20260715110000, 20260715140000; RS037-A1
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -293,11 +271,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `docs/architecture/DPPA_RETENTION_REGISTER.md` exists with a reusable entry format (store · retained personal-data reference · lawful basis · retention · erasure posture).
-- [ ] The vendor-terms entry is present and cites live `file:line` for both retention points (`vendor_terms_acceptance.accepted_by_person_id` FK + the `VendorTermsAccepted` event), verified against the current tree — not from memory.
-- [ ] The entry states the reconciliation explicitly: retained value is a bare `person(id)` UUID (not PII); erasure is a `person`-row action (CONCEPT_EventStore_PII_Erasure Option 1), FK is `ON DELETE RESTRICT` by design.
-- [ ] Vol 23 carries a one-line pointer to the register; no other file's semantics changed.
-- [ ] Zero schema/migration/RLS/function edits (confirm the diff touches only `.md` files).
+- [ ] `_tier_is_open()` exists as a single migrated SQL function, `REVOKE … FROM PUBLIC` + explicit `GRANT` present.
+- [ ] `list_open_vendor_tiers` calls `_tier_is_open()` in place of its three inline predicate lines; `price_ugx > 0` line untouched.
+- [ ] `_issue_pending_ticket`'s gathering-status, tier-active, and capacity/sold-out checks source their boolean tests from the same shared logic as `_tier_is_open`, with ERRCODEs/messages (`check_violation` ×2, `ZK410`) byte-identical to the current migration.
+- [ ] New pgTAP test proves `_tier_is_open()` correct on: inactive tier, at-capacity tier, NULL-capacity tier, non-ticketable gathering status, and the fully-open case.
+- [ ] `s018` concurrency harness, `s029`, `s032`, and the ZK410 sold-out test all pass unchanged (`supabase db reset` clean-apply, not just local drift-prone DB).
+- [ ] Migration is forward-only (`CREATE OR REPLACE`, no destructive drop of the prior function signatures).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -450,14 +429,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S043-2026-07-16-dppa-vendor-terms-retention.md
+   docs/sessions/archive/S044-2026-07-16-shared-tier-is-open-predicate-extract.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S043 | 2026-07-16 | dppa-vendor-terms-retention | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S044 | 2026-07-16 | shared-tier-is-open-predicate-extract | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -487,12 +466,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S043 — {{status}}
+SESSION S044 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS043
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS044
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
