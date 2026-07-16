@@ -5,8 +5,9 @@
 > is the near-term spike) · **Status:** Proposed (pre-build)
 > **Authority:** Subordinate to ZukaBibleV4. Expands Vol 13 Ch 8 (The Audio &
 > Video Streaming System) and Vol 20 (transport stack). This document explores
-> and specs; it does not amend the Bible. Nothing here ships without
-> **ADR-032** (drafted alongside this doc, status PROPOSED) being ACCEPTED and
+> and specs; it does not amend the Bible. **ADR-032 was ACCEPTED by the
+> founder 2026-07-16** (Mode-4 segment-push architecture + client deps
+> authorized). Nothing here ships until the remaining blocking gate clears:
 > qualified-counsel clearance of §5 (DPPA incl. cross-border transfer, music
 > copyright/UPRS, UCC licensing).
 > **Provenance:** Founder streaming-architecture brainstorm ("the pass-through

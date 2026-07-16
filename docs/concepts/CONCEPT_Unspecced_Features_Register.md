@@ -96,7 +96,7 @@ Blocked by  Nothing. Relates to Poster Acquisition Engine concept (shares the
 ### Audio & Video Streaming — Full Feature Spec
 ```
 Status      CONCEPT EXISTS — see docs/concepts/CONCEPT_Live_Streaming_System.md
-            (2026-07-16) + ADR-032 draft (PROPOSED: Mode-4 segment-push HLS)
+            (2026-07-16) + ADR-032 (ACCEPTED 2026-07-16: Mode-4 segment-push HLS)
 Sources     [Z] §7 · [V4] Vol 13 Ch 8 · CONCEPT_Live_Streaming_System.md
 Gap         Closed by the concept doc: per-mode latency budgets (§3), the
             conversion funnel + its metrics (§3), Mode-1 board-out setup flow
@@ -106,10 +106,10 @@ Gap         Closed by the concept doc: per-mode latency budgets (§3), the
             Option-A (Cloudflare Stream Live) adoption timing, and the blocking
             counsel clearance of §5 (DPPA incl. s.19 + music copyright/UPRS +
             UCC licensing — zuka-legal pre-review already folded in).
-Priority    MEDIUM — Phase 2 system; Mode-4 spike is buildable once ADR-032 is
-            ACCEPTED + legal co-gate clears
-Blocked by  ADR-032 disposal + qualified-counsel §5 clearance. (Former
-            blockers — the Go Live and ticketing flows — are now BUILT.)
+Priority    MEDIUM-HIGH — ADR-032 ACCEPTED; Mode-4 spike is buildable the
+            moment the legal co-gate clears
+Blocked by  Qualified-counsel §5 clearance ONLY (ADR-032 accepted 2026-07-16;
+            former blockers Go Live + ticketing are BUILT).
 ```
 
 ### Festival Mode — Full Feature Spec

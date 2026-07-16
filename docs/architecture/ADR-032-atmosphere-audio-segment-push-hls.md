@@ -1,10 +1,11 @@
 # ADR-032 — Atmosphere Audio (Mode 4) via segment-push HLS on Storage + CDN
 
 ```
-Status:   PROPOSED  (drafted 2026-07-16 with CONCEPT_Live_Streaming_System.md;
-                     the founder disposes — nothing is built, no dependency is
-                     added to pubspec, no bucket is created until ACCEPTED)
-Date:     2026-07-16
+Status:   ACCEPTED  (by the founder, 2026-07-16; drafted the same day with
+                     CONCEPT_Live_Streaming_System.md. Acceptance authorizes
+                     the architecture and dependencies below — the legal
+                     co-gate must still clear before any build session)
+Date:     2026-07-16 (drafted + accepted)
 Deciders: Kiyingi James (founder)
 Context:  Vol 13 Ch 8 Mode 4 (atmosphere audio, "most MVP-achievable") ·
           Vol 20 (HLS = the locked low-bandwidth audio transport) ·
@@ -43,7 +44,7 @@ policy for live segments. Both require this ADR.
 - **Supply-chain trust** (ADR-030 precedent): first-party/widely-audited
   packages, exact version pins, lockfile committed.
 
-## Decision (PROPOSED — pending founder)
+## Decision (ACCEPTED 2026-07-16)
 
 Build Mode 4 as **segment-push HLS with no streaming server**:
 
@@ -107,6 +108,9 @@ No other dependency rides in on this ADR.
 
 ## Status note
 
-This ADR is **PROPOSED**. Per SOUL red line 7 / CLAUDE §3, nothing is added to
-`pubspec.yaml`, no Storage bucket is created, and no build session is scheduled
-until the founder marks it ACCEPTED (and the legal co-gate clears).
+This ADR is **ACCEPTED** (founder, 2026-07-16). The segment-push architecture,
+the `live-audio` bucket, and the two client dependencies are authorized —
+versions pinned and lockfile committed when the build session adds them. The
+**legal co-gate remains open and blocking**: no build session is minted until
+qualified-counsel clearance of concept doc §5 (DPPA incl. s.19 cross-border,
+music copyright/UPRS, UCC licensing).
