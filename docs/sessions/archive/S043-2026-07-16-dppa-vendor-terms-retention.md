@@ -4,7 +4,7 @@ session_id:    "S043"
 date:          "2026-07-16"
 slug:          "dppa-vendor-terms-retention"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "legal_compliance"   # DPPA retention register (docs-only); routes through zuka-legal
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
