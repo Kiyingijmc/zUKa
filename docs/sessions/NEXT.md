@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S051"
+last_session:   "S053"
 last_status:    "DONE"
 date:           "2026-07-18"
 next_mode:      "awaiting-promote"
-review_owed:    "RS051"
+review_owed:    "RS053"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S052 · 2026-07-17 · "hosting-your-gatherings-rpc"
+### Session S053 · 2026-07-18 · "remove-committed-tmp-s044-build-scratch"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S052 -b session/S052
-  cd .claude/worktrees/S052
+  git worktree add .claude/worktrees/S053 -b session/S053
+  cd .claude/worktrees/S053
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,50 +162,23 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `list_my_gatherings()` — the organiser recovery-read RPC (Hosting robustness A2, backend half)
+**Task title:** Remove committed `.tmp_s044/` build-scratch from main and gitignore the pattern
 
-**Why it matters / what it unblocks:** No organiser read surface exists: a crashed app
-after create orphans the draft; §5C Ready is single-gathering screen state only; the
-publish-ok/go-live-failed partial chain is only recoverable if you never left the screen.
-This RPC is the reconcile read that fixes all of that, and it unblocks
-`hosting-your-gatherings-screen` (A2 client, F-track). Its dependency
-(`hosting-idempotency-client-key` = S048) is DELIVERED on main `459038a`.
-Authority spec: `docs/superpowers/specs/2026-07-16-hosting-robustness-design.md` §2 (A2),
-founder-approved.
+**Why it matters / what it unblocks:** 13 build-debug scratch files (SQL snapshots + captured stdout from S026/S029/S032 runs) are committed under `.tmp_s044/` on main; `.gitignore` has no `.tmp_*` pattern, so the next session's scratch will get committed again unless this is fixed now (RS044-F2).
 
 **Exact scope (what "doing this task" means):**
-- One forward-only migration: `list_my_gatherings()` RPC — SECURITY DEFINER,
-  caller resolved via `auth.uid()` → person (NEVER `current_user` — the definer trap),
-  returning ONLY the caller's gatherings: `id, title, status, starts_at, ends_at,
-  venue_name, tier_count`. Ordered live → upcoming → draft → past. No parameters
-  (caller-scoped by construction; nothing to inject).
-- **Grant posture per the S050-ratified convention**
-  (`docs/architecture/MIGRATION_GRANT_CONVENTION.md` — read it FIRST):
-  `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated, service_role;` then
-  `GRANT EXECUTE … TO authenticated;` — verify effective ACL via
-  `has_function_privilege` in the test, not the DDL text.
-- **Bounded read:** cap the result set (e.g. 50 most relevant rows by the ordering
-  above) and echo the cap into `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`
-  (RS029-F3 rule: a cap the backend knows but the client doesn't is a silent bug).
-- pgTAP suite `s052_list_my_gatherings.sql`: anon denied (ACL + runtime);
-  authenticated caller sees ONLY their own rows (two organisers, cross-visibility
-  asserted zero); a person-less authed user gets empty/clean error (not 42501 leak-
-  through — match the RPC wrapper's expectations in the contract); ordering asserted;
-  tier_count correct (0, 1, n); cap enforced. Hard-fail form (`RAISE EXCEPTION`).
-- No new table, no new column — this is a read over `gathering`/`venue`/`gathering_tier`.
+- `git rm` the 13 tracked files under `.tmp_s044/` (verified via `git ls-files -- '.tmp_s044'`): `live_issue_AFTER.sql`, `live_issue_pending.sql`, `live_issue_pending_NOW.sql`, `live_list_AFTER.sql`, `live_list_open.sql`, `live_list_open_NOW.sql`, `mut_a.sql`, `mut_b.sql`, `mut_c.sql`, `mut_d.sql`, `out_s026.txt`, `out_s029.txt`, `out_s032.txt`
+- Add a `.tmp_*` (or `.tmp_s*`) ignore pattern to `.gitignore` (currently 56 lines, no existing tmp/scratch rule) so future session-scratch directories of this shape are never staged
+- Grep the working tree for any other currently-tracked `.tmp_*` directories from other sessions and remove them too if found, so the fix isn't S044-specific
+- Confirm removal doesn't break anything that reads these files (grep repo for references to `.tmp_s044` in scripts/docs/CI before deleting)
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The Flutter "Your gatherings" screen (`hosting-your-gatherings-screen`, F-track —
-  the next session; do not write Dart).
-- Any write path, edit/delete surface, or analytics aggregation (ADR-027 scope fence:
-  this is a recovery read, not a dashboard).
-- Password reset (B), description/tier-note (C1), venue/map RPCs (sibling spec).
-- Direct-table RLS changes on `gathering` — the RPC is the sanctioned surface;
-  if the sweep of existing readers surfaces a policy question, RECORD it, don't fix it.
+- Any change to the concurrency test harness itself (`supabase/tests/s018_concurrency/`) — this is scratch-file cleanup only, not harness work
+- Re-running or re-validating the S026/S029/S032 findings the scratch files came from
+- Broader repo-wide untracked-file audit beyond the `.tmp_*` pattern
+- Any `.gitignore` reorganization beyond adding the new pattern
 
-**Relevant Bible volume(s) / ADRs:** Vol 13 (Gatherings) · ADR-016 (Supabase-first) ·
-ADR-027 (scope gate) · S050's `MIGRATION_GRANT_CONVENTION.md` (grant law) ·
-authority spec `2026-07-16-hosting-robustness-design.md` §2/§6 · RS029-F3 (cap echo).
+**Relevant Bible volume(s) / ADRs:** RS044-F2 (review carry); no Bible volume — repo hygiene, no ADR needed
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -287,17 +260,10 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Migration applies cleanly onto the current local DB (clean-applied 2026-07-17
-      + S050's grants migration; no drift expected).
-- [ ] Effective ACL live-verified: anon=f, authenticated=t, service_role=f on
-      `list_my_gatherings()` (has_function_privilege + proacl quoted — the
-      MIGRATION_GRANT_CONVENTION 4-role form, not DDL-text trust).
-- [ ] pgTAP `s052_list_my_gatherings.sql` green: caller-only rows (two-organiser
-      cross-visibility = zero) · anon runtime-denied · person-less authed handled ·
-      live→upcoming→draft→past ordering · tier_count 0/1/n · row cap enforced.
-- [ ] Full suite sweep still green (the 32 existing files — state the count run).
-- [ ] Row cap echoed into `ZUKA_FLUTTER_RPC_CONTRACT.md` with the RPC's contract
-      entry (signature, returns, error posture) for the F-track screen session.
+- [ ] `git ls-files -- '.tmp_s044'` returns empty after the change
+- [ ] `.gitignore` contains a pattern matching `.tmp_s044/` (and future `.tmp_s*`/`.tmp_*` dirs) and it's verified with `git check-ignore .tmp_s044/anything.sql` (or a fresh scratch file) returning matched
+- [ ] No script, doc, or CI step references the removed `.tmp_s044/*` paths (grep clean)
+- [ ] `git status` clean; commit isolates this removal (no unrelated files swept in)
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -450,14 +416,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S052-2026-07-17-hosting-your-gatherings-rpc.md
+   docs/sessions/archive/S053-2026-07-18-remove-committed-tmp-s044-build-scratch.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S052 | 2026-07-17 | hosting-your-gatherings-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S053 | 2026-07-18 | remove-committed-tmp-s044-build-scratch | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -471,12 +437,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -487,12 +453,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S052 — {{status}}
+SESSION S053 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS052
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS053
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
