@@ -4,9 +4,9 @@ session_id:    "S051"
 date:          "2026-07-17"
 slug:          "map-lens-feed-geo-venue-rpcs"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"      # DROP+recreate of two anon-facing feed fns + venue column + 2 new RPCs → careful gate + zuka-reviewer + zuka-backend; zuka-security on the grant re-assertion + create_venue abuse surface (spec §5.2 names it)
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 unblocks:      "map-lens-flutter-map-pins"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required

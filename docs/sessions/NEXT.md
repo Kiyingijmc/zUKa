@@ -1,11 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S052"
+last_session:   "S051"
 last_status:    "DONE"
-date:           "2026-07-17"
+date:           "2026-07-18"
 next_mode:      "awaiting-promote"
-review_owed:    "RS052"
+review_owed:    "RS051"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
