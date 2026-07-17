@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F011"
+last_session:   "F012"
 last_status:    "DONE"
 date:           "2026-07-17"
 next_mode:      "awaiting-promote"
-review_owed:    "RF011"
+review_owed:    "RF012"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F011 · 2026-07-17 · "coral-see-it-live-cta-ruling"
+### Session F012 · 2026-07-17 · "vendor-console-close-for-today-coral"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F011 -b session/F011
-  cd .claude/worktrees/F011
+  git worktree add .claude/worktrees/F012 -b session/F012
+  cd .claude/worktrees/F012
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,25 +162,23 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Rule on LiveConfirmation's coral "See it live" CTA vs. the gold-is-action law
+**Task title:** Vendor console "Close for today" coral ruling — resolve the second unfenced coral action
 
-**Why it matters / what it unblocks:** The ZukaButton spec (`docs/design/ZUKA_DESIGN_LIVING_DOC.md:135`) states coral is a live *state*, never an action — but `LiveConfirmation`'s "See it live" button (`lib/features/organiser/widgets/live_confirmation.dart:125-138`) is a tappable coral `OutlinedButton`. This is an unresolved contradiction in the one document that governs the Go-Live flow's colour law; it must be closed one way or the other before it's cited as precedent elsewhere.
+**Why it matters / what it unblocks:** Closes the OPEN VIOLATION logged in the Living Doc (2026-07-17, RF011 carry): `vendor_console_screen.dart:231-237`'s destructive confirm button uses `liveCoral` while failing Fence clauses 1, 3, and 5, and contradicts Vol 25 Ch4's hard rule that coral is reserved exclusively for "currently live." Leaving it unresolved means the Fence ratified in F011 is not actually enforced codebase-wide.
 
 **Exact scope (what "doing this task" means):**
-- zuka-designer issues a founder-facing ruling on the "See it live" CTA, choosing one of:
-  - **(A) Ratify**: document this button as the single sanctioned exception to "coral is never an action" — it lives *inside* the coral bloom moment itself (§10 T2 "Life" surface), not on a neutral surface, so it reads as part of the live state rather than a competing action language.
-  - **(B) Restyle**: change the CTA to the existing ZukaButton secondary variant (outline `ink2`/`ink5` label per `ZUKA_DESIGN_LIVING_DOC.md:136`), removing coral from the button entirely.
-- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md` colour-law section (near lines 132-136, 641-644) with the ruling and its rationale, so the exception (or its absence) is explicit and won't be re-flagged.
-- If (B): update `lib/features/organiser/widgets/live_confirmation.dart:125-138` to use the ink/gold secondary style; update the file's doc comment (lines 8-22) to match.
-- If (A): add a one-line code comment at `live_confirmation.dart:125` pointing at the living-doc ruling, so a future reader doesn't re-flag it as a violation.
-- Run `flutter test test/organiser_go_live_test.dart test/motion_test.dart` (button is located via `find.text('See it live')` in both — should be unaffected either way, confirm no regression).
+- **FOUNDER-PINNED RULING (2026-07-17, pre-approval): option (a) — Restyle off coral.** The ruling is decided; this session's job is to apply it well, not to re-open the choice. Option (b) (a Vol 25 Ch4 "destructive confirmation" MATURING amendment) was explicitly REJECTED at the spec gate because it amends the Bible — a founder decision, not a headless one. Do NOT touch the Bible file.
+- Apply the ruling on the "Close for today" `TextButton` at `lib/features/vendor/vendor_console_screen.dart:231-237` (inside `showCloseForTodayConfirm`, the confirm action of the close-stall `AlertDialog`): replace `ZukaColors.liveCoral` with an existing non-coral token appropriate for a destructive confirm (e.g. an existing error/danger color already in `ZukaColors`, or `ink4`-family per the "Keep it open" sibling button's treatment) — no new token invented ad hoc. zuka-designer picks the token and records the rationale.
+- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md`: mark the §10 (or current line ~693-706) OPEN VIOLATION entry resolved with the ruling and rationale; correct §11 Vendor Console's colour-logic section (currently states `liveCoral` appears "in exactly two places" as settled fact) to reflect the actual post-ruling state.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any other coral usage in the app (Live Now band, StatusPill, ticket QR, etc.) — this session is scoped to the single "See it live" CTA.
-- Redesigning the LiveConfirmation bloom animation, copy, or auto-route timing.
-- Broader ZukaButton component refactor.
+- No changes to other `liveCoral` usages (the F011-ratified "See it live" `OutlinedButton` in `live_confirmation.dart` stays as-is).
+- No broader rewrite of Vol 25 Ch4 beyond the single semantic/exception needed for this ruling.
+- No changes to the close-for-today RPC, state machine, or CLOSED-terminal behavior (S023) — visual/semantic only.
+- No restyle of the sibling "Keep it open" cancel button beyond what's needed for contrast/consistency.
+- No new confirmation-dialog component abstraction — this is a targeted color/semantic fix, not a design-system refactor.
 
-**Relevant Bible volume(s) / ADRs:** Vol 25 Ch4 (Brand & Colour); `ZUKA_DESIGN_LIVING_DOC.md` §5 ZukaButton, §10 colour logic
+**Relevant Bible volume(s) / ADRs:** ZukaBibleV4 Vol 25 Ch4 (Brand & Identity / Colour System, MATURING) · Living Doc §5 (Coral-Action Fence, F011 precedent) · §10 (OPEN VIOLATION log) · §11 (Vendor Console)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -262,11 +260,13 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Ruling made and stated explicitly (ratify or restyle) with rationale
-- [ ] `ZUKA_DESIGN_LIVING_DOC.md` colour-law section updated to reflect the ruling (no dangling contradiction)
-- [ ] If restyled: `live_confirmation.dart` CTA no longer uses `ZukaColors.liveCoral`; doc comment updated
-- [ ] If ratified: inline comment added at the button referencing the living-doc ruling
-- [ ] `flutter test test/organiser_go_live_test.dart test/motion_test.dart` passes
+- [ ] Founder-pinned ruling (a) recorded in writing (Living Doc) with the chosen replacement token and rationale.
+- [ ] `vendor_console_screen.dart:231-237` button no longer references `ZukaColors.liveCoral`.
+- [ ] Living Doc OPEN VIOLATION log entry (§10, ~line 693-706) updated to RESOLVED, referencing this session.
+- [ ] Living Doc §11 Vendor Console colour-logic section corrected to match actual code state (no stale "exactly two places" claim if the count changed).
+- [ ] The Bible file (`docs/architecture/bible-v4/`) is untouched (option (b) was rejected at the spec gate).
+- [ ] `flutter analyze` clean on the changed file; on-device or widget-level glance confirms the dialog renders correctly post-restyle.
+- [ ] `grep -rn liveCoral lib/` re-run and result matches what the Living Doc now claims (no further undocumented occurrences).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -419,14 +419,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F011-2026-07-17-coral-see-it-live-cta-ruling.md
+   docs/sessions/archive/F012-2026-07-17-vendor-console-close-for-today-coral.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F011 | 2026-07-17 | coral-see-it-live-cta-ruling | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F012 | 2026-07-17 | vendor-console-close-for-today-coral | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -456,12 +456,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F011 — {{status}}
+SESSION F012 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF011
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF012
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
