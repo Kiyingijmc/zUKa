@@ -195,8 +195,74 @@ void main() {
       final row = c.read(goLiveControllerProvider).tiers.single;
       expect(row.status, TierStatus.failed);
       expect(row.errorIsNetwork, isTrue);
-      expect(row.error, contains('network is slow'));
+      expect(row.error, contains('couldn’t confirm that saved'));
       expect(repo.createTierCount, 1, reason: 'controller does not loop the repo call');
+    });
+
+    // ── RS048-F1: a network-failed tier row is retry-only ────────────────────
+    // create_tier converges on the client_key and ignores the replay's payload,
+    // so a row whose write may have landed must not be editable or removable:
+    // an edited re-tap would converge onto the OLD tier and then render the NEW
+    // price on a locked, immutable card — the buyer charged the DB's price.
+
+    test('a network-failed row is retry-only: frozen against edit and Remove, '
+        'while a hard-failed row stays editable and removable', () async {
+      final (c, ctrl, repo) = await _atTierStep();
+      ctrl.addTierRow();
+      final key = c.read(goLiveControllerProvider).tiers.single.key;
+      ctrl.editTier(key, name: 'Early bird', priceText: '3000');
+      repo.nextError =
+          const ZukaRpcException(userMessage: 'net', isNetwork: true);
+      await ctrl.submitTier(key);
+
+      var row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.isRetryOnly, isTrue);
+
+      // The F1 input: edit 3,000 → 5,000 and re-tap.
+      ctrl.editTier(key, priceText: '5000');
+      row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.priceText, '3000',
+          reason: 'the edit must not take — the tier may already exist at 3000');
+
+      ctrl.discardTier(key);
+      expect(c.read(goLiveControllerProvider).tiers, hasLength(1),
+          reason: 'Remove would hide a maybe-landed tier and let the next row '
+              'duplicate it under a new key');
+
+      // Retry converges: same key, the values that were sent.
+      repo.nextError = null;
+      await ctrl.submitTier(key);
+      row = c.read(goLiveControllerProvider).tiers.single;
+      expect(row.isCommitted, isTrue);
+      expect(repo.createdTierKeys[1], repo.createdTierKeys[0]);
+      expect(repo.createdArgs[1].$1, 3000, reason: 'replayed the sent price');
+
+      // A HARD failure is the opposite case — it did not land, so it is freely
+      // editable and removable.
+      ctrl.addTierRow();
+      final key2 = c
+          .read(goLiveControllerProvider)
+          .tiers
+          .firstWhere((t) => !t.isCommitted)
+          .key;
+      ctrl.editTier(key2, name: 'VIP', priceText: '50000');
+      repo.nextError = const ZukaRpcException(userMessage: 'nope', rawCode: '23514');
+      await ctrl.submitTier(key2);
+      final hard =
+          c.read(goLiveControllerProvider).tiers.firstWhere((t) => t.key == key2);
+      expect(hard.isRetryOnly, isFalse);
+      ctrl.editTier(key2, priceText: '60000');
+      expect(
+          c
+              .read(goLiveControllerProvider)
+              .tiers
+              .firstWhere((t) => t.key == key2)
+              .priceText,
+          '60000',
+          reason: '23514 did not land — the row is safe to fix');
+      ctrl.discardTier(key2);
+      expect(c.read(goLiveControllerProvider).tiers.any((t) => t.key == key2),
+          isFalse, reason: 'a hard-failed row is removable');
     });
 
     test('a tier row keeps ONE client_key across a failed-then-retried submit',

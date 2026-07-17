@@ -174,6 +174,18 @@ BEGIN
           FROM public.gathering_tier
          WHERE gathering_id = p_gathering_id
            AND client_key   = p_client_key;
+
+        -- Same reasoning as create_gathering's converge re-SELECT: DO NOTHING
+        -- fired, so the row exists; only a non-READ-COMMITTED snapshot could hide
+        -- it. Raise loudly rather than return a NULL that surfaces as a Dart cast
+        -- failure at the client.
+        IF v_tier_id IS NULL THEN
+            RAISE EXCEPTION
+                'create_tier: converge re-SELECT found no row for (gathering %, client_key %) after ON CONFLICT DO NOTHING — unexpected isolation level?',
+                p_gathering_id, p_client_key
+                USING ERRCODE = 'internal_error';
+        END IF;
+
         RETURN v_tier_id;
     END IF;
 

@@ -9,8 +9,10 @@ import '../../../core/theme/zuka_typography.dart';
 /// outcome, never the button that triggers it — §10 colour logic).
 ///
 /// [loading] renders the disable-on-submit state: a spinner + the label, and the
-/// button is non-tappable. Disable-on-submit is a correctness control here, not
-/// polish (create_gathering has no idempotency key — §8).
+/// button is non-tappable. Since S048 gave `create_gathering` an idempotency
+/// `client_key`, this is a first line of defence rather than the sole double-create
+/// control — it keeps the replay off the wire; the server converges one that gets
+/// through (§8).
 class ZukaButton extends StatelessWidget {
   const ZukaButton({
     super.key,

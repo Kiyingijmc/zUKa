@@ -278,6 +278,20 @@ class TierEntry {
   bool get isCommitted => status == TierStatus.committed;
   bool get isBusy => status == TierStatus.committing;
 
+  /// **Retry-only (RS048-F1).** The write MAY have landed — the response was lost,
+  /// not refused. [clientKey] must stay stable so a re-tap converges; but the server
+  /// converges on the KEY ALONE and ignores the replay's payload. So an editable
+  /// row here would let an organiser change 3,000 → 5,000, re-tap, converge onto the
+  /// OLD 3,000 tier, and then see 5,000 rendered on a locked CommittedTierCard — the
+  /// buyer charged the DB's price, not the shown one. The row is frozen at exactly
+  /// the values that were sent: [Try again] only — no edit, no Remove (Remove would
+  /// be the same bug through a different door: drop the row, add a fresh one with a
+  /// NEW key, and the maybe-landed tier duplicates).
+  ///
+  /// A HARD rejection is the opposite case: it definitively did not land, so nothing
+  /// exists to diverge from and the row stays freely editable.
+  bool get isRetryOnly => status == TierStatus.failed && errorIsNetwork;
+
   /// The parsed price, or null if the typed text isn't a clean integer.
   int? get priceUgx => parseIntField(priceText);
 
@@ -379,6 +393,7 @@ class GoLiveState {
     this.title,
     this.bannerError,
     this.isOfflineError = false,
+    this.retryOnly = false,
     this.tiers = const [],
     this.tierStepDone = false,
   });
@@ -397,6 +412,19 @@ class GoLiveState {
   /// True when [bannerError] is a network/offline failure (calmer copy, retry
   /// stays enabled) vs a hard RPC rejection.
   final bool isOfflineError;
+
+  /// **Retry-only (RS048-F1) — the create form is frozen at the values that were
+  /// sent.** Set when `create_gathering` failed ambiguously: the write may have
+  /// landed, so the client_key must stay stable and a re-tap must replay the SAME
+  /// payload. `create_gathering` converges on `(organiser_id, client_key)` alone and
+  /// ignores the replay's values — so editing Starts to 21:00 and re-tapping would
+  /// converge onto the 20:00 gathering while §5C Ready showed 21:00. With no edit
+  /// RPC and no `list_my_gatherings` (A2 unbuilt), that divergence is permanent and
+  /// invisible. The form locks instead; [Try again] is the only affordance.
+  ///
+  /// Cleared on a hard rejection (which definitively did not land → safe to edit)
+  /// and on [GoLiveController.reset] (a genuinely new gathering, new key).
+  final bool retryOnly;
 
   /// The organiser's tier rows (F006). Lives on the state, not in widget state,
   /// because the commit-once guard is an RPC-layer invariant that must be
@@ -424,6 +452,7 @@ class GoLiveState {
     String? bannerError,
     bool clearBanner = false,
     bool? isOfflineError,
+    bool? retryOnly,
     List<TierEntry>? tiers,
     bool? tierStepDone,
   }) {
@@ -433,6 +462,7 @@ class GoLiveState {
       title: title ?? this.title,
       bannerError: clearBanner ? null : (bannerError ?? this.bannerError),
       isOfflineError: isOfflineError ?? this.isOfflineError,
+      retryOnly: retryOnly ?? this.retryOnly,
       tiers: tiers ?? this.tiers,
       tierStepDone: tierStepDone ?? this.tierStepDone,
     );

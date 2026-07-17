@@ -215,6 +215,11 @@ class _EditableTierRowState extends State<_EditableTierRow> {
   Widget build(BuildContext context) {
     final t = widget.tier;
     final busy = t.isBusy;
+    // Retry-only (RS048-F1): the write may have landed, so this row is frozen at
+    // the values that were sent — [Try again] is the only affordance. The
+    // controller enforces it too (editTier/discardTier no-op); this is the visible
+    // half, so the organiser is never invited to type an edit that can't take.
+    final frozen = busy || t.isRetryOnly;
     // Digits-only at the IME as a belt to the parser's braces (the parser in
     // models.dart is the final authority — this only stops most bad input early).
     final digitsOnly = [FilteringTextInputFormatter.digitsOnly];
@@ -241,7 +246,7 @@ class _EditableTierRowState extends State<_EditableTierRow> {
             controller: _name,
             hint: 'e.g. Early bird, VIP, General entry',
             error: t.nameError,
-            enabled: !busy,
+            enabled: !frozen,
             maxLength: kMaxTierNameLength,
             onChanged: (_) => _push(),
           ),
@@ -255,7 +260,7 @@ class _EditableTierRowState extends State<_EditableTierRow> {
                   controller: _price,
                   hint: '0 = free',
                   error: t.priceError,
-                  enabled: !busy,
+                  enabled: !frozen,
                   keyboardType: TextInputType.number,
                   inputFormatters: digitsOnly,
                   onChanged: (_) => _push(),
@@ -268,7 +273,7 @@ class _EditableTierRowState extends State<_EditableTierRow> {
                   controller: _capacity,
                   hint: 'blank = ∞',
                   error: t.capacityError,
-                  enabled: !busy,
+                  enabled: !frozen,
                   keyboardType: TextInputType.number,
                   inputFormatters: digitsOnly,
                   onChanged: (_) => _push(),
@@ -288,13 +293,18 @@ class _EditableTierRowState extends State<_EditableTierRow> {
                   onPressed: busy ? null : widget.onSubmit,
                 ),
               ),
-              const SizedBox(width: ZukaSpacing.sm),
-              TextButton(
-                onPressed: busy ? null : widget.onDiscard,
-                child: Text('Remove',
-                    style: ZukaTypography.caption
-                        .copyWith(color: ZukaColors.ink3)),
-              ),
+              // No Remove on a retry-only row: the tier may exist server-side, so
+              // removing it would hide a real tier and let the replacement row
+              // duplicate it under a new key (RS048-F1).
+              if (!t.isRetryOnly) ...[
+                const SizedBox(width: ZukaSpacing.sm),
+                TextButton(
+                  onPressed: busy ? null : widget.onDiscard,
+                  child: Text('Remove',
+                      style: ZukaTypography.caption
+                          .copyWith(color: ZukaColors.ink3)),
+                ),
+              ],
             ],
           ),
         ],

@@ -133,6 +133,19 @@ BEGIN
           FROM public.gathering
          WHERE organiser_id = p_organiser_id
            AND client_key   = p_client_key;
+
+        -- DO NOTHING fired, so a conflicting row exists — under READ COMMITTED
+        -- (PostgREST's default) this re-SELECT takes a fresh snapshot and always
+        -- finds it. Under REPEATABLE READ it could read an older snapshot and miss
+        -- it. Raise rather than return NULL: a silent NULL surfaces three layers
+        -- away as a Dart cast failure on `id as String`, with nothing to diagnose.
+        IF v_gathering_id IS NULL THEN
+            RAISE EXCEPTION
+                'create_gathering: converge re-SELECT found no row for (organiser %, client_key %) after ON CONFLICT DO NOTHING — unexpected isolation level?',
+                p_organiser_id, p_client_key
+                USING ERRCODE = 'internal_error';
+        END IF;
+
         RETURN v_gathering_id;
     END IF;
 

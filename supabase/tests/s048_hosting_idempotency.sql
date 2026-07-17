@@ -24,7 +24,7 @@
 --
 -- Run:
 --   PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres \
---     -v ON_ERROR_STOP=1 -f supabase/tests/s034_hosting_idempotency.sql
+--     -v ON_ERROR_STOP=1 -f supabase/tests/s048_hosting_idempotency.sql
 --
 -- HARD-FAIL: every assertion RAISEs EXCEPTION on defect (aborts non-zero).
 -- CLEANUP: entire suite runs in ONE ROLLBACK txn — that IS the cleanup. The
@@ -286,4 +286,4 @@ $$;
 RESET ROLE;
 ROLLBACK;
 
-\echo '--- s034 suite complete (transaction rolled back; no test data persisted) ---'
+\echo '--- s048 suite complete (transaction rolled back; no test data persisted) ---'

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
@@ -10,10 +12,20 @@ import 'models.dart';
 /// `auth.uid()` themselves (S005 `fn_rpc_auth_bind`); this layer only passes the
 /// caller's own `person.id` as `p_organiser_id`, which the backend re-verifies.
 class OrganiserRepository {
-  OrganiserRepository(this._rpc, this._supabase);
+  OrganiserRepository(
+    this._rpc,
+    this._supabase, {
+    this.retryBackoff = kDefaultRetryBackoff,
+  });
 
   final ZukaRpcClient _rpc;
   final SupabaseClient _supabase;
+
+  /// Base spacing between bounded network retries (see [_withIdempotentRetry]).
+  /// Injectable so tests exercise the retry loop without sleeping.
+  final Duration retryBackoff;
+
+  static const Duration kDefaultRetryBackoff = Duration(milliseconds: 600);
 
   /// `register_person(...)` (F003 §5D) → the caller's own `person.id`, provisioning
   /// it on first call and returning the existing id on any subsequent call
@@ -91,15 +103,29 @@ class OrganiserRepository {
   /// [_kNetworkRetries] extra attempts, then let the last exception surface for
   /// the caller's banner (bounded-then-banner). This is NOT a blanket retry
   /// (ADR-021): it is scoped to network failures of an idempotent call, exactly
-  /// the register_person precedent generalised to the keyed organiser writes. The
-  /// per-call 10s [ZukaRpcClient] timeout is the natural spacing between attempts.
+  /// the register_person precedent generalised to the keyed organiser writes.
+  ///
+  /// **Attempts are spaced by [retryBackoff] (RS048-F4).** The 10s [ZukaRpcClient]
+  /// timeout only spaces the TIMEOUT class of failure; a fast-fail — no route to
+  /// host, DNS failure, connection refused: the ordinary shape of a dropped 3G
+  /// radio — returns in milliseconds, so without a delay all three attempts burn
+  /// into the same dead radio window in ~5ms and the retry buys nothing precisely
+  /// when it is meant to help. The delay is jittered so two organisers who dropped
+  /// on the same cell don't retry in lockstep. It costs nothing on the timeout path
+  /// (which is already ≥10s apart).
   static const int _kNetworkRetries = 2;
+  final Random _jitter = Random();
   Future<T> _withIdempotentRetry<T>(Future<T> Function() op) async {
     for (var attempt = 0; ; attempt++) {
       try {
         return await op();
       } on ZukaRpcException catch (e) {
         if (!e.isNetwork || attempt >= _kNetworkRetries) rethrow;
+        final base = retryBackoff.inMilliseconds;
+        if (base > 0) {
+          await Future<void>.delayed(
+              Duration(milliseconds: base + _jitter.nextInt(base)));
+        }
       }
     }
   }

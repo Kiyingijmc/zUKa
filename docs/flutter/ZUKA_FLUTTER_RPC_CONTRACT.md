@@ -139,6 +139,21 @@ The Go-Live flow (`create_gathering` → `create_tier` → `publish_gathering` �
 > lives on `GoLiveController` (minted in `build`/`reset`); each `TierEntry` carries
 > its own key, preserved by `copyWith` across edits/retries. Disable-on-submit and
 > commit-once stay as first-line UX, but are no longer the only guard.
+>
+> **⚠ Convergence is on the KEY ALONE — the replay's payload is IGNORED (RS048-F1).**
+> The server returns the row it already has; it does not compare, merge, or reject
+> the values you resend. So a key that stays stable across an *edit* is a silent
+> stale-write: change the price and re-tap, and you converge onto the OLD tier while
+> the UI renders the NEW price. With no edit RPC (deferred) and no
+> `list_my_gatherings`, that divergence is permanent and invisible. **The client
+> contract that follows is mandatory, not optional:** after a network-ambiguous
+> failure the payload MUST freeze alongside the key — retry-only, no edit, no
+> discard (`GoLiveState.retryOnly` / `TierEntry.isRetryOnly` implement this; the
+> controller replays its own snapshot rather than trusting the draft). A HARD
+> rejection (`23514`) definitively did not land, so that path stays editable. If a
+> future session needs key-reuse-with-a-different-payload to be an *error* rather
+> than a silent converge, that is a server-side payload fingerprint — gate it on an
+> edit path existing, or it dead-ends the organiser.
 
 ### `create_gathering(p_organiser_id, p_venue_id, p_title, p_starts_at, p_ends_at, p_gathering_type, p_gathering_medium, p_client_key uuid) → uuid`
 
@@ -150,7 +165,8 @@ verified live: `authenticated` EXECUTE = t, `anon` = f (8-arg signature).
 | Property | Contract the client MUST honour |
 |---|---|
 | **Idempotent via `p_client_key`** | UNIQUE(organiser_id, client_key). A replay with the same key returns the **same** gathering id and emits **no** second event. A `NULL` key raises `23514`. Different organisers may reuse the same key (the scope is per-organiser) — a non-collision by construction. |
-| **Retry is safe** | A network-ambiguous failure may be re-tapped (or is auto-retried by the repo): a landed write converges. Keep the key stable across the retry; `reset()` (a genuinely new gathering) re-mints. |
+| **Retry is safe — with the payload frozen** | A network-ambiguous failure may be re-tapped (or is auto-retried by the repo, bounded and jittered): a landed write converges. Keep the key stable across the retry **and resend the same values** — convergence ignores the payload, so an edited replay silently returns the original row (see the ⚠ above). `reset()` (a genuinely new gathering) re-mints. |
+| **A converge that finds no row RAISES** | If `ON CONFLICT DO NOTHING` fires but the re-SELECT finds nothing (only reachable above READ COMMITTED), the function raises `internal_error` rather than returning NULL — a NULL would surface as a Dart cast failure on `id as String`, three layers from the cause. Unreachable at PostgREST's default isolation; do not code against it. |
 
 ### `create_tier(p_gathering_id uuid, p_tier_name text, p_price_ugx bigint, p_capacity int, p_client_key uuid) → uuid` — F006 / S048
 

@@ -38,6 +38,8 @@ class FakeOrgRepo extends OrganiserRepository {
 
   final calls = <String>[];
   final createKeys = <String>[]; // the client_key each createGathering received
+  final createTitles = <String>[]; // the title each createGathering received
+  final createStarts = <DateTime>[]; // the starts_at each one received
   int createCount = 0, publishCount = 0, goLiveCount = 0;
   ZukaRpcException? createError, publishError, goLiveError;
 
@@ -59,6 +61,8 @@ class FakeOrgRepo extends OrganiserRepository {
     createCount++;
     calls.add('create');
     createKeys.add(clientKey);
+    createTitles.add(title);
+    createStarts.add(startsAt);
     if (createGate != null) await createGate!.future;
     if (createError != null) throw createError!;
     return 'gid-1';
@@ -234,7 +238,7 @@ void main() {
       final s = c.read(goLiveControllerProvider);
       expect(s.phase, GoLivePhase.form);
       expect(s.isOfflineError, isTrue);
-      expect(s.bannerError, contains('network is slow'));
+      expect(s.bannerError, contains('couldn’t confirm that saved'));
       expect(repo.createCount, 1, reason: 'controller does not loop the repo call');
     });
 
@@ -261,6 +265,89 @@ void main() {
       await ctrl.createGathering(_validDraft());
       expect(repo.createKeys.last, isNot(repo.createKeys[0]),
           reason: 'reset re-mints — a new gathering, not a converge target');
+    });
+
+    // ── RS048-F1: retry-only after an ambiguous failure ──────────────────────
+    // The server converges on the client_key ALONE and ignores the replay's
+    // payload. So once a network failure may have landed the write, the payload
+    // must be frozen — otherwise an edited resubmit converges onto the OLD row
+    // while the UI reports the NEW values, permanently (no edit RPC exists).
+
+    test('an ambiguous (network) create goes retry-only; a hard rejection does '
+        'NOT (it did not land, so it stays editable)', () async {
+      final repo = FakeOrgRepo()
+        ..createError = const ZukaRpcException(userMessage: 'net', isNetwork: true);
+      final c = await _container(repo);
+      final ctrl = c.read(goLiveControllerProvider.notifier);
+
+      await ctrl.createGathering(_validDraft());
+      expect(c.read(goLiveControllerProvider).retryOnly, isTrue,
+          reason: 'the write may have landed — freeze the payload');
+
+      // A hard rejection is the opposite case: definitively did not land.
+      ctrl.reset();
+      repo.createError = const ZukaRpcException(
+          userMessage: 'nope', rawCode: '23514');
+      await ctrl.createGathering(_validDraft());
+      expect(c.read(goLiveControllerProvider).retryOnly, isFalse,
+          reason: '23514 did not land — nothing to diverge from, stay editable');
+    });
+
+    test('retry-only REPLAYS the payload that was sent, ignoring an edited '
+        'draft — and Ready reports the sent values, not the edited ones',
+        () async {
+      final repo = FakeOrgRepo()
+        ..createError = const ZukaRpcException(userMessage: 'net', isNetwork: true);
+      final c = await _container(repo);
+      final ctrl = c.read(goLiveControllerProvider.notifier);
+
+      await ctrl.createGathering(_validDraft()); // may have landed at 20:00
+      expect(c.read(goLiveControllerProvider).retryOnly, isTrue);
+
+      // The organiser edits the form and re-taps. The UI locks the fields, but
+      // the controller must hold the line on its own: this is the exact input
+      // that produced the F1 divergence.
+      repo.createError = null;
+      final edited = _validDraft()
+        ..title = 'Sipi trip (edited)'
+        ..startsAt = DateTime(2026, 7, 8, 21);
+      await ctrl.createGathering(edited);
+
+      expect(repo.createKeys[1], repo.createKeys[0],
+          reason: 'same key — the replay must converge, not double-create');
+      expect(repo.createTitles[1], 'Nyege Warmup',
+          reason: 'the edit must NOT reach the wire: the server would ignore it '
+              'and return the original row anyway');
+      expect(repo.createStarts[1], DateTime(2026, 7, 8, 20),
+          reason: 'replay the 20:00 that was sent, never the edited 21:00');
+
+      final s = c.read(goLiveControllerProvider);
+      expect(s.phase, GoLivePhase.ready);
+      expect(s.title, 'Nyege Warmup',
+          reason: 'Ready must show what is in the DB, not the local edit — '
+              'showing 21:00 over a 20:00 row is the whole F1 defect');
+      expect(s.retryOnly, isFalse, reason: 'converged: the ambiguity is resolved');
+    });
+
+    test('reset() clears retry-only and re-mints — a new gathering is not a '
+        'converge target', () async {
+      final repo = FakeOrgRepo()
+        ..createError = const ZukaRpcException(userMessage: 'net', isNetwork: true);
+      final c = await _container(repo);
+      final ctrl = c.read(goLiveControllerProvider.notifier);
+
+      await ctrl.createGathering(_validDraft());
+      expect(c.read(goLiveControllerProvider).retryOnly, isTrue);
+
+      ctrl.reset();
+      expect(c.read(goLiveControllerProvider).retryOnly, isFalse);
+
+      repo.createError = null;
+      final fresh = _validDraft()..title = 'A genuinely different gathering';
+      await ctrl.createGathering(fresh);
+      expect(repo.createTitles.last, 'A genuinely different gathering',
+          reason: 'after reset the draft is authoritative again');
+      expect(repo.createKeys.last, isNot(repo.createKeys[0]));
     });
 
     test('disable-on-submit: a second create while one is in flight is a no-op',

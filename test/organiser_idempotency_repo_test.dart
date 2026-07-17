@@ -10,8 +10,15 @@ import 'package:zuka/features/organiser/organiser_repository.dart';
 ///   * both organiser writes carry `p_client_key`;
 ///   * a network failure is auto-retried a BOUNDED number of times (safe because
 ///     the write is now idempotent), then rethrows — while a hard (non-network)
-///     error rethrows immediately with no retry (ADR-021).
+///     error rethrows immediately with no retry (ADR-021);
+///   * the retries are SPACED (RS048-F4) — unspaced attempts all burn into the
+///     same dead radio window on a fast-fail.
 final _dummy = SupabaseClient('http://localhost', 'k');
+
+/// Most tests inject a zero backoff so the retry loop runs instantly; the spacing
+/// itself is pinned by its own test below.
+OrganiserRepository _repoOf(ZukaRpcClient rpc) =>
+    OrganiserRepository(rpc, _dummy, retryBackoff: Duration.zero);
 
 /// A stub RPC client that records attempts and can fail on demand. Replaces the
 /// real network so the repo's retry loop is exercised deterministically.
@@ -72,14 +79,14 @@ void main() {
   group('createGathering — p_client_key + bounded retry', () {
     test('passes p_client_key through to the RPC', () async {
       final rpc = _StubRpc(result: 'gid-1');
-      final repo = OrganiserRepository(rpc, _dummy);
+      final repo = _repoOf(rpc);
       await _create(repo, 'the-key');
       expect(rpc.lastParams?['p_client_key'], 'the-key');
     });
 
     test('retries a network failure then succeeds (bounded)', () async {
       final rpc = _StubRpc(netFailures: 2, result: 'gid-1');
-      final repo = OrganiserRepository(rpc, _dummy);
+      final repo = _repoOf(rpc);
       final id = await _create(repo, mintClientKey());
       expect(id, 'gid-1');
       expect(rpc.attempts, 3, reason: '2 network failures + 1 success');
@@ -87,7 +94,7 @@ void main() {
 
     test('gives up after the bounded retries and rethrows', () async {
       final rpc = _StubRpc(netFailures: 99);
-      final repo = OrganiserRepository(rpc, _dummy);
+      final repo = _repoOf(rpc);
       await expectLater(
           _create(repo, mintClientKey()), throwsA(isA<ZukaRpcException>()));
       expect(rpc.attempts, 3, reason: '1 initial + 2 retries, then rethrow');
@@ -95,17 +102,45 @@ void main() {
 
     test('a hard (non-network) error rethrows immediately — no retry', () async {
       final rpc = _StubRpc(hard: true);
-      final repo = OrganiserRepository(rpc, _dummy);
+      final repo = _repoOf(rpc);
       await expectLater(
           _create(repo, mintClientKey()), throwsA(isA<ZukaRpcException>()));
       expect(rpc.attempts, 1, reason: 'ADR-021: hard errors are not retried');
+    });
+
+    test('retries are SPACED, not burned back-to-back (RS048-F4)', () async {
+      // A fast-fail (no route to host / DNS / refused — a dropped 3G radio)
+      // returns in microseconds here, exactly as it does on a dead radio. Without
+      // an explicit delay all 3 attempts fire inside the same dead window and the
+      // retry buys nothing. This test goes red if the backoff is removed: the
+      // 10s RPC timeout only spaces the TIMEOUT class, and the stub has none.
+      final rpc = _StubRpc(netFailures: 99);
+      final repo = OrganiserRepository(rpc, _dummy,
+          retryBackoff: const Duration(milliseconds: 40));
+      final sw = Stopwatch()..start();
+      await expectLater(
+          _create(repo, mintClientKey()), throwsA(isA<ZukaRpcException>()));
+      sw.stop();
+      expect(rpc.attempts, 3);
+      // 2 gaps × ≥40ms (jitter only ever adds). Never asserts an upper bound —
+      // that would be flaky on a loaded CI box.
+      expect(sw.elapsedMilliseconds, greaterThanOrEqualTo(80),
+          reason: 'two retries must be spaced by at least the base backoff');
+    });
+
+    test('a zero backoff is honoured exactly (no accidental floor)', () async {
+      final rpc = _StubRpc(netFailures: 99);
+      final repo = OrganiserRepository(rpc, _dummy, retryBackoff: Duration.zero);
+      await expectLater(
+          _create(repo, mintClientKey()), throwsA(isA<ZukaRpcException>()));
+      expect(rpc.attempts, 3);
     });
   });
 
   group('createTier — p_client_key + bounded retry', () {
     test('passes p_client_key through and retries a network failure', () async {
       final rpc = _StubRpc(netFailures: 1, result: 'tier-1');
-      final repo = OrganiserRepository(rpc, _dummy);
+      final repo = _repoOf(rpc);
       final id = await repo.createTier(
         gatheringId: 'g1',
         tierName: 'VIP',

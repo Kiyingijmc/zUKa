@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/rpc/rpc_providers.dart';
@@ -123,6 +124,28 @@ final venuesProvider = FutureProvider<List<VenueOption>>(
 final goLiveControllerProvider =
     NotifierProvider<GoLiveController, GoLiveState>(GoLiveController.new);
 
+/// One `create_gathering` payload, frozen. Exists so a retry-only replay can send
+/// byte-for-byte what the ambiguous attempt sent, independently of the mutable
+/// [GatheringDraft] the screen keeps editing (RS048-F1).
+@immutable
+class _CreateAttempt {
+  const _CreateAttempt({
+    required this.venueId,
+    required this.title,
+    required this.startsAt,
+    required this.endsAt,
+    required this.gatheringType,
+    required this.gatheringMedium,
+  });
+
+  final String? venueId;
+  final String title;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final String gatheringType;
+  final String gatheringMedium;
+}
+
 class GoLiveController extends Notifier<GoLiveState> {
   @override
   GoLiveState build() {
@@ -144,9 +167,19 @@ class GoLiveController extends Notifier<GoLiveState> {
   /// (reset) gets a NEW key — a genuinely new gathering, not a converge target.
   late String _gatheringClientKey;
 
+  /// The EXACT payload sent on the attempt that failed ambiguously, held while
+  /// [GoLiveState.retryOnly] is set. A retry replays this, never the live [draft]
+  /// — the server converges on [_gatheringClientKey] alone and ignores the replay's
+  /// values, so replaying an edited draft would silently return the OLD gathering
+  /// while Ready reported the NEW values (RS048-F1). The form is locked in the UI
+  /// too, but the snapshot is what makes the invariant structural: it holds without
+  /// pumping a widget, and it is what Ready's title is read from.
+  _CreateAttempt? _ambiguousAttempt;
+
   /// Back to a clean create form (new gathering, or after a completed one).
   void reset() {
     _gatheringClientKey = mintClientKey();
+    _ambiguousAttempt = null;
     state = const GoLiveState();
   }
 
@@ -154,6 +187,9 @@ class GoLiveController extends Notifier<GoLiveState> {
   /// valid [draft]. Disable-on-submit is enforced by the submitting phase — UX
   /// now, no longer the only guard: [_gatheringClientKey] makes the write
   /// converge server-side (S048).
+  ///
+  /// After an ambiguous failure this IGNORES [draft] and replays
+  /// [_ambiguousAttempt] — see [GoLiveState.retryOnly] (RS048-F1).
   Future<void> createGathering(GatheringDraft draft) async {
     if (state.phase == GoLivePhase.submitting) return; // already in flight
     final personId = ref.read(organiserSessionProvider).valueOrNull;
@@ -164,35 +200,55 @@ class GoLiveController extends Notifier<GoLiveState> {
       return;
     }
 
+    final attempt = state.retryOnly && _ambiguousAttempt != null
+        ? _ambiguousAttempt!
+        : _CreateAttempt(
+            venueId: draft.medium.requiresVenue ? draft.venue?.id : null,
+            title: draft.title,
+            startsAt: draft.startsAt!,
+            endsAt: draft.endsAt!,
+            gatheringType: draft.type!.token,
+            gatheringMedium: draft.medium.token,
+          );
+
     state = state.copyWith(phase: GoLivePhase.submitting, clearBanner: true);
     try {
       final id = await _repo.createGathering(
         organiserPersonId: personId,
-        venueId: draft.medium.requiresVenue ? draft.venue?.id : null,
-        title: draft.title,
-        startsAt: draft.startsAt!,
-        endsAt: draft.endsAt!,
-        gatheringType: draft.type!.token,
-        gatheringMedium: draft.medium.token,
+        venueId: attempt.venueId,
+        title: attempt.title,
+        startsAt: attempt.startsAt,
+        endsAt: attempt.endsAt,
+        gatheringType: attempt.gatheringType,
+        gatheringMedium: attempt.gatheringMedium,
         clientKey: _gatheringClientKey,
       );
+      _ambiguousAttempt = null;
+      // Title comes from [attempt], NOT [draft] — on a converged replay the row
+      // the server returned is the one we sent, so Ready shows what is actually
+      // in the database.
       state = GoLiveState(
         phase: GoLivePhase.ready,
         gatheringId: id,
-        title: draft.title.trim(),
+        title: attempt.title.trim(),
       );
     } on ZukaRpcException catch (e) {
       // The write is idempotent now (S048 client_key) and the repo already
-      // auto-retried a network failure a bounded number of times. If it still
-      // failed, surface honest copy and let the human re-tap — a landed write
-      // converges on the same gathering, so re-tapping is safe (the §8
-      // submit-ambiguity state is gone). Values are kept by the screen's state.
+      // auto-retried a network failure a bounded number of times. If it STILL
+      // failed on the network, the write may nonetheless have landed — so we go
+      // retry-only: the key stays stable, the payload is frozen at [attempt], and
+      // the form locks. A re-tap converges on the same gathering and Ready tells
+      // the truth (RS048-F1). A hard rejection definitively did not land, so that
+      // path stays editable and drops the snapshot.
+      _ambiguousAttempt = e.isNetwork ? attempt : null;
       state = state.copyWith(
         phase: GoLivePhase.form,
         bannerError: e.isNetwork
-            ? 'The network is slow right now — try again in a moment.'
+            ? 'We couldn’t confirm that saved. Tap Try again — your details are '
+                'locked so it can’t be created twice.'
             : e.userMessage,
         isOfflineError: e.isNetwork,
+        retryOnly: e.isNetwork,
       );
     }
   }
@@ -235,11 +291,14 @@ class GoLiveController extends Notifier<GoLiveState> {
 
   /// Edit an uncommitted, not-in-flight row. A committed or committing row is
   /// immutable (the commit-once invariant is structural, not just guarded at
-  /// submit). Editing clears that row's stale errors.
+  /// submit). A retry-only row — one whose write may have landed — is immutable
+  /// too: its key must stay stable, and the server would converge a replay onto
+  /// the OLD values while the card showed the new ones ([TierEntry.isRetryOnly],
+  /// RS048-F1). Editing clears that row's stale errors.
   void editTier(int key,
       {String? name, String? priceText, String? capacityText}) {
     final row = _tier(key);
-    if (row == null || row.isCommitted || row.isBusy) return;
+    if (row == null || row.isCommitted || row.isBusy || row.isRetryOnly) return;
     _replaceTier(row.copyWith(
       name: name,
       priceText: priceText,
@@ -249,13 +308,18 @@ class GoLiveController extends Notifier<GoLiveState> {
     ));
   }
 
-  /// Remove an editable/failed row. A committed row cannot be removed — there is
-  /// no delete RPC (deliberately out of scope), so the client must not pretend
-  /// one tier can be un-created. A committing row is left alone.
+  /// Remove an editable/hard-failed row. A committed row cannot be removed — there
+  /// is no delete RPC (deliberately out of scope), so the client must not pretend
+  /// one tier can be un-created. A committing row is left alone. A RETRY-ONLY row
+  /// cannot be removed either: its write may have landed, so dropping it would
+  /// hide a real tier — and the organiser's next row would carry a NEW key and
+  /// duplicate it. That is the same divergence [TierEntry.isRetryOnly] closes,
+  /// through a different door (RS048-F1).
   void discardTier(int key) {
     state = state.copyWith(tiers: [
       for (final t in state.tiers)
         if (!(t.key == key &&
+            !t.isRetryOnly &&
             (t.status == TierStatus.editing || t.status == TierStatus.failed)))
           t,
     ]);
@@ -273,9 +337,10 @@ class GoLiveController extends Notifier<GoLiveState> {
     if (gid == null) return;
     final row = _tier(key);
     if (row == null) return;
-    // Commit-once: a committed or in-flight row is NEVER resubmitted. This is
-    // the one guard the whole non-idempotency concern rests on, and Skip runs
-    // through it too.
+    // Commit-once: a committed or in-flight row is NEVER resubmitted. Since S048
+    // this is the FIRST line of defence, not the only one — it keeps the replay
+    // off the wire; the row's client_key converges one that reaches the server.
+    // Skip runs through it too.
     if (row.isCommitted || row.isBusy) return;
 
     final validated = row.validated();
@@ -310,7 +375,8 @@ class GoLiveController extends Notifier<GoLiveState> {
       _replaceTier(cur.copyWith(
         status: TierStatus.failed,
         error: e.isNetwork
-            ? 'The network is slow right now — try again in a moment.'
+            ? 'We couldn’t confirm that saved. Tap Try again — this tier’s '
+                'values are locked so it can’t be added twice.'
             : e.userMessage,
         errorIsNetwork: e.isNetwork,
       ));

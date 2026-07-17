@@ -584,9 +584,11 @@ errors) but the RPC does not fire until clean.
 - **form** — clean default; typed values persisted in local screen state so a
   failed submit or a backgrounded app never loses them (3G reality).
 - **submitting** — the tapped ZukaButton enters loading (spinner + label, NON-
-  tappable); all fields disabled. **Disable-on-submit is a correctness control**
-  here, not polish: `create_gathering` has no idempotency key, so a double-tap on
-  3G would create two DRAFTs. One in-flight write at a time, always.
+  tappable); all fields disabled. Disable-on-submit is now UX, not the only guard:
+  since **S048** `create_gathering` carries an idempotency `client_key`, so a
+  double-tap on 3G converges on the same DRAFT server-side rather than creating
+  two. One in-flight write at a time is still the rule — it just no longer carries
+  the correctness weight alone.
 - **success = LIVE** — only after `go_live` returns: **LiveConfirmation** in
   `liveCoral` (*"You're live."*), because the gathering IS live. Never the green
   `success` token — a live state wears coral (hard rule). Auto-routes to City
@@ -611,11 +613,30 @@ errors) but the RPC does not fire until clean.
   primary returns to enabled for retry. NEVER a spinner on a blank screen. Sign-in
   offline: Supabase Auth needs the network, so we show the offline banner and block
   submit — no fake "signed in".
-- **submit-ambiguity (network drop mid-write)** — because there is no idempotency
-  key, a timeout AFTER the write may have committed. We do NOT auto-retry
-  `create_gathering` (could double-create); the banner says *"We couldn't confirm
-  that saved — reconnect and check before creating again."* A proper fix
-  (idempotency key or a reconcile view) is flagged as a backend dependency.
+- **submit-ambiguity → bounded-then-banner, then RETRY-ONLY (S048 · RS048-F1).**
+  A timeout after the write may still have committed — but the write now carries a
+  per-form-fill `client_key`, so a replay converges on the same gathering instead
+  of double-creating. The posture that follows from that:
+  1. **Auto-retry, bounded** — the repository replays a network-class failure up to
+     2 extra times, spaced ~600ms–1.2s (jittered). The delay is load-bearing: a
+     fast-fail (no route to host / DNS / refused — a dropped 3G radio) returns in
+     milliseconds, so unspaced attempts would all burn into the same dead window.
+  2. **Then the banner** — *"We couldn't confirm that saved. Tap Try again — your
+     details are locked so it can't be created twice."* Primary becomes **[Try
+     again]**.
+  3. **RETRY-ONLY: the form freezes at the values that were sent.** This is the
+     subtle part and it is a correctness control, not polish. The server converges
+     on `(organiser_id, client_key)` **alone and ignores the replay's payload**. So
+     an editable form here would let an organiser change Starts to 21:00, re-tap,
+     converge onto the **20:00** gathering, and see §5C Ready render **21:00** —
+     the DB says 20:00, attendees see 20:00, and with no edit RPC and no "your
+     gatherings" view (§5F/A2 unbuilt) the divergence is permanent AND invisible.
+     So: every field disabled, no edit, [Try again] the only affordance. The
+     controller enforces it structurally too — it replays its own frozen snapshot
+     and ignores the draft — so the lock cannot be defeated by a UI path.
+  4. **A HARD rejection is the opposite case** — `23514` definitively did not land,
+     nothing exists to diverge from, so the form stays freely **editable**. Never
+     freeze on a hard error.
 - **partial-chain (publish ok, go_live failed)** — the gathering is now PUBLISHED
   & discoverable but not LIVE. §5C detects this on return and offers **[Go Live]**
   alone (it must NOT call publish again — `23514` if it did). So the retry is safe
@@ -645,9 +666,13 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
 
 **11. UX RULES**
 - Sign-in is minimal by mandate: NO sign-up, reset, or provisioning UI in this pass.
-- Exactly one in-flight write at a time (disable-on-submit) — protects against
-  double-create (no idempotency key) and double-publish.
+- Exactly one in-flight write at a time (disable-on-submit) — a first line of
+  defence against double-create (S048's `client_key` is the real one) and the only
+  guard against double-publish (`publish_gathering` is idempotent-by-state, not
+  keyed).
 - Typed form values survive an error/offline/background — never cleared on failure.
+  After an ambiguous failure they are also **frozen** (retry-only, STATES above):
+  surviving and being editable are different promises, and only the first is safe.
 - No destructive edit/delete UI — corrections append (ADR-015); §5C offers no
   "delete draft" this pass.
 - The 60s proof: on return to City Pulse, force a fresh (cache-bypassing)
@@ -667,9 +692,16 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
 - **Venue source:** VenuePicker needs a list of existing venues (search) — there is
   no venue-creation UI in scope. Which RPC/query backs it, and what if the
   organiser's venue isn't listed? Dependency.
-- **Idempotency:** `create_gathering` has no idempotency key; the submit-ambiguity
-  state is a mitigation, not a fix. An idempotency key or a reconcile/"my
-  gatherings" view would close it. Dependency.
+- **~~Idempotency~~ — CLOSED by S048.** `create_gathering` (and `create_tier`) now
+  take a `p_client_key` and converge a replay onto the existing row, emitting no
+  second domain event. The submit-ambiguity mitigation is replaced by the
+  bounded-then-banner + retry-only posture in STATES above. One residual, deferred
+  by design: convergence is on the key alone, so the server cannot tell a replay
+  from an edited resubmit — the client closes that by freezing the payload
+  (RS048-F1). The rigorous server-side form (a payload fingerprint that rejects
+  key-reuse-with-different-payload) is gated on an edit path existing: with no edit
+  RPC it would dead-end the organiser at a correct error they cannot act on.
+  Revisit when a "your gatherings" view + edit/correction flow lands.
 
 **§5D — SIGN UP (self-serve organiser provisioning · F003)**
 
@@ -864,18 +896,29 @@ permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).
     widget state), so a backgrounded app or a failed submit never loses them.
   - **committing** — the tapped row's **[Add this tier]** spins and its fields
     disable; the Add-another and footer buttons disable (`anyBusy`). **Exactly
-    one in-flight tier write at a time.** `create_tier` has NO idempotency key,
-    so [committed] is terminal — a row with a `tier_id` is NEVER resubmitted, by
-    any path (including Skip). This is the whole non-idempotency guard.
+    one in-flight tier write at a time.** [committed] is terminal — a row with a
+    `tier_id` is NEVER resubmitted, by any path (including Skip). Since **S048**
+    that is a first line of defence rather than the whole guard: it keeps the
+    replay off the wire at all, while `create_tier`'s per-row `client_key` makes a
+    replay that does reach the server converge on the same tier.
   - **committed** — the row becomes a locked CommittedTierCard. No edit/delete.
   - **row RPC-error** — a hard `create_tier` rejection maps via
     `ZukaRpcClient` (never literal PL/pgSQL text); the row goes `failed`, keeps
     its typed values, shows the mapped line, and offers **[Try again]** (safe —
     the write did not land).
-  - **row offline / submit-ambiguity** — a network failure MAY have committed
-    (no idempotency key). Same posture as §5's `create_gathering`: honest copy
-    (*"We couldn't confirm that saved — reconnect and check before adding it
-    again."*), NO auto-retry, human-gated. Never a duplicate tier silently.
+  - **row offline / submit-ambiguity → bounded-then-banner, then RETRY-ONLY** —
+    exactly §5's `create_gathering` posture (S048 · RS048-F1), per row. The
+    repository auto-retries the network class (bounded, jittered spacing) because
+    the row's `client_key` makes a replay converge; if it still fails the row goes
+    `failed` with honest copy — *"We couldn't confirm that saved. Tap Try again —
+    this tier's values are locked so it can't be added twice."* — and **freezes**:
+    fields disabled, **[Try again]** the only affordance, and **no [Remove]**.
+    Remove is withheld deliberately: the tier may exist server-side, so dropping
+    the row would hide a real tier and let its replacement duplicate it under a new
+    key. Money-adjacent and worth the bluntness: a row edited 3,000 → 5,000 and
+    re-tapped would converge onto the **3,000** tier and then render **5,000** on a
+    locked, immutable CommittedTierCard — the buyer charged the DB's 3,000. A hard
+    rejection stays editable and removable (it did not land).
   - **dirty-draft-on-Done** — Done with a non-empty uncommitted row is refused
     with the hint banner; empty draft rows are dropped silently. Zero committed
     tiers IS allowed to proceed (R1 — do not block go-live).
@@ -943,8 +986,9 @@ permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).
     nobody can claim a ticket."* + **[Add a ticket tier]** — and STILL offers
     **[Go Live now]**. Go-live is never blocked on the tier RPC.
   - **Commit-once.** Exactly one in-flight tier write; a committed row is
-    terminal and never resubmitted (protects against `create_tier`'s missing
-    idempotency key on a re-tap).
+    terminal and never resubmitted. Since S048 this is the FIRST line of defence,
+    not the only one — it keeps a replay off the wire entirely, while the row's
+    `client_key` converges any replay that does reach `create_tier`.
   - **No edit/delete this session.** A committed tier is a locked card. Corrections
     would be a future append-style flow, not an in-place mutation (ADR-015 posture).
   - **Africa-first.** Text-first rows, native number keyboards, no imagery, values

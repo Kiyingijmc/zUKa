@@ -80,6 +80,13 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
   }
 
   void _submitCreate() {
+    // Retry-only (RS048-F1): the form is frozen at the values that were sent, so
+    // there is nothing new to validate — the controller replays its own snapshot
+    // and ignores the draft. Re-validating here would be theatre.
+    if (ref.read(goLiveControllerProvider).retryOnly) {
+      ref.read(goLiveControllerProvider.notifier).createGathering(_draft);
+      return;
+    }
     _draft.title = _title.text;
     final errors = _draft.validate();
     setState(() => _errors = errors);
@@ -118,6 +125,7 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
           titleController: _title,
           errors: _errors,
           submitting: submitting,
+          retryOnly: state.retryOnly,
           banner: state.bannerError,
           bannerOffline: state.isOfflineError,
           onChanged: () => setState(() {}),
@@ -195,6 +203,7 @@ class _CreateForm extends ConsumerWidget {
     required this.titleController,
     required this.errors,
     required this.submitting,
+    required this.retryOnly,
     required this.banner,
     required this.bannerOffline,
     required this.onChanged,
@@ -205,6 +214,11 @@ class _CreateForm extends ConsumerWidget {
   final TextEditingController titleController;
   final GatheringFormErrors errors;
   final bool submitting;
+
+  /// The last submit failed ambiguously — it may have landed. Every field freezes
+  /// at what was sent and the primary becomes [Try again], because a re-tap
+  /// converges on the existing gathering and would ignore any edit (RS048-F1).
+  final bool retryOnly;
   final String? banner;
   final bool bannerOffline;
   final VoidCallback onChanged;
@@ -212,6 +226,9 @@ class _CreateForm extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Frozen: mid-write (disable-on-submit) OR retry-only (the write may have
+    // landed and the payload must stay identical to the key it carries).
+    final frozen = submitting || retryOnly;
     return Column(
       children: [
         Expanded(
@@ -225,7 +242,7 @@ class _CreateForm extends ConsumerWidget {
                 controller: titleController,
                 hint: 'e.g. Nyege Warmup Set',
                 error: errors.title,
-                enabled: !submitting,
+                enabled: !frozen,
                 maxLength: 120,
               ),
               const SizedBox(height: ZukaSpacing.md),
@@ -234,7 +251,7 @@ class _CreateForm extends ConsumerWidget {
                 options: GatheringMedium.values,
                 labelOf: (m) => m.label,
                 selected: draft.medium,
-                enabled: !submitting,
+                enabled: !frozen,
                 onSelect: (m) {
                   draft.medium = m;
                   if (!m.requiresVenue) draft.venue = null;
@@ -247,7 +264,7 @@ class _CreateForm extends ConsumerWidget {
                 VenuePicker(
                   selected: draft.venue,
                   error: errors.venue,
-                  enabled: !submitting,
+                  enabled: !frozen,
                   onSelect: (v) {
                     draft.venue = v;
                     onChanged();
@@ -259,7 +276,7 @@ class _CreateForm extends ConsumerWidget {
                 label: 'Starts',
                 value: draft.startsAt,
                 error: errors.starts,
-                enabled: !submitting,
+                enabled: !frozen,
                 onChanged: (dt) {
                   draft.startsAt = dt;
                   onChanged();
@@ -270,7 +287,7 @@ class _CreateForm extends ConsumerWidget {
                 label: 'Ends',
                 value: draft.endsAt,
                 error: errors.ends,
-                enabled: !submitting,
+                enabled: !frozen,
                 firstDate: draft.startsAt,
                 onChanged: (dt) {
                   draft.endsAt = dt;
@@ -283,7 +300,7 @@ class _CreateForm extends ConsumerWidget {
                 options: kGatheringTypes,
                 labelOf: (t) => t.label,
                 selected: draft.type,
-                enabled: !submitting,
+                enabled: !frozen,
                 error: errors.type,
                 onSelect: (t) {
                   draft.type = t;
@@ -298,7 +315,7 @@ class _CreateForm extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.all(ZukaSpacing.lg),
           child: ZukaButton(
-            label: 'Create gathering',
+            label: retryOnly ? 'Try again' : 'Create gathering',
             loading: submitting,
             onPressed: onSubmit,
           ),
