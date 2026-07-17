@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F012"
+last_session:   "F014"
 last_status:    "DONE"
-date:           "2026-07-17"
+date:           "2026-07-18"
 next_mode:      "awaiting-promote"
-review_owed:    "RF012"
+review_owed:    "RF014"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F012 · 2026-07-17 · "vendor-console-close-for-today-coral"
+### Session F014 · 2026-07-17 · "hosting-your-gatherings-screen"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F012 -b session/F012
-  cd .claude/worktrees/F012
+  git worktree add .claude/worktrees/F014 -b session/F014
+  cd .claude/worktrees/F014
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,23 +162,75 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Vendor console "Close for today" coral ruling — resolve the second unfenced coral action
+**Task title:** "Your gatherings" recovery screen (Hosting robustness A2, client half)
 
-**Why it matters / what it unblocks:** Closes the OPEN VIOLATION logged in the Living Doc (2026-07-17, RF011 carry): `vendor_console_screen.dart:231-237`'s destructive confirm button uses `liveCoral` while failing Fence clauses 1, 3, and 5, and contradicts Vol 25 Ch4's hard rule that coral is reserved exclusively for "currently live." Leaving it unresolved means the Fence ratified in F011 is not actually enforced codebase-wide.
+**Why it matters / what it unblocks:** Completes A2: an organiser whose app crashed
+after create, or who published without going live, currently has NO way back to their
+gathering — §5C Ready is single-gathering screen state. The backend read is DELIVERED:
+`list_my_gatherings()` (S052, main `79bbf54`) with its full contract entry in
+`docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` (§ "list_my_gatherings", incl. the ≤50 cap
+row and error posture). Authority spec:
+`docs/superpowers/specs/2026-07-16-hosting-robustness-design.md` §2 (A2), founder-approved.
 
 **Exact scope (what "doing this task" means):**
-- **FOUNDER-PINNED RULING (2026-07-17, pre-approval): option (a) — Restyle off coral.** The ruling is decided; this session's job is to apply it well, not to re-open the choice. Option (b) (a Vol 25 Ch4 "destructive confirmation" MATURING amendment) was explicitly REJECTED at the spec gate because it amends the Bible — a founder decision, not a headless one. Do NOT touch the Bible file.
-- Apply the ruling on the "Close for today" `TextButton` at `lib/features/vendor/vendor_console_screen.dart:231-237` (inside `showCloseForTodayConfirm`, the confirm action of the close-stall `AlertDialog`): replace `ZukaColors.liveCoral` with an existing non-coral token appropriate for a destructive confirm (e.g. an existing error/danger color already in `ZukaColors`, or `ink4`-family per the "Keep it open" sibling button's treatment) — no new token invented ad hoc. zuka-designer picks the token and records the rationale.
-- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md`: mark the §10 (or current line ~693-706) OPEN VIOLATION entry resolved with the ruling and rationale; correct §11 Vendor Console's colour-logic section (currently states `liveCoral` appears "in exactly two places" as settled fact) to reflect the actual post-ruling state.
+- **Routing change at the Hosting entry** (§5 entry point, `router.dart` / go-live flow
+  entry): a signed-in organiser with ≥1 gathering lands on the "Your gatherings" list;
+  an organiser with 0 gatherings goes straight to Create (unchanged behaviour). Anon
+  path unchanged (Sign-in first).
+- **The list screen** (`lib/features/organiser/`): repository method calling
+  `list_my_gatherings` through the existing `ZukaRpcClient` wrapper; Riverpod provider
+  per ADR-028; rows rendered with EXISTING shared components (StatusPill in words —
+  live coral pill per the colour law, plain text title/venue/time, tier count) — invent
+  no new card codepath (§0 contract 1 discipline).
+- **Row tap → the existing §5C Ready screen** for that gathering — which already
+  renders DRAFT/PUBLISHED/LIVE by state, so partial-chain recovery (publish-ok /
+  go-live-failed → [Go Live] alone) is reused verbatim, zero new logic.
+- A "+ New gathering" affordance on the list → Create (the previous straight-to-Create
+  path stays one tap away).
+- **States** (§1 rigour, all reachable): loading skeleton · empty (routes to Create,
+  so rarely visible — handle anyway) · offline (banner + retry, values kept) ·
+  RPC-error (mapped copy via the wrapper). The ≤50 cap needs NO UI (contract: 51st
+  silently absent by design — do not build pagination).
+- **Flutter verify inline where permitted**: `flutter analyze` + `flutter test` +
+  a mutation-teeth check on the changed invariant (e.g. break the ≥1-gathering routing
+  predicate and show the test fails). If the headless harness gates flutter/dart
+  execution (known limitation), STATE that explicitly in the hand-off so the gate/CI
+  runs it — never claim a green you didn't run.
+- Widget tests: routing fork (0 vs ≥1 gatherings) · row renders state words correctly ·
+  tap lands Ready with the right gathering id · offline/error states reachable.
+- Living-doc note: this screen is §2-A2 of the hosting spec; append the built-state
+  note to the Design Living Doc per normal practice (zuka-designer gate owns pixels).
+
+**REVIEW CARRY — two prior runs of this session were reviewed CHANGES (founder-directed
+rerun 2026-07-18; full reports preserved at `.claude/state/F014.review-run2-report.md`).
+The branch already holds two commits (`feat` + the `Border.all` compile fix). This run
+must close the remaining HIGH finding, RF014 F014-2:**
+- **The zero-tier dead-end.** A resumed DRAFT/PUBLISHED gathering with **zero tiers** —
+  exactly the "crashed right after create, before adding a tier" case this screen exists
+  to recover — currently offers no way to add a ticket tier before going live; the
+  organiser is forced live with nothing to sell. The ordinary create flow offers the
+  add-tier action inline for the identical state; the resumed Ready view must too
+  (ADR-027 fences dashboards, it does NOT govern pre-live tier creation on your own
+  gathering). Add the widget test for this scenario (zero-tier resume → add-tier
+  affordance visible and routable).
+- Also carried (MEDIUM): the 60-second Go-Live proof is asserted, not verified — the
+  routing fork adds a network round-trip before a first-time organiser sees Create;
+  either bound it (timeout → straight to Create) or state the residual honestly.
+- Do NOT write or commit anything under `docs/session-reviews/` — that path is the
+  independent reviewer's alone.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No changes to other `liveCoral` usages (the F011-ratified "See it live" `OutlinedButton` in `live_confirmation.dart` stays as-is).
-- No broader rewrite of Vol 25 Ch4 beyond the single semantic/exception needed for this ruling.
-- No changes to the close-for-today RPC, state machine, or CLOSED-terminal behavior (S023) — visual/semantic only.
-- No restyle of the sibling "Keep it open" cancel button beyond what's needed for contrast/consistency.
-- No new confirmation-dialog component abstraction — this is a targeted color/semantic fix, not a design-system refactor.
+- ANY edit/delete/analytics on the list (ADR-027 fence: recovery surface, NOT a
+  dashboard — no attendee counts, no revenue, no unpublish).
+- Backend changes of any kind (the RPC is done; if a contract gap surfaces, RECORD it).
+- Password reset (B), description/tier-note (C1), map/venue work (sibling spec).
+- Pagination / raising the 50 cap.
+- Restyling §5C Ready or the go-live flow beyond the entry routing fork.
 
-**Relevant Bible volume(s) / ADRs:** ZukaBibleV4 Vol 25 Ch4 (Brand & Identity / Colour System, MATURING) · Living Doc §5 (Coral-Action Fence, F011 precedent) · §10 (OPEN VIOLATION log) · §11 (Vendor Console)
+**Relevant Bible volume(s) / ADRs:** ADR-028 (+ `docs/flutter/README.md`, design tokens,
+RPC contract — read FIRST per §0) · ADR-027 (scope fence) · Design Living Doc §5/§5C ·
+authority spec `2026-07-16-hosting-robustness-design.md` §2/§6 · CLAUDE.md flutter_client
+gate row (inline verify + zuka-reviewer ADR-028 conformance + zuka-designer for new pixels).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -260,13 +312,23 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Founder-pinned ruling (a) recorded in writing (Living Doc) with the chosen replacement token and rationale.
-- [ ] `vendor_console_screen.dart:231-237` button no longer references `ZukaColors.liveCoral`.
-- [ ] Living Doc OPEN VIOLATION log entry (§10, ~line 693-706) updated to RESOLVED, referencing this session.
-- [ ] Living Doc §11 Vendor Console colour-logic section corrected to match actual code state (no stale "exactly two places" claim if the count changed).
-- [ ] The Bible file (`docs/architecture/bible-v4/`) is untouched (option (b) was rejected at the spec gate).
-- [ ] `flutter analyze` clean on the changed file; on-device or widget-level glance confirms the dialog renders correctly post-restyle.
-- [ ] `grep -rn liveCoral lib/` re-run and result matches what the Living Doc now claims (no further undocumented occurrences).
+- [ ] Routing fork works: signed-in organiser with ≥1 gathering → list; with 0 →
+      straight to Create; anon → Sign-in (widget tests prove all three).
+- [ ] Row tap opens the EXISTING §5C Ready screen with the tapped gathering; a
+      PUBLISHED-not-live gathering shows [Go Live] alone (partial-chain recovery
+      reused, asserted in a widget test).
+- [ ] List renders via existing shared components only (StatusPill words, colour law:
+      live = coral pill) — no new card codepath (grep-provable: no new FeedItem-like
+      widget class).
+- [ ] All states reachable: loading skeleton · empty · offline banner+retry ·
+      mapped RPC-error (widget tests or goldens).
+- [ ] `flutter analyze` clean + `flutter test` green + one mutation-teeth run on the
+      routing predicate — RUN and quoted, or explicitly deferred to gate/CI with the
+      headless limitation stated (never a claimed-but-unrun green).
+- [ ] The 60s Go Live proof unregressed: the new list adds at most ONE tap for a
+      returning organiser with gatherings ("+ New gathering" → Create), and the
+      0-gathering first-time path is byte-identical.
+- [ ] Design Living Doc updated (built-state note for the A2 surface).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -419,14 +481,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F012-2026-07-17-vendor-console-close-for-today-coral.md
+   docs/sessions/archive/F014-2026-07-17-hosting-your-gatherings-screen.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F012 | 2026-07-17 | vendor-console-close-for-today-coral | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F014 | 2026-07-17 | hosting-your-gatherings-screen | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -456,12 +518,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F012 — {{status}}
+SESSION F014 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF012
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF014
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
