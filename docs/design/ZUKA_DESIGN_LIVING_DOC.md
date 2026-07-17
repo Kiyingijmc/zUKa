@@ -1098,6 +1098,28 @@ back to the gathering.
   now surfaces prior gatherings and their tier COUNT on cold start. A per-tier
   server read on `reopenTierStep` (tier NAMES/prices) remains open.
 
+**AMENDED (F014, RF014 F014-2 review carry) — two robustness fixes to the above:**
+
+- **Zero-tier recovery is no longer a dead-end.** A gathering resumed with **0
+  tiers** — the "crashed right after create, before adding a tier" case this
+  screen exists to recover — now shows an **[Add a ticket tier]** affordance on the
+  resumed §5C Ready view (mirroring the create-flow empty state, same emberGold),
+  which reopens the tier editor (`reopenTierStep`, verbatim reuse) so the organiser
+  can add a ticket instead of being forced live with nothing to sell. Once a tier
+  exists the resumed line reads "N ticket tiers" and the add control disappears.
+  **This is NOT an ADR-027 breach:** that fence forbids turning the list into a
+  *dashboard* (attendee counts, revenue, edit/delete); it does not govern *pre-live
+  tier creation on your own gathering*, which is the same action the ordinary create
+  flow already offers for the identical state.
+- **60-second-proof guard on the entry fork.** The entry read is gated behind a
+  loader, so a slow `list_my_gatherings()` could delay a **first-time** organiser's
+  Create form. `HostScreen` now bounds this: if the read hasn't resolved within a
+  **2s entry budget** it falls through to Create and latches there for that entry
+  (a late list arrival can't yank them onto the list). A returning organiser on a
+  pathologically slow link then lands on Create for that entry only — the provider
+  is `autoDispose`, so recovery re-resolves on the next `/host` entry; deferred,
+  never lost. The sacred proof outranks a marginally faster recovery.
+
 ---
 
 ### §6 — Gathering Detail (the 3-tap launchpad)

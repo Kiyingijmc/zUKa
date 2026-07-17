@@ -229,6 +229,31 @@ void main() {
       expect(find.text('Rooftop Session'), findsOneWidget);
       expect(find.text('Create gathering'), findsNothing);
     });
+
+    // RF014 F014-2 (MEDIUM): the entry read is gated behind a loader, so a slow
+    // list read must not hold a first-time organiser off Create (the sacred 60s
+    // proof). After the entry budget lapses the fork falls through to Create.
+    testWidgets('entry budget: a slow list read falls through to Create rather '
+        'than holding the loader (60s proof)', (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(FakeAuth()),
+          organiserRepositoryProvider.overrideWithValue(FakeOrgRepo()),
+          // A read that never resolves — the pathological slow-link case.
+          myGatheringsProvider
+              .overrideWith((ref) => Completer<List<MyGathering>>().future),
+        ],
+        child: const MaterialApp(home: HostScreen()),
+      ));
+      await tester.pump(); // session resolves; list still loading → the loader
+      expect(find.text('Create gathering'), findsNothing,
+          reason: 'before the budget, a signed-in organiser waits on the read');
+
+      // Advance past the entry budget → the fork commits to Create.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(); // build GoLiveScreen + settle its reset microtask
+      expect(find.text('Create gathering'), findsOneWidget);
+    });
   });
 
   group('YourGatheringsScreen states + rendering', () {
@@ -354,6 +379,58 @@ void main() {
       expect(find.text('Draft Me'), findsOneWidget);
       expect(find.text('Go Live now'), findsOneWidget);
       expect(find.text('Publish only — go live later'), findsOneWidget);
+    });
+  });
+
+  // ── RF014 F014-2: the zero-tier dead-end ───────────────────────────────────
+  // A gathering resumed with 0 tiers — the "crashed right after create, before
+  // adding a tier" case this screen recovers — must offer a path to add a ticket
+  // tier before being forced live with nothing to sell. ADR-027 fences the list
+  // from becoming a dashboard; it does NOT fence pre-live tier creation on your
+  // own gathering. MUTATION-TEETH: the ≥1-tier case asserts the control is
+  // absent, so making the button always show (or never show) fails a test.
+  group('RF014 F014-2: zero-tier resume can add a tier', () {
+    Widget resumeApp(MyGathering g) => ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(FakeAuth()),
+            organiserRepositoryProvider.overrideWithValue(FakeOrgRepo()),
+          ],
+          child: MaterialApp(home: GoLiveScreen(resume: g)),
+        );
+
+    testWidgets('a zero-tier DRAFT resume offers Add a ticket tier → the tier '
+        'editor (no dead-end)', (tester) async {
+      await tester.pumpWidget(resumeApp(
+          _g(id: 'z1', title: 'No Tier Yet', status: 'DRAFT', tierCount: 0)));
+      await tester.pumpAndSettle(); // let the resume microtask seed §5C Ready
+
+      // The gap is named honestly, and the escape is present.
+      expect(find.textContaining('No ticket tier yet'), findsOneWidget);
+      expect(find.text('Add a ticket tier'), findsOneWidget);
+
+      // Routable: it reopens the SAME tier editor the create flow uses (verbatim
+      // reuse via reopenTierStep — the editor heading proves we landed there).
+      await tester.tap(find.text('Add a ticket tier'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ticket tiers'), findsOneWidget);
+    });
+
+    testWidgets('a zero-tier PUBLISHED resume also offers Add a ticket tier',
+        (tester) async {
+      await tester.pumpWidget(resumeApp(_g(
+          id: 'z2', title: 'Published No Tier', status: 'PUBLISHED',
+          tierCount: 0)));
+      await tester.pumpAndSettle();
+      expect(find.text('Add a ticket tier'), findsOneWidget);
+    });
+
+    testWidgets('a resume that ALREADY has tiers shows the count, NO add-tier '
+        'control (recovery is not a tier manager)', (tester) async {
+      await tester.pumpWidget(resumeApp(
+          _g(id: 't1', title: 'Has Tiers', status: 'DRAFT', tierCount: 2)));
+      await tester.pumpAndSettle();
+      expect(find.text('2 ticket tiers'), findsOneWidget);
+      expect(find.text('Add a ticket tier'), findsNothing);
     });
   });
 }

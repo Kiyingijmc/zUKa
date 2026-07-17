@@ -27,23 +27,73 @@ import 'your_gatherings_screen.dart';
 ///
 /// **Routing fork (Hosting A2, F014).** Once signed in, an organiser who already
 /// has ≥1 gathering lands on the "Your gatherings" recovery list; one with 0
-/// gatherings goes STRAIGHT to Create — the create path is byte-identical to
-/// before, no extra tap. The fork keys off `list_my_gatherings()`; the entry
-/// read is a fast STABLE query, so the 60s Go Live proof is unregressed (go-live
-/// latency itself is untouched). On an entry-read failure we still show the list
-/// screen, which surfaces its own retry + a "+ New" path — the organiser is never
-/// stuck out of Create.
-class HostScreen extends ConsumerWidget {
+/// gatherings goes to Create — the create path itself is unchanged (no extra
+/// tap). The fork keys off `list_my_gatherings()`; the entry read is a fast
+/// STABLE query, so go-live latency itself is untouched. On an entry-read failure
+/// we still show the list screen, which surfaces its own retry + a "+ New" path —
+/// the organiser is never stuck out of Create.
+///
+/// **60s-proof guard (RF014 F014-2, MEDIUM).** The read is gated behind a loader,
+/// so a slow list read would delay a FIRST-TIME organiser's Create form — a soft
+/// regression to the sacred 60s Go-Live proof, whose subject is exactly that
+/// first-time organiser. We bound it: if the read hasn't resolved within
+/// [_entryBudget], fall through to Create and LATCH there for this entry (a late
+/// list arrival can't yank them onto the list). A returning organiser on a
+/// pathologically slow link then lands on Create instead of their list for THIS
+/// entry only — `myGatheringsProvider` is `autoDispose`, so recovery re-resolves
+/// on the next `/host` entry; it is deferred, never lost. Protecting the proof
+/// outranks a marginally faster recovery (CLAUDE.md §5 — the proofs are sacred).
+class HostScreen extends ConsumerStatefulWidget {
   const HostScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HostScreen> createState() => _HostScreenState();
+}
+
+class _HostScreenState extends ConsumerState<HostScreen> {
+  /// How long a first-time organiser may wait on the entry read before we fall
+  /// through to Create. Generous enough that a healthy STABLE read resolves
+  /// first (so recovery is unaffected in the common case), tight enough that a
+  /// slow link can't hold the Create form hostage.
+  static const _entryBudget = Duration(seconds: 2);
+  Timer? _budget;
+
+  /// Set when the budget lapsed while the list read was still pending — commits
+  /// this entry to Create so a late list arrival can't override it.
+  bool _committedToCreate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _budget = Timer(_entryBudget, () {
+      if (!mounted) return;
+      // Only bound the signed-in, list-still-loading state — that is the only
+      // state where the loader stands between a first-time organiser and Create.
+      final signedIn =
+          ref.read(organiserSessionProvider).valueOrNull != null;
+      if (signedIn && ref.read(myGatheringsProvider).isLoading) {
+        setState(() => _committedToCreate = true);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _budget?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(organiserSessionProvider);
     // Only the very first cold resolve shows a loader; sign-in submit does not
     // pass through here (SignInScreen owns that), so the form never flashes.
     if (session.isLoading && !session.hasValue) return const _HostLoader();
     final personId = session.valueOrNull;
     if (personId == null) return const SignInScreen();
+
+    // Budget lapsed on a slow read → committed to Create for this entry.
+    if (_committedToCreate) return const GoLiveScreen();
 
     // Signed in → fork on whether they have any gatherings to recover.
     final gatherings = ref.watch(myGatheringsProvider);
@@ -435,6 +485,13 @@ class _ReadyView extends ConsumerWidget {
     final published = phase == GoLivePhase.publishedNotLive;
     final controller = ref.read(goLiveControllerProvider.notifier);
     final committed = tiers.where((t) => t.isCommitted).toList();
+    // Recovery add (RF014 F014-2): a tier committed via the reopened tier step
+    // lands in `committed`, so fold it into the recovery read's original count —
+    // the resumed line then reflects reality after an add. While the total is
+    // still zero we keep an add-tier path open: the "crashed before adding a
+    // tier" gathering this screen recovers must not be forced live with nothing
+    // to sell.
+    final resumedTierTotal = (resumedTierCount ?? 0) + committed.length;
 
     return Column(
       children: [
@@ -464,7 +521,11 @@ class _ReadyView extends ConsumerWidget {
               ],
               const SizedBox(height: ZukaSpacing.md),
               if (resumed)
-                _ResumedTierLine(count: resumedTierCount ?? 0)
+                _ResumedTierLine(
+                  count: resumedTierTotal,
+                  onAddTier:
+                      resumedTierTotal == 0 && !submitting ? onAddTier : null,
+                )
               else
                 _TicketSummary(
                   committed: committed,
@@ -622,11 +683,24 @@ class _TicketSummary extends StatelessWidget {
 
 /// The tier line on a RESUMED (recovery) Ready view. The recovery read carries a
 /// COUNT, not the per-tier rows, so we state it plainly — `0` is honest (the R1
-/// no-tier case), not an error. No add-tier control here: the recovery surface
-/// exists to finish going live, not to manage tiers (ADR-027 fence).
+/// no-tier case), not an error.
+///
+/// **Zero-tier recovery (RF014 F014-2).** When the count is 0 — the "crashed
+/// right after create, before adding a tier" case this screen exists to recover —
+/// we surface [onAddTier], which reopens the tier editor so the organiser can add
+/// a ticket instead of being forced live with nothing to sell. This is pre-live
+/// tier creation on your OWN gathering, which ADR-027 does NOT fence: that fence
+/// is about turning the recovery list into a dashboard (attendee counts, revenue,
+/// edit/delete), not about finishing a gathering you just started. Once a tier
+/// exists the count is ≥1 and no add-tier control shows — the recovery surface is
+/// not a tier manager.
 class _ResumedTierLine extends StatelessWidget {
-  const _ResumedTierLine({required this.count});
+  const _ResumedTierLine({required this.count, this.onAddTier});
   final int count;
+
+  /// Reopen the tier editor to add the first tier. Supplied ONLY in the
+  /// zero-tier case (else null → just the count line, no button).
+  final VoidCallback? onAddTier;
 
   @override
   Widget build(BuildContext context) {
@@ -643,18 +717,37 @@ class _ResumedTierLine extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: noTier ? ZukaColors.warning : ZukaColors.ink2),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            noTier ? Icons.warning_amber_rounded : Icons.confirmation_num_outlined,
-            color: noTier ? ZukaColors.warning : ZukaColors.ink4,
-            size: 18,
+          Row(
+            children: [
+              Icon(
+                noTier
+                    ? Icons.warning_amber_rounded
+                    : Icons.confirmation_num_outlined,
+                color: noTier ? ZukaColors.warning : ZukaColors.ink4,
+                size: 18,
+              ),
+              const SizedBox(width: ZukaSpacing.sm),
+              Expanded(
+                child: Text(label,
+                    style: ZukaTypography.body.copyWith(color: ZukaColors.ink5)),
+              ),
+            ],
           ),
-          const SizedBox(width: ZukaSpacing.sm),
-          Expanded(
-            child: Text(label,
-                style: ZukaTypography.body.copyWith(color: ZukaColors.ink5)),
-          ),
+          // Zero-tier dead-end escape (RF014 F014-2): mirrors the create-flow
+          // _TicketSummary empty state — same emberGold "Add a ticket tier".
+          if (onAddTier != null) ...[
+            const SizedBox(height: ZukaSpacing.sm),
+            TextButton.icon(
+              onPressed: onAddTier,
+              icon: const Icon(Icons.add, color: ZukaColors.emberGold),
+              label: Text('Add a ticket tier',
+                  style: ZukaTypography.body
+                      .copyWith(color: ZukaColors.emberGold)),
+            ),
+          ],
         ],
       ),
     );
