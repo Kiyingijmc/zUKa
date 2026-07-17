@@ -125,12 +125,12 @@ class _LiveConfirmationState extends State<LiveConfirmation>
               // Coral-Action Fence (Living Doc §10): the one *sanctioned* coral
               // *action* in ZUKA. Legal here because the gathering is ALREADY
               // live (go_live succeeded) — coral is truth, not decoration;
-              // outline-only (gold keeps action-fill); bloom surface only. NOT
-              // the only coral action in the codebase: vendor_console_screen.dart's
-              // "Close for today" is a second, UNFENCED coral action (a destructive
-              // confirm — fails Fence clauses 1/3/5), logged in §10 as an OPEN
-              // violation awaiting a Design-Council ruling. This button is not a
-              // precedent for any other coral button. Do not copy.
+              // outline-only (gold keeps action-fill); bloom surface only. As of
+              // F012 (2026-07-17) this is the ONLY coral action in the codebase:
+              // vendor_console_screen.dart's "Close for today" (previously a second,
+              // UNFENCED coral action failing Fence clauses 1/3/5) was restyled to
+              // `error` red and its §10 OPEN-violation entry marked RESOLVED. This
+              // button is not a precedent for any other coral button. Do not copy.
               OutlinedButton(
                 onPressed: widget.onSeeItLive,
                 style: OutlinedButton.styleFrom(
