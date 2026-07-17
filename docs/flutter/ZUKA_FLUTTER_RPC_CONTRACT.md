@@ -120,6 +120,8 @@ not surprises:
 | `my_tickets()` | **≤ 100 tickets** (PAYMENT_PENDING/ISSUED/CHECKED_IN/REFUND_QUEUED; upcoming-first) | The Tickets tab shows at most 100 active/held tickets. **`REFUND_QUEUED` (S030): the buyer's payment was verified but the tier filled before the late webhook landed — a refund is owed and a human is processing it.** Render it as a distinct "refund pending" state (copy says *refund*, never credit/balance/wallet — legal condition); it disappears once the refund is executed (→ REFUNDED, which is not returned). Other terminal/transfer states (EXPIRED/REFUNDED/GIFT_*/…) are intentionally not returned yet (a later feature). |
 | `gathering_detail(uuid)` — visibility | returns a row **only** when the gathering is discoverable **and not a DRAFT** | An unpublished/DRAFT gathering returns **zero rows** to anon (RS029-F2 floor). All post-publish statuses (PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED) **are** returned so the client can render the honest ENDED/CANCELLED banner — branch on `status`, don't assume a returned row is purchasable. |
 | `list_my_gatherings()` | **≤ 50 gatherings** (the caller's own, ordered live → upcoming → draft → past; id tiebreak) | The "Your gatherings" recovery screen (S052) shows at most **50** of the organiser's gatherings. A 51st is **silently absent** — a deliberate MVP bound; at MVP an organiser with >50 gatherings is not a real case, and a fix is a backend change (raise the `LIMIT` / paginate), not a client workaround. `tier_count` counts only the organiser's **active own** ticket tiers (`is_active AND vendor_category_id IS NULL`) — vendor tiers excluded (reader-sweep, RS021). |
+| `discovery_feed(p_limit_n, p_offset_n)` | **≤ 50 rows** (`p_limit_n` clamped to `[1,50]`, default 20; `NULL`/0/negative floored, S014) | The zero-login Pulse feed. **Map-lens columns (S051): `venue_lat DOUBLE PRECISION`, `venue_lng DOUBLE PRECISION`, both nullable.** A venue with a stored point yields its exact WGS-84 coords (`ST_Y`=lat, `ST_X`=lng); a **null-geo venue OR a digital gathering yields `venue_lat=venue_lng=NULL` — no pin** (`FeedItem.venueLat/venueLng` nullable; the map plots only rows where both are non-null; the list still shows the item). Anon+authenticated EXECUTE; caps/columns are the same across both roles. |
+| `discovery_feed_nearby(p_lat, p_lng, p_limit_n)` | **each section ≤ 50**; `ranked` honours `p_limit_n` clamped `[1,50]` (S014); radius auto-widens 5→10km→city-wide | Same two nullable **`venue_lat`/`venue_lng`** map-lens columns (S051), per section: `live_now`/`ranked` carry the venue point; **`digital_only` rows are always `NULL`/`NULL`** (no venue). Null-geo venues in `live_now` are `NULL`/`NULL` too. Plot pins only where both are non-null; the section/`is_live`/`score` ordering is unchanged. |
 
 ## 6. Write RPCs the organiser flow calls
 
@@ -155,6 +157,33 @@ The Go-Live flow (`create_gathering` → `create_tier` → `publish_gathering` �
 > future session needs key-reuse-with-a-different-payload to be an *error* rather
 > than a silent converge, that is a server-side payload fingerprint — gate it on an
 > edit path existing, or it dead-ends the organiser.
+
+### `create_venue(p_name text, p_address_text text, p_lat double precision, p_lng double precision) → TABLE(venue_id uuid, slug text)` — S051
+
+Map-lens venue self-service (design spec §5.2): mints a venue from a pin-drop inside
+the go-live flow ("My venue isn't here"), returns its id + minted slug, and selects it
+so the organiser continues without leaving the flow. SECURITY DEFINER, `authenticated`
+EXECUTE = t, `anon` = f (verified live). Sets `created_by_person_id = auth.uid()`'s
+Person; emits `VenueCreated` (ADR-015).
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Uganda bounding box (bounds echoed — RS029-F3)** | `p_lat` must be in **`[-1.5, 4.3]`** and `p_lng` in **`[29.5, 35.1]`** (padded UG extent). Outside → `23514` (`check_violation`). The pin-drop map should **clamp/reject off-box drops client-side** and surface *"place the pin inside Uganda"* — the RPC is the backstop, not the first line. |
+| **Per-Person rate limit** | At most **5 venues per Person per rolling hour**; the 6th raises **`ZK429`**. Render a *"you've added a lot of venues — try again shortly"* banner (same `ZK4xx` convention as purchase throttling); do not auto-retry a `ZK429`. |
+| **Name required; slug is server-minted** | `p_name` blank/whitespace → `23514`. The returned `slug` is `slugify(name)-<6hex>` — **distinct even when two venues share a name** (duplicates are tolerated at MVP; disputes are human, ADR-014). Use the returned `venue_id` to select the venue in the go-live form; treat `slug` as opaque. |
+| **`p_address_text` optional** | Blank → stored `NULL`. `p_lat`/`p_lng` are **required** (a physical pin); a null coordinate → `23514`. |
+
+### `deactivate_venue(p_venue_id uuid) → boolean` — S051
+
+Retires a self-service venue the caller created (removes it from the venue picker).
+SECURITY DEFINER, `authenticated` EXECUTE = t, `anon` = f. Sets `is_active = false`
+**only** (the row + its geo are retained); emits `VenueDeactivated`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Creator-only** | Only the venue's `created_by_person_id` may deactivate it; anyone else (and a founder-seeded, ownerless venue) → **`42501`** (`insufficient_privilege`). Only surface the deactivate affordance on venues the Person created. |
+| **No-orphan block** | Hard-blocked while **any non-terminal (live or upcoming) gathering** still uses the venue (status not in ENDED/CLOSED/CANCELLED) → **`23514`**. Surface *"end or move its gatherings first"*; the map is unaffected either way (pins are gathering-driven, not venue-driven). |
+| **Idempotent** | Deactivating an already-inactive venue returns `true` with no second event. |
 
 ### `create_gathering(p_organiser_id, p_venue_id, p_title, p_starts_at, p_ends_at, p_gathering_type, p_gathering_medium, p_client_key uuid) → uuid`
 
