@@ -314,7 +314,7 @@ Run:
 grep -c "ARTIFACT CLASS\|DATA AVAILABLE\|SACRED-PROOF TIE\|MONEY/TRUST FLAG\|PRIOR ART" docs/design/prompts/ZUKA_DESIGN_BRIEF_TEMPLATE.md
 grep -n "No invented data\|Prior art is binding" docs/design/prompts/ZUKA_DESIGN_BRIEF_TEMPLATE.md
 ```
-Expected: first grep = 5; second grep shows both binding rules.
+Expected: first grep = 6 ("DATA AVAILABLE" matches both its slot line and binding-rule 1's prose); second grep shows both binding rules.
 
 - [ ] **Step 3: Commit**
 
