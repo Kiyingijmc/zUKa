@@ -22,6 +22,10 @@ supabase/.env
 .claude/worktrees/
 docs/sessions/_ADVISOR.md
 
+# ── Session build-scratch (per-session .tmp_s* dirs — never committed; RS044-F2) ─
+.tmp_*/
+.tmp_*
+
 # ── Installed skills (content directories — skills-lock.json IS committed) ───
 .agents/skills/
 .claude/skills/
