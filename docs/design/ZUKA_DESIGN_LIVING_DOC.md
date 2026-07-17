@@ -7,6 +7,9 @@
 Frontend and visual-design work starts here. Each screen/flow has its own
 section with flow, components, states, copy, colour logic, and UX rules.
 The Status Index below shows what's designed and what's pending.
+Design sessions are run with the prompt system in `prompts/` (Constitution +
+Brief + Catalogue); HTML mockups land in `mockups/`. This document remains
+the spec of record.
 
 ---
 
