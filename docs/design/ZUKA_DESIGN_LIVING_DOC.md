@@ -138,10 +138,10 @@ instead of redefining.
   (§10, `live_confirmation.dart`) — a coral *outline* action permitted because it
   enters an already-true live state, on the bloom surface, with no competing gold
   action. That is not a ZukaButton; ZukaButton itself is never coral. It is the
-  only *fenced/sanctioned* coral action; one **unfenced** coral action also exists
-  in the codebase (vendor console "Close for today") and is logged in §10 as an
-  open violation awaiting a ruling — not a sanctioned exception. See the
-  Coral-Action Fence in §10.
+  only *fenced/sanctioned* coral action, and now the **only** coral action in the
+  codebase: the former unfenced one (vendor console "Close for today") was resolved
+  to `error` red (F012, 2026-07-17; §10 RESOLVED entry). See the Coral-Action Fence
+  in §10.
 - **ChoiceSelector** (2026-07-07) — single-select control. Segmented variant for
   `medium` (Physical · Digital · Hybrid); wrap-chip variant for `type`. Selected =
   gold outline/fill; unselected = `ink2` outline. One tap per choice.
@@ -690,21 +690,28 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
        create, buy, or trigger.
   A coral "Buy ticket" fails 1, 2 and 5; a coral [Go Live now] fails 1. The fence,
   not a blanket ban, is what stops leakage. Do not re-flag this button.
-- **OPEN VIOLATION — not yet reconciled (logged 2026-07-17, RF011).** A codebase
-  sweep (`grep -rn liveCoral lib/`) finds a **second** tappable coral action outside
-  this surface: the "Close for today" confirm button in
-  `vendor_console_screen.dart:231-237`. It is **not** a sanctioned exception — it
-  fails the Fence on clause 1 (tapping *causes* the CLOSED state, it does not confirm
-  an already-true one), clause 3 (it renders in a vendor-console `AlertDialog`, not
-  the LiveConfirmation bloom surface), and clause 5 (it is a destructive, terminal
-  transaction — CLOSED has no reopen RPC, S023 — not a doorway). Coral on a
-  destructive confirm also breaks the Bible's own hard rule (Vol 25 Ch4: coral =
-  live, "never used for anything that is not currently live"). It stands unresolved
-  pending a Design-Council ruling: either restyle it off `liveCoral` (a "destructive
-  confirmation" semantic is a Vol 25 Ch4 "MATURING" extension candidate — a Council
-  decision, not invented ad hoc) or, if genuinely argued, a second explicit Fence
-  exception. Until then, this doc does **not** claim coral appears as an action in
-  only one place.
+- **RESOLVED (2026-07-17, F012) — was OPEN VIOLATION (logged 2026-07-17, RF011).**
+  A codebase sweep (`grep -rn liveCoral lib/`) had found a **second** tappable coral
+  action outside this surface: the "Close for today" confirm button in
+  `vendor_console_screen.dart` (then at :231-237). It was **not** a sanctioned
+  exception — it failed the Fence on clause 1 (tapping *causes* the CLOSED state, it
+  does not confirm an already-true one), clause 3 (it renders in a vendor-console
+  `AlertDialog`, not the LiveConfirmation bloom surface), and clause 5 (it is a
+  destructive, terminal transaction — CLOSED has no reopen RPC, S023 — not a
+  doorway). Coral on a destructive confirm also broke the Bible's own hard rule
+  (Vol 25 Ch4: coral = live, "never used for anything that is not currently live").
+  **Ruling (founder-pinned option a — restyle off coral; the Vol 25 Ch4 "destructive
+  confirmation" amendment (option b) was rejected at the spec gate as a Bible change,
+  not a headless one): the confirm button now uses `ZukaColors.error`** — the
+  existing danger token, which Vol 25 Ch4 explicitly routes failure/danger to ("Coral
+  means live, not error"). `error` over `warning` because the close is terminal and
+  irreversible (danger-weight, not the softer reversible "caution" register); over
+  `ink4`/`ink5` because the neutral cancel sibling already sits at `ink4`, and a
+  terminal action must chromatically out-weigh its safe sibling. Foreground text-colour
+  swap only — no fill (gold keeps its action-fill monopoly), no new component; the
+  "Keep it open" cancel stays at neutral `ink4` (no contrast tweak needed). With this,
+  coral appears as an *action* in exactly one fenced place codebase-wide — the F011
+  "See it live" outline on LiveConfirmation.
 
 **11. UX RULES**
 - Sign-in is minimal by mandate: NO sign-up, reset, or provisioning UI in this pass.
@@ -1931,17 +1938,23 @@ reserved."* Toggle chips: **Open · Pause · Sold out · Close for today**.
 **N1 dialog** — title *"Close your stall for today?"*; body *"This closes your
 stall for the whole gathering. You can't reopen it here afterwards — only
 open, pause, or sold-out can be changed back."*; actions **[Keep it open]**
-(cancel, neutral) and **[Close for today]** (confirm, **coral**). The
+(cancel, neutral `ink4`) and **[Close for today]** (confirm, **`error` red** —
+F012 ruling; danger, not coral, see §8). The
 irreversibility is stated because CLOSED is terminal server-side (S023) and no
 reopen RPC exists. Error copy is domain-refined but never leaks a raw
 constraint (e.g. `23514` on register → *"…settle any outstanding platform fee
 and accept the current vendor terms, then try again."*).
 
 **8. COLOUR LOGIC** (the hard rule, held exactly)
-- **`liveCoral` appears in exactly two places, both truthful:** the status dot
-  when the stall is **LIVE** (live right now), and the destructive **[Close for
-  today]** confirm action in the N1 dialog. Nowhere else — no coral chip, no
-  coral header.
+- **`liveCoral` appears in exactly one place, truthfully:** the status dot when
+  the stall is **LIVE** (live right now). Nowhere else — no coral chip, no coral
+  header, and (F012, 2026-07-17) **no coral on the destructive [Close for today]
+  confirm** — coral is a *state*, not an action; the terminal close is danger, not
+  live. See §10 (Go-Live flow) COLOUR LOGIC for the resolved OPEN VIOLATION.
+- **`error` red** — the destructive **[Close for today]** confirm action in the N1
+  dialog (F012 ruling): a terminal, irreversible close (CLOSED has no reopen RPC,
+  S023) earns the danger token, out-weighing the neutral `ink4` **[Keep it open]**
+  cancel without touching coral or gold's action-fill monopoly.
 - **`success` green** — the register confirmation (border + check + the "Due"
   block). A credential minted is a green success, never a live state.
 - **`emberGold`** — affordances: the command-chip outlines/spinners, the

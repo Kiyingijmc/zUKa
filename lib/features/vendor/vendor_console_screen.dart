@@ -231,8 +231,13 @@ Future<bool> showCloseForTodayConfirm(BuildContext context) async {
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: Text(
+            // Destructive-confirm colour ruling (F012, 2026-07-17): `error`, not
+            // `liveCoral`. Vol 25 Ch4 reserves coral for "currently live" and routes
+            // danger to `error`; this close is terminal (CLOSED has no reopen RPC,
+            // S023), so it earns danger weight — out-weighing the neutral `ink4`
+            // "Keep it open" sibling without touching coral or gold's action-fill.
             'Close for today',
-            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.liveCoral),
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.error),
           ),
         ),
       ],
