@@ -641,7 +641,7 @@ class _ResumedTierLine extends StatelessWidget {
       decoration: BoxDecoration(
         color: ZukaColors.ink1,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(noTier ? ZukaColors.warning : ZukaColors.ink2),
+        border: Border.all(color: noTier ? ZukaColors.warning : ZukaColors.ink2),
       ),
       child: Row(
         children: [
