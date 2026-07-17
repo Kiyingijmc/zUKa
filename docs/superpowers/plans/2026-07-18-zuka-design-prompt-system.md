@@ -344,8 +344,8 @@ git commit -m "docs(design): design brief template — one artifact per session"
 > To run a session: pick a row, copy `ZUKA_DESIGN_BRIEF_TEMPLATE.md`, pre-fill
 > it from the row, pair with `ZUKA_DESIGN_CONSTITUTION.md`.
 >
-> Status here mirrors the living doc's Status Index; on conflict the living
-> doc wins. Update a row's Status when its session's spec section lands.
+> Status here mirrors the living doc's Status Index; on conflict the living doc wins.
+> Update a row's Status when its session's spec section lands.
 
 Classes: page · card · clip-video · clip-social · clip-listrow · receipt ·
 form · template-message · template-poster · template-scaffold ·
