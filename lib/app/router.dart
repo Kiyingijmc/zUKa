@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../features/discovery/city_pulse_screen.dart';
 import '../features/discovery/gathering_detail_screen.dart';
 import '../features/organiser/go_live_screen.dart';
+import '../features/organiser/models.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
@@ -77,7 +78,9 @@ GoRouter buildRouter({String initialLocation = '/'}) {
       ),
       // §5 organiser Go-Live flow (sacred proof #1). Top-level / chrome-less —
       // a mode, not a tab. Deep link `zuka://host` lands here unaffected by the
-      // shell. Auth is gated inside HostScreen.
+      // shell. Auth is gated inside HostScreen, which then forks: an organiser
+      // with gatherings lands on "Your gatherings" (A2 recovery), one with none
+      // goes straight to Create.
       GoRoute(
         path: '/host',
         name: 'host',
@@ -86,6 +89,30 @@ GoRouter buildRouter({String initialLocation = '/'}) {
           key: state.pageKey,
           child: const HostScreen(),
         ),
+        routes: [
+          // A2 (F014) — "+ New gathering" from the recovery list: a fresh Create
+          // flow, one tap away. A fade-through (moving WITHIN the hosting mode),
+          // not another modal-from-bottom.
+          GoRoute(
+            path: 'create',
+            name: 'host-create',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: const GoLiveScreen(),
+            ),
+          ),
+          // A2 (F014) — a row tap resuming an existing gathering into §5C Ready
+          // (recovery). The gathering rides `extra` (an in-app action, never a
+          // deep link); a missing extra degrades to a fresh create form.
+          GoRoute(
+            path: 'resume',
+            name: 'host-resume',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: GoLiveScreen(resume: state.extra as MyGathering?),
+            ),
+          ),
+        ],
       ),
       // §1 Gathering Detail (F007). Top-level / chrome-less — the reader behind
       // every feed tap, addressed by id. `zuka://g/<id>` deep-links land here

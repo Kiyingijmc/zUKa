@@ -118,6 +118,20 @@ final venuesProvider = FutureProvider<List<VenueOption>>(
   (ref) => ref.watch(organiserRepositoryProvider).fetchVenues(),
 );
 
+/// The organiser's OWN gatherings (Hosting A2, F014) — `list_my_gatherings()`.
+/// Drives BOTH the Hosting-entry routing fork (≥1 → the list; 0 → straight to
+/// Create) and the "Your gatherings" recovery screen itself.
+///
+/// **`autoDispose` is load-bearing, not a default.** The RPC contract says this
+/// is a live point-in-time read — re-resolve on screen (re)entry, never cache
+/// across visits (a gathering's status changes from the go-live path or another
+/// device). `autoDispose` gives that for free: leaving `/host` disposes it, so
+/// the next entry re-fetches. The list screen also `ref.invalidate`s it after a
+/// create/resume returns, so a newly-published gathering appears on return.
+final myGatheringsProvider = FutureProvider.autoDispose<List<MyGathering>>(
+  (ref) => ref.watch(organiserRepositoryProvider).listMyGatherings(),
+);
+
 /// Drives the create → publish → go_live flow (§5B/§5C). Hand-written Notifier
 /// emitting an immutable [GoLiveState]. The screen switches sub-views on
 /// `state.phase`.
@@ -181,6 +195,33 @@ class GoLiveController extends Notifier<GoLiveState> {
     _gatheringClientKey = mintClientKey();
     _ambiguousAttempt = null;
     state = const GoLiveState();
+  }
+
+  /// **Recovery (F014).** Seed the flow from an EXISTING gathering (a "Your
+  /// gatherings" row tap) so the §5C Ready screen — reused verbatim — offers the
+  /// [Go Live] recovery action for it. Only the recoverable states land here
+  /// (DRAFT / PUBLISHED / ACTIVE); a LIVE or terminal row routes elsewhere.
+  ///
+  /// - DRAFT → [GoLivePhase.ready]: [Go Live now] + [Publish only].
+  /// - PUBLISHED/ACTIVE → [GoLivePhase.publishedNotLive]: [Go Live now] ALONE —
+  ///   the partial-chain recovery (publish-ok / go-live-failed). A second publish
+  ///   would 23514, so [goLiveNow] correctly skips it from this phase.
+  ///
+  /// `tierStepDone: true` skips the create-flow tier editor (we are recovering,
+  /// not creating); `resumed: true` tells the Ready view to render honestly from
+  /// only the recovery read's fields. `create_gathering` is never re-called — the
+  /// row already exists — so no `client_key` is minted here.
+  void resume(MyGathering g) {
+    _ambiguousAttempt = null;
+    state = GoLiveState(
+      phase: g.status == 'DRAFT'
+          ? GoLivePhase.ready
+          : GoLivePhase.publishedNotLive, // PUBLISHED / ACTIVE
+      gatheringId: g.id,
+      title: g.title,
+      tierStepDone: true,
+      resumed: true,
+    );
   }
 
   /// §5B submit → `create_gathering`. The screen validates first; this assumes a

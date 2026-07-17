@@ -176,6 +176,26 @@ class OrganiserRepository {
     return id as String;
   }
 
+  /// `list_my_gatherings()` (S052, Hosting A2) → the caller's OWN gatherings,
+  /// render-ready for the "Your gatherings" recovery screen. No parameters — the
+  /// backend resolves the caller via `auth.uid()` (never `current_user`) and
+  /// returns only their rows, ordered live → upcoming → draft → past. Read-only,
+  /// no funds move, no event emitted.
+  ///
+  /// **Empty is the honest zero state, not an error** (contract): a caller with
+  /// no gatherings (or a person-less authed caller) gets zero rows and no
+  /// exception. The screen maps empty → straight-to-Create, exactly as the
+  /// Hosting entry does. A network/timeout failure still throws
+  /// [ZukaRpcException] upward for the screen's offline/error state; `anon` can't
+  /// EXECUTE (42501 → the wrapper's generic error). Not blind-retried (ADR-021) —
+  /// a read is safe for the SCREEN to retry by re-resolving, not for the wrapper
+  /// to loop.
+  Future<List<MyGathering>> listMyGatherings() async {
+    final raw = await _rpc.call('list_my_gatherings');
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return [for (final r in rows) MyGathering.fromRow(r)];
+  }
+
   /// VenuePicker source (§5B). Reads the anon/auth-readable `venue` table
   /// (`venue_select_active` RLS: is_active=true). A table read, not an RPC, so
   /// it does not use [ZukaRpcClient]; bounded with the same 10s ceiling so a

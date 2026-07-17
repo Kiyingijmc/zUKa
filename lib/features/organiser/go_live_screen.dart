@@ -18,11 +18,21 @@ import 'widgets/live_confirmation.dart';
 import 'widgets/tier_editor.dart';
 import 'widgets/venue_picker.dart';
 import 'widgets/zuka_button.dart';
+import 'your_gatherings_screen.dart';
 
 /// The `/host` route (§5 entry). Requires an authenticated organiser session:
 /// resolves it (cold-start restores any persisted session), shows §5A sign-in
-/// when signed out, else the Go-Live flow. The single deliberate gate — there is
-/// no self-serve sign-up path.
+/// when signed out. The single deliberate gate — there is no self-serve sign-up
+/// path.
+///
+/// **Routing fork (Hosting A2, F014).** Once signed in, an organiser who already
+/// has ≥1 gathering lands on the "Your gatherings" recovery list; one with 0
+/// gatherings goes STRAIGHT to Create — the create path is byte-identical to
+/// before, no extra tap. The fork keys off `list_my_gatherings()`; the entry
+/// read is a fast STABLE query, so the 60s Go Live proof is unregressed (go-live
+/// latency itself is untouched). On an entry-read failure we still show the list
+/// screen, which surfaces its own retry + a "+ New" path — the organiser is never
+/// stuck out of Create.
 class HostScreen extends ConsumerWidget {
   const HostScreen({super.key});
 
@@ -31,25 +41,52 @@ class HostScreen extends ConsumerWidget {
     final session = ref.watch(organiserSessionProvider);
     // Only the very first cold resolve shows a loader; sign-in submit does not
     // pass through here (SignInScreen owns that), so the form never flashes.
-    if (session.isLoading && !session.hasValue) {
-      return const Scaffold(
-        backgroundColor: ZukaColors.midnight,
-        body: Center(
-          child: CircularProgressIndicator(color: ZukaColors.emberGold),
-        ),
-      );
-    }
+    if (session.isLoading && !session.hasValue) return const _HostLoader();
     final personId = session.valueOrNull;
     if (personId == null) return const SignInScreen();
-    return const GoLiveScreen();
+
+    // Signed in → fork on whether they have any gatherings to recover.
+    final gatherings = ref.watch(myGatheringsProvider);
+    return gatherings.when(
+      loading: () => const _HostLoader(),
+      // Can't read the list → don't strand the organiser: the list screen owns
+      // the retry + a path to Create.
+      error: (_, _) => const YourGatheringsScreen(),
+      data: (list) =>
+          list.isEmpty ? const GoLiveScreen() : const YourGatheringsScreen(),
+    );
+  }
+}
+
+/// The one cold-resolve loader for the `/host` entry (session + list fork).
+class _HostLoader extends StatelessWidget {
+  const _HostLoader();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: ZukaColors.midnight,
+      body: Center(
+        child: CircularProgressIndicator(color: ZukaColors.emberGold),
+      ),
+    );
   }
 }
 
 /// §5B/§5C/confirmation — the create → publish → go_live flow on one screen,
 /// switching sub-views on the controller phase. The draft lives here (not in a
 /// child) so the §5C summary can show what was entered.
+///
+/// **Recovery entry (Hosting A2, F014).** When [resume] is non-null the screen
+/// opens on the §5C Ready view for that EXISTING gathering (a "Your gatherings"
+/// row tap) instead of a fresh create form — the same Ready view, its [Go Live]
+/// actions reused verbatim. The create path ([resume] == null) is unchanged.
 class GoLiveScreen extends ConsumerStatefulWidget {
-  const GoLiveScreen({super.key});
+  const GoLiveScreen({super.key, this.resume});
+
+  /// The gathering to resume into §5C Ready (recovery), or null for a fresh
+  /// create flow.
+  final MyGathering? resume;
 
   @override
   ConsumerState<GoLiveScreen> createState() => _GoLiveScreenState();
@@ -65,10 +102,27 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
   @override
   void initState() {
     super.initState();
-    // Start every visit on a clean form — the controller is a durable provider,
-    // so a prior LIVE outcome would otherwise re-show. Reset after the frame.
+    // The controller is a durable provider, so a prior outcome would otherwise
+    // re-show. Seed after the frame: resume an existing gathering into §5C Ready
+    // (recovery), or start every fresh visit on a clean create form.
     Future.microtask(() {
-      if (mounted) ref.read(goLiveControllerProvider.notifier).reset();
+      if (!mounted) return;
+      final resume = widget.resume;
+      if (resume != null) {
+        // Seed the summary from only what the recovery read carries (title,
+        // venue, when). Type/Medium are unknown to it — the resumed Ready view
+        // hides those rows rather than fabricate a value.
+        _draft
+          ..title = resume.title
+          ..venue = resume.venueName == null
+              ? null
+              : VenueOption(id: '', name: resume.venueName!)
+          ..startsAt = resume.startsAt
+          ..endsAt = resume.endsAt;
+        ref.read(goLiveControllerProvider.notifier).resume(resume);
+      } else {
+        ref.read(goLiveControllerProvider.notifier).reset();
+      }
     });
   }
 
@@ -144,8 +198,16 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
     //     route-back, scheduled exactly once. If it went live with NO committed
     //     tier, DON'T celebrate or auto-route: tell the truth and keep the
     //     add-tier path open (R1).
+    //
+    //     A RESUMED gathering (recovery) has no committed tier ROWS in-flow — the
+    //     recovery read carries only a count — so `hasCommittedTier` is false even
+    //     when it genuinely has tiers. Treat it as ticketable when the recovery
+    //     read reported ≥1 tier, so completing go-live from recovery lands on the
+    //     coral moment, not a false "no ticket tier" state.
+    final ticketable = state.hasCommittedTier ||
+        (state.resumed && (widget.resume?.tierCount ?? 0) > 0);
     if (state.phase == GoLivePhase.live) {
-      if (state.hasCommittedTier) {
+      if (ticketable) {
         if (!_liveHandled) {
           _liveHandled = true;
           _liveTimer = Timer(const Duration(milliseconds: 1600), _closeLoop);
@@ -163,9 +225,11 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
       );
     }
 
-    // 4 · §5C Ready — DRAFT/PUBLISHED, offer Go Live / Publish only.
+    // 4 · §5C Ready — DRAFT/PUBLISHED, offer Go Live / Publish only. Also the
+    //     recovery landing (resumed): same view, rendered honestly from the
+    //     recovery read's fields.
     return _scaffold(
-      title: 'Ready',
+      title: state.resumed ? 'Your gathering' : 'Ready',
       child: _ReadyView(
         draft: _draft,
         title: state.title,
@@ -175,6 +239,8 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
         submitting: submitting,
         banner: state.bannerError,
         bannerOffline: state.isOfflineError,
+        resumed: state.resumed,
+        resumedTierCount: widget.resume?.tierCount,
         onAddTier: () =>
             ref.read(goLiveControllerProvider.notifier).reopenTierStep(),
       ),
@@ -341,6 +407,8 @@ class _ReadyView extends ConsumerWidget {
     required this.banner,
     required this.bannerOffline,
     required this.onAddTier,
+    this.resumed = false,
+    this.resumedTierCount,
   });
 
   final GatheringDraft draft;
@@ -352,6 +420,15 @@ class _ReadyView extends ConsumerWidget {
   final String? banner;
   final bool bannerOffline;
   final VoidCallback onAddTier;
+
+  /// Recovery landing (F014) — this Ready view was resumed from a
+  /// `list_my_gatherings` row, not the create flow. It renders honestly from only
+  /// the fields the recovery read carries: Type/Medium are hidden (unknown), and
+  /// the tier COUNT ([resumedTierCount]) is shown instead of the (absent)
+  /// per-tier editor rows. Defaults false → the create-flow Ready view is
+  /// byte-identical.
+  final bool resumed;
+  final int? resumedTierCount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -379,13 +456,20 @@ class _ReadyView extends ConsumerWidget {
                   (draft.medium.requiresVenue ? '—' : 'Digital')),
               _summaryRow('Starts', _fmt(draft.startsAt)),
               _summaryRow('Ends', _fmt(draft.endsAt)),
-              _summaryRow('Type', draft.type?.label ?? '—'),
-              _summaryRow('Medium', draft.medium.label),
+              // Type/Medium are known on the create flow only — the recovery read
+              // doesn't carry them, so hide (never fabricate) them when resumed.
+              if (!resumed) ...[
+                _summaryRow('Type', draft.type?.label ?? '—'),
+                _summaryRow('Medium', draft.medium.label),
+              ],
               const SizedBox(height: ZukaSpacing.md),
-              _TicketSummary(
-                committed: committed,
-                onAddTier: submitting ? null : onAddTier,
-              ),
+              if (resumed)
+                _ResumedTierLine(count: resumedTierCount ?? 0)
+              else
+                _TicketSummary(
+                  committed: committed,
+                  onAddTier: submitting ? null : onAddTier,
+                ),
               const SizedBox(height: ZukaSpacing.md),
               Text(
                 published
@@ -532,6 +616,47 @@ class _TicketSummary extends StatelessWidget {
                     .copyWith(color: ZukaColors.emberGold)),
           ),
       ],
+    );
+  }
+}
+
+/// The tier line on a RESUMED (recovery) Ready view. The recovery read carries a
+/// COUNT, not the per-tier rows, so we state it plainly — `0` is honest (the R1
+/// no-tier case), not an error. No add-tier control here: the recovery surface
+/// exists to finish going live, not to manage tiers (ADR-027 fence).
+class _ResumedTierLine extends StatelessWidget {
+  const _ResumedTierLine({required this.count});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final noTier = count == 0;
+    final label = switch (count) {
+      0 => 'No ticket tier yet — nobody can claim a ticket.',
+      1 => '1 ticket tier',
+      _ => '$count ticket tiers',
+    };
+    return Container(
+      padding: const EdgeInsets.all(ZukaSpacing.md),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(noTier ? ZukaColors.warning : ZukaColors.ink2),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            noTier ? Icons.warning_amber_rounded : Icons.confirmation_num_outlined,
+            color: noTier ? ZukaColors.warning : ZukaColors.ink4,
+            size: 18,
+          ),
+          const SizedBox(width: ZukaSpacing.sm),
+          Expanded(
+            child: Text(label,
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink5)),
+          ),
+        ],
+      ),
     );
   }
 }

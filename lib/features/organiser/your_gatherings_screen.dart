@@ -1,0 +1,323 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/rpc/zuka_rpc_exception.dart';
+import '../../core/theme/zuka_colors.dart';
+import '../../core/theme/zuka_spacing.dart';
+import '../../core/theme/zuka_typography.dart';
+import '../discovery/widgets/band_header.dart';
+import 'models.dart';
+import 'organiser_providers.dart';
+import 'widgets/gathering_status_pill.dart';
+
+/// §5 "Your gatherings" — the organiser recovery surface (Hosting A2, F014).
+/// Lists the caller's OWN gatherings (`list_my_gatherings()`) so an organiser
+/// whose app crashed after create, or who published without going live, has a
+/// way back. **Recovery surface, NOT a dashboard (ADR-027 fence):** no edit, no
+/// delete, no analytics, no attendee counts — just find a gathering and finish.
+///
+/// Reached from the Hosting entry when the organiser has ≥1 gathering (the fork
+/// lives in `HostScreen`); a row tap resumes the existing §5C Ready screen for
+/// recoverable states, or opens the public reader for a live/finished one.
+class YourGatheringsScreen extends ConsumerWidget {
+  const YourGatheringsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(myGatheringsProvider);
+    return Scaffold(
+      backgroundColor: ZukaColors.midnight,
+      appBar: AppBar(
+        backgroundColor: ZukaColors.midnight,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: ZukaColors.ink4),
+        title: Text('Your gatherings',
+            style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5)),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _openCreate(context, ref),
+            icon: const Icon(Icons.add, color: ZukaColors.emberGold, size: 20),
+            label: Text('New',
+                style: ZukaTypography.caption
+                    .copyWith(color: ZukaColors.emberGold)),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: async.when(
+          loading: () => const _ListSkeleton(),
+          error: (e, _) => _ErrorState(
+            error: e,
+            onRetry: () => ref.invalidate(myGatheringsProvider),
+          ),
+          data: (list) => list.isEmpty
+              ? _EmptyState(onCreate: () => _openCreate(context, ref))
+              : _GatheringList(
+                  list: list,
+                  onOpen: (g) => _open(context, ref, g),
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// Row tap. A recoverable gathering (DRAFT/PUBLISHED/ACTIVE) resumes the §5C
+  /// Ready screen (the [Go Live] recovery path); a LIVE or terminal one opens the
+  /// existing public reader — it is already live or done, nothing to "go live".
+  /// After a resume returns, re-resolve the list so a status change is reflected.
+  void _open(BuildContext context, WidgetRef ref, MyGathering g) {
+    if (g.isRecoverable) {
+      context.push('/host/resume', extra: g).then((_) {
+        if (context.mounted) ref.invalidate(myGatheringsProvider);
+      });
+    } else {
+      context.push('/g/${g.id}');
+    }
+  }
+
+  /// "+ New gathering" — one tap back to Create, then re-resolve on return so a
+  /// freshly-created gathering appears in the list.
+  void _openCreate(BuildContext context, WidgetRef ref) {
+    context.push('/host/create').then((_) {
+      if (context.mounted) ref.invalidate(myGatheringsProvider);
+    });
+  }
+}
+
+/// The populated list — server-ordered rows, grouped under section headers
+/// (live → upcoming → draft → past). Grouping is a STABLE partition that
+/// preserves the server's within-section order; it never re-sorts (RPC contract
+/// §6 forbids client re-sorting).
+class _GatheringList extends StatelessWidget {
+  const _GatheringList({
+    required this.list,
+    required this.onOpen,
+  });
+
+  final List<MyGathering> list;
+  final void Function(MyGathering) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final grouped = <MyGatheringSection, List<MyGathering>>{};
+    for (final g in list) {
+      grouped.putIfAbsent(g.section(now), () => <MyGathering>[]).add(g);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: ZukaSpacing.xxl),
+      children: [
+        // Fixed section order == the server's row order (enum declaration order).
+        for (final section in MyGatheringSection.values)
+          if (grouped[section] case final rows?) ...[
+            BandHeader(
+              title: section.header,
+              live: section == MyGatheringSection.live,
+            ),
+            for (final g in rows)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    ZukaSpacing.md, 0, ZukaSpacing.md, ZukaSpacing.md),
+                child: _GatheringRow(gathering: g, onTap: () => onOpen(g)),
+              ),
+          ],
+      ],
+    );
+  }
+}
+
+/// One gathering row. Existing shared components only: the [GatheringStatusPill]
+/// (coral for LIVE, neutral words otherwise) + plain text. This is a plain
+/// tappable card shell, NOT the polymorphic feed [FeedItemCard] — the recovery
+/// surface has its own minimal, no-price/no-distance row.
+class _GatheringRow extends StatelessWidget {
+  const _GatheringRow({required this.gathering, required this.onTap});
+
+  final MyGathering gathering;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = gathering;
+    return Material(
+      color: ZukaColors.ink1,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: ZukaColors.ink2),
+          ),
+          padding: const EdgeInsets.all(ZukaSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      g.title,
+                      style:
+                          ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: ZukaSpacing.sm),
+                  GatheringStatusPill(status: g.status),
+                ],
+              ),
+              const SizedBox(height: ZukaSpacing.sm),
+              Text(
+                [
+                  g.venueName ?? 'No venue',
+                  _fmtDate(g.startsAt),
+                ].join('  ·  '),
+                style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: ZukaSpacing.xs),
+              Text(
+                _tierLine(g.tierCount),
+                style: ZukaTypography.micro.copyWith(color: ZukaColors.ink3),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _tierLine(int n) => switch (n) {
+        0 => 'No ticket tier yet',
+        1 => '1 ticket tier',
+        _ => '$n ticket tiers',
+      };
+}
+
+/// Empty — rarely visible (the Hosting entry routes a 0-gathering organiser
+/// straight to Create), but a retry that returns empty can land here. Never
+/// blank: direction, not mood.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onCreate});
+  final VoidCallback onCreate;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      children: [
+        const SizedBox(height: ZukaSpacing.xxl),
+        Padding(
+          padding: const EdgeInsets.all(ZukaSpacing.xl),
+          child: Column(
+            children: [
+              Icon(Icons.celebration_outlined, size: 40, color: ZukaColors.ink3),
+              const SizedBox(height: ZukaSpacing.md),
+              Text(
+                "You haven't hosted anything yet.\nPut on your first gathering.",
+                textAlign: TextAlign.center,
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+              ),
+              const SizedBox(height: ZukaSpacing.md),
+              FilledButton(
+                onPressed: onCreate,
+                style: FilledButton.styleFrom(
+                  backgroundColor: ZukaColors.emberGold,
+                  foregroundColor: ZukaColors.midnight,
+                ),
+                child: const Text('New gathering'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Error — offline (values kept, retry) vs a hard failure. Keys off the mapped
+/// [ZukaRpcException] the wrapper already produced, so the copy matches the rest
+/// of the app.
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.error, required this.onRetry});
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final offline = error is ZukaRpcException && (error as ZukaRpcException).isNetwork;
+    final message = offline
+        ? "Can't reach Kampala right now.\nCheck your connection and try again."
+        : (error is ZukaRpcException
+            ? (error as ZukaRpcException).userMessage
+            : 'Something went wrong — try again.');
+    return ListView(
+      children: [
+        const SizedBox(height: ZukaSpacing.xxl),
+        Padding(
+          padding: const EdgeInsets.all(ZukaSpacing.xl),
+          child: Column(
+            children: [
+              Icon(offline ? Icons.wifi_off_rounded : Icons.error_outline,
+                  size: 40, color: ZukaColors.ink3),
+              const SizedBox(height: ZukaSpacing.md),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+              ),
+              const SizedBox(height: ZukaSpacing.md),
+              OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Skeleton — never a bare spinner on blank (§1 STATES / Africa-first). Shows the
+/// shape of the list while it loads.
+class _ListSkeleton extends StatelessWidget {
+  const _ListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: ZukaSpacing.md),
+      children: [
+        for (var i = 0; i < 4; i++) ...[
+          Container(
+            margin: const EdgeInsets.symmetric(
+                horizontal: ZukaSpacing.md, vertical: ZukaSpacing.sm),
+            height: 88,
+            decoration: BoxDecoration(
+              color: ZukaColors.ink1,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: ZukaColors.ink2),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Local date formatter — same shape as §5C Ready's summary ("Jul 8, 8:00pm").
+String _fmtDate(DateTime dt) {
+  final l = dt.toLocal();
+  const months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+  final h = l.hour % 12 == 0 ? 12 : l.hour % 12;
+  final m = l.minute.toString().padLeft(2, '0');
+  final ap = l.hour < 12 ? 'am' : 'pm';
+  return '${months[l.month - 1]} ${l.day}, $h:$m$ap';
+}

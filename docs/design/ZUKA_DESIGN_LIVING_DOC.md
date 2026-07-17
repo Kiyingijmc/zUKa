@@ -1063,6 +1063,41 @@ permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).
     in THIS session's state; a post-restart re-open would not list prior tiers
     until a `gathering_tiers(gathering_id)` read exists (organiser-scoped).
 
+**BUILT (F014) — §5-A2 "Your gatherings" recovery surface.** The organiser read
+half of Hosting Robustness A2 (spec `2026-07-16-hosting-robustness-design.md` §2;
+backend `list_my_gatherings()` delivered S052). Closes the §5C single-gathering
+gap: a crash after create, or a publish-without-go-live, previously left NO way
+back to the gathering.
+
+- **Routing fork (Hosting entry, `HostScreen`).** A signed-in organiser with ≥1
+  gathering now lands on **"Your gatherings"**; with **0** they go **straight to
+  Create** (byte-identical, no extra tap); anon still hits Sign-in first. The fork
+  keys off `list_my_gatherings()`; the entry read is a fast STABLE query and does
+  not gate go-live — the 60-second proof is unregressed.
+- **The list.** Server-ordered rows (live → upcoming → draft → past) grouped under
+  section headers (reuses **BandHeader**; a stable partition, never a client
+  re-sort — RPC contract §6). Each row: title · venue/when · tier COUNT, with the
+  status **in words** via a new **GatheringStatusPill** — the ONE shared coral
+  **StatusPill** for `LIVE` (Colour-as-Information), a neutral word-pill for every
+  other lifecycle state (same distinction §5C's `_StatusChip` draws). No new
+  feed-card codepath. **Scope fence (ADR-027):** recovery surface, not a dashboard
+  — no edit, delete, analytics, attendee counts, or pagination (the ≤50 cap is
+  silent by design).
+- **Row tap → the existing §5C Ready screen, reused.** A recoverable gathering
+  (DRAFT/PUBLISHED/ACTIVE) resumes into §5C Ready via a `resumed` seeding of the
+  Go-Live controller: DRAFT → **[Go Live now] + [Publish only]**; PUBLISHED/ACTIVE
+  → **[Go Live now] alone** (partial-chain recovery — a second publish would
+  23514). The resumed Ready view renders honestly from only the recovery read's
+  fields: it **hides Type/Medium** (not carried) and shows the **tier count**
+  rather than per-tier editor rows. A LIVE or terminal row opens the public
+  reader (`/g/:id`) instead — already live or done, nothing to go-live.
+- **"+ New gathering"** (AppBar action) is one tap back to a fresh Create.
+- **STATES** — loading skeleton · offline (mapped copy + Retry) · error · the
+  honest empty zero-state (rare — the entry routes 0-gatherings to Create).
+- **Closes the re-open open question above** for the LIST case: the recovery read
+  now surfaces prior gatherings and their tier COUNT on cold start. A per-tier
+  server read on `reopenTierStep` (tier NAMES/prices) remains open.
+
 ---
 
 ### §6 — Gathering Detail (the 3-tap launchpad)

@@ -364,6 +364,129 @@ class TierEntry {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// "YOUR GATHERINGS" RECOVERY READ (Hosting A2, F014) — the organiser-side render
+// of `list_my_gatherings()` (S052). ONE row per the caller's own gathering,
+// render-ready. Recovery surface, NOT a dashboard (ADR-027 scope fence): no
+// counts, no revenue, no edit/delete — just enough to find a gathering and
+// finish going live.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Which visual section a gathering sits in on the "Your gatherings" list. The
+/// server already returns rows ordered live → upcoming → draft → past (RPC
+/// contract §6); this is the *label* the client renders headers off, derived
+/// from the SAME fields, never a client re-sort (the contract forbids re-sorting).
+enum MyGatheringSection {
+  /// status == LIVE — the coral moment, right now.
+  live,
+
+  /// PUBLISHED/ACTIVE and not yet elapsed — on the feed, ahead.
+  upcoming,
+
+  /// status == DRAFT — even if its date has passed (an orphaned draft must
+  /// surface for recovery, never be buried in "past"). This is the crash-recovery
+  /// case the whole surface exists for.
+  draft,
+
+  /// ENDED/CLOSED/CANCELLED, or a PUBLISHED/ACTIVE whose end has elapsed.
+  past,
+}
+
+extension MyGatheringSectionX on MyGatheringSection {
+  /// The section header shown above the group. Live gets the coral accent
+  /// (BandHeader `live: true`) — the one place coral appears off a live card and
+  /// still meaning "live" (Colour-as-Information).
+  String get header => switch (this) {
+        MyGatheringSection.live => 'Live now',
+        MyGatheringSection.upcoming => 'Upcoming',
+        MyGatheringSection.draft => 'Drafts',
+        MyGatheringSection.past => 'Past',
+      };
+}
+
+/// One row of the organiser's own gatherings (from `list_my_gatherings()`).
+/// Immutable and render-ready: the screen never sees a raw RPC map.
+@immutable
+class MyGathering {
+  const MyGathering({
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.startsAt,
+    required this.endsAt,
+    required this.venueName,
+    required this.tierCount,
+  });
+
+  final String id;
+  final String title;
+
+  /// One of DRAFT/PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED (the RPC's branch
+  /// key). Kept as the raw server token — the pill maps it to words, the section
+  /// derivation maps it to a bucket; nothing re-interprets it.
+  final String status;
+
+  final DateTime startsAt;
+  final DateTime endsAt;
+
+  /// Null when the gathering has no venue (venue is optional) — render a neutral
+  /// placeholder, never fabricate a name (RPC contract).
+  final String? venueName;
+
+  /// Count of the organiser's own active ticket tiers (vendor tiers excluded).
+  /// `0` is a real, honest state (a live gathering with no tier yet — the R1
+  /// recovery case), not an error.
+  final int tierCount;
+
+  /// True when tapping the row should resume the §5C Ready recovery flow (the
+  /// [Go Live] path is still meaningful). A LIVE gathering is already live and a
+  /// terminal one is done — those route to the public reader instead.
+  bool get isRecoverable =>
+      status == 'DRAFT' || status == 'PUBLISHED' || status == 'ACTIVE';
+
+  /// Decode one `list_my_gatherings` row. Tolerant of the two shapes a
+  /// timestamp/int can arrive in from PostgREST (string vs already-typed).
+  factory MyGathering.fromRow(Map<String, dynamic> r) {
+    return MyGathering(
+      id: r['id'] as String,
+      title: (r['title'] as String?) ?? 'Untitled',
+      status: (r['status'] as String?) ?? 'DRAFT',
+      startsAt: _parseTs(r['starts_at']),
+      endsAt: _parseTs(r['ends_at']),
+      venueName: r['venue_name'] as String?,
+      tierCount: (r['tier_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// The section this row renders under. Pure + static so it is unit-testable
+  /// without pumping a widget. Mirrors the server's own bucket boundaries
+  /// (contract §6) so grouping reproduces the server order, never re-sorts it.
+  static MyGatheringSection sectionFor(
+      String status, DateTime endsAt, DateTime now) {
+    switch (status) {
+      case 'LIVE':
+        return MyGatheringSection.live;
+      case 'DRAFT':
+        // Draft always surfaces as a draft — even a past-dated orphan (recovery).
+        return MyGatheringSection.draft;
+      case 'PUBLISHED':
+      case 'ACTIVE':
+        return endsAt.isAfter(now)
+            ? MyGatheringSection.upcoming
+            : MyGatheringSection.past;
+      default: // ENDED / CLOSED / CANCELLED
+        return MyGatheringSection.past;
+    }
+  }
+
+  MyGatheringSection section(DateTime now) => sectionFor(status, endsAt, now);
+
+  static DateTime _parseTs(dynamic v) {
+    if (v is DateTime) return v;
+    return DateTime.tryParse(v as String? ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+  }
+}
+
 /// The phase the Go-Live flow is in (drives which sub-screen §5B/§5C/confirm
 /// renders). A single screen switches on this rather than three routes.
 enum GoLivePhase {
@@ -396,6 +519,7 @@ class GoLiveState {
     this.retryOnly = false,
     this.tiers = const [],
     this.tierStepDone = false,
+    this.resumed = false,
   });
 
   final GoLivePhase phase;
@@ -438,6 +562,15 @@ class GoLiveState {
   /// re-opens the tier step.
   final bool tierStepDone;
 
+  /// **Recovery mode (F014).** True when this state was seeded from
+  /// `list_my_gatherings` (a "Your gatherings" row tap resuming an EXISTING
+  /// gathering), not built by the create flow. The §5C Ready view uses it to
+  /// render honestly from only the fields the recovery read carries — it hides
+  /// the Type/Medium summary rows (unknown to the recovery read) and shows the
+  /// tier COUNT rather than the (absent) per-tier editor rows. Defaults false, so
+  /// the create-flow Ready view is byte-identical.
+  final bool resumed;
+
   /// At least one tier row has a `tier_id`. This is the honest "is this
   /// gathering actually ticketable" signal the R1 Ready-pane truth-state keys
   /// off — never client-optimistic, only set when the server returned an id.
@@ -455,6 +588,7 @@ class GoLiveState {
     bool? retryOnly,
     List<TierEntry>? tiers,
     bool? tierStepDone,
+    bool? resumed,
   }) {
     return GoLiveState(
       phase: phase ?? this.phase,
@@ -465,6 +599,7 @@ class GoLiveState {
       retryOnly: retryOnly ?? this.retryOnly,
       tiers: tiers ?? this.tiers,
       tierStepDone: tierStepDone ?? this.tierStepDone,
+      resumed: resumed ?? this.resumed,
     );
   }
 }
