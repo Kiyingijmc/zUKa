@@ -119,6 +119,7 @@ not surprises:
 | `gathering_detail(uuid)` — sold-out shape | per tier: `is_sold_out` BOOLEAN **always**; `remaining` present **only** as a true count in **1..10**, else `NULL` | Render "sold out" from `is_sold_out`; render "N left" **only** when `remaining` is non-null (a real 1..10 fact). `NULL remaining` means either >10 left, unlimited capacity, or sold out — never infer a number from its absence. The backend never puts a raw inventory count on the wire (founder ruling ②); do not reconstruct one. |
 | `my_tickets()` | **≤ 100 tickets** (PAYMENT_PENDING/ISSUED/CHECKED_IN/REFUND_QUEUED; upcoming-first) | The Tickets tab shows at most 100 active/held tickets. **`REFUND_QUEUED` (S030): the buyer's payment was verified but the tier filled before the late webhook landed — a refund is owed and a human is processing it.** Render it as a distinct "refund pending" state (copy says *refund*, never credit/balance/wallet — legal condition); it disappears once the refund is executed (→ REFUNDED, which is not returned). Other terminal/transfer states (EXPIRED/REFUNDED/GIFT_*/…) are intentionally not returned yet (a later feature). |
 | `gathering_detail(uuid)` — visibility | returns a row **only** when the gathering is discoverable **and not a DRAFT** | An unpublished/DRAFT gathering returns **zero rows** to anon (RS029-F2 floor). All post-publish statuses (PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED) **are** returned so the client can render the honest ENDED/CANCELLED banner — branch on `status`, don't assume a returned row is purchasable. |
+| `list_my_gatherings()` | **≤ 50 gatherings** (the caller's own, ordered live → upcoming → draft → past; id tiebreak) | The "Your gatherings" recovery screen (S052) shows at most **50** of the organiser's gatherings. A 51st is **silently absent** — a deliberate MVP bound; at MVP an organiser with >50 gatherings is not a real case, and a fix is a backend change (raise the `LIMIT` / paginate), not a client workaround. `tier_count` counts only the organiser's **active own** ticket tiers (`is_active AND vendor_category_id IS NULL`) — vendor tiers excluded (reader-sweep, RS021). |
 
 ## 6. Write RPCs the organiser flow calls
 
@@ -189,6 +190,28 @@ EXECUTE = t, `anon` = f (5-arg signature).
 Consistency note: `gathering_detail` returns only the **8 cheapest** attendee
 tiers (§5) and the cap here is **8**, so nothing an organiser creates through
 `create_tier` can be silently invisible on the attendee Detail screen.
+
+### `list_my_gatherings() → TABLE(id uuid, title text, status text, starts_at timestamptz, ends_at timestamptz, venue_name text, tier_count int)` — S052
+
+The organiser **recovery-read**: the caller's OWN gatherings, render-ready for the
+"Your gatherings" screen (Hosting A2). **No parameters** — caller-scoped by
+construction (`auth.uid()` → person; nothing to inject). Read-only, STABLE, no funds
+move, no event emitted. SECURITY DEFINER, `authenticated`-only (grant verified live
+in `s052`: `anon`=f / `authenticated`=t / `service_role`=f — the 4-role lock). This
+is the surface that recovers a crashed-app orphaned DRAFT and the publish-ok/
+go-live-failed partial chain: a row tap routes to the existing §5C Ready screen,
+which already renders DRAFT/PUBLISHED/LIVE by `status`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Caller-scoped, zero cross-visibility** | Returns ONLY the caller's own gatherings; another organiser's are never visible (proven adversarially in `s052`, two organisers, cross-visibility asserted zero). The client passes no person/organiser id — the server binds it. |
+| **Bounded ≤ 50 (see §5)** | At most 50 rows, ordered live → upcoming → draft → past (id tiebreak). A 51st is silently absent — a deliberate MVP bound, not a client workaround. |
+| **Ordering is load-bearing for the screen** | `live` (status LIVE) → `upcoming` (PUBLISHED/ACTIVE, still ahead) → `draft` (status DRAFT, **even if its date has passed** — an orphaned draft must surface for recovery, never buried in past) → `past` (ENDED/CLOSED/CANCELLED, or elapsed). Live+upcoming soonest-first; draft+past most-recent-first. Render section headers off this order; don't re-sort client-side. |
+| **`status` is the branch key** | One of DRAFT/PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED. Render the StatusPill **in words** (§2 A2 scope fence — recovery surface, not a dashboard). No edit, no delete, no analytics, no attendee counts on this screen. |
+| **`tier_count`** | Count of the organiser's **active own** ticket tiers (`is_active AND vendor_category_id IS NULL`) — 0/1/n. Vendor tiers excluded. `0` is a real, honest state (a live gathering with no tier yet — the R1 recovery case); render it plainly, it is not an error. |
+| **`venue_name` is nullable** | `NULL` when the gathering has no venue (venue is optional). Render a neutral placeholder; never fabricate a name. |
+| **Empty list = the honest zero state, NOT an error** | A caller with no gatherings **or a person-less authed caller** gets **zero rows** and **no exception** (never a `42501` leak-through). `OrganiserRepository` maps empty → the "you haven't hosted anything yet → Create" entry, exactly as the Hosting entry does when the organiser has no gatherings. Anon can't EXECUTE (`42501` → the wrapper's generic error). |
+| **No cache** | A point-in-time read; re-resolve on screen (re)entry rather than caching across visits — a gathering's status can change from another device or from the go-live path itself. Not in `kNoCacheRpcs` (that list is admission-verification only, ADR-021), but treat it as live-read. |
 
 ## 7. Write RPCs the attendee free-claim flow calls (F008)
 
