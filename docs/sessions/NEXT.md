@@ -1,12 +1,12 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S047"
-date:          "2026-07-16"
-slug:          "s-f-pointer-left-stale-after"
+session_id:    "S049"
+date:          "2026-07-17"
+slug:          "outbox-fcm-notification-worker-pgmq-consumer"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "infra"
-spec_state:    "approved"
+task_domain:   "schema_change"      # new tables/queue/migrations → careful gate + zuka-reviewer + zuka-backend; zuka-security additionally reviews the queue/token lock-down (S033 precedent)
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -19,7 +19,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S047 · 2026-07-16 · "s-f-pointer-left-stale-after"
+### Session S049 · 2026-07-17 · "outbox-fcm-notification-worker-pgmq-consumer"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -75,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S047 -b session/S047
-  cd .claude/worktrees/S047
+  git worktree add .claude/worktrees/S049 -b session/S049
+  cd .claude/worktrees/S049
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -171,24 +171,71 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Generalize `_reset_directed_pointer` so S/F track finalize also resets NEXT.md/FLUTTER_NEXT.md (not just NDS)
+**Task title:** FCM push half of the notification pipeline — device-token registry, `notify_fcm` pgmq queue, drain fan-out, `send-fcm` Edge consumer (S033's SMS shape, second channel)
 
-**Why it matters / what it unblocks:** Headless Phase-2 finalize leaves the S/F pointer holding the just-finished DONE session's filled prompt (the orchestrator's `_orchestrator_preamble` forbids the build job from doing §6's pointer refresh, and `_finalize()` only resets NDS) — confirmed live 2026-07-16 (S045 finalize left NEXT.md stale; S044 needed a hand-restored pointer), and `zuka run <track>` then silently re-targets the finished session, burning a build on its premise-check no-op.
+**Why it matters / what it unblocks:** FCM is in the locked stack but entirely
+unwired — the events→notification path closes only over SMS today. This ships the
+push channel end-to-end on the existing dispatch-ledger seam, so every future
+event grain gets push as a config addition, and it is the nearest event-fanout
+dependency for the feed-live work (`statuspill-becomes-live-coral-pulse` names it).
 
 **Exact scope (what "doing this task" means):**
-- In `scripts/zuka/zuka`, broaden `_reset_directed_pointer()` (currently `[ "$track" = NDS ] || return 0` at line 1099) to also run for `S` and `F` tracks, resetting `NEXT.md`/`FLUTTER_NEXT.md` to a no-`session_id` placeholder schema the same way it resets `NEXT_DIRECTED.md` today (lines 1097–1122): wipe the filled-prompt frontmatter, keep `last_session`/`last_status`/`date`/`review_owed`, leave the founder-maintained prose body below the second `---` fence untouched.
-- Make the `pointer_for:` / `next_mode:` frontmatter values track-appropriate (e.g. NDS keeps `"founder-directed"`; S/F get a distinct value such as `"awaiting-promote"`) so `zuka status`/`zuka digest` output stays accurate for each track — reuse the existing `_fm`/display code at lines ~1316–1321, no changes needed there beyond verifying it degrades gracefully on the new S/F placeholder (it already prints `–` when `session_id` is empty).
-- Update the stale rationale comment at lines 1089–1096 ("the auto-chained S/F pointers ... are refreshed by the session itself (§6), never by the orchestrator") to describe the new behavior and why the old assumption broke under headless Phase-2 runs.
-- Update `scripts/zuka/test/t_90_founder_pointer.sh` block 2 (lines 41–52, currently asserting NEXT.md is left untouched after an S-track finalize) to assert the new reset behavior instead — mirror block 1's assertions (frontmatter reset, `session_id:` absent, `zuka run S` then refuses with "no session_id", pointer landed inside the finalize commit). Fix the file's header comment (lines 1–5) to match.
-- Confirm (via the existing `zk run <track>` guard at `cmd_run`, line ~901: `[ -n "$id" ] || die "pointer ... has no session_id"`) that a reset S/F pointer is refused cleanly rather than silently re-run — this guard already exists for NDS; no new guard code needed, only verify it fires for S/F too.
+- **Premise pointers (verify live before editing):** the ledger's channel seam is
+  `supabase/migrations/20260714100000_notification_dispatch.sql:52`
+  (`channel TEXT NOT NULL DEFAULT 'sms'`, comment "channel is 'sms' for the MVP
+  pipe"); `grep -ril 'fcm\|device_token' supabase/migrations/` returns nothing;
+  `supabase/functions/` holds `send-sms` but no `send-fcm`. If any of that has
+  changed, STOP per the premise check below.
+- **Migration 1 — `person_device_token`:** `person_id` FK → Person, `fcm_token`,
+  `platform` (android|ios|web), created/last_seen timestamps. RLS owner-only
+  (`auth.uid()`-bound). Tokens are personal data (DPPA): hard-DELETE erasure path,
+  and the token itself NEVER enters `domain_events` or any queue payload.
+- **RPCs `register_device_token(p_token, p_platform)` / `unregister_device_token(p_token)`:**
+  SECURITY DEFINER, authenticated-only (REVOKE FROM PUBLIC by name), idempotent
+  upsert keyed on token, and a per-person token cap (~5, evict oldest) as the
+  abuse control. These are client-consumed → echo into
+  `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` (cap included).
+- **Migration 2 — `notify_fcm` pgmq queue,** locked down byte-for-byte in the
+  `20260714100001_notify_sms_queue.sql` pattern (REVOKE backing tables + pgmq fn
+  surface from PUBLIC/anon/authenticated/service_role; wrappers only).
+- **Migration 3 — drain fan-out:** extend `drain_notification_dispatch()` to mint a
+  second `channel='fcm'` dispatch row per existing `refund_queued` grain (same
+  ON-CONFLICT dedupe) and `pgmq.send('notify_fcm', {dispatch_id})`. Derive the new
+  body FROM the LIVE function (trap-9 / §4a byte-preservation), never from the
+  S033 migration file.
+- **Migration 4 — worker fn set:** `fcm_dispatch_claim / _mark_sent /
+  _mark_no_token / _mark_failed` + `fcm_queue_read / fcm_queue_delete` wrappers —
+  service_role only, mirroring the SMS set (claim validates the untrusted
+  dispatch_id: unknown/spoofed/non-PENDING → no-op reject).
+- **`send-fcm` Edge Function:** read queue via wrappers → claim → resolve the
+  person's registered tokens → FCM HTTP v1 send with service-account creds from
+  env (secret contract documented; nothing committed) → mark sent/no-token/failed.
+  Minimal and deployable; no retry framework beyond the failure marks.
+- **Cron tick** for drain+consumer per `20260714100003` pattern — command string
+  smoke-tested to resolve (RS029 guard).
+- **pgTAP suite `s049_fcm_push_pipeline.sql`** (committed, hard-fail): lock-down
+  ACLs via `has_function_privilege`, RLS owner-isolation on tokens, drain dedupe,
+  claim state machine, queue payload = dispatch_id only (no PII).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any auto-chaining / auto-promoting of the next backlog item into the freshly-reset pointer (i.e. don't build a "orchestrator picks and drafts the next session automatically" feature) — the reset should leave the track in an explicit awaiting-`zuka go`/`zuka backlog promote` state, not silently queue new work.
-- Changes to `cmd_run`'s guard logic, `zuka status`/`zuka digest` rendering, or the spec-gate (`zuka spec`/`zuka approve`) flow beyond what's needed to keep them correct against the new S/F placeholder schema.
-- Repairing/re-pointing the two currently-stale live files (`docs/sessions/NEXT.md`, `docs/sessions/FLUTTER_NEXT.md`) as tracked in git status — that's this session's own housekeeping at commit time, not a design deliverable.
-- NDS-track behavior changes (its reset schema/messages stay as-is).
+- **No new event grains.** `refund_queued` (the one wired grain) goes dual-channel;
+  gathering-went-live / ticket-issued / any marketing push are future sessions.
+- **No Flutter client work** — token registration call, permission prompt,
+  foreground handling are an F-track session (log as §6 candidate).
+- **No Realtime feed path** — `statuspill-becomes-live-coral-pulse` stays a
+  separate row; this session only closes the FCM fanout it depends on.
+- **No notification-preferences/opt-out surface** (flag the DPPA consent posture,
+  don't build the UI/schema for it).
+- **No FCM topics/multicast/condition sends** — direct token sends only.
+- **No SMS-side behaviour changes** — the shared drain body grows the fcm hunk and
+  nothing else (the byte-diff proves it); `s028` must stay green untouched.
 
-**Relevant Bible volume(s) / ADRs:** ADR-031 (session orchestrator) amendment — tooling only, no ZukaBibleV4 volume implicated.
+**Relevant Bible volume(s) / ADRs:** Infrastructure Guide capability map (FCM +
+pgmq natives; locked stack) · ADR-015 (append-only events — drain READS
+`domain_events`, never writes) · ADR-016 (pgmq is the locked queue) ·
+`docs/concepts/CONCEPT_NotificationPipeline.md` (pipe design, S033) · Vol 23 /
+DPPA (device tokens are personal data) · trap-1 auto-EXECUTE-grant · trap-9
+byte-preservation.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -270,11 +317,32 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `_reset_directed_pointer()` runs for `S`/`F`/`NDS` and resets the corresponding pointer's frontmatter to a no-`session_id` placeholder on `_finalize()`, verified via `zuka test` (`scripts/zuka/test/run.sh`).
-- [ ] `t_90_founder_pointer.sh` block 2 rewritten to assert an S-track finalize DOES reset `NEXT.md` (frontmatter reset, `session_id:` absent, subsequent `zuka run S` refuses with "no session_id", reset landed inside the finalize commit) — full test suite green.
-- [ ] The stale rationale comment above `_reset_directed_pointer()` (lines 1089–1096) rewritten to reflect the new S/F behavior.
-- [ ] `zuka status`/`zuka digest` manually exercised against a reset S or F pointer and confirmed to render the awaiting-promote state sanely (no crash, no phantom "next" row for the finished id).
-- [ ] Full `scripts/zuka/test/run.sh` suite passes.
+- [ ] All new migrations apply cleanly on a fresh `supabase db reset` (clean-apply
+      is the grant-truth oracle — never trust the drifted local DB alone).
+- [ ] Effective ACLs proven via `has_function_privilege` in the committed suite:
+      `register/unregister_device_token` → authenticated=t, anon=f; every worker
+      fn (`fcm_dispatch_*`, `fcm_queue_*`, drain) → anon=f AND authenticated=f;
+      `notify_fcm` backing tables unreadable by all client roles.
+- [ ] `person_device_token` RLS proven: owner reads/upserts own rows; a second
+      authenticated person and anon are denied (committed pgTAP, hard-fail).
+- [ ] Drain byte-preservation: live-before vs live-after `pg_get_functiondef()`
+      diff of `drain_notification_dispatch` shows ONLY the intended fcm hunks
+      (derived from the live body, md5-checked — trap-9).
+- [ ] Dedupe proven: running drain twice mints exactly one `channel='fcm'`
+      dispatch per grain and enqueues exactly one message.
+- [ ] Claim state machine proven: PENDING→claimed→SENT/FAILED/no-token enforced;
+      spoofed/unknown/re-played `dispatch_id` is rejected as a no-op.
+- [ ] Queue hygiene proven: `notify_fcm` message payload is `{dispatch_id}` only —
+      no token, no phone, no PII (test asserts the shape).
+- [ ] Cron command string executes once (rolled back) and resolves to a callable
+      target (RS029 smoke-test pattern).
+- [ ] `s028_refund_queued_buyer_sms.sql` still green (shared drain touched) and the
+      full suite sweep passes — state the suite FILE count, not the S-range.
+- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` gained the
+      `register/unregister_device_token` contract incl. the per-person token cap
+      (RS029-F3 cap-echo rule).
+- [ ] `send-fcm` env-secret contract documented (service-account var names, where
+      to set them); no secret material committed anywhere.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -427,14 +495,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S047-2026-07-16-s-f-pointer-left-stale-after.md
+   docs/sessions/archive/S049-2026-07-17-outbox-fcm-notification-worker-pgmq-consumer.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S047 | 2026-07-16 | s-f-pointer-left-stale-after | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S049 | 2026-07-17 | outbox-fcm-notification-worker-pgmq-consumer | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -448,12 +516,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -464,12 +532,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S047 — {{status}}
+SESSION S049 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS047
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS049
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
