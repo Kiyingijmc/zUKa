@@ -1,16 +1,26 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "S-track (backend session chain)"
-last_session:   "S050"
-last_status:    "DONE"
-date:           "2026-07-17"
-next_mode:      "awaiting-promote"
-review_owed:    "RS050"
+session_id:    "S051"
+date:          "2026-07-17"
+slug:          "map-lens-feed-geo-venue-rpcs"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "schema_change"      # DROP+recreate of two anon-facing feed fns + venue column + 2 new RPCs → careful gate + zuka-reviewer + zuka-backend; zuka-security on the grant re-assertion + create_venue abuse surface (spec §5.2 names it)
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+unblocks:      "map-lens-flutter-map-pins"            # advisory cross-track dep (ADR-031)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S050 · 2026-07-17 · "revoke-default-privilege-role-grants"
+### Session S051 · 2026-07-17 · "map-lens-feed-geo-venue-rpcs"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +76,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S050 -b session/S050
-  cd .claude/worktrees/S050
+  git worktree add .claude/worktrees/S051 -b session/S051
+  cd .claude/worktrees/S051
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,63 +172,78 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Close the default-ACL grant leaks: revoke explicit role grants clean-apply-proof (3 functions) + ratify the definitive REVOKE convention
+**Task title:** Map lens slice 1 (backend): venue_lat/venue_lng on both discovery feed RPCs + venue ownership column + create_venue/deactivate_venue RPCs, per the map-lens design spec §3.2/§5.2
 
-**Why it matters / what it unblocks:** A 2026-07-17 clean-apply sweep (fresh container,
-all 94 migrations via psql in order, then all 32 suites) found 3 functions reachable by
-roles their own tests forbid — `_tier_is_open` **anon-reachable** (s033[10]),
-`seed_trust_profile` service_role=X (s005[S036]), the pgmq notify_sms drain
-service_role=X (s028[11]). Root cause: Supabase `ALTER DEFAULT PRIVILEGES` writes
-EXPLICIT per-role EXECUTE grants (anon/authenticated/service_role) at CREATE FUNCTION
-time; `REVOKE … FROM PUBLIC` alone cannot strip them, and role-specific revokes miss the
-vanilla PUBLIC `=X` path — BOTH single-form locks have now failed live (memory
-`project_supabase_auto_grant` Corrections 1–3). The running dev DB masked this
-(s014-class drift); CI is likely red on these assertions. This is a live security
-lockdown on main, ranked ahead of A2 by founder direction 2026-07-17.
+**Why it matters / what it unblocks:** The Map lens (design living doc §2) plots
+the in-memory Pulse feed — but neither feed RPC returns venue coordinates today,
+and there is no self-service venue creation, so slice 2
+(`map-lens-flutter-map-pins`, this session's declared unblock) has nothing to
+plot and go-live has no "my venue isn't here" path.
 
-**Exact scope (what "doing this task" means):**
-- One forward-only migration that, for each of the three functions —
-  `public._tier_is_open(BOOLEAN, INT, INT, TEXT)` ·
-  `public.seed_trust_profile(UUID)` ·
-  the s028[11] pgmq notify_sms drain function (read `supabase/tests/s028_refund_queued_buyer_sms.sql:380-411`
-  for its exact identity + intended posture) —
-  issues the definitive path-independent lock:
-  `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated, service_role;` followed by
-  explicit `GRANT` back to ONLY the roles each function's own test asserts
-  (`_tier_is_open` → authenticated only; `seed_trust_profile` → none (owner-only);
-  drain → none (owner-only) — verify each against the test's expectation, the test
-  is the spec).
-- Grant-verification via `has_function_privilege`/`proacl` inside the migration's
-  own DO-block sanity check is optional; the EXISTING suite assertions
-  (s033[10], s005[S036], s028[11]) are the teeth — they currently FAIL on clean-apply
-  and MUST pass after (that is the DoD, no new test needed for the fix itself).
-- Sweep for other functions with the same latent pattern: enumerate
-  `pg_proc` in schema public where proacl contains anon/authenticated/service_role
-  grants, diff against each function's intended client surface (the RPC contract +
-  migrations' GRANT statements), and either fix in the same migration (if the test
-  suite already forbids it) or record findings as backlog candidates (if intent is
-  ambiguous — do NOT guess intent and lock down a function a client legitimately
-  calls; discovery feed / claim / register etc. are anon/auth by design).
-- Ratify the convention: add the definitive REVOKE form to the migration-authoring
-  guidance the repo already keeps (grep for where the trap-#1 comment convention
-  lives — e.g. the comment style used in 20260716120000:91-96 — and update the
-  wording there or in the referenced doc so future migrations use the 4-role form).
+**Exact scope (what "doing this task" means):** The authoritative spec is
+`docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md` §3.2 (pin data flow)
+and §5.2 (venue backend) — read it first; deliver exactly its backend half:
+
+- **Premise pointers (verify live before editing):** the LIVE `discovery_feed`
+  and `discovery_feed_nearby` bodies are in
+  `20260709120000_fn_vendor_tier_read_surface_isolation.sql` (`:469` and `:523`,
+  grants `:515`/`:698`) and return **no** venue_lat/venue_lng; `venue`
+  (`20260630130001_venue.sql:10`) has **no** `created_by_person_id`;
+  `grep -rn 'create_venue\|deactivate_venue' supabase/migrations/` is empty.
+  The ST_Y/ST_X null-safe output pattern to copy is `gathering_detail`
+  (`20260712100000_gathering_detail_draft_floor.sql:66-67`).
+- **Migration 1 — feed geo columns:** add `venue_lat DOUBLE PRECISION` /
+  `venue_lng DOUBLE PRECISION` output columns to BOTH `discovery_feed` and
+  `discovery_feed_nearby` via the null-safe `ST_Y/ST_X(v.geo::geometry)` pattern.
+  `RETURNS TABLE` signature change ⇒ **DROP + recreate, forward-only**, deriving
+  each new body FROM the LIVE body (trap-9 byte-preservation: live-before/after
+  snapshots, only the geo hunks differ), then **re-assert the full grant set**
+  (`REVOKE ALL … FROM PUBLIC; GRANT EXECUTE … TO anon, authenticated` — a DROP
+  destroys grants; the auto-EXECUTE trap re-arms on recreate).
+- **Migration 2 — `venue.created_by_person_id UUID NULL REFERENCES person(id)`:**
+  nullable; existing seeded rows stay ownerless (founder-managed).
+- **Migration 3 — `create_venue(p_name, p_address_text, p_lat, p_lng)`:**
+  SECURITY DEFINER, authenticated-only (REVOKE FROM PUBLIC by name,
+  `auth.uid()`-bound), validates the point inside a **Uganda bounding box**,
+  per-person **rate limit** (reuse the S010 rate-limit pattern), mints the
+  required unique `slug` from the name, sets `created_by_person_id`, emits the
+  domain event **outside failure paths** (rollback-trap rule: append after the
+  row is durable, signal errors by return value).
+- **Migration 4 — `deactivate_venue(p_venue_id)`:** creator-only
+  (`created_by_person_id = auth.uid()`-linked person), **hard-blocked while the
+  venue has live or upcoming gatherings** (no orphaning), sets
+  `is_active = false` only (pins are gathering-driven; the map is unaffected
+  directly). Both RPCs ship with anon/other-person denial proofs.
+- **pgTAP suite `s051_map_lens_geo_venue.sql`** (committed, hard-fail): both
+  feeds return correct lat/lng for a geo venue and NULLs for a null-geo/digital
+  gathering; grant re-assertion proven via `has_function_privilege`
+  (anon+authenticated = t on both feeds; create/deactivate anon = f); bbox
+  rejection; rate-limit trip; slug uniqueness on name collision; creator-only
+  deactivate; live/upcoming-gathering deactivate block; caps unchanged.
+- **RPC-contract echo:** update `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` —
+  the two new nullable feed columns (null geo ⇒ no pin) and the two new RPCs
+  incl. bbox + rate-limit behaviour (RS029-F3: caps/bounds echoed to the client).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Changing any function BODY — this is grants only.
-- Locking down functions whose anon/authenticated reachability is intentional
-  (discovery_feed, discovery_feed_nearby, gathering_detail, claim_free_ticket,
-  register_person, check_in RPCs, create_gathering/create_tier, etc.). When in
-  doubt, record instead of revoke.
-- The reset-path orchestrator refinement (`reset-path-refinement-…` row) and any
-  CI workflow changes.
-- A2 (`hosting-your-gatherings-rpc`) and all other hosting/map spec work.
+- **No client work** — FeedItem model, flutter_map ADR, pins, camera, tile cache
+  are slice 2/3 (`map-lens-flutter-map-pins` onward).
+- **No proximity re-ranking** — `postgis-proximity-discovery-rank` is its own
+  backlog row; the nearby RPC's existing ST_DWithin logic is untouched beyond
+  the two output columns.
+- **No venue edit-geo RPC** — §5.2 mentions it; ship create/deactivate only and
+  log edit-geo as a §6 candidate (creator-only, same bbox) if not already logged.
+- **No venue picker/merge/dedupe tooling** — duplicates tolerated; disputes are
+  human (ADR-014).
+- **No changes to `gathering_detail`** (it already returns venue geo) and no
+  behavioural change to feed filtering/caps/vendor-tier exclusion — the byte
+  diff must show only the geo additions.
 
-**Relevant Bible volume(s) / ADRs:** Vol 05 (Trust OS — trust-state non-exposure
-invariant, seed_trust_profile) · ADR-015 (the drain feeds the outbox path) ·
-forward-only migrations · memory `project_supabase_auto_grant` (Corrections 1–3 =
-the full history of this trap) · backlog row `revoke-default-privilege-role-grants`
-(the minting evidence, main `1290162`).
+**Relevant Bible volume(s) / ADRs:** Vol 15 (Discovery) ·
+`docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md` (the settled design)
+· design living doc §2 (lens law) · ADR-015/rollback-trap (event emission) ·
+ADR-014 (disputes human) · ADR-016 (Supabase/PostGIS native) · trap-1
+auto-EXECUTE grant (re-arms on DROP+recreate) · trap-9 byte-preservation ·
+zero-login discovery proof (feeds stay anon-readable — never regress).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -300,20 +325,28 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The migration applies cleanly onto the CURRENT local DB (it was clean-applied
-      2026-07-17 — 94/94 + dev seed; the three leaks are live on it right now).
-- [ ] `s033[10]` passes: `_tier_is_open` anon=f, authenticated=t (was anon=t).
-- [ ] `s005[S036]` passes: `seed_trust_profile` anon=f, auth=f, service_role=f.
-- [ ] `s028[11]` passes: the notify_sms drain is owner-only (service_role=f).
-- [ ] Full suite sweep: the previously-passing 28 files STILL pass (the lockdown
-      broke no legitimate caller — internal calls run as owner and are unaffected).
-- [ ] proacl/`has_function_privilege` evidence for all three functions quoted in
-      the session output (effective ACL, not migration text — the standing rule).
-- [ ] The pattern sweep across pg_proc ran; its findings are either fixed in-scope
-      (test-forbidden) or recorded as backlog candidates with proacl evidence —
-      no intent-guessing lockdowns of legitimate client RPCs.
-- [ ] The migration-authoring convention text now prescribes the 4-role REVOKE +
-      explicit grant-back form.
+- [ ] All migrations apply cleanly on a fresh `supabase db reset` (clean-apply is
+      the grant-truth oracle for the re-asserted feed grants).
+- [ ] Byte-preservation proven for BOTH recreated feed fns: live-before vs
+      live-after `pg_get_functiondef()` diff shows only the venue_lat/venue_lng
+      hunks (derived from live bodies, snapshots kept — trap-9). Vendor-tier
+      exclusion, caps, and auto-widen behaviour byte-identical otherwise.
+- [ ] Grant re-assertion proven via `has_function_privilege` in the committed
+      suite: both feeds anon=t AND authenticated=t (zero-login discovery intact);
+      `create_venue`/`deactivate_venue` anon=f, authenticated=t.
+- [ ] Geo outputs proven: geo venue → correct lat/lng on both feeds; null-geo
+      venue and digital gathering → NULL/NULL (no pin), never an error row.
+- [ ] `create_venue` proven: Uganda-bbox rejection, per-person rate-limit trip,
+      unique slug minted on name collision, `created_by_person_id` set, domain
+      event emitted outside failure paths (failed create emits nothing).
+- [ ] `deactivate_venue` proven: creator-only (other person + anon denied),
+      hard-blocked while live/upcoming gatherings exist, flips `is_active` only.
+- [ ] `s028`-class non-regression: full suite sweep passes (state the suite FILE
+      count); `s014` anon-caps and `s021` read-surface-isolation suites
+      specifically green (both exercise the recreated feeds).
+- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` gained the two nullable feed
+      columns + both RPC contracts (bbox, rate limit, deactivate block) —
+      RS029-F3.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -466,14 +499,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S050-2026-07-17-revoke-default-privilege-role-grants.md
+   docs/sessions/archive/S051-2026-07-17-map-lens-feed-geo-venue-rpcs.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S050 | 2026-07-17 | revoke-default-privilege-role-grants | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S051 | 2026-07-17 | map-lens-feed-geo-venue-rpcs | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -503,12 +536,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S050 — {{status}}
+SESSION S051 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS050
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS051
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
