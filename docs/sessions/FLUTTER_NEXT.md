@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F010"
+last_session:   "F011"
 last_status:    "DONE"
 date:           "2026-07-17"
 next_mode:      "awaiting-promote"
-review_owed:    "RF010"
+review_owed:    "RF011"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F010 · 2026-07-16 · "vendor-console-context-resolver-rf009-carries"
+### Session F011 · 2026-07-17 · "coral-see-it-live-cta-ruling"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F010 -b session/F010
-  cd .claude/worktrees/F010
+  git worktree add .claude/worktrees/F011 -b session/F011
+  cd .claude/worktrees/F011
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,25 +162,25 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Vendor console context resolver: real team/presence lookup + N1 confirm dialog + N3 re-key fix + N2 designer pass
+**Task title:** Rule on LiveConfirmation's coral "See it live" CTA vs. the gold-is-action law
 
-**Why it matters / what it unblocks:** Every vendor-console consumer currently branches on a stub that always returns null (F009), so the feature is unusable end-to-end; this session makes it real and closes the three RF009-confirmed gaps (irreversible DONE->CLOSED with no confirm, a controller re-key hazard, and a missing design-doc pass) before they reach a live vendor.
+**Why it matters / what it unblocks:** The ZukaButton spec (`docs/design/ZUKA_DESIGN_LIVING_DOC.md:135`) states coral is a live *state*, never an action — but `LiveConfirmation`'s "See it live" button (`lib/features/organiser/widgets/live_confirmation.dart:125-138`) is a tappable coral `OutlinedButton`. This is an unresolved contradiction in the one document that governs the Go-Live flow's colour law; it must be closed one way or the other before it's cited as precedent elsewhere.
 
 **Exact scope (what "doing this task" means):**
-- Design and ship a new backend RPC (working name `vendor_console_context(p_gathering_id)`) that resolves the calling person's vendor team, tier/terms-template, presence id, and current presence status for that gathering — scoped to auth.uid()'s own team membership only (no cross-vendor leakage); route via zuka-backend, with RLS/grant review (REVOKE ... FROM PUBLIC pattern per prior Supabase grant-trap history) via zuka-security before merge
-- Replace the stub at `lib/features/vendor/vendor_providers.dart:24-27` (`vendorConsoleContextProvider`) with a real Supabase call to the new RPC, mapped into the existing `VendorConsoleContext` model (`vendor_models.dart:127-141`)
-- N1: add a confirmation dialog gating the `DONE` command ("Close for today") in `vendor_console_screen.dart:187-193,232-263` before it fires `vendor_status_toggle`; leave OPEN/PAUSE/SOLD_OUT single-tap as-is; dialog copy must state the action is irreversible (no reopen RPC exists)
-- N3: fix the `VendorToggleController` re-key hazard (`vendor_providers.dart:277-296,319-323`) — either drop `currentStatus` from `VendorToggleKey` (key by `presenceId` alone) and reconcile displayed status from the latest context read, or explicitly design how a resolver refetch reconciles with an in-flight/just-advanced controller state; state which approach was chosen and why
-- N2: get a `zuka-designer` pass on the vendor console screen (including the new N1 confirm dialog) and append the resulting spec (states: loading/empty-no-team/error/success, confirm dialog) to `docs/design/ZUKA_DESIGN_LIVING_DOC.md`
-- Cover the new provider, the N1 dialog gate, and the N3 fix with Flutter widget/unit tests; cover the new RPC's access-control boundary (own-team-only, no leakage) with a pgTAP or equivalent test
+- zuka-designer issues a founder-facing ruling on the "See it live" CTA, choosing one of:
+  - **(A) Ratify**: document this button as the single sanctioned exception to "coral is never an action" — it lives *inside* the coral bloom moment itself (§10 T2 "Life" surface), not on a neutral surface, so it reads as part of the live state rather than a competing action language.
+  - **(B) Restyle**: change the CTA to the existing ZukaButton secondary variant (outline `ink2`/`ink5` label per `ZUKA_DESIGN_LIVING_DOC.md:136`), removing coral from the button entirely.
+- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md` colour-law section (near lines 132-136, 641-644) with the ruling and its rationale, so the exception (or its absence) is explicit and won't be re-flagged.
+- If (B): update `lib/features/organiser/widgets/live_confirmation.dart:125-138` to use the ink/gold secondary style; update the file's doc comment (lines 8-22) to match.
+- If (A): add a one-line code comment at `live_confirmation.dart:125` pointing at the living-doc ruling, so a future reader doesn't re-flag it as a violation.
+- Run `flutter test test/organiser_go_live_test.dart test/motion_test.dart` (button is located via `find.text('See it live')` in both — should be unaffected either way, confirm no regression).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Presence creation (`check_in_ticket`) and `reactivate_vendor_presence` wiring — explicitly out per F009 and still out here; a reopen/undo path from CLOSED is a backend RPC design decision for a future session, not this one
-- Terms-acceptance UI and vendor team/fee-clearing UI — untouched, per F009's original scope
-- First-party in-app reachability/entry point for the vendor console (RF009's "F1" note) — remains deep-link-only; explicitly deferred again unless the founder redirects
-- Any change to the OPEN/PAUSE/SOLD_OUT toggle UX (single-tap stays single-tap) — only DONE gets a confirm step
+- Any other coral usage in the app (Live Now band, StatusPill, ticket QR, etc.) — this session is scoped to the single "See it live" CTA.
+- Redesigning the LiveConfirmation bloom animation, copy, or auto-route timing.
+- Broader ZukaButton component refactor.
 
-**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only events — presence status transitions), ADR-016 (modular monolith), ADR-028 + Flutter engineering reference (state mgmt/RPC contract conformance), Supabase grant-trap precedent (REVOKE ... FROM PUBLIC)
+**Relevant Bible volume(s) / ADRs:** Vol 25 Ch4 (Brand & Colour); `ZUKA_DESIGN_LIVING_DOC.md` §5 ZukaButton, §10 colour logic
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -262,14 +262,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `vendor_console_context` (or equivalently named) RPC exists, migrated forward-only, resolves team/tier/presence/status for the caller only, and has an explicit REVOKE-from-PUBLIC + role grant reviewed by zuka-security
-- [ ] `vendorConsoleContextProvider` calls the real RPC; the "couldn't load your vendor details" / "set up your team" branches now only show for persons genuinely without a team, not for everyone
-- [ ] "Close for today" requires an explicit confirm dialog stating the action cannot be undone; OPEN/PAUSE/SOLD_OUT remain single-tap
-- [ ] `VendorToggleKey`/`VendorToggleController` no longer silently drops an in-session status advance when the context resolver refetches; the chosen fix is stated and tested
-- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` has a vendor-console section covering loading/empty/error/success states plus the new confirm dialog, produced via a `zuka-designer` pass
-- [ ] `flutter analyze` + `flutter test` pass on the changed files; new tests cover the confirm-dialog gate and the re-key fix
-- [ ] A pgTAP (or equivalent) test proves the new RPC cannot return another vendor team's context
-- [ ] Session review (RF010) confirms N1/N2/N3 are closed, not merely restated
+- [ ] Ruling made and stated explicitly (ratify or restyle) with rationale
+- [ ] `ZUKA_DESIGN_LIVING_DOC.md` colour-law section updated to reflect the ruling (no dangling contradiction)
+- [ ] If restyled: `live_confirmation.dart` CTA no longer uses `ZukaColors.liveCoral`; doc comment updated
+- [ ] If ratified: inline comment added at the button referencing the living-doc ruling
+- [ ] `flutter test test/organiser_go_live_test.dart test/motion_test.dart` passes
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -422,14 +419,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F010-2026-07-16-vendor-console-context-resolver-rf009-carries.md
+   docs/sessions/archive/F011-2026-07-17-coral-see-it-live-cta-ruling.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F010 | 2026-07-16 | vendor-console-context-resolver-rf009-carries | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F011 | 2026-07-17 | coral-see-it-live-cta-ruling | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -443,12 +440,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-16-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -459,12 +456,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F010 — {{status}}
+SESSION F011 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF010
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF011
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
