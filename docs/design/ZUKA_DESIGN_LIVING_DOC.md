@@ -134,10 +134,13 @@ instead of redefining.
   (`ink2` fill / `ink4` label) · loading (inline spinner + label, NON-tappable —
   this is the disable-on-submit surface). NEVER coral — coral is a live *state*,
   never an action. Secondary variant: outline on `ink2`, `ink5` label. **One
-  fenced exception, and only one:** the "See it live" doorway on LiveConfirmation
+  fenced exception:** the "See it live" doorway on LiveConfirmation
   (§10, `live_confirmation.dart`) — a coral *outline* action permitted because it
   enters an already-true live state, on the bloom surface, with no competing gold
-  action. That is not a ZukaButton; ZukaButton itself is never coral. See the
+  action. That is not a ZukaButton; ZukaButton itself is never coral. It is the
+  only *fenced/sanctioned* coral action; one **unfenced** coral action also exists
+  in the codebase (vendor console "Close for today") and is logged in §10 as an
+  open violation awaiting a ruling — not a sanctioned exception. See the
   Coral-Action Fence in §10.
 - **ChoiceSelector** (2026-07-07) — single-select control. Segmented variant for
   `medium` (Physical · Digital · Hybrid); wrap-chip variant for `type`. Selected =
@@ -673,10 +676,11 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
   would cheapen the rule. Gold action → coral outcome is the correct grammar.
 - **RATIFIED EXCEPTION (2026-07-17, F011) — the one sanctioned coral *action*
   (Coral-Action Fence).** The "See it live" control on LiveConfirmation is a coral
-  *outline* button. It is the ONLY coral action in ZUKA, and it does not weaken the
-  rule — it honours it: the gathering is already live when this renders, so coral
-  tells the truth here. Permitted only because ALL five clauses hold; any coral
-  action failing even one is forbidden (use gold fill, or ink-outline secondary):
+  *outline* button. It is the only *fenced/sanctioned* coral action on the organiser
+  Go-Live surface, and it does not weaken the rule — it honours it: the gathering is
+  already live when this renders, so coral tells the truth here. Permitted only
+  because ALL five clauses hold; any coral action failing even one is forbidden
+  (use gold fill, or ink-outline secondary):
     1. State is already true — a succeeded write, not pending or intended.
     2. Outline only, never fill — gold keeps its monopoly on action-*fill*.
     3. On the LiveConfirmation bloom surface only — the already-fenced expressive
@@ -686,6 +690,21 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
        create, buy, or trigger.
   A coral "Buy ticket" fails 1, 2 and 5; a coral [Go Live now] fails 1. The fence,
   not a blanket ban, is what stops leakage. Do not re-flag this button.
+- **OPEN VIOLATION — not yet reconciled (logged 2026-07-17, RF011).** A codebase
+  sweep (`grep -rn liveCoral lib/`) finds a **second** tappable coral action outside
+  this surface: the "Close for today" confirm button in
+  `vendor_console_screen.dart:231-237`. It is **not** a sanctioned exception — it
+  fails the Fence on clause 1 (tapping *causes* the CLOSED state, it does not confirm
+  an already-true one), clause 3 (it renders in a vendor-console `AlertDialog`, not
+  the LiveConfirmation bloom surface), and clause 5 (it is a destructive, terminal
+  transaction — CLOSED has no reopen RPC, S023 — not a doorway). Coral on a
+  destructive confirm also breaks the Bible's own hard rule (Vol 25 Ch4: coral =
+  live, "never used for anything that is not currently live"). It stands unresolved
+  pending a Design-Council ruling: either restyle it off `liveCoral` (a "destructive
+  confirmation" semantic is a Vol 25 Ch4 "MATURING" extension candidate — a Council
+  decision, not invented ad hoc) or, if genuinely argued, a second explicit Fence
+  exception. Until then, this doc does **not** claim coral appears as an action in
+  only one place.
 
 **11. UX RULES**
 - Sign-in is minimal by mandate: NO sign-up, reset, or provisioning UI in this pass.
