@@ -1,26 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S051"
-date:          "2026-07-17"
-slug:          "map-lens-feed-geo-venue-rpcs"
-parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "schema_change"      # DROP+recreate of two anon-facing feed fns + venue column + 2 new RPCs → careful gate + zuka-reviewer + zuka-backend; zuka-security on the grant re-assertion + create_venue abuse surface (spec §5.2 names it)
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
-unblocks:      "map-lens-flutter-map-pins"            # advisory cross-track dep (ADR-031)
-touches_money: false                # true → extra plan-gate required
-touches_trust_or_identity: false    # true → extra plan-gate required
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "S-track (backend session chain)"
+last_session:   "S052"
+last_status:    "DONE"
+date:           "2026-07-17"
+next_mode:      "awaiting-promote"
+review_owed:    "RS052"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S051 · 2026-07-17 · "map-lens-feed-geo-venue-rpcs"
+### Session S052 · 2026-07-17 · "hosting-your-gatherings-rpc"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -76,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S051 -b session/S051
-  cd .claude/worktrees/S051
+  git worktree add .claude/worktrees/S052 -b session/S052
+  cd .claude/worktrees/S052
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -172,78 +162,50 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Map lens slice 1 (backend): venue_lat/venue_lng on both discovery feed RPCs + venue ownership column + create_venue/deactivate_venue RPCs, per the map-lens design spec §3.2/§5.2
+**Task title:** `list_my_gatherings()` — the organiser recovery-read RPC (Hosting robustness A2, backend half)
 
-**Why it matters / what it unblocks:** The Map lens (design living doc §2) plots
-the in-memory Pulse feed — but neither feed RPC returns venue coordinates today,
-and there is no self-service venue creation, so slice 2
-(`map-lens-flutter-map-pins`, this session's declared unblock) has nothing to
-plot and go-live has no "my venue isn't here" path.
+**Why it matters / what it unblocks:** No organiser read surface exists: a crashed app
+after create orphans the draft; §5C Ready is single-gathering screen state only; the
+publish-ok/go-live-failed partial chain is only recoverable if you never left the screen.
+This RPC is the reconcile read that fixes all of that, and it unblocks
+`hosting-your-gatherings-screen` (A2 client, F-track). Its dependency
+(`hosting-idempotency-client-key` = S048) is DELIVERED on main `459038a`.
+Authority spec: `docs/superpowers/specs/2026-07-16-hosting-robustness-design.md` §2 (A2),
+founder-approved.
 
-**Exact scope (what "doing this task" means):** The authoritative spec is
-`docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md` §3.2 (pin data flow)
-and §5.2 (venue backend) — read it first; deliver exactly its backend half:
-
-- **Premise pointers (verify live before editing):** the LIVE `discovery_feed`
-  and `discovery_feed_nearby` bodies are in
-  `20260709120000_fn_vendor_tier_read_surface_isolation.sql` (`:469` and `:523`,
-  grants `:515`/`:698`) and return **no** venue_lat/venue_lng; `venue`
-  (`20260630130001_venue.sql:10`) has **no** `created_by_person_id`;
-  `grep -rn 'create_venue\|deactivate_venue' supabase/migrations/` is empty.
-  The ST_Y/ST_X null-safe output pattern to copy is `gathering_detail`
-  (`20260712100000_gathering_detail_draft_floor.sql:66-67`).
-- **Migration 1 — feed geo columns:** add `venue_lat DOUBLE PRECISION` /
-  `venue_lng DOUBLE PRECISION` output columns to BOTH `discovery_feed` and
-  `discovery_feed_nearby` via the null-safe `ST_Y/ST_X(v.geo::geometry)` pattern.
-  `RETURNS TABLE` signature change ⇒ **DROP + recreate, forward-only**, deriving
-  each new body FROM the LIVE body (trap-9 byte-preservation: live-before/after
-  snapshots, only the geo hunks differ), then **re-assert the full grant set**
-  (`REVOKE ALL … FROM PUBLIC; GRANT EXECUTE … TO anon, authenticated` — a DROP
-  destroys grants; the auto-EXECUTE trap re-arms on recreate).
-- **Migration 2 — `venue.created_by_person_id UUID NULL REFERENCES person(id)`:**
-  nullable; existing seeded rows stay ownerless (founder-managed).
-- **Migration 3 — `create_venue(p_name, p_address_text, p_lat, p_lng)`:**
-  SECURITY DEFINER, authenticated-only (REVOKE FROM PUBLIC by name,
-  `auth.uid()`-bound), validates the point inside a **Uganda bounding box**,
-  per-person **rate limit** (reuse the S010 rate-limit pattern), mints the
-  required unique `slug` from the name, sets `created_by_person_id`, emits the
-  domain event **outside failure paths** (rollback-trap rule: append after the
-  row is durable, signal errors by return value).
-- **Migration 4 — `deactivate_venue(p_venue_id)`:** creator-only
-  (`created_by_person_id = auth.uid()`-linked person), **hard-blocked while the
-  venue has live or upcoming gatherings** (no orphaning), sets
-  `is_active = false` only (pins are gathering-driven; the map is unaffected
-  directly). Both RPCs ship with anon/other-person denial proofs.
-- **pgTAP suite `s051_map_lens_geo_venue.sql`** (committed, hard-fail): both
-  feeds return correct lat/lng for a geo venue and NULLs for a null-geo/digital
-  gathering; grant re-assertion proven via `has_function_privilege`
-  (anon+authenticated = t on both feeds; create/deactivate anon = f); bbox
-  rejection; rate-limit trip; slug uniqueness on name collision; creator-only
-  deactivate; live/upcoming-gathering deactivate block; caps unchanged.
-- **RPC-contract echo:** update `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` —
-  the two new nullable feed columns (null geo ⇒ no pin) and the two new RPCs
-  incl. bbox + rate-limit behaviour (RS029-F3: caps/bounds echoed to the client).
+**Exact scope (what "doing this task" means):**
+- One forward-only migration: `list_my_gatherings()` RPC — SECURITY DEFINER,
+  caller resolved via `auth.uid()` → person (NEVER `current_user` — the definer trap),
+  returning ONLY the caller's gatherings: `id, title, status, starts_at, ends_at,
+  venue_name, tier_count`. Ordered live → upcoming → draft → past. No parameters
+  (caller-scoped by construction; nothing to inject).
+- **Grant posture per the S050-ratified convention**
+  (`docs/architecture/MIGRATION_GRANT_CONVENTION.md` — read it FIRST):
+  `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated, service_role;` then
+  `GRANT EXECUTE … TO authenticated;` — verify effective ACL via
+  `has_function_privilege` in the test, not the DDL text.
+- **Bounded read:** cap the result set (e.g. 50 most relevant rows by the ordering
+  above) and echo the cap into `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`
+  (RS029-F3 rule: a cap the backend knows but the client doesn't is a silent bug).
+- pgTAP suite `s052_list_my_gatherings.sql`: anon denied (ACL + runtime);
+  authenticated caller sees ONLY their own rows (two organisers, cross-visibility
+  asserted zero); a person-less authed user gets empty/clean error (not 42501 leak-
+  through — match the RPC wrapper's expectations in the contract); ordering asserted;
+  tier_count correct (0, 1, n); cap enforced. Hard-fail form (`RAISE EXCEPTION`).
+- No new table, no new column — this is a read over `gathering`/`venue`/`gathering_tier`.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **No client work** — FeedItem model, flutter_map ADR, pins, camera, tile cache
-  are slice 2/3 (`map-lens-flutter-map-pins` onward).
-- **No proximity re-ranking** — `postgis-proximity-discovery-rank` is its own
-  backlog row; the nearby RPC's existing ST_DWithin logic is untouched beyond
-  the two output columns.
-- **No venue edit-geo RPC** — §5.2 mentions it; ship create/deactivate only and
-  log edit-geo as a §6 candidate (creator-only, same bbox) if not already logged.
-- **No venue picker/merge/dedupe tooling** — duplicates tolerated; disputes are
-  human (ADR-014).
-- **No changes to `gathering_detail`** (it already returns venue geo) and no
-  behavioural change to feed filtering/caps/vendor-tier exclusion — the byte
-  diff must show only the geo additions.
+- The Flutter "Your gatherings" screen (`hosting-your-gatherings-screen`, F-track —
+  the next session; do not write Dart).
+- Any write path, edit/delete surface, or analytics aggregation (ADR-027 scope fence:
+  this is a recovery read, not a dashboard).
+- Password reset (B), description/tier-note (C1), venue/map RPCs (sibling spec).
+- Direct-table RLS changes on `gathering` — the RPC is the sanctioned surface;
+  if the sweep of existing readers surfaces a policy question, RECORD it, don't fix it.
 
-**Relevant Bible volume(s) / ADRs:** Vol 15 (Discovery) ·
-`docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md` (the settled design)
-· design living doc §2 (lens law) · ADR-015/rollback-trap (event emission) ·
-ADR-014 (disputes human) · ADR-016 (Supabase/PostGIS native) · trap-1
-auto-EXECUTE grant (re-arms on DROP+recreate) · trap-9 byte-preservation ·
-zero-login discovery proof (feeds stay anon-readable — never regress).
+**Relevant Bible volume(s) / ADRs:** Vol 13 (Gatherings) · ADR-016 (Supabase-first) ·
+ADR-027 (scope gate) · S050's `MIGRATION_GRANT_CONVENTION.md` (grant law) ·
+authority spec `2026-07-16-hosting-robustness-design.md` §2/§6 · RS029-F3 (cap echo).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -325,28 +287,17 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] All migrations apply cleanly on a fresh `supabase db reset` (clean-apply is
-      the grant-truth oracle for the re-asserted feed grants).
-- [ ] Byte-preservation proven for BOTH recreated feed fns: live-before vs
-      live-after `pg_get_functiondef()` diff shows only the venue_lat/venue_lng
-      hunks (derived from live bodies, snapshots kept — trap-9). Vendor-tier
-      exclusion, caps, and auto-widen behaviour byte-identical otherwise.
-- [ ] Grant re-assertion proven via `has_function_privilege` in the committed
-      suite: both feeds anon=t AND authenticated=t (zero-login discovery intact);
-      `create_venue`/`deactivate_venue` anon=f, authenticated=t.
-- [ ] Geo outputs proven: geo venue → correct lat/lng on both feeds; null-geo
-      venue and digital gathering → NULL/NULL (no pin), never an error row.
-- [ ] `create_venue` proven: Uganda-bbox rejection, per-person rate-limit trip,
-      unique slug minted on name collision, `created_by_person_id` set, domain
-      event emitted outside failure paths (failed create emits nothing).
-- [ ] `deactivate_venue` proven: creator-only (other person + anon denied),
-      hard-blocked while live/upcoming gatherings exist, flips `is_active` only.
-- [ ] `s028`-class non-regression: full suite sweep passes (state the suite FILE
-      count); `s014` anon-caps and `s021` read-surface-isolation suites
-      specifically green (both exercise the recreated feeds).
-- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` gained the two nullable feed
-      columns + both RPC contracts (bbox, rate limit, deactivate block) —
-      RS029-F3.
+- [ ] Migration applies cleanly onto the current local DB (clean-applied 2026-07-17
+      + S050's grants migration; no drift expected).
+- [ ] Effective ACL live-verified: anon=f, authenticated=t, service_role=f on
+      `list_my_gatherings()` (has_function_privilege + proacl quoted — the
+      MIGRATION_GRANT_CONVENTION 4-role form, not DDL-text trust).
+- [ ] pgTAP `s052_list_my_gatherings.sql` green: caller-only rows (two-organiser
+      cross-visibility = zero) · anon runtime-denied · person-less authed handled ·
+      live→upcoming→draft→past ordering · tier_count 0/1/n · row cap enforced.
+- [ ] Full suite sweep still green (the 32 existing files — state the count run).
+- [ ] Row cap echoed into `ZUKA_FLUTTER_RPC_CONTRACT.md` with the RPC's contract
+      entry (signature, returns, error posture) for the F-track screen session.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -499,14 +450,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S051-2026-07-17-map-lens-feed-geo-venue-rpcs.md
+   docs/sessions/archive/S052-2026-07-17-hosting-your-gatherings-rpc.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S051 | 2026-07-17 | map-lens-feed-geo-venue-rpcs | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S052 | 2026-07-17 | hosting-your-gatherings-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -536,12 +487,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S051 — {{status}}
+SESSION S052 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS051
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS052
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
