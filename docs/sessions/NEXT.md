@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S048"
+last_session:   "S049"
 last_status:    "DONE"
 date:           "2026-07-17"
 next_mode:      "awaiting-promote"
-review_owed:    "RS048"
+review_owed:    "RS049"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S049 · 2026-07-17 · "outbox-fcm-notification-worker-pgmq-consumer"
+### Session S050 · 2026-07-17 · "revoke-default-privilege-role-grants"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S049 -b session/S049
-  cd .claude/worktrees/S049
+  git worktree add .claude/worktrees/S050 -b session/S050
+  cd .claude/worktrees/S050
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,71 +162,63 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** FCM push half of the notification pipeline — device-token registry, `notify_fcm` pgmq queue, drain fan-out, `send-fcm` Edge consumer (S033's SMS shape, second channel)
+**Task title:** Close the default-ACL grant leaks: revoke explicit role grants clean-apply-proof (3 functions) + ratify the definitive REVOKE convention
 
-**Why it matters / what it unblocks:** FCM is in the locked stack but entirely
-unwired — the events→notification path closes only over SMS today. This ships the
-push channel end-to-end on the existing dispatch-ledger seam, so every future
-event grain gets push as a config addition, and it is the nearest event-fanout
-dependency for the feed-live work (`statuspill-becomes-live-coral-pulse` names it).
+**Why it matters / what it unblocks:** A 2026-07-17 clean-apply sweep (fresh container,
+all 94 migrations via psql in order, then all 32 suites) found 3 functions reachable by
+roles their own tests forbid — `_tier_is_open` **anon-reachable** (s033[10]),
+`seed_trust_profile` service_role=X (s005[S036]), the pgmq notify_sms drain
+service_role=X (s028[11]). Root cause: Supabase `ALTER DEFAULT PRIVILEGES` writes
+EXPLICIT per-role EXECUTE grants (anon/authenticated/service_role) at CREATE FUNCTION
+time; `REVOKE … FROM PUBLIC` alone cannot strip them, and role-specific revokes miss the
+vanilla PUBLIC `=X` path — BOTH single-form locks have now failed live (memory
+`project_supabase_auto_grant` Corrections 1–3). The running dev DB masked this
+(s014-class drift); CI is likely red on these assertions. This is a live security
+lockdown on main, ranked ahead of A2 by founder direction 2026-07-17.
 
 **Exact scope (what "doing this task" means):**
-- **Premise pointers (verify live before editing):** the ledger's channel seam is
-  `supabase/migrations/20260714100000_notification_dispatch.sql:52`
-  (`channel TEXT NOT NULL DEFAULT 'sms'`, comment "channel is 'sms' for the MVP
-  pipe"); `grep -ril 'fcm\|device_token' supabase/migrations/` returns nothing;
-  `supabase/functions/` holds `send-sms` but no `send-fcm`. If any of that has
-  changed, STOP per the premise check below.
-- **Migration 1 — `person_device_token`:** `person_id` FK → Person, `fcm_token`,
-  `platform` (android|ios|web), created/last_seen timestamps. RLS owner-only
-  (`auth.uid()`-bound). Tokens are personal data (DPPA): hard-DELETE erasure path,
-  and the token itself NEVER enters `domain_events` or any queue payload.
-- **RPCs `register_device_token(p_token, p_platform)` / `unregister_device_token(p_token)`:**
-  SECURITY DEFINER, authenticated-only (REVOKE FROM PUBLIC by name), idempotent
-  upsert keyed on token, and a per-person token cap (~5, evict oldest) as the
-  abuse control. These are client-consumed → echo into
-  `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` (cap included).
-- **Migration 2 — `notify_fcm` pgmq queue,** locked down byte-for-byte in the
-  `20260714100001_notify_sms_queue.sql` pattern (REVOKE backing tables + pgmq fn
-  surface from PUBLIC/anon/authenticated/service_role; wrappers only).
-- **Migration 3 — drain fan-out:** extend `drain_notification_dispatch()` to mint a
-  second `channel='fcm'` dispatch row per existing `refund_queued` grain (same
-  ON-CONFLICT dedupe) and `pgmq.send('notify_fcm', {dispatch_id})`. Derive the new
-  body FROM the LIVE function (trap-9 / §4a byte-preservation), never from the
-  S033 migration file.
-- **Migration 4 — worker fn set:** `fcm_dispatch_claim / _mark_sent /
-  _mark_no_token / _mark_failed` + `fcm_queue_read / fcm_queue_delete` wrappers —
-  service_role only, mirroring the SMS set (claim validates the untrusted
-  dispatch_id: unknown/spoofed/non-PENDING → no-op reject).
-- **`send-fcm` Edge Function:** read queue via wrappers → claim → resolve the
-  person's registered tokens → FCM HTTP v1 send with service-account creds from
-  env (secret contract documented; nothing committed) → mark sent/no-token/failed.
-  Minimal and deployable; no retry framework beyond the failure marks.
-- **Cron tick** for drain+consumer per `20260714100003` pattern — command string
-  smoke-tested to resolve (RS029 guard).
-- **pgTAP suite `s049_fcm_push_pipeline.sql`** (committed, hard-fail): lock-down
-  ACLs via `has_function_privilege`, RLS owner-isolation on tokens, drain dedupe,
-  claim state machine, queue payload = dispatch_id only (no PII).
+- One forward-only migration that, for each of the three functions —
+  `public._tier_is_open(BOOLEAN, INT, INT, TEXT)` ·
+  `public.seed_trust_profile(UUID)` ·
+  the s028[11] pgmq notify_sms drain function (read `supabase/tests/s028_refund_queued_buyer_sms.sql:380-411`
+  for its exact identity + intended posture) —
+  issues the definitive path-independent lock:
+  `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated, service_role;` followed by
+  explicit `GRANT` back to ONLY the roles each function's own test asserts
+  (`_tier_is_open` → authenticated only; `seed_trust_profile` → none (owner-only);
+  drain → none (owner-only) — verify each against the test's expectation, the test
+  is the spec).
+- Grant-verification via `has_function_privilege`/`proacl` inside the migration's
+  own DO-block sanity check is optional; the EXISTING suite assertions
+  (s033[10], s005[S036], s028[11]) are the teeth — they currently FAIL on clean-apply
+  and MUST pass after (that is the DoD, no new test needed for the fix itself).
+- Sweep for other functions with the same latent pattern: enumerate
+  `pg_proc` in schema public where proacl contains anon/authenticated/service_role
+  grants, diff against each function's intended client surface (the RPC contract +
+  migrations' GRANT statements), and either fix in the same migration (if the test
+  suite already forbids it) or record findings as backlog candidates (if intent is
+  ambiguous — do NOT guess intent and lock down a function a client legitimately
+  calls; discovery feed / claim / register etc. are anon/auth by design).
+- Ratify the convention: add the definitive REVOKE form to the migration-authoring
+  guidance the repo already keeps (grep for where the trap-#1 comment convention
+  lives — e.g. the comment style used in 20260716120000:91-96 — and update the
+  wording there or in the referenced doc so future migrations use the 4-role form).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **No new event grains.** `refund_queued` (the one wired grain) goes dual-channel;
-  gathering-went-live / ticket-issued / any marketing push are future sessions.
-- **No Flutter client work** — token registration call, permission prompt,
-  foreground handling are an F-track session (log as §6 candidate).
-- **No Realtime feed path** — `statuspill-becomes-live-coral-pulse` stays a
-  separate row; this session only closes the FCM fanout it depends on.
-- **No notification-preferences/opt-out surface** (flag the DPPA consent posture,
-  don't build the UI/schema for it).
-- **No FCM topics/multicast/condition sends** — direct token sends only.
-- **No SMS-side behaviour changes** — the shared drain body grows the fcm hunk and
-  nothing else (the byte-diff proves it); `s028` must stay green untouched.
+- Changing any function BODY — this is grants only.
+- Locking down functions whose anon/authenticated reachability is intentional
+  (discovery_feed, discovery_feed_nearby, gathering_detail, claim_free_ticket,
+  register_person, check_in RPCs, create_gathering/create_tier, etc.). When in
+  doubt, record instead of revoke.
+- The reset-path orchestrator refinement (`reset-path-refinement-…` row) and any
+  CI workflow changes.
+- A2 (`hosting-your-gatherings-rpc`) and all other hosting/map spec work.
 
-**Relevant Bible volume(s) / ADRs:** Infrastructure Guide capability map (FCM +
-pgmq natives; locked stack) · ADR-015 (append-only events — drain READS
-`domain_events`, never writes) · ADR-016 (pgmq is the locked queue) ·
-`docs/concepts/CONCEPT_NotificationPipeline.md` (pipe design, S033) · Vol 23 /
-DPPA (device tokens are personal data) · trap-1 auto-EXECUTE-grant · trap-9
-byte-preservation.
+**Relevant Bible volume(s) / ADRs:** Vol 05 (Trust OS — trust-state non-exposure
+invariant, seed_trust_profile) · ADR-015 (the drain feeds the outbox path) ·
+forward-only migrations · memory `project_supabase_auto_grant` (Corrections 1–3 =
+the full history of this trap) · backlog row `revoke-default-privilege-role-grants`
+(the minting evidence, main `1290162`).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -308,32 +300,20 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] All new migrations apply cleanly on a fresh `supabase db reset` (clean-apply
-      is the grant-truth oracle — never trust the drifted local DB alone).
-- [ ] Effective ACLs proven via `has_function_privilege` in the committed suite:
-      `register/unregister_device_token` → authenticated=t, anon=f; every worker
-      fn (`fcm_dispatch_*`, `fcm_queue_*`, drain) → anon=f AND authenticated=f;
-      `notify_fcm` backing tables unreadable by all client roles.
-- [ ] `person_device_token` RLS proven: owner reads/upserts own rows; a second
-      authenticated person and anon are denied (committed pgTAP, hard-fail).
-- [ ] Drain byte-preservation: live-before vs live-after `pg_get_functiondef()`
-      diff of `drain_notification_dispatch` shows ONLY the intended fcm hunks
-      (derived from the live body, md5-checked — trap-9).
-- [ ] Dedupe proven: running drain twice mints exactly one `channel='fcm'`
-      dispatch per grain and enqueues exactly one message.
-- [ ] Claim state machine proven: PENDING→claimed→SENT/FAILED/no-token enforced;
-      spoofed/unknown/re-played `dispatch_id` is rejected as a no-op.
-- [ ] Queue hygiene proven: `notify_fcm` message payload is `{dispatch_id}` only —
-      no token, no phone, no PII (test asserts the shape).
-- [ ] Cron command string executes once (rolled back) and resolves to a callable
-      target (RS029 smoke-test pattern).
-- [ ] `s028_refund_queued_buyer_sms.sql` still green (shared drain touched) and the
-      full suite sweep passes — state the suite FILE count, not the S-range.
-- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` gained the
-      `register/unregister_device_token` contract incl. the per-person token cap
-      (RS029-F3 cap-echo rule).
-- [ ] `send-fcm` env-secret contract documented (service-account var names, where
-      to set them); no secret material committed anywhere.
+- [ ] The migration applies cleanly onto the CURRENT local DB (it was clean-applied
+      2026-07-17 — 94/94 + dev seed; the three leaks are live on it right now).
+- [ ] `s033[10]` passes: `_tier_is_open` anon=f, authenticated=t (was anon=t).
+- [ ] `s005[S036]` passes: `seed_trust_profile` anon=f, auth=f, service_role=f.
+- [ ] `s028[11]` passes: the notify_sms drain is owner-only (service_role=f).
+- [ ] Full suite sweep: the previously-passing 28 files STILL pass (the lockdown
+      broke no legitimate caller — internal calls run as owner and are unaffected).
+- [ ] proacl/`has_function_privilege` evidence for all three functions quoted in
+      the session output (effective ACL, not migration text — the standing rule).
+- [ ] The pattern sweep across pg_proc ran; its findings are either fixed in-scope
+      (test-forbidden) or recorded as backlog candidates with proacl evidence —
+      no intent-guessing lockdowns of legitimate client RPCs.
+- [ ] The migration-authoring convention text now prescribes the 4-role REVOKE +
+      explicit grant-back form.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -486,14 +466,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S049-2026-07-17-outbox-fcm-notification-worker-pgmq-consumer.md
+   docs/sessions/archive/S050-2026-07-17-revoke-default-privilege-role-grants.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S049 | 2026-07-17 | outbox-fcm-notification-worker-pgmq-consumer | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S050 | 2026-07-17 | revoke-default-privilege-role-grants | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -523,12 +503,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S049 — {{status}}
+SESSION S050 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS049
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS050
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

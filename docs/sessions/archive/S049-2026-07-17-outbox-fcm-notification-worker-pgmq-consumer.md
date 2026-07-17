@@ -4,9 +4,9 @@ session_id:    "S049"
 date:          "2026-07-17"
 slug:          "outbox-fcm-notification-worker-pgmq-consumer"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"      # new tables/queue/migrations → careful gate + zuka-reviewer + zuka-backend; zuka-security additionally reviews the queue/token lock-down (S033 precedent)
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
