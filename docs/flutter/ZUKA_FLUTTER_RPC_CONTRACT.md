@@ -234,6 +234,25 @@ paid path will reuse the same AccountSheet.
 | **`40001` retry-once — the ONLY safe retry** | The extreme-race branch marks `40001` retriable; because `register_person` is idempotent, `OrganiserRepository.registerPerson` retries it **once**. This does NOT generalise (ADR-021) — `claim_free_ticket`/`create_tier` get no such retry. |
 | **No PII on any wire the client adds** | Password goes straight to Supabase Auth (never logged, never a Sentry breadcrumb, never in a `domain_events` payload). `register_person` writes no raw PII to the append-only store. |
 
+### `register_device_token(p_token text, p_platform text) → uuid` · `unregister_device_token(p_token text) → boolean` — S049
+
+The FCM push registry. Call `register_device_token` right after the OS push-
+permission grant (and on every token refresh the FCM SDK reports), passing the
+current registration token and `platform` (`android`|`ios`|`web`). Call
+`unregister_device_token` on sign-out / push-permission revocation. Both are
+authenticated-only (a device token belongs to a signed-in Person); the caller
+must have a provisioned Person (`register_person` first) or `register_device_token`
+raises `insufficient_privilege`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Per-person cap = 5 (evicts oldest)** | The backend keeps at most **5** device tokens per Person, evicting the least-recently-registered when a 6th arrives (abuse control). A user signed in on a 6th device silently loses push on their oldest device — by design. The client does not manage the cap; it just registers the current device's token and lets the server evict. Do **not** expect all historical devices to remain registered. |
+| **Idempotent upsert keyed on the token** | Re-registering the SAME token (app relaunch, no refresh) returns the **same** row and only refreshes `last_seen_at` — never a duplicate. Safe to call on every launch. `platform` is updated on re-register. |
+| **`platform` is a 3-value allowlist** | `android`\|`ios`\|`web` only; anything else raises `23514`. |
+| **`unregister` returns whether a row was removed** | `true` = the caller's token was hard-deleted; `false` = nothing matched (already gone / not owned). A second unregister is a clean no-op (`false`). Scoped to the caller's own Person — you can never unregister another account's token. |
+| **The token never leaves the token table** | The FCM token is personal data (DPPA): it is stored ONLY in `person_device_token`, never written to `domain_events` or any queue payload, and is resolved just-in-time by the `send-fcm` worker. Erasure is hard-delete (unregister + person-cascade). |
+| **Errors → copy** | `insufficient_privilege` (no session / no Person) → re-auth, generic copy; `23514` (blank token / bad platform) → treat as a client bug, do not surface raw. Network/timeout → safe to retry with the **same** token (idempotent). |
+
 ## 8. The vendor-console RPCs (F009/F010)
 
 The vendor console (`/g/:id/vendors`, `lib/features/vendor/`) resolves the

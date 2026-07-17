@@ -414,6 +414,15 @@ verify_jwt = false
 [functions.send-sms]
 verify_jwt = true
 
+# S049 (outbox-fcm-notification-worker-pgmq-consumer): the FCM push twin of
+# send-sms. Same caller-auth posture — the pg_cron→Edge invocation POSTs with the
+# SERVICE_ROLE bearer, verify_jwt stays ON, and the handler asserts role ===
+# service_role. Secrets FCM_SA_PROJECT_ID/FCM_SA_CLIENT_EMAIL/FCM_SA_PRIVATE_KEY
+# (service-account creds for FCM HTTP v1) live in Edge secrets only, never the
+# DB/repo. See supabase/functions/send-fcm/fcm.ts for the secret contract.
+[functions.send-fcm]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327
