@@ -33,16 +33,30 @@ import 'your_gatherings_screen.dart';
 /// we still show the list screen, which surfaces its own retry + a "+ New" path —
 /// the organiser is never stuck out of Create.
 ///
-/// **60s-proof guard (RF014 F014-2, MEDIUM).** The read is gated behind a loader,
-/// so a slow list read would delay a FIRST-TIME organiser's Create form — a soft
-/// regression to the sacred 60s Go-Live proof, whose subject is exactly that
-/// first-time organiser. We bound it: if the read hasn't resolved within
-/// [_entryBudget], fall through to Create and LATCH there for this entry (a late
-/// list arrival can't yank them onto the list). A returning organiser on a
-/// pathologically slow link then lands on Create instead of their list for THIS
-/// entry only — `myGatheringsProvider` is `autoDispose`, so recovery re-resolves
-/// on the next `/host` entry; it is deferred, never lost. Protecting the proof
-/// outranks a marginally faster recovery (CLAUDE.md §5 — the proofs are sacred).
+/// **60s-proof guard (RF014 F014-2, MEDIUM; re-anchored RF014 F014-1).** The read
+/// is gated behind a loader, so a slow list read would delay a FIRST-TIME
+/// organiser's Create form — a soft regression to the sacred 60s Go-Live proof,
+/// whose subject is exactly that first-time organiser. We bound the LIST read: if
+/// it hasn't resolved within [_entryBudget] of the moment it actually begins, fall
+/// through to Create and LATCH there for this entry (a late list arrival can't yank
+/// them onto the list).
+///
+/// The budget is armed the first time we OBSERVE `signed-in && list-loading` in
+/// [build] — NOT at widget mount. Anchoring to mount was the F014-1 bug: the
+/// session resolve that necessarily precedes the list read (`resolveCurrentPersonId`
+/// is itself a network round-trip) can, on the same slow 3G link this guards, take
+/// longer than [_entryBudget]. A mount-anchored one-shot timer would then fire
+/// while sign-in was still resolving, find nothing to do, and never fire again —
+/// leaving the subsequent list read entirely unbounded, i.e. the exact regression
+/// this guard exists to close, just via the session leg. Arming on the observed
+/// loading state bounds the list read's own wait regardless of how long sign-in
+/// took.
+///
+/// A returning organiser on a pathologically slow link then lands on Create instead
+/// of their list for THIS entry only — `myGatheringsProvider` is `autoDispose`, so
+/// recovery re-resolves on the next `/host` entry; it is deferred, never lost.
+/// Protecting the proof outranks a marginally faster recovery (CLAUDE.md §5 — the
+/// proofs are sacred).
 class HostScreen extends ConsumerStatefulWidget {
   const HostScreen({super.key});
 
@@ -58,20 +72,25 @@ class _HostScreenState extends ConsumerState<HostScreen> {
   static const _entryBudget = Duration(seconds: 2);
   Timer? _budget;
 
+  /// Armed once, the first time [build] observes the signed-in, list-loading
+  /// state. Guards against re-arming on every rebuild.
+  bool _budgetArmed = false;
+
   /// Set when the budget lapsed while the list read was still pending — commits
   /// this entry to Create so a late list arrival can't override it.
   bool _committedToCreate = false;
 
-  @override
-  void initState() {
-    super.initState();
+  /// Start the entry budget for the LIST read. Called from [build] the moment we
+  /// first see `signed-in && list-loading` — so the clock measures the list
+  /// read's own wait, never the preceding session resolve (F014-1). Idempotent.
+  void _armEntryBudget() {
+    if (_budgetArmed) return;
+    _budgetArmed = true;
     _budget = Timer(_entryBudget, () {
       if (!mounted) return;
-      // Only bound the signed-in, list-still-loading state — that is the only
-      // state where the loader stands between a first-time organiser and Create.
-      final signedIn =
-          ref.read(organiserSessionProvider).valueOrNull != null;
-      if (signedIn && ref.read(myGatheringsProvider).isLoading) {
+      // We only arm in the signed-in, list-loading branch, so re-checking the
+      // read is still loading is the only condition left to bound.
+      if (ref.read(myGatheringsProvider).isLoading) {
         setState(() => _committedToCreate = true);
       }
     });
@@ -98,7 +117,13 @@ class _HostScreenState extends ConsumerState<HostScreen> {
     // Signed in → fork on whether they have any gatherings to recover.
     final gatherings = ref.watch(myGatheringsProvider);
     return gatherings.when(
-      loading: () => const _HostLoader(),
+      // Arm the entry budget HERE — the first observed signed-in list-loading
+      // state — so it measures the list read's own wait, not the session resolve
+      // that just completed (F014-1). Idempotent, so re-loads don't re-arm.
+      loading: () {
+        _armEntryBudget();
+        return const _HostLoader();
+      },
       // Can't read the list → don't strand the organiser: the list screen owns
       // the retry + a path to Create.
       error: (_, _) => const YourGatheringsScreen(),

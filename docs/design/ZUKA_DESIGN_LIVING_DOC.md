@@ -1113,12 +1113,50 @@ back to the gathering.
   flow already offers for the identical state.
 - **60-second-proof guard on the entry fork.** The entry read is gated behind a
   loader, so a slow `list_my_gatherings()` could delay a **first-time** organiser's
-  Create form. `HostScreen` now bounds this: if the read hasn't resolved within a
-  **2s entry budget** it falls through to Create and latches there for that entry
-  (a late list arrival can't yank them onto the list). A returning organiser on a
+  Create form. `HostScreen` now bounds this: if the **list read** is still pending
+  **2s after it begins**, the fork falls through to Create and latches there for
+  that entry (a late list arrival can't yank them onto the list). The budget is
+  **armed on the observed `signed-in && list-loading` state, not at screen mount**
+  (RF014 F014-1): the sign-in resolve that precedes the list read is itself a
+  network round-trip that can, on the same slow link, exceed 2s — anchoring the
+  budget to mount would let it lapse before the list read even started, leaving
+  that read unbounded. Anchoring to the loading state bounds the list read's own
+  wait regardless of how long sign-in took. A returning organiser on a
   pathologically slow link then lands on Create for that entry only — the provider
   is `autoDispose`, so recovery re-resolves on the next `/host` entry; deferred,
   never lost. The sacred proof outranks a marginally faster recovery.
+
+**DESIGN-REVIEW RATIFICATION (2026-07-18, RF014 F014-2 designer gate).** The as-built
+surface (`your_gatherings_screen.dart` + `widgets/gathering_status_pill.dart`) was
+reviewed against ZUKA's design law and **conforms** — no code change requested:
+
+- **Colour-as-Information holds literally.** Coral appears in exactly two places,
+  both meaning *live now*: the shared `StatusPill` on a `LIVE` row and the
+  `BandHeader` "Live now" accent dot. Every other lifecycle state
+  (DRAFT/PUBLISHED/ACTIVE/ENDED/CLOSED/CANCELLED) renders a neutral word-pill —
+  a DRAFT/PUBLISHED is never coralled. Gold (`emberGold`) is confined to primary
+  actions ("New", the empty-state CTA). No decorative brand colour.
+- **Token discipline clean.** Only `ZukaColors` / `ZukaSpacing` / `ZukaTypography`
+  across both files — no raw hex, no bare `TextStyle`, no hardcoded spacing. (Radii
+  and icon sizes are numeric literals, consistent with the existing shared
+  `StatusPill`/`BandHeader`; ZUKA has no radius/size token family.)
+- **State completeness holds** — shaped loading skeleton (4 ghost rows, never a bare
+  spinner), honest empty zero-state with direction + CTA, and a split error state
+  (offline "Can't reach Kampala" + Retry vs hard failure) keyed off the mapped
+  `ZukaRpcException`. Offline is first-class, matching the app's discovery copy.
+- **ADR-027 fence respected** — title · venue/when · tier COUNT · status pill; tap
+  resumes §5C or opens the reader. No edit, delete, analytics, attendee counts, or
+  pagination surfaced.
+- **Two consistency notes (neither a defect).** (1) The neutral word-pill is a
+  faithful copy of the shared discovery `StatusPill`'s neutral branch (fully-rounded
+  radius, `ink1`/`ink2`, `micro` w600) — the *right* reference, since it sits beside
+  the coral `StatusPill` in the same row; the code comment's "mirrors §5C
+  `_StatusChip`" is loosely worded (§5C's chip is a squarer 6px rect) but the visual
+  choice is correct. (2) The recovery list renders a `LIVE` row coral while §5C's
+  post-go-live control screen renders its own `LIVE` state neutral — a defensible,
+  arguably more colour-law-faithful divergence: a *list* row follows the discovery
+  feed convention (coral = live), whereas §5C is a single-gathering control view.
+  Left as-is; flagged only for the record.
 
 ---
 

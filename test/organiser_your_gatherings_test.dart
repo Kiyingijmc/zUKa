@@ -20,10 +20,20 @@ import 'package:zuka/features/organiser/your_gatherings_screen.dart';
 final _dummy = SupabaseClient('http://localhost', 'k');
 
 class FakeAuth extends AuthRepository {
-  FakeAuth({this.personId = 'person-1'}) : super(_dummy);
+  FakeAuth({this.personId = 'person-1', this.resolveDelay = Duration.zero})
+      : super(_dummy);
   final String? personId;
+
+  /// Simulates a slow sign-in resolve — a real `resolveCurrentPersonId` is a
+  /// network round-trip (person-table read), so on a slow link it can itself
+  /// take seconds. Defaults to instant, so existing tests are unaffected.
+  final Duration resolveDelay;
+
   @override
-  Future<String?> resolveCurrentPersonId() async => personId;
+  Future<String?> resolveCurrentPersonId() async {
+    if (resolveDelay > Duration.zero) await Future<void>.delayed(resolveDelay);
+    return personId;
+  }
 }
 
 class FakeOrgRepo extends OrganiserRepository {
@@ -250,6 +260,51 @@ void main() {
           reason: 'before the budget, a signed-in organiser waits on the read');
 
       // Advance past the entry budget → the fork commits to Create.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(); // build GoLiveScreen + settle its reset microtask
+      expect(find.text('Create gathering'), findsOneWidget);
+    });
+
+    // RF014 F014-1 (MEDIUM): the entry budget must bound the LIST read's own
+    // wait, anchored to the moment loading is observed — NOT to widget mount.
+    // The session resolve that precedes the list read is itself a network
+    // round-trip that can, on a slow link, exceed the budget. A mount-anchored
+    // one-shot timer would fire while sign-in was still resolving, no-op, and
+    // never fire again — leaving the list read unbounded (the exact regression
+    // the F014-2 guard exists to close, via the session leg). This test would
+    // FAIL under the old mount-anchored timer (the loader would never yield),
+    // and PASSES only because the budget arms on the observed loading state.
+    testWidgets('entry budget is anchored to the list read, not widget mount: a '
+        'slow session resolve does not burn the budget (60s proof)',
+        (tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          // Sign-in resolve alone takes 3s — LONGER than the 2s budget.
+          authRepositoryProvider.overrideWithValue(
+              FakeAuth(resolveDelay: const Duration(seconds: 3))),
+          organiserRepositoryProvider.overrideWithValue(FakeOrgRepo()),
+          // A list read that never resolves → only the budget can end the wait.
+          myGatheringsProvider
+              .overrideWith((ref) => Completer<List<MyGathering>>().future),
+        ],
+        child: const MaterialApp(home: HostScreen()),
+      ));
+
+      // t=2s: past where a MOUNT-anchored budget would have fired, but sign-in
+      // is still resolving → nothing has committed to Create.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Create gathering'), findsNothing,
+          reason: 'session still resolving — the budget has not started');
+
+      // t≈3s: sign-in resolves → the list read begins → the budget arms now.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(); // flush the post-resolve rebuild that arms the budget
+      expect(find.text('Create gathering'), findsNothing,
+          reason: 'budget only just armed; the list read is still within it');
+
+      // Advance past the freshly-armed budget → the fork falls through to
+      // Create, proving the budget bounded the list read rather than being
+      // consumed by the preceding session resolve.
       await tester.pump(const Duration(seconds: 2));
       await tester.pump(); // build GoLiveScreen + settle its reset microtask
       expect(find.text('Create gathering'), findsOneWidget);
