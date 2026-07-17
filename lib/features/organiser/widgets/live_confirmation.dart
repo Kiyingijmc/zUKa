@@ -122,6 +122,11 @@ class _LiveConfirmationState extends State<LiveConfirmation>
                 ),
               ),
               const Spacer(),
+              // Coral-Action Fence (Living Doc §10): the ONE sanctioned coral
+              // *action* in ZUKA. Legal here because the gathering is ALREADY
+              // live (go_live succeeded) — coral is truth, not decoration;
+              // outline-only (gold keeps action-fill); bloom surface only. Not a
+              // precedent for any other coral button. Do not re-flag; do not copy.
               OutlinedButton(
                 onPressed: widget.onSeeItLive,
                 style: OutlinedButton.styleFrom(

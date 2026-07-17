@@ -133,7 +133,12 @@ instead of redefining.
   primary action, per the hard rule), label `ink0`. States: enabled · disabled
   (`ink2` fill / `ink4` label) · loading (inline spinner + label, NON-tappable —
   this is the disable-on-submit surface). NEVER coral — coral is a live *state*,
-  never an action. Secondary variant: outline on `ink2`, `ink5` label.
+  never an action. Secondary variant: outline on `ink2`, `ink5` label. **One
+  fenced exception, and only one:** the "See it live" doorway on LiveConfirmation
+  (§10, `live_confirmation.dart`) — a coral *outline* action permitted because it
+  enters an already-true live state, on the bloom surface, with no competing gold
+  action. That is not a ZukaButton; ZukaButton itself is never coral. See the
+  Coral-Action Fence in §10.
 - **ChoiceSelector** (2026-07-07) — single-select control. Segmented variant for
   `medium` (Physical · Digital · Hybrid); wrap-chip variant for `type`. Selected =
   gold outline/fill; unselected = `ink2` outline. One tap per choice.
@@ -148,10 +153,12 @@ instead of redefining.
 - **FormBanner** (2026-07-07) — top-of-form banner for NON-field failures (RPC error
   / offline). Distinct from FieldError. Offline variant is calm ("You're offline —
   your details are safe here"), not alarming; never blocks the typed values.
-- **LiveConfirmation** (2026-07-07) — the ONE place `liveCoral` appears in the Go
-  Live flow: a full-bleed coral confirmation shown only AFTER `go_live` succeeds,
-  because the gathering IS now live. Auto-routes to City Pulse. Not a generic green
-  success — a live state wears coral (Vol 25 Ch4; see §5 colour logic).
+- **LiveConfirmation** (2026-07-07) — the one place `liveCoral` appears as a live
+  **state**, and the one fenced surface where it may also be an **action** (the
+  "See it live" outline doorway; Coral-Action Fence, §10): a full-bleed coral
+  confirmation shown only AFTER `go_live` succeeds, because the gathering IS now
+  live. Auto-routes to City Pulse. Not a generic green success — a live state
+  wears coral (Vol 25 Ch4; see §5 colour logic).
 - **PriceText** (2026-07-10) — THE money renderer, defined once. `price_ugx`
   is whole shillings (BIGINT; the Edge Function passes it to Flutterwave
   unconverted) → render `UGX 25,000` (thousands-separated, no decimals — UGX
@@ -657,12 +664,28 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
   primary-action colour; these are actions, never live states.
 - DRAFT / summary on §5C = **neutral** (`ink` ramp) — not live, so no coral.
 - Field focus = gold border; field error = `error` red (system, not coral).
-- **`liveCoral` appears exactly once**: the LiveConfirmation after `go_live`
-  succeeds — the single moment the gathering IS live. This is the whole point of
-  reserving coral: when it blooms, it MEANS something.
+- **`liveCoral` as a *state* appears exactly once in this flow**: the
+  LiveConfirmation after `go_live` succeeds — the single moment the gathering IS
+  live. This is the whole point of reserving coral: when it blooms, it MEANS
+  something.
 - Background Midnight throughout. Rejected: a coral **[Go Live now]** button — the
   button means "make it live", it is not itself live; coral before the RPC returns
   would cheapen the rule. Gold action → coral outcome is the correct grammar.
+- **RATIFIED EXCEPTION (2026-07-17, F011) — the one sanctioned coral *action*
+  (Coral-Action Fence).** The "See it live" control on LiveConfirmation is a coral
+  *outline* button. It is the ONLY coral action in ZUKA, and it does not weaken the
+  rule — it honours it: the gathering is already live when this renders, so coral
+  tells the truth here. Permitted only because ALL five clauses hold; any coral
+  action failing even one is forbidden (use gold fill, or ink-outline secondary):
+    1. State is already true — a succeeded write, not pending or intended.
+    2. Outline only, never fill — gold keeps its monopoly on action-*fill*.
+    3. On the LiveConfirmation bloom surface only — the already-fenced expressive
+       surface (coral bloom + licensed overshoot motion, tokens §5).
+    4. No competing gold action on the surface.
+    5. The action is a *doorway into* the live thing — it navigates, it does not
+       create, buy, or trigger.
+  A coral "Buy ticket" fails 1, 2 and 5; a coral [Go Live now] fails 1. The fence,
+  not a blanket ban, is what stops leakage. Do not re-flag this button.
 
 **11. UX RULES**
 - Sign-in is minimal by mandate: NO sign-up, reset, or provisioning UI in this pass.
