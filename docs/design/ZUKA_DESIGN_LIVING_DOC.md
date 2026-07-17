@@ -1001,9 +1001,12 @@ permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).
   - **`ticket_type`-FK gap (S007/S008).** The seven magic names are derived, not
     validated; a future backend fix (explicit tier→class mapping) would let the
     UI stop depending on organiser name-hygiene. Flagged, not owned here.
-  - **`create_tier` idempotency.** No key — the submit-ambiguity state is a
-    mitigation, not a fix; a key or a reconcile view (server tier list for this
-    gathering) would close it and let a re-open show already-created tiers.
+  - ~~**`create_tier` idempotency.** No key — the submit-ambiguity state is a
+    mitigation, not a fix~~ **RESOLVED (S048)**: `p_client_key` on `create_tier`
+    (UNIQUE per gathering; replay converges, no duplicate) + the retry-only
+    frozen state after a network-ambiguous failure (RS048-F1). Still open here:
+    the reconcile view (server tier list on re-open) — tracked as the
+    `hosting-your-gatherings-rpc` backlog row.
   - **No server tier read on re-open.** `reopenTierStep` shows only tiers created
     in THIS session's state; a post-restart re-open would not list prior tiers
     until a `gathering_tiers(gathering_id)` read exists (organiser-scoped).
@@ -1965,7 +1968,7 @@ and accept the current vendor terms, then try again."*).
 | 2026-07-07 | ~~Person-id resolution after sign-in~~ **RESOLVED (F003)**: the client resolves its own `person.id` via a `person_select_own` lookup on session establish (`AuthRepository._resolvePersonId`), and `register_person` returns it directly at sign-up | §5 Create → Go Live | ~~backend~~ done |
 | 2026-07-07 | ~~Person-record provisioning — 42501 if no `person` row~~ **RESOLVED (F003)**: self-serve `register_person` RPC provisions a linked Person at sign-up (§5D); the F002 dev seed is now a convenience, not a requirement | §5 whole flow | ~~founder + backend~~ done |
 | 2026-07-07 | Venue list source for VenuePicker (no venue-creation UI in scope); behaviour when organiser's venue isn't listed | §5B Create form | backend |
-| 2026-07-07 | Idempotency key (or reconcile/"my gatherings" view) for `create_gathering` — closes the submit-ambiguity gap on 3G timeouts | §5 create safety | backend |
+| 2026-07-07 | ~~Idempotency key (or reconcile/"my gatherings" view) for `create_gathering` — closes the submit-ambiguity gap on 3G timeouts~~ **RESOLVED (S048)**: `p_client_key` idempotent converge on `create_gathering` + `create_tier`; the reconcile/"my gatherings" view stays open as `hosting-your-gatherings-rpc` | §5 create safety | ~~backend~~ done |
 | 2026-07-10 | ~~Free path missing → `claim_free_ticket(p_gathering_id, p_tier_id)`~~ **SHIPPED (S028, 2026-07-11)**: RPC live, price-space partition proven both ways, cap race + teeth green | §7 free branch · M0 free-first launch | ~~backend~~ done |
 | 2026-07-10 | `gathering_detail(p_gathering_id)` read RPC — gathering + venue + public tiers in one round-trip (API law 10) | §6 build | backend (S029) |
 | 2026-07-10 | `my_tickets()` RPC — serves §7 PendingMeter poll + §8 list; direct `ticket_select_own` read sanctioned interim-only | §7/§8 build | backend (S029) |
