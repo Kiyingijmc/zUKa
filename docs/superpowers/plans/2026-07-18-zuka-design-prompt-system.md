@@ -41,7 +41,8 @@
 > file feeds it and never overrides it.
 >
 > Last synced: 2026-07-18 against Vol 25 Ch1/Ch3/Ch4/Ch5, `lib/core/theme/`,
-> `lib/core/motion.dart`. If tokens change there, re-sync this sheet.
+> `lib/core/motion.dart`, docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md §5, and
+> the living doc's Motion law. If tokens change there, re-sync this sheet.
 
 ---
 
@@ -176,13 +177,16 @@ foundation session ratifies this via the founder/Vol 25 amendment path.
 
 ### Motion — "Motion as Information" (approved 2026-07-16)
 
-Three tiers: **T0 structure is silent** (route/structural changes: instant or
-near-instant) · **T1 feedback is quick** (quick 120ms / standard 200ms,
-easeOut/easeIn/easeInOut cubic) · **T2 life** (bloom 700ms easeOutBack) is the
-ONLY expressive motion, reserved for liveness (the LIVE pulse, the Pulse
-count). Never-list: money/trust surfaces never animate (instant); bloom on a
-non-life surface is the same violation class as decorative coral; every
-animation collapses under reduce-motion.
+Three tiers: **T0 structure is silent** (navigation, tabs, chrome: silent or
+near-instant) · **T1 feedback** (quick 120ms / standard 200ms / route 280ms /
+routeBack 220ms, easeOut/easeIn/easeInOut cubic — route pushes like Feed →
+Gathering Detail are T1) · **T2 life** (bloom 700ms easeOutBack) is the ONLY
+expressive motion, reserved for liveness (the LIVE pulse, the Pulse count).
+Never-list: money/trust surfaces never animate (instant); bloom on a non-life
+surface is the same violation class as decorative coral; motion never gates a
+sacred proof (transitions interruptible; the 3-tap path never waits); no
+stagger cascades on lists; opacity+transform only; every animation collapses
+under reduce-motion.
 
 ## 5 · Evolve within brand
 
@@ -200,7 +204,8 @@ doc and flagged for the Vol 25 amendment path. Never silently extend brand law.
 
 **(a) HTML mockups** — one self-contained `.html` file per artifact variant:
 no external hosts (inline CSS, system/fallback fonts, placeholder images as
-inline SVG/data URIs); a 360×800 mobile frame; real Kampala venue and
+inline SVG/data URIs; render the ZUKA logo as a labelled placeholder — real
+assets live in `assets/brand/`); a 360×800 mobile frame; real Kampala venue and
 neighbourhood names, real UGX amounts; **all states rendered on one page** —
 default · loading · empty · offline · error · success, plus the brief's
 artifact-specific states. Saved to `docs/design/mockups/<artifact-slug>/`.
