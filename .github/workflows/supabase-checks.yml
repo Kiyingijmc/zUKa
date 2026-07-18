@@ -64,6 +64,18 @@ jobs:
       - name: Reset the database (applies every migration from clean)
         run: supabase db reset
 
+      - name: Seed the dev organiser fixture (f006 suite drives the real RPC chain as it)
+        # The f006 suite hard-fails without the seeded dev organiser (it was a
+        # committed re-runnable proof from day one — skipping it in CI would
+        # defeat it). The seed script is idempotent and refuses any non-local
+        # target; env/local.json is gitignored, so synthesize it from the
+        # runner's own `supabase status` output.
+        run: |
+          eval "$(supabase status -o env | grep -E '^(API_URL|ANON_KEY)=')"
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s"}\n' \
+            "$API_URL" "$ANON_KEY" > "$RUNNER_TEMP/ci_env_local.json"
+          ENV_FILE="$RUNNER_TEMP/ci_env_local.json" bash supabase/dev_seed/seed_dev_organiser.sh
+
       - name: Snapshot function bodies (drift-guard baseline — post clean-apply)
         run: bash supabase/tests/fn_drift_guard.sh snapshot "$RUNNER_TEMP/fn_baseline.txt"
 
