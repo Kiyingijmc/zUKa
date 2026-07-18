@@ -191,6 +191,10 @@ GatheringCreated · GatheringUpdated · GatheringPublished · GatheringWentLive 
 GatheringEnded · GatheringCancelled · RSVPSubmitted · CheckInRecorded ·
 TraditionDetected · TraditionStrengthened · TraditionLapsed · TraditionRevived ·
 AttendanceSeedRecord
+
+Venue aggregate (a venue is where gatherings happen — registered 2026-07-18,
+emitted by 20260717120002/3 create/deactivate-venue RPCs):
+VenueCreated · VenueDeactivated
 ```
 
 ---
