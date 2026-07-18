@@ -29,7 +29,7 @@ the spec of record.
 | App Shell & Navigation ("Two Doors") | BUILT (F005) | 2026-07-13 (shell; §4/§6/§7/§8/§10 unchanged) | §9 |
 | Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
 | Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
-| Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | DRAFTED | 2026-07-18 | Design Foundations |
+| Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | REVIEWED (Variant A + spacing ratified) | 2026-07-18 | Design Foundations |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -214,7 +214,9 @@ instead of redefining.
 
 ### Visual Foundation Sheet (A-00 · design-prompt-system Phase 0)
 
-**Status: DRAFTED — awaiting founder review (2026-07-18).** First session run
+**Status: REVIEWED — founder-approved 2026-07-18: card anatomy Variant A
+("Ember Edge") + spacing scale RATIFIED (now Vol 25 Ch5 "The Spacing Scale");
+image weight budgets remain PROPOSED.** First session run
 under the design prompt system (`prompts/`). Mockup:
 `mockups/a-00-visual-foundation/foundation-sheet.html` — self-contained HTML,
 renders the full token gallery (colour, type ramp, spacing, motion tiers), the
@@ -222,18 +224,20 @@ universal state set, and the card-anatomy variants at 360px reference width.
 
 - **Token gallery** restates locked law only (Vol 25 Ch4/Ch5 via
   `lib/core/theme/`) — no new tokens introduced.
-- **Spacing ratification request (open):** the 8px grid
-  (xs 4 · sm 8 · md 16 · lg 24 · xl 32 · xxl 48), PROPOSED since
-  `zuka_spacing.dart`, is formally submitted here for founder approval →
-  one-line Vol 25 Ch4/5 amendment. Image weight budgets (hero ≤ 80 KB ·
-  thumb ≤ 25 KB · icon ≤ 8 KB) submitted the same way as a separate decision.
-  Nothing locks silently.
-- **Card anatomy (expressive layer, open):** three named variants, founder
-  picks one as the canonical gathering-card expression:
-  - **A · "Ember Edge"** — 6px status-colour spine on the card's left edge;
-    zero-image-capable, colour law at the scan line. *(Session
-    recommendation: degrades gracefully on 3G; poster becomes optional
-    enhancement.)*
+- **Spacing: RATIFIED (founder, 2026-07-18).** The 8px grid
+  (xs 4 · sm 8 · md 16 · lg 24 · xl 32 · xxl 48) graduated out of PROPOSED —
+  amendment recorded in Vol 25 Ch5 ("The Spacing Scale"); `zuka_spacing.dart`
+  and the tokens doc updated to cite it. Image weight budgets (hero ≤ 80 KB ·
+  thumb ≤ 25 KB · icon ≤ 8 KB) were a separate decision and remain
+  **PROPOSED — still open**.
+- **Card anatomy (expressive layer): APPROVED = Variant A "Ember Edge"
+  (founder pick, 2026-07-18) — binding prior art for all card-class rows
+  (A-02 QR card, A-13 list rows, A-17 video previews).** The three candidates
+  were:
+  - **A · "Ember Edge"** ✔ — 6px status-colour spine on the card's left edge;
+    zero-image-capable, colour law at the scan line; degrades gracefully on
+    3G; poster becomes optional enhancement (Variant B's thumb layout is the
+    with-poster enhancement of A, not a competing anatomy).
   - **B · "Pulse Thumb"** — poster thumbnail leads (≤ 25 KB budget);
     visual-first.
   - **C · "Ink Frame"** — flat outline, no fill; lightest paint.
@@ -247,10 +251,11 @@ universal state set, and the card-anatomy variants at 360px reference width.
 - **Motion demos:** T0 silent / T1 feedback (120–280ms incl. route
   transitions) / T2 bloom on LIVE only; page honours `prefers-reduced-motion`
   (all demos freeze).
-- On founder approval: variant choice + spacing ratification recorded here,
-  A-00 status → REVIEWED, approved variant becomes binding prior art for all
-  card-class catalogue rows (A-02, A-13, A-17); brand-evolution log entry
-  flags the Vol 25 amendment.
+- Approval executed 2026-07-18: Variant A + spacing ratification recorded,
+  A-00 → REVIEWED, Vol 25 Ch5 amendment landed, `zuka_spacing.dart` /
+  tokens-doc / Constitution PROPOSED markers cleared for spacing. Open items
+  carried: image-budget ratification; Ember Edge spine token (6px) to be
+  formalised when the first card-class artifact (A-02 or A-13) is designed.
 
 ---
 

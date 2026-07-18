@@ -16,7 +16,7 @@ template-document
 
 | ID | Artifact | Class | Prior art | Status | Proof tie | Money/trust |
 |---|---|---|---|---|---|---|
-| A-00 | Visual Foundation Sheet — token gallery, card anatomy, universal state set, motion-tier demos; **ratifies the PROPOSED spacing scale** (founder/Vol 25 amendment path, never silently locked) | page (HTML sheet) | Design Foundations + docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md | DRAFTED (2026-07-18, awaiting founder review) | none | no |
+| A-00 | Visual Foundation Sheet — token gallery, card anatomy, universal state set, motion-tier demos; **ratifies the PROPOSED spacing scale** (founder/Vol 25 amendment path, never silently locked) | page (HTML sheet) | Design Foundations + docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md | REVIEWED (2026-07-18 — Variant A "Ember Edge" approved; spacing ratified → Vol 25 Ch5; image budgets still PROPOSED) | none | no |
 
 ## Priority 1 — the money path (specified, unbuilt)
 

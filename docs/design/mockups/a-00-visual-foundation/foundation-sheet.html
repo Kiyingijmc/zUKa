@@ -128,13 +128,13 @@
 </style>
 
 <main>
-<p class="micro" style="letter-spacing:.1em;">ZUKA · VISUAL FOUNDATION SHEET · A-00 · DRAFT FOR FOUNDER REVIEW · 2026-07-18</p>
+<p class="micro" style="letter-spacing:.1em;">ZUKA · VISUAL FOUNDATION SHEET · A-00 · REVIEWED — FOUNDER-APPROVED 2026-07-18</p>
 <h1>The city, alive — on a 360×800 screen.</h1>
-<p class="lede">Every ZUKA artifact derives from this sheet. Colour and type are
-<b>locked brand law</b> (Vol 25 Ch4/Ch5); spacing and image budgets are
-<span class="proposed">PROPOSED</span> and this sheet is their ratification
-request; card anatomy is the <b>expressive layer</b> — three named variants
-below, founder picks one. Reference device: 2GB Android, 3G, sunlight.</p>
+<p class="lede">Every ZUKA artifact derives from this sheet. Colour, type, and
+spacing are <b>locked brand law</b> (Vol 25 Ch4/Ch5 — spacing ratified via this
+sheet, 2026-07-18); image budgets remain <span class="proposed">PROPOSED</span>;
+card anatomy is decided: <b>Variant A "Ember Edge"</b> is the canonical
+gathering-card expression. Reference device: 2GB Android, 3G, sunlight.</p>
 <nav class="toc">
   1 · <a href="#colour">Colour</a> &nbsp;·&nbsp; 2 · <a href="#type">Typography</a>
   &nbsp;·&nbsp; 3 · <a href="#spacing">Spacing (ratify)</a> &nbsp;·&nbsp;
@@ -200,27 +200,27 @@ below, founder picks one. Reference device: 2GB Android, 3G, sunlight.</p>
 </div>
 
 <!-- ================= 3 SPACING ================= -->
-<h2 id="spacing">3 · Spacing — 8px grid <span class="proposed">PROPOSED — RATIFICATION REQUESTED</span></h2>
-<p class="caption">Vol 25 locks colour and type but no spacing scale. This scale was chosen for being boring
-and well-supported (the standard Flutter/Material convention) and is already live in <span class="data">lib/core/theme/zuka_spacing.dart</span>
-and every built screen. <b>Ratifying it here graduates it out of PROPOSED via a one-line Vol 25 Ch4/5 amendment — founder approval required; nothing locks silently.</b></p>
+<h2 id="spacing">3 · Spacing — 8px grid <span class="lockchip">RATIFIED · Vol 25 Ch5 · 2026-07-18</span></h2>
+<p class="caption">Founder-ratified via this sheet: the scale graduated out of PROPOSED into Vol 25 Ch5
+("The Spacing Scale"). Chosen for being boring and well-supported (the standard Flutter/Material
+convention); canonical source <span class="data">lib/core/theme/zuka_spacing.dart</span>.</p>
 <div class="sp"><b>xs · 4</b><span style="width:4px"></span></div>
 <div class="sp"><b>sm · 8</b><span style="width:8px"></span></div>
 <div class="sp"><b>md · 16</b><span style="width:16px"></span></div>
 <div class="sp"><b>lg · 24</b><span style="width:24px"></span></div>
 <div class="sp"><b>xl · 32</b><span style="width:32px"></span></div>
 <div class="sp"><b>xxl · 48</b><span style="width:48px"></span></div>
-<p class="caption">Also carried as PROPOSED (from the Constitution, same ratification path, separate decision):
+<p class="caption"><span class="proposed">STILL PROPOSED</span> (separate decision, not ratified with spacing):
 image weight budgets — hero/poster ≤ 80 KB · card thumb ≤ 25 KB · icon/avatar ≤ 8 KB.</p>
 
 <!-- ================= 4 CARD ANATOMY ================= -->
-<h2 id="anatomy">4 · Card anatomy — the expressive layer <span class="proposed">3 VARIANTS — FOUNDER PICKS</span></h2>
+<h2 id="anatomy">4 · Card anatomy — the expressive layer <span class="lockchip">APPROVED · VARIANT A "EMBER EDGE" · 2026-07-18</span></h2>
 <p class="caption">Same locked semantics in all three: status pill (colour = information) · title (h3) ·
 venue + distance (caption) · time (data) · price (bodyStrong, UGX integer). Only the expression differs.
 Shown at 360px, the reference width.</p>
 <div class="phones">
 
-  <div class="phone"><div class="phead">VARIANT A · "EMBER EDGE" — status accent bar carries the colour law on the card's spine</div>
+  <div class="phone"><div class="phead" style="color:#3A9D5C">VARIANT A · "EMBER EDGE" — ✔ APPROVED (canonical card anatomy)</div>
     <div class="card vA" style="--statusc:#FF4D4D">
       <span class="pill pill-live"><span class="dot pulse"></span>LIVE NOW</span>
       <div class="c-title">Bell Lager Rooftop Sessions</div>
@@ -275,10 +275,12 @@ Shown at 360px, the reference width.</p>
     </div>
   </div>
 </div>
-<p class="caption"><b>Recommendation: Variant A ("Ember Edge").</b> It puts the colour law where the eye
-scans (left spine), works with zero images on 3G, degrades to Variant C when the accent renders
-low-band, and keeps the poster optional — Variant B becomes the enhancement when a poster exists,
-not the requirement.</p>
+<p class="caption"><b>Decision (founder, 2026-07-18): Variant A ("Ember Edge") is canonical.</b> The colour
+law sits where the eye scans (left spine); zero images required on 3G; Variant B's thumb layout
+survives as the with-poster <i>enhancement of A</i>, not a competing anatomy; Variant C is the
+low-band degradation. Binding prior art for A-02 (QR card), A-13 (list rows), A-17 (video
+previews). The 6px spine will be formalised as a token when the first card-class artifact is
+designed.</p>
 
 <!-- ================= 5 STATES ================= -->
 <h2 id="states">5 · Universal state set — every artifact renders all six</h2>

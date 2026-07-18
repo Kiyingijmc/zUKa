@@ -241,6 +241,11 @@ Rules: body text never below 16px (3G-era readability + accessibility). Line
 length caps naturally on mobile. Space Grotesk never for long reading. Space Mono
 never for prose.
 
+### The Spacing Scale (RATIFIED 2026-07-18 — founder approval via the A-00 foundation sheet)
+An 8px grid, logical px: `xs 4 · sm 8 · md 16 · lg 24 · xl 32 · xxl 48`.
+Deliberately boring (standard Flutter/Material convention); canonical source
+`lib/core/theme/zuka_spacing.dart`. Image weight budgets remain PROPOSED.
+
 ---
 
 ## Chapter 6 — The Wordmark & Symbol (MATURING — spec, not just an idea)

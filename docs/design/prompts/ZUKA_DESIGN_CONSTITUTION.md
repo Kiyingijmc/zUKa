@@ -138,10 +138,10 @@ HTML mockup fallback stacks: `'Space Grotesk', 'Arial Narrow', sans-serif` ·
 | micro | Inter | 12/16 | 500 |
 | data | Space Mono | 14/20 | 400 |
 
-### Spacing (PROPOSED — not yet locked in Vol 25)
+### Spacing (LOCKED — Vol 25 Ch5, ratified 2026-07-18 via A-00)
 
-`xs 4 · sm 8 · md 16 · lg 24 · xl 32 · xxl 48` (8px grid). The Phase-0
-foundation session ratifies this via the founder/Vol 25 amendment path.
+`xs 4 · sm 8 · md 16 · lg 24 · xl 32 · xxl 48` (8px grid). Founder-ratified
+on the A-00 foundation sheet; image weight budgets (§3) remain PROPOSED.
 
 ### Motion — "Motion as Information" (approved 2026-07-16)
 

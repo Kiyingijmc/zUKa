@@ -155,13 +155,13 @@ Font files (Space Grotesk, Inter, Space Mono — all open-source/Google Fonts)
 still need sourcing and registering in `pubspec.yaml`'s `fonts:` section;
 that's a session-1 task, not a design decision.
 
-## 3. Spacing — PROPOSED, not yet in Vol 25
+## 3. Spacing — RATIFIED (Vol 25 Ch5, founder-approved 2026-07-18 via A-00)
 
-Vol 25 locks colour and type but does not lock a spacing scale. Rather than
-invent one silently, proposing here for founder/`zuka-designer` confirmation
-— a standard 8px grid, the most common Flutter/Material convention, chosen
-for no reason beyond "boring and well-supported" (this is exactly the kind
-of decision that doesn't deserve a bespoke system):
+Vol 25 originally locked colour and type but no spacing scale. This 8px grid
+was PROPOSED here, submitted for ratification on the A-00 foundation sheet
+(design prompt system Phase 0), and founder-approved 2026-07-18 — now recorded
+in Vol 25 Ch5 ("The Spacing Scale"). A standard Flutter/Material convention,
+chosen for being "boring and well-supported":
 
 ```dart
 // lib/core/theme/zuka_spacing.dart
@@ -176,9 +176,9 @@ class ZukaSpacing {
 }
 ```
 
-If accepted, this should graduate into Vol 25 Ch 4/5 proper (a one-line
-amendment) rather than live only here — flag it to `zuka-designer` the first
-time it's actually used in a real screen.
+Graduated: the one-line amendment lives in Vol 25 Ch5 ("The Spacing Scale",
+2026-07-18). Ratification trail: A-00 foundation sheet →
+`ZUKA_DESIGN_LIVING_DOC.md` Design Foundations (A-00 section).
 
 ## 4. Status → colour mapping (bridges the living doc's cards to tokens)
 
