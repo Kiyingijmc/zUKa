@@ -1597,6 +1597,35 @@ ticket], never red), paid tiers render true price with a disabled CTA + the
 honest line. STILL DEFERRED: the whole PAID rail (§7.2 — `initiate_ticket_
 purchase`, CheckoutHandoff, PendingMeter, url_launcher/ADR, redirect deep link)
 and all-tiers-sold waitlist. Free path fully live end-to-end.
+*2026-07-18 (A-01):* visual pass added (§7.9); no §7.1–7.7 semantics changed.
+
+**9. VISUAL PASS (A-01 · 2026-07-18 · DRAFTED — awaiting founder review)**
+Mockup: `mockups/a-01-purchase-pay/purchase-pay.html` — the PAID rail in 7
+frames (AccountSheet attendee skin · CheckoutHandoff transient beat ·
+launch-failure fallback · PendingMeter · abandoned/TTL-pressure · Confirmed
+moment · failure-set strip), 360px, per the A-00 foundation. **Design-ahead:**
+the paid rail's build remains blocked on §7.7 (url_launcher ADR, redirect
+deep link) — this pass gives the build session its visual truth, it unblocks
+nothing by itself.
+- **Ember Edge applied (A-00 binding):** gold spine while money is in flight
+  (handoff, pending, abandoned), success spine on the Confirmed moment —
+  the spine tracks the money moment's state, coral never appears.
+- **Tap arithmetic rendered on-sheet** (RFDES01-F1 enumeration verbatim):
+  ① Get ticket → beat (zero taps) → ② approve on Flutterwave → ③ See my
+  ticket; AccountSheet adds one form, no re-tap.
+- **Money honesty:** the only price shown is `amount_ugx` from
+  `initiate_ticket_purchase`, rendered `UGX 25,000` (PriceText); trust line
+  names Flutterwave ("their page, their padlock"); fallback copy states ZUKA
+  never asks for MoMo/card details in-app.
+- **Motion (per the ratified A-02 adjudication):** the handoff beat
+  (~1.5s determinate strip) and the PendingMeter drift are the only motion;
+  amounts and buttons static; everything freezes under reduce-motion.
+- **No dark patterns verified frame-by-frame:** no countdown clock (TTL
+  honesty as words at T-5), abandoned path offers [Let it go] with
+  "you won't be charged", double-payment protection stated plainly
+  ("don't pay twice"), EXPIRED copy never says "payment failed".
+- On founder approval: A-01 → REVIEWED; visual truth for the eventual paid
+  rail build session (post url_launcher ADR + S029 client-contract batch).
 
 ---
 
@@ -1656,7 +1685,9 @@ push on ISSUED (FCM wiring — M0 item, not this build).
 §9 Two Doors founder ruling (badge-only emphasis; deviation logged in place).
 *2026-07-18 (A-02):* visual pass added (§8.9); no §8.1–8.7 semantics changed.
 
-**9. VISUAL PASS (A-02 · 2026-07-18 · DRAFTED — awaiting founder review)**
+**9. VISUAL PASS (A-02 · 2026-07-18 · REVIEWED — founder-approved 2026-07-18;
+meter adjudication ratified: PendingMeter drift + QR settle stay, amounts and
+buttons static)**
 Mockup: `mockups/a-02-my-ticket-qr/my-ticket.html` — the single-ticket screen
 in 7 states (ISSUED · ISSUED+live pill · PENDING/PendingMeter · CHECKED_IN ·
 EXPIRED · OFFLINE cached-QR · loading/error), 360px frame, per A-00 foundation.
