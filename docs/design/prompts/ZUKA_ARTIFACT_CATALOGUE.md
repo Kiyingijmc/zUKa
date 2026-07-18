@@ -24,7 +24,7 @@ template-document
 |---|---|---|---|---|---|---|
 | A-01 | Purchase & Pay flow (MoMo hosted checkout) | page | §7 (REVIEWED) + §7.9 visual pass | REVIEWED (2026-07-18 — approved; build stays blocked on §7.7) | 3-tap-ticket | **yes** |
 | A-02 | My Ticket + QR card + PendingMeter | page + card | §8 (REVIEWED) + §8.9 visual pass | REVIEWED (2026-07-18 — approved; meter motion ratified) | 3-tap-ticket | **yes** |
-| A-03 | My Tickets list | page | §8.2/§8.3 + §8.10 visual pass | DRAFTED (2026-07-18, awaiting founder review; coral-wins badge rule proposed) | none | yes |
+| A-03 | My Tickets list | page | §8.2/§8.3 + §8.10 visual pass | REVIEWED (2026-07-18 — approved; coral-wins badge rule ratified) | none | yes |
 | A-04 | Purchase receipt — in-app view | receipt | §12 | REVIEWED (2026-07-18 — approved; masking law ratified) | none | **yes** |
 | A-05 | Purchase receipt — WhatsApp-shareable image | clip-social + receipt | §12 + A-04 sheet | REVIEWED (2026-07-18 — approved; story amount default-off) | none | **yes** |
 | A-06 | Purchase receipt — document export (PDF) | template-document | §12 + A-04 sheet | REVIEWED (2026-07-18 — approved; light-print exception ratified) | none | **yes** |
@@ -44,10 +44,10 @@ template-document
 
 | ID | Artifact | Class | Prior art | Status | Proof tie | Money/trust |
 |---|---|---|---|---|---|---|
-| A-13 | Compact list rows (search · notifications · inbox) | clip-listrow | §0 contracts + §13 | DRAFTED (2026-07-18, clip sheet, awaiting founder review) | zero-login-discovery | no |
-| A-14 | Social snippets — ticket flex · gathering announce · "I'm going" | clip-social | §13 + A-05/A-09 (4 ratified, 2 new) | DRAFTED (2026-07-18, clip sheet; live-share coral exception proposed) | none | no |
-| A-15 | Message templates — SMS · push · WhatsApp (ticket confirm, reminder, gift) with Vol 25 Ch3 voice + length rules | template-message | Vol 25 Ch3 | PLANNED | none | yes (confirmations name UGX) |
-| A-16 | Screen scaffold templates (list · detail · form · empty/offline/error) codified from built screens | template-scaffold | §1/§6/§5 built patterns | PLANNED | none | no |
-| A-17 | Video moment preview card (cellular-autoplay-off default state) | clip-video | §0/§1 + §13 | DRAFTED (2026-07-18, clip sheet; media pipeline = named backend ask) | zero-login-discovery | no |
+| A-13 | Compact list rows (search · notifications · inbox) | clip-listrow | §0 contracts + §13 | REVIEWED (2026-07-18 — approved) | zero-login-discovery | no |
+| A-14 | Social snippets — ticket flex · gathering announce · "I'm going" | clip-social | §13 + A-05/A-09 (4 ratified, 2 new) | REVIEWED (2026-07-18 — approved; live-share coral exception ratified) | none | no |
+| A-15 | Message templates — SMS · push · WhatsApp (ticket confirm, reminder, gift) with Vol 25 Ch3 voice + length rules | template-message | Vol 25 Ch3 + §14 | DRAFTED (2026-07-18, pair sheet, awaiting founder review; consent-basis law proposed) | none | yes (confirmations name UGX) |
+| A-16 | Screen scaffold templates (list · detail · form · empty/offline/error) codified from built screens | template-scaffold | §1/§6/§5 built patterns + §14 | DRAFTED (2026-07-18, pair sheet; five scaffolds + universal scaffold law) | none | no |
+| A-17 | Video moment preview card (cellular-autoplay-off default state) | clip-video | §0/§1 + §13 | REVIEWED (2026-07-18 — approved; media pipeline = named backend ask) | zero-login-discovery | no |
 | A-18 | Ticket-with-QR document (printable) | template-document | §8 | PLANNED | none | yes |
 | A-19 | Vendor statement document (vendor-direct language law) | template-document | §11 | PLANNED | none | **yes** |

@@ -31,7 +31,8 @@ the spec of record.
 | Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
 | Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | REVIEWED (Variant A + spacing ratified) | 2026-07-18 | Design Foundations |
 | Receipts — in-app · share image · document (A-04/05/06 trio) | REVIEWED | 2026-07-18 | §12 |
-| Clips — list rows · social snippets · video previews (A-13/14/17) | DRAFTED | 2026-07-18 | §13 |
+| Clips — list rows · social snippets · video previews (A-13/14/17) | REVIEWED | 2026-07-18 | §13 |
+| Message templates &amp; screen scaffolds (A-15/16) | DRAFTED | 2026-07-18 | §14 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -1806,8 +1807,9 @@ EXPIRED · OFFLINE cached-QR · loading/error), 360px frame, per A-00 foundation
 - On founder approval: A-02 → REVIEWED; QR-painter dependency ADR and the
   tier/price RPC question go to the backend track.
 
-**10. VISUAL PASS — LIST (A-03 · 2026-07-18 · DRAFTED — awaiting founder
-review)** Mockup: `mockups/a-03-my-tickets-list/my-tickets-list.html` — four
+**10. VISUAL PASS — LIST (A-03 · 2026-07-18 · REVIEWED — founder-approved
+2026-07-18; coral-wins badge priority ratified)** Mockup:
+`mockups/a-03-my-tickets-list/my-tickets-list.html` — four
 frames (default grouped list · tab-chrome badge trio · empty · offline/
 loading/error), 360px, per A-00/A-02.
 - **Grouping rendered:** TONIGHT pinned → UPCOMING → EARLIER (dimmed, 50%
@@ -2435,7 +2437,8 @@ proposed.
 
 ### §13 — Clips (list rows · social snippets · video previews — A-13/14/17)
 
-**Status: DRAFTED (A-13/A-14/A-17 · 2026-07-18 · awaiting founder review).**
+**Status: REVIEWED (A-13/A-14/A-17 · founder-approved 2026-07-18 — live-share
+coral exception + timestamp-honesty rule ratified).**
 Mockup: `mockups/a-13-clips/clips.html` — one sheet for the clip class.
 
 **1. A-13 — THE CANONICAL LIST ROW (Ember Edge compact, codified).** Already
@@ -2476,6 +2479,56 @@ future artifact, needs its own catalogue row when the pipeline is real).
 
 **5. CHANGELOG** *2026-07-18 (A-13/14/17):* created — clip class designed as
 one system; live-share coral exception + timestamp-honesty rule proposed.
+
+---
+
+### §14 — Message Templates &amp; Screen Scaffolds (A-15/A-16)
+
+**Status: DRAFTED (A-15/A-16 · 2026-07-18 · awaiting founder review).**
+Mockup: `mockups/a-15-messages-scaffolds/messages-and-scaffolds.html`.
+
+**1. A-15 — MESSAGE TEMPLATES (10 messages · 3 channels · 3 consent bases).**
+Every template carries its consent basis — **transactional** (services a
+ticket/payment the person holds) · **follow-push** (§4.6's separate consent,
+one per follow-target per go-live) · **marketing** (its own consent, STOP in
+every message). Channel laws: present-tense + real names/times · UGX verbatim
+· one idea per message · no emojis in SMS (GSM-7 ≤160) · a channel earns only
+what its consent covers — never marketing on a transactional basis (DPPA).
+- *Push (FCM):* P1 went-live · P2 ticket-secured · P3 still-pending-at-T+5
+  (once, factual) · P4 same-day doors reminder (holders only, "ready
+  offline").
+- *SMS (Africa's Talking):* S1 ticket confirm **with the holder's code — THE
+  no-smartphone admission path** (boundary law: the holder's own credential
+  to their own registered number ONLY, §12.3-consistent) · S2
+  expired-mid-payment (R009-F2 honesty in 160 chars) · S3 "tonight by SMS"
+  discovery digest (**marketing basis**, reply-TONIGHT pull-first, STOP
+  always).
+- *WhatsApp (share-prefills, person-initiated — the person is the sender):*
+  W1 "I'm going" · W2 live-now (pairs with A-14's coral snippet) · W3 gate
+  hand-off (**deliberately splits code from PIN across channels**; §10.3
+  security copy travels with the key).
+- Delivery seams named, not built: FCM wiring, Africa's Talking SMS, STOP/
+  HELP handling. Counsel touchpoints: S3 wording, FCM/AT processor
+  disclosure in the privacy notice.
+
+**2. A-16 — SCREEN SCAFFOLDS (five skeletons, traced to built screens).**
+A new screen picks a scaffold and fills zones — placement is never invented:
+- **S1 FEED/LIST** (chrome · ribbon slot · groups · Ember Edge rows · tab
+  bar) — §1, A-03, §4, A-10 low-data.
+- **S2 DETAIL** (back+⋯ · ribbon · identity zone · body · sticky primary) —
+  §6, §8 (the QR is the identity zone).
+- **S3 FORM** (title · FormBanner · field stack in RPC param order · consent
+  rows · sticky primary that surfaces errors) — §5A/B/D, A-08.
+- **S4 SHEET** (grab · title+context · content · ≤2 actions; dismiss
+  preserves the armed tap) — §5D, §4's ⋯, §4.6 consent, A-10 pin card.
+- **S5 VERDICT/MOMENT** (small context · display-type word in state colour ·
+  one line + mono ref · one next action) — A-07 verdicts, §7/A-01 confirmed,
+  §8 "You're in".
+Universal scaffold law: every scaffold reserves the ribbon slot at content
+top; states render in-place (never a blank page); the primary action lives
+in the thumb zone; one primary per screen.
+
+**3. CHANGELOG** *2026-07-18 (A-15/16):* created.
 
 ---
 
