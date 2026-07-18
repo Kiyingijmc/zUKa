@@ -30,7 +30,7 @@ the spec of record.
 | Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
 | Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
 | Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | REVIEWED (Variant A + spacing ratified) | 2026-07-18 | Design Foundations |
-| Receipts — in-app · share image · document (A-04/05/06 trio) | DRAFTED | 2026-07-18 | §12 |
+| Receipts — in-app · share image · document (A-04/05/06 trio) | REVIEWED | 2026-07-18 | §12 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -1718,6 +1718,30 @@ EXPIRED · OFFLINE cached-QR · loading/error), 360px frame, per A-00 foundation
 - On founder approval: A-02 → REVIEWED; QR-painter dependency ADR and the
   tier/price RPC question go to the backend track.
 
+**10. VISUAL PASS — LIST (A-03 · 2026-07-18 · DRAFTED — awaiting founder
+review)** Mockup: `mockups/a-03-my-tickets-list/my-tickets-list.html` — four
+frames (default grouped list · tab-chrome badge trio · empty · offline/
+loading/error), 360px, per A-00/A-02.
+- **Grouping rendered:** TONIGHT pinned → UPCOMING → EARLIER (dimmed, 50%
+  opacity — history present but quiet). Rows are Ember Edge compact: title +
+  start on the first line, venue + state chip on the second; spine = ticket
+  state; the gathering's live pill is the only coral.
+- **Tab chrome (§8.2 ruling) visualised as a trio:** neutral un-badged ·
+  gold dot (a PENDING exists) · coral dot (a held ticket's gathering is live
+  NOW). **Priority rule minted: coral wins when both are true** — the night
+  beats the paperwork; gold is one tap away inside. No counts on the badge,
+  ever.
+- **Empty state** gives direction with real numbers ("12 gatherings are on
+  across Kampala tonight") + [See what's on] back to Pulse — supersedes the
+  built M0 placeholder empty state when this ships.
+- **Offline:** cached list + as-of time + "every saved QR still works at the
+  gate"; error keeps showing the last list ("your saved tickets are safe") —
+  the list never blanks over a fetch failure.
+- Data: every row field maps to `my_tickets()`; PENDING rows resume the
+  PendingMeter on tap per §8.3 (no new navigation invented).
+- On founder approval: A-03 → REVIEWED (incl. the coral-wins badge priority
+  rule); P1 catalogue design side complete.
+
 ---
 
 ### §9 — App Shell & Navigation ("Two Doors")
@@ -2249,7 +2273,9 @@ and accept the current vendor terms, then try again."*).
 
 ### §12 — Receipts (in-app · share image · document — the A-04/05/06 trio)
 
-**Status: DRAFTED (A-04/A-05/A-06 · 2026-07-18 · awaiting founder review).**
+**Status: REVIEWED (A-04/A-05/A-06 · founder-approved 2026-07-18 — masking
+law ratified; A-06 light-print exception ratified; story-image amount stays
+default-off).**
 Mockup: `mockups/a-04-purchase-receipt/receipt-trio.html` — one sheet for the
 trio, deliberately: a receipt is ONE identity across three surfaces, and the
 system (facts, masking law, copy) must be designed once. Design-ahead: **no

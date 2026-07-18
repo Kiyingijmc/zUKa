@@ -24,10 +24,10 @@ template-document
 |---|---|---|---|---|---|---|
 | A-01 | Purchase & Pay flow (MoMo hosted checkout) | page | §7 (REVIEWED) + §7.9 visual pass | REVIEWED (2026-07-18 — approved; build stays blocked on §7.7) | 3-tap-ticket | **yes** |
 | A-02 | My Ticket + QR card + PendingMeter | page + card | §8 (REVIEWED) + §8.9 visual pass | REVIEWED (2026-07-18 — approved; meter motion ratified) | 3-tap-ticket | **yes** |
-| A-03 | My Tickets list | page | §8.2 | PLANNED | none | yes |
-| A-04 | Purchase receipt — in-app view | receipt | §12 | DRAFTED (2026-07-18, trio sheet, awaiting founder review) | none | **yes** |
-| A-05 | Purchase receipt — WhatsApp-shareable image | clip-social + receipt | §12 + A-04 sheet | DRAFTED (2026-07-18, trio sheet) | none | **yes** |
-| A-06 | Purchase receipt — document export (PDF) | template-document | §12 + A-04 sheet | DRAFTED (2026-07-18, trio sheet; light-print exception needs ruling) | none | **yes** |
+| A-03 | My Tickets list | page | §8.2/§8.3 + §8.10 visual pass | DRAFTED (2026-07-18, awaiting founder review; coral-wins badge rule proposed) | none | yes |
+| A-04 | Purchase receipt — in-app view | receipt | §12 | REVIEWED (2026-07-18 — approved; masking law ratified) | none | **yes** |
+| A-05 | Purchase receipt — WhatsApp-shareable image | clip-social + receipt | §12 + A-04 sheet | REVIEWED (2026-07-18 — approved; story amount default-off) | none | **yes** |
+| A-06 | Purchase receipt — document export (PDF) | template-document | §12 + A-04 sheet | REVIEWED (2026-07-18 — approved; light-print exception ratified) | none | **yes** |
 | A-07 | Scanner check-in (M0) | page | §10 (REVIEWED) + §10.12 visual pass | REVIEWED (2026-07-18 — approved; verdict full-bleed exception ratified; build blocked on ADR-030 + deactivate RPC) | none | no |
 
 ## Priority 2 — near-term backlog on built surfaces
