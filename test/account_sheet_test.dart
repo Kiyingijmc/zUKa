@@ -14,7 +14,14 @@ import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/organiser/organiser_repository.dart';
 
-final _dummy = SupabaseClient('http://localhost', 'k');
+// autoRefreshToken OFF — same leak as free_claim_flow_test (fixed a9bf983):
+// the default GoTrueClient starts a periodic 10s refresh timer on construction,
+// which leaks past widget-test teardown and trips '!timersPending'.
+final _dummy = SupabaseClient(
+  'http://localhost',
+  'k',
+  authOptions: const AuthClientOptions(autoRefreshToken: false),
+);
 
 final _fakeUser = User.fromJson(<String, dynamic>{
   'id': 'u1',
@@ -205,6 +212,9 @@ void main() {
     await _pumpHost(t, auth, repo, box);
 
     // Swap to sign-in — the name field disappears (email + password only).
+    // The link sits below the 600px test viewport; scroll it into view first
+    // (as every other tap in this file does) or the tap silently misses.
+    await t.ensureVisible(find.text('Have an account? Sign in'));
     await t.tap(find.text('Have an account? Sign in'));
     await t.pumpAndSettle();
     expect(find.byType(TextField), findsNWidgets(2));
