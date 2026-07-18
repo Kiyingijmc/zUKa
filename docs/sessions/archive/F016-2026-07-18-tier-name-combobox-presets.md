@@ -5,7 +5,7 @@ date:          "2026-07-18"
 slug:          "tier-name-combobox-presets"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
+task_domain:   "flutter_client"
 spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
 needs:         "tier-name-suggestions-rpc"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
@@ -172,17 +172,27 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** §5E tier-name field → combobox seeded by `my_tier_name_suggestions()`
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** Closes the founder ask ("set their types of tickets so next gathering is less hassle") using the RPC S058 already shipped (`my_tier_name_suggestions()`, ≤20 own-history names, `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md:247-265`); this is the only remaining piece — the Flutter combobox in `lib/features/organiser/widgets/tier_editor.dart`.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- Add `fetchTierNameSuggestions()` to `OrganiserRepository` (`lib/features/organiser/organiser_repository.dart`) calling `my_tier_name_suggestions()` — no params, returns `List<String>`, mirrors the existing `fetchVenues()` shape (`organiser_repository.dart:203`).
+- Add a `tierNameSuggestionsProvider = FutureProvider<List<String>>` in `lib/features/organiser/organiser_providers.dart`, following the `venuesProvider` pattern at `organiser_providers.dart:117-118`.
+- In `_EditableTierRow` (`lib/features/organiser/widgets/tier_editor.dart:195-313`), replace the plain `ZukaTextField` "Ticket name" field with a combobox: free-typing always works (never disabled by a populated/empty list — the field must keep behaving exactly like today's `ZukaTextField` for typing, `onChanged`/`maxLength`/`error`/`enabled` wiring unchanged), and when suggestions are non-empty, a dropdown of the organiser's past names is offered (tap-to-fill `_name`, still editable after).
+- Zero-history organisers (`tierNameSuggestionsProvider` resolves to `[]`) see today's plain field — no empty "no suggestions" affordance is required to render (RPC contract explicitly allows silently doing nothing here); a loading/error state on the suggestions fetch must also degrade to the plain field, never block typing or show a fetch error to the organiser.
+- Reuse `Autocomplete<String>`/`RawAutocomplete` (Flutter SDK — no new package) or an equivalent lightweight dropdown; keep visual language consistent with `ZukaTextField` (`form_fields.dart:44+`) and existing tier-row styling.
+- Fetch suggestions once when the tier step opens (not per-keystroke, not re-fetched per row) — same "resolve on screen entry, no cache across visits" discipline the RPC contract states (`ZUKA_FLUTTER_RPC_CONTRACT.md:265`).
+- zuka-designer §5E living-doc amendment: document the combobox states (zero-history / has-suggestions / typing-a-new-name / suggestion-selected) in `docs/design/ZUKA_DESIGN_LIVING_DOC.md`.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- Any change to the RPC, migration, or grants (S058 already shipped and reviewed; this session is client-only).
+- Any preset table, write path, or suggestion-management UI (explicitly rejected YAGNI in the backlog row).
+- Price/capacity fields, `create_tier` RPC, tier amendment/edit-after-go-live, committed-tier rendering (`_CommittedTierCard`).
+- Cross-organiser or "popular names" ranking (dormant/DRL-gated).
+- Changing `kMaxTierNameLength`, tier validation rules, or the retry/frozen-row logic already in `tier_editor.dart`.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing); ADR-028 (Flutter state/RPC contract); `ZUKA_FLUTTER_RPC_CONTRACT.md` §`my_tier_name_suggestions()` (S058)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,8 +274,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `OrganiserRepository.fetchTierNameSuggestions()` calls `my_tier_name_suggestions()` and returns `List<String>` (empty list on zero history, not an exception).
+- [ ] `tierNameSuggestionsProvider` exposes the suggestion list to the tier step, fetched once per tier-step entry (not per row, not per keystroke).
+- [ ] Combobox renders suggestions (when present) without disabling free typing; typing an unlisted name is always accepted and unchanged in behavior from today's field (`onChanged`, `maxLength`, `error`, `enabled`/frozen states all still wired).
+- [ ] Zero-history organisers see a plain field indistinguishable from today's (no broken/empty dropdown affordance).
+- [ ] A suggestions-fetch failure degrades silently to the plain typable field — never surfaces an error banner or blocks tier entry.
+- [ ] `flutter analyze` and `flutter test` pass; existing tier-editor/GoLive tests untouched or updated in place, no regression to the 60-second Go-Live proof.
+- [ ] zuka-designer §5E amendment appended to `docs/design/ZUKA_DESIGN_LIVING_DOC.md` covering the new combobox states.
+- [ ] No out-of-scope files (RPC/migration/create_tier/committed-tier rendering) touched.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
