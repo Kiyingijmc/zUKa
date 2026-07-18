@@ -1,15 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F013"
-last_status:    "DONE"
-date:           "2026-07-18"
-next_mode:      "awaiting-promote"
+session_id:    "F015"
+date:          "2026-07-18"
+slug:          "draft-resume-wiring-5c"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F013 · 2026-07-17 · "map-lens-flutter-map-pins"
+### Session F015 · 2026-07-18 · "draft-resume-wiring-5c"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -65,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F013 -b session/F013
-  cd .claude/worktrees/F013
+  git worktree add .claude/worktrees/F015 -b session/F015
+  cd .claude/worktrees/F015
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -161,51 +171,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Map lens (client): ADR + flutter_map wiring + pins from the in-memory feed
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** Closes slice 2 of the map-lens build order (design spec §7): makes the LensControl Map toggle real — it is currently a stub snackbar in `city_pulse_screen.dart` — and unblocks both the Kampala tile-seed fast-follow and the slice-3 venue-creation pin-drop UI.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- Author an ADR (follow the `ADR-030-purchase-ui-client-deps.md` PROPOSED→ACCEPTED pattern) covering: `flutter_map` adoption, Mapbox raster-tile consumption, an own ~50MB LRU disk tile cache design, Mapbox ToS/pricing check for tile caching, token-handling posture, and whether a location/geolocator package is folded into this ADR or needs its own. No dependency is added to `pubspec.yaml` until this ADR is ACCEPTED (ADR-016 dependency bound).
-- Add `flutter_map` (and any ADR-specified supporting packages) to `pubspec.yaml` only after ADR acceptance.
-- Add nullable `venueLat`/`venueLng` fields to `FeedItem` (`lib/features/discovery/models.dart`), tolerant of null/absent geo everywhere (S051's DB columns may not have landed yet).
-- Replace the stub `onMapTapped` handler in `city_pulse_screen.dart` with a real map canvas swap, in place on the existing `/` screen — no new `go_router` route (design doc §5 Route Map).
-- Implement the map canvas: `flutter_map` + Mapbox raster tile layer; tiles load only while Map is engaged and dispose on exit.
-- Render pins from the current in-memory feed only (`CityPulseSnapshot.bands` / `cityPulseControllerProvider`) — no new fetch on toggle. Reuse `colourFor(FeedItemKind, GatheringState)` from `models.dart` for the colour law (coral live / gold soon / forest tonight-scheduled / neutral free / ghosted-muted Signal, never a brand colour). Items with null `venueLat`/`venueLng`, and all `medium == 'digital'` items, render no pin.
-- Tap a pin → open the existing `FeedItemCard` (`lib/features/discovery/widgets/feed_item.dart`) in a bottom sheet, reusing the `showOverflowSheet` modal idiom (`lib/features/discovery/widgets/overflow_sheet.dart`) — no new card codepath.
-- Kampala-default, zero-permission camera on open (fixed city-centre coordinates, no location prompt); add a "Use my location" chip that triggers the OS location-permission prompt only when tapped.
-- Implement required states: loading (map skeleton), empty (widen-radius messaging mirroring the backend's 5→10km→city-wide auto-widen), offline (last-cached pins from the existing `_lastGood` snapshot), low-data/tile-failure (list fallback, no tiles) — a Mapbox outage must never break discovery.
-- Lens-switch transition uses `ZukaMotion` T1 (200ms cross-fade), matching the existing `LensControl` switch precedent.
-- Widget tests (design spec §6): toggle state survival across lens switches, pin colour-law mapping, null-geo/digital-medium exclusion from pins, offline/low-data state selection. Golden tests for the pin set and the bottom sheet.
-
-**REVIEW CARRY — a prior run of this session was reviewed CONCERNS (founder-directed
-rerun 2026-07-18; full report preserved at `.claude/state/F013.review-run1-report.md`).
-The branch already holds the feature commit (`d47b1f9`). This run must close:**
-- **F013-R1 (MEDIUM, the blocker):** the "Use my location" chip only recenters the map
-  camera — it never wires the granted device position into the feed source.
-  Design spec §3.3 calls for the feed to reflect the real location on grant
-  (`CityPulseController` still always queries from the fixed Kampala centre). Either
-  wire the granted position into the controller's query (per spec §3.3), or — if the
-  session judges that re-fetch belongs to a later slice — say so EXPLICITLY in ADR-033
-  and the hand-off with the spec-section citation; silent deviation is what failed
-  review. Add/adjust the widget test for whichever behavior ships.
-- **F013-R3 (ADVISORY):** remove the stale Living Doc changelog note describing the
-  already-fixed pin-border issue.
-- S051 has since LANDED on main (venue_lat/venue_lng are real feed columns now) —
-  rebase/verify the model mapping against the live contract doc, don't assume.
-- Do NOT write or commit anything under `docs/session-reviews/` — that path is the
-  independent reviewer's alone.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- S051's backend deliverables themselves (venue_lat/venue_lng columns, create_venue/deactivate_venue RPCs) — separate session; this task proceeds against nullable client-side fields regardless of S051's landing status.
-- Kampala core-tile seed (z11–z14 pre-seeding) — separate fast-follow session `map-lens-kampala-tile-seed` (this task's declared `unblocks`).
-- Venue self-service creation/deactivation UI and standing venue pins (pin-drop UI in go-live) — slice 3, needs both slice 1 and slice 2 complete.
-- Heat-map / crowd-density shading — deferred indefinitely (design doc §11), waits on crowd signals.
-- Any new `go_router` route for Map — it is an in-place lens/canvas swap, not a destination.
-- Native Mapbox GL / `mapbox_maps_flutter` package — explicitly rejected in the design spec (Decision #1); `flutter_map` + raster tiles is the only sanctioned rendering path.
-- Pin clustering / static-image tile tier — out of scope permanently (design doc §8).
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md (authoritative) · ADR-028 (Flutter shell) · ADR-016 (dependency bound) · ADR-030 (dependency-ADR precedent) · docs/design/ZUKA_DESIGN_LIVING_DOC.md §2 · ZukaBibleV4 (zero-login discovery MVP proof)
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -287,18 +263,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] ADR authored and ACCEPTED: flutter_map + Mapbox raster tiles + own ~50MB LRU disk cache + ToS/pricing check + token handling + location-package decision
-- [ ] `flutter_map` (and any ADR-specified packages) added to `pubspec.yaml` only after ADR acceptance; ADR-016 dependency bound respected
-- [ ] `FeedItem` gains nullable `venueLat`/`venueLng`, tolerant of null geo everywhere
-- [ ] LensControl Map toggle swaps to a real `flutter_map` canvas in place; stub `_later(context, 'Map view')` removed; no new `go_router` route added
-- [ ] Pins render for every in-memory FeedItem with non-null `venueLat`/`venueLng`, coloured via `colourFor()`; null-geo and `medium == 'digital'` items render no pin
-- [ ] Tap-pin opens the existing `FeedItemCard` in a bottom sheet via the existing modal-sheet idiom — no duplicate card widget
-- [ ] Kampala-default camera loads with zero location-permission prompt; "Use my location" chip triggers the OS prompt only on tap
-- [ ] Loading, empty (widen-radius), offline (last-cached pins), and low-data/tile-failure (list fallback) states implemented, each covered by a widget test
-- [ ] Widget tests cover toggle-state survival, pin colour-law mapping, null-geo/digital exclusion, offline/low-data state selection; golden tests cover pin set + bottom sheet
-- [ ] `flutter analyze` and `flutter test` pass clean; tiles verified to dispose on Map exit
-- [ ] zuka-reviewer confirms ADR-028 conformance (Riverpod-only state, feature-first structure, no new router); zuka-designer signs off against Design Living Doc §2
-- [ ] Simulated/documented Mapbox outage or tile failure confirms feed/list discovery still works
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -451,14 +417,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F013-2026-07-17-map-lens-flutter-map-pins.md
+   docs/sessions/archive/F015-2026-07-18-draft-resume-wiring-5c.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F013 | 2026-07-17 | map-lens-flutter-map-pins | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F015 | 2026-07-18 | draft-resume-wiring-5c | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -472,12 +438,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-17-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -488,12 +454,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F013 — {{status}}
+SESSION F015 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF013
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF015
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

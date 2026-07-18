@@ -1,16 +1,26 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "S-track (backend session chain)"
-last_session:   "S056"
-last_status:    "DONE"
-date:           "2026-07-18"
-next_mode:      "awaiting-promote"
-review_owed:    "RS056"
+session_id:    "S058"
+date:          "2026-07-18"
+slug:          "tier-name-suggestions-rpc"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+unblocks:      "tier-name-combobox-presets"            # advisory cross-track dep (ADR-031)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S056 · 2026-07-18 · "vendor-rate-authoring"
+### Session S058 · 2026-07-18 · "tier-name-suggestions-rpc"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +76,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S056 -b session/S056
-  cd .claude/worktrees/S056
+  git worktree add .claude/worktrees/S058 -b session/S058
+  cd .claude/worktrees/S058
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,27 +172,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** In-app rate-authoring write path for vendor_credential_fee (platform/ops role)
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** create_vendor_tier() derives vendor tier pricing from vendor_credential_fee, but the table has no write path — real fee rows exist today only via direct superuser INSERT (test fixtures only; the table is empty in real environments). This closes S024 offcut 1 and unblocks the separate launch-checklist fee-seeding step.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- Add a SECURITY DEFINER RPC (e.g. `set_vendor_credential_fee(p_vendor_category_id, p_trackability_tier, p_amount_ugx, p_attributes DEFAULT '{}')`) that inserts a new active `vendor_credential_fee` row and deactivates any prior active row for the same `(vendor_category_id, trackability_tier)` pair — insert-only/versioned, mirroring `save_vendor_terms_template()`; never UPDATE the amount in place.
-- Gate execution to `service_role` only: `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated; GRANT EXECUTE ... TO service_role`, plus an in-function JWT-role check (`current_setting('request.jwt.claim.role', true) = 'service_role'`) per the `fn_deprecate_issue_ticket.sql` pattern — `current_user` is not usable here since it resolves to the function owner inside `SECURITY DEFINER`.
-- Validate `trackability_tier` against the existing CHECK values (`fully`, `partial_self_report`, `untrackable`) and `amount_ugx >= 0` before insert; fail loud with a clear error on violation.
-- Confirm the existing `vendor_credential_fee_select_active` RLS policy (authenticated, `active = true`) is sufficient for a future rate-authoring screen to read current fees — do not widen SELECT grants.
-- pgTAP suite (new `supabase/tests/s056_*.sql`) proving: non-service_role callers are rejected (`insufficient_privilege`); service_role can create the first active fee for a pair; creating a new fee deactivates the prior one and the partial unique index still holds; `create_vendor_tier()` correctly picks up an authored fee end-to-end; invalid tier/negative amount are rejected.
-- Update the migration/function header comments that currently say "Seeded by a future admin path ... this migration does not seed numbers" now that the write path exists.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any UI/admin screen to call this RPC — this session ships the RPC + tests only; ops invokes it directly (Studio/CLI/future admin tool) until a screen is built.
-- Seeding real production fee values — that is the separate launch-checklist backlog item "seed-vendor-credential-fees" (S024 offcut 2), not a build session.
-- zuka-legal review of the fee *collection* mechanism — separate backlog item "legal-credential-fee-collection" (S024 F-③).
-- Any change to create_vendor_tier()'s existing read/pricing logic — it already reads active fees correctly; only the write side is new.
-- A new platform_admin/ops person-role column — the gate is service_role only, matching existing repo convention.
-- Historical/audit query surfaces (e.g. "list all fee versions") beyond what the test suite needs to prove correctness.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md Ch 3H (+3F) — "Zuka's revenue, Zuka's price"; origin session S024 (2026-07-09); ADR-016 (modular monolith, Supabase-first)
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,12 +264,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] New SECURITY DEFINER RPC authors/replaces an active vendor_credential_fee row via insert+deactivate (never UPDATE), preserving the one-active-row-per-(category,tier) invariant
-- [ ] EXECUTE revoked from PUBLIC/anon/authenticated; granted to service_role only, with in-function JWT-role check per the fn_deprecate_issue_ticket.sql pattern
-- [ ] trackability_tier and amount_ugx validated against existing CHECK constraints with fail-loud errors on violation
-- [ ] pgTAP suite (supabase/tests/s056_*.sql) covers non-service_role rejection, first-fee creation, replace-deactivates-prior, create_vendor_tier() integration, and invalid-input rejection
-- [ ] `supabase db reset` (clean-apply) + full pgTAP suite green — CI-equivalent proof, not local-drift state
-- [ ] Session doc records this closes S024 offcut 1; sibling offcuts (seed-vendor-credential-fees, legal-credential-fee-collection) explicitly left untouched
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -422,14 +418,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S056-2026-07-18-vendor-rate-authoring.md
+   docs/sessions/archive/S058-2026-07-18-tier-name-suggestions-rpc.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S056 | 2026-07-18 | vendor-rate-authoring | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S058 | 2026-07-18 | tier-name-suggestions-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -459,12 +455,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S056 — {{status}}
+SESSION S058 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS056
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS058
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
