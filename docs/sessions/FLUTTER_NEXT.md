@@ -1,16 +1,26 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F016"
-last_status:    "DONE"
-date:           "2026-07-18"
-next_mode:      "awaiting-promote"
-review_owed:    "RF016"
+session_id:    "F017"
+date:          "2026-07-19"
+slug:          "tier-amend-after-golive-client"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+needs:         "tier-amend-after-golive-backend"            # advisory cross-track dep (ADR-031)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F016 · 2026-07-18 · "tier-name-combobox-presets"
+### Session F017 · 2026-07-19 · "tier-amend-after-golive-client"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +76,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F016 -b session/F016
-  cd .claude/worktrees/F016
+  git worktree add .claude/worktrees/F017 -b session/F017
+  cd .claude/worktrees/F017
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,27 +172,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** §5E tier-name field → combobox seeded by `my_tier_name_suggestions()`
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** Closes the founder ask ("set their types of tickets so next gathering is less hassle") using the RPC S058 already shipped (`my_tier_name_suggestions()`, ≤20 own-history names, `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md:247-265`); this is the only remaining piece — the Flutter combobox in `lib/features/organiser/widgets/tier_editor.dart`.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- Add `fetchTierNameSuggestions()` to `OrganiserRepository` (`lib/features/organiser/organiser_repository.dart`) calling `my_tier_name_suggestions()` — no params, returns `List<String>`, mirrors the existing `fetchVenues()` shape (`organiser_repository.dart:203`).
-- Add a `tierNameSuggestionsProvider = FutureProvider<List<String>>` in `lib/features/organiser/organiser_providers.dart`, following the `venuesProvider` pattern at `organiser_providers.dart:117-118`.
-- In `_EditableTierRow` (`lib/features/organiser/widgets/tier_editor.dart:195-313`), replace the plain `ZukaTextField` "Ticket name" field with a combobox: free-typing always works (never disabled by a populated/empty list — the field must keep behaving exactly like today's `ZukaTextField` for typing, `onChanged`/`maxLength`/`error`/`enabled` wiring unchanged), and when suggestions are non-empty, a dropdown of the organiser's past names is offered (tap-to-fill `_name`, still editable after).
-- Zero-history organisers (`tierNameSuggestionsProvider` resolves to `[]`) see today's plain field — no empty "no suggestions" affordance is required to render (RPC contract explicitly allows silently doing nothing here); a loading/error state on the suggestions fetch must also degrade to the plain field, never block typing or show a fetch error to the organiser.
-- Reuse `Autocomplete<String>`/`RawAutocomplete` (Flutter SDK — no new package) or an equivalent lightweight dropdown; keep visual language consistent with `ZukaTextField` (`form_fields.dart:44+`) and existing tier-row styling.
-- Fetch suggestions once when the tier step opens (not per-keystroke, not re-fetched per row) — same "resolve on screen entry, no cache across visits" discipline the RPC contract states (`ZUKA_FLUTTER_RPC_CONTRACT.md:265`).
-- zuka-designer §5E living-doc amendment: document the combobox states (zero-history / has-suggestions / typing-a-new-name / suggestion-selected) in `docs/design/ZUKA_DESIGN_LIVING_DOC.md`.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any change to the RPC, migration, or grants (S058 already shipped and reviewed; this session is client-only).
-- Any preset table, write path, or suggestion-management UI (explicitly rejected YAGNI in the backlog row).
-- Price/capacity fields, `create_tier` RPC, tier amendment/edit-after-go-live, committed-tier rendering (`_CommittedTierCard`).
-- Cross-organiser or "popular names" ranking (dormant/DRL-gated).
-- Changing `kMaxTierNameLength`, tier validation rules, or the retry/frozen-row logic already in `tier_editor.dart`.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing); ADR-028 (Flutter state/RPC contract); `ZUKA_FLUTTER_RPC_CONTRACT.md` §`my_tier_name_suggestions()` (S058)
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,14 +264,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `OrganiserRepository.fetchTierNameSuggestions()` calls `my_tier_name_suggestions()` and returns `List<String>` (empty list on zero history, not an exception).
-- [ ] `tierNameSuggestionsProvider` exposes the suggestion list to the tier step, fetched once per tier-step entry (not per row, not per keystroke).
-- [ ] Combobox renders suggestions (when present) without disabling free typing; typing an unlisted name is always accepted and unchanged in behavior from today's field (`onChanged`, `maxLength`, `error`, `enabled`/frozen states all still wired).
-- [ ] Zero-history organisers see a plain field indistinguishable from today's (no broken/empty dropdown affordance).
-- [ ] A suggestions-fetch failure degrades silently to the plain typable field — never surfaces an error banner or blocks tier entry.
-- [ ] `flutter analyze` and `flutter test` pass; existing tier-editor/GoLive tests untouched or updated in place, no regression to the 60-second Go-Live proof.
-- [ ] zuka-designer §5E amendment appended to `docs/design/ZUKA_DESIGN_LIVING_DOC.md` covering the new combobox states.
-- [ ] No out-of-scope files (RPC/migration/create_tier/committed-tier rendering) touched.
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -424,14 +418,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F016-2026-07-18-tier-name-combobox-presets.md
+   docs/sessions/archive/F017-2026-07-19-tier-amend-after-golive-client.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F016 | 2026-07-18 | tier-name-combobox-presets | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F017 | 2026-07-19 | tier-amend-after-golive-client | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -445,12 +439,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -461,12 +455,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F016 — {{status}}
+SESSION F017 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF016
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF017
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
