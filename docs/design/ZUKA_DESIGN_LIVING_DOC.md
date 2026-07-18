@@ -33,7 +33,7 @@ the spec of record.
 | Receipts — in-app · share image · document (A-04/05/06 trio) | REVIEWED | 2026-07-18 | §12 |
 | Clips — list rows · social snippets · video previews (A-13/14/17) | REVIEWED | 2026-07-18 | §13 |
 | Message templates &amp; screen scaffolds (A-15/16) | REVIEWED | 2026-07-18 | §14 |
-| Documents — printable ticket · vendor statement (A-18/19) | DRAFTED | 2026-07-18 | §15 |
+| Documents — printable ticket · vendor statement (A-18/19) | REVIEWED | 2026-07-18 | §15 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -2560,7 +2560,7 @@ in the thumb zone; one primary per screen.
 
 ### §15 — Documents (printable ticket · vendor statement — A-18/A-19)
 
-**Status: DRAFTED (A-18/A-19 · 2026-07-18 · awaiting founder review).**
+**Status: REVIEWED (A-18/A-19 · founder-approved 2026-07-18 — treat-like-cash + declaration-leads laws ratified). CATALOGUE COMPLETE: A-00–A-19 all designed and founder-reviewed.**
 Mockup: `mockups/a-18-documents/ticket-and-vendor-docs.html`. Both ride
 A-06's ratified light-print exception; coral appears on neither (paper is
 never a live state).

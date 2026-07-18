@@ -99,6 +99,22 @@ honest availability                 "live now" when it's pre-launch
 - **Image weight budgets (PROPOSED):** hero/poster ≤ 80 KB, card thumb ≤ 25 KB,
   icon/avatar ≤ 8 KB. Flag the first real violation instead of silently
   shipping it.
+- **Responsive adaptation rules (ratified 2026-07-18):** design at 360×800,
+  then adapt both directions — never stretch:
+  - **320px floor** (small/older Androids): everything still works — no
+    horizontal scroll, body stays ≥ 16px, buttons stay full-width, the QR
+    stays scannable (min 200px square). Trim decoration, never content.
+  - **360–430 (the mass market):** the reference design; fluid widths
+    (`max-width:100%`), spacing tokens absorb the difference.
+  - **≥ 480 (large phones, landscape):** content column caps at ~480px and
+    centres — a phone app's line lengths, never a stretched card.
+  - **≥ 600 (tablets, rare here):** stay one-column for flows (forms, ticket,
+    checkout — money surfaces never go multi-column); feed/list surfaces MAY
+    go two-column card grid; scaffolds' thumb-zone law becomes
+    bottom-of-column.
+  - Mockups must be built with fluid units + these caps (not fixed 360px
+    frames), and every artifact is checked at 320 and ≥ 600 before
+    presenting.
 
 ## 4 · Token sheet (portable brand law)
 
@@ -192,6 +208,8 @@ components, states, copy, colour logic, UX rules, backend dependencies.
 - [ ] Money as `UGX n,nnn` integer; no wallet UI; vendor-direct language?
 - [ ] Coral only on LIVE; system colours not substituted for brand colours?
 - [ ] Contrast AA at 360×800; body ≥ 16px; primary actions thumb-reachable?
+- [ ] Responsive: works at 320 (no h-scroll) and ≥ 600 (column caps, no
+      stretched cards; money flows stay one-column)?
 - [ ] No invented data — every field shown exists in the brief's DATA AVAILABLE?
 - [ ] No dark patterns; copy passes the We Say / We Never Say table?
 - [ ] Expressive-layer choices presented as named variants, not silently locked?
