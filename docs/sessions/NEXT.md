@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S055"
+last_session:   "S056"
 last_status:    "DONE"
 date:           "2026-07-18"
 next_mode:      "awaiting-promote"
-review_owed:    "RS055"
+review_owed:    "RS056"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S055 · 2026-07-18 · "add-non-zero-site-floor-to"
+### Session S056 · 2026-07-18 · "vendor-rate-authoring"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S055 -b session/S055
-  cd .claude/worktrees/S055
+  git worktree add .claude/worktrees/S056 -b session/S056
+  cd .claude/worktrees/S056
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,23 +162,27 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Add a non-zero site floor to check_event_registry.sh
+**Task title:** In-app rate-authoring write path for vendor_credential_fee (platform/ops role)
 
-**Why it matters / what it unblocks:** Closes the RS041-A1 vacuous-pass branch: if `supabase/migrations/*.sql` is empty or the dir gets renamed, `insert_count=0` and `accounted=0`, so the existing coverage self-check (`accounted -eq insert_count`) trivially passes and the guard prints "OK — all 0 emitted domain event(s) are registered" with exit 0 — a false-green that would silently disable the CI guard this script exists to provide.
+**Why it matters / what it unblocks:** create_vendor_tier() derives vendor tier pricing from vendor_credential_fee, but the table has no write path — real fee rows exist today only via direct superuser INSERT (test fixtures only; the table is empty in real environments). This closes S024 offcut 1 and unblocks the separate launch-checklist fee-seeding step.
 
 **Exact scope (what "doing this task" means):**
-- In `scripts/registry/check_event_registry.sh`, immediately after `insert_count` is computed (currently line 71), add a floor check: if `insert_count` is `0`, print a clear message and `exit 1`.
-- Message must be distinguishable from the existing "EXTRACTOR COVERAGE MISMATCH" failure (line 78) — e.g. state plainly that zero `INSERT INTO public.domain_events` sites were found in `$MIG_DIR` and that this is treated as a guard failure, not a pass.
-- Leave the existing coverage self-check (`accounted -ne insert_count`, lines 77–84) and the rest of the script (extraction, Bible diff, final OK message) untouched — this is an additive guard, not a rewrite.
+- Add a SECURITY DEFINER RPC (e.g. `set_vendor_credential_fee(p_vendor_category_id, p_trackability_tier, p_amount_ugx, p_attributes DEFAULT '{}')`) that inserts a new active `vendor_credential_fee` row and deactivates any prior active row for the same `(vendor_category_id, trackability_tier)` pair — insert-only/versioned, mirroring `save_vendor_terms_template()`; never UPDATE the amount in place.
+- Gate execution to `service_role` only: `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated; GRANT EXECUTE ... TO service_role`, plus an in-function JWT-role check (`current_setting('request.jwt.claim.role', true) = 'service_role'`) per the `fn_deprecate_issue_ticket.sql` pattern — `current_user` is not usable here since it resolves to the function owner inside `SECURITY DEFINER`.
+- Validate `trackability_tier` against the existing CHECK values (`fully`, `partial_self_report`, `untrackable`) and `amount_ugx >= 0` before insert; fail loud with a clear error on violation.
+- Confirm the existing `vendor_credential_fee_select_active` RLS policy (authenticated, `active = true`) is sufficient for a future rate-authoring screen to read current fees — do not widen SELECT grants.
+- pgTAP suite (new `supabase/tests/s056_*.sql`) proving: non-service_role callers are rejected (`insufficient_privilege`); service_role can create the first active fee for a pair; creating a new fee deactivates the prior one and the partial unique index still holds; `create_vendor_tier()` correctly picks up an authored fee end-to-end; invalid tier/negative amount are rejected.
+- Update the migration/function header comments that currently say "Seeded by a future admin path ... this migration does not seed numbers" now that the write path exists.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No changes to the Form A / Form B event_type extractor regexes.
-- No changes to the Bible-v4 registry diff/membership logic (lines 86–120).
-- No CI workflow edits — `.github/workflows/supabase-checks.yml:55` already invokes this script unchanged and needs no wiring changes.
-- No changes to any other registry/guard script.
-- No change to `MIG_DIR`/`BIBLE_DIR` path handling.
+- Any UI/admin screen to call this RPC — this session ships the RPC + tests only; ops invokes it directly (Studio/CLI/future admin tool) until a screen is built.
+- Seeding real production fee values — that is the separate launch-checklist backlog item "seed-vendor-credential-fees" (S024 offcut 2), not a build session.
+- zuka-legal review of the fee *collection* mechanism — separate backlog item "legal-credential-fee-collection" (S024 F-③).
+- Any change to create_vendor_tier()'s existing read/pricing logic — it already reads active fees correctly; only the write side is new.
+- A new platform_admin/ops person-role column — the gate is service_role only, matching existing repo convention.
+- Historical/audit query surfaces (e.g. "list all fee versions") beyond what the test suite needs to prove correctness.
 
-**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only Event Store — the guard's rationale); origin finding RS041-A1 (event-registry review).
+**Relevant Bible volume(s) / ADRs:** docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md Ch 3H (+3F) — "Zuka's revenue, Zuka's price"; origin session S024 (2026-07-09); ADR-016 (modular monolith, Supabase-first)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -260,10 +264,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Running the script against a directory with zero `INSERT INTO public.domain_events` sites (e.g. `MIG_DIR` pointed at an empty scratch dir, or temporarily renamed) exits 1 with the new explicit "no emission sites found" message.
-- [ ] Running the script unmodified against the real `supabase/migrations/` still exits 0 with the existing "REGISTRY GUARD OK — all N emitted domain event(s) are registered (M emission sites)." message, N and M unchanged from before the edit.
-- [ ] The existing coverage-mismatch failure path (`accounted -ne insert_count` with `insert_count > 0`) still fires correctly — no regression from the new floor check.
-- [ ] `bash scripts/registry/check_event_registry.sh` runs clean in CI (`.github/workflows/supabase-checks.yml`) with no wiring changes needed.
+- [ ] New SECURITY DEFINER RPC authors/replaces an active vendor_credential_fee row via insert+deactivate (never UPDATE), preserving the one-active-row-per-(category,tier) invariant
+- [ ] EXECUTE revoked from PUBLIC/anon/authenticated; granted to service_role only, with in-function JWT-role check per the fn_deprecate_issue_ticket.sql pattern
+- [ ] trackability_tier and amount_ugx validated against existing CHECK constraints with fail-loud errors on violation
+- [ ] pgTAP suite (supabase/tests/s056_*.sql) covers non-service_role rejection, first-fee creation, replace-deactivates-prior, create_vendor_tier() integration, and invalid-input rejection
+- [ ] `supabase db reset` (clean-apply) + full pgTAP suite green — CI-equivalent proof, not local-drift state
+- [ ] Session doc records this closes S024 offcut 1; sibling offcuts (seed-vendor-credential-fees, legal-credential-fee-collection) explicitly left untouched
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -416,14 +422,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S055-2026-07-18-add-non-zero-site-floor-to.md
+   docs/sessions/archive/S056-2026-07-18-vendor-rate-authoring.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S055 | 2026-07-18 | add-non-zero-site-floor-to | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S056 | 2026-07-18 | vendor-rate-authoring | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -453,12 +459,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S055 — {{status}}
+SESSION S056 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS055
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS056
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
