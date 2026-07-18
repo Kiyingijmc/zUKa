@@ -48,10 +48,14 @@
 --   PLATFORM-managed reference data (Ch 3F "added by the platform, not
 --   invented per event"; Ch 3H "the PLATFORM sets a FIXED per-category
 --   surcharge, the organiser does not adjust it"). No client write path:
---   default-deny + explicit REVOKE; readable by authenticated. Seeded by a
---   future admin path (service_role BYPASSRLS); this migration does not seed
---   numbers (Design §6.3 — exact rates decided separately with zuka-growth;
---   the schema stores them as data so no schema change is needed later).
+--   default-deny + explicit REVOKE; readable by authenticated. This migration
+--   does not seed numbers (Design §6.3 — exact rates decided separately with
+--   zuka-growth; the schema stores them as data so no schema change is needed
+--   later). The service_role write path for vendor_credential_fee now exists:
+--   set_vendor_credential_fee() (S056, 20260718110000_fn_set_vendor_credential_fee)
+--   authors/versions active fee rows insert-only; seeding real production rates
+--   is the separate launch-checklist step. vendor_category is still authored
+--   directly by service_role (BYPASSRLS) — no RPC yet, none in scope here.
 --
 -- Forward-only. No rollback migration.
 
