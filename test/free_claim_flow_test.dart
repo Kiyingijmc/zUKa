@@ -22,7 +22,14 @@ import 'package:zuka/features/tickets/ticket_claim_providers.dart';
 import 'package:zuka/features/tickets/ticket_claim_repository.dart';
 
 const _id = 'ZKA_GATH_1';
-final _dummy = SupabaseClient('http://localhost', 'k');
+// autoRefreshToken OFF: the default GoTrueClient starts a periodic refresh
+// timer on construction — inside a widget test it leaks past teardown and
+// trips the `!timersPending` invariant. This dummy never has a session.
+final _dummy = SupabaseClient(
+  'http://localhost',
+  'k',
+  authOptions: const AuthClientOptions(autoRefreshToken: false),
+);
 
 const _free = DetailTier(id: 't-free', name: 'Free entry', priceUgx: 0, isSoldOut: false);
 const _vip = DetailTier(id: 't-vip', name: 'VIP', priceUgx: 50000, isSoldOut: false);
