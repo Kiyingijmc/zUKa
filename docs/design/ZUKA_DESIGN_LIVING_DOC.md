@@ -1320,6 +1320,45 @@ the pair — templates are picked from inside enrichment).
   law + template set); backend asks route to the backend track; build also
   needs on-device render/compression deps (ADR-030 pile).
 
+**AMENDED (F016, 2026-07-18) — the Ticket-name field becomes a COMBOBOX.**
+Closes the founder ask ("*set their types of tickets so the next gathering is
+less hassle*") with the YAGNI shape S058 already shipped: the organiser's OWN
+past tier names ARE their presets — `my_tier_name_suggestions()` (≤ 20, most-
+recently-used first, own tiers only, caller-scoped). **No preset table, no write
+path, no management UI** (explicitly out of scope — the history is the preset).
+The **EditableTierRow** `Ticket name` field (still a `ZukaTextField`, same label ·
+hint · `error` · `enabled`/frozen · `maxLength 120` · digits/validation wiring)
+is now the field-view of a `RawAutocomplete<String>` — free-typing stays the
+primary path; suggestions are an *offer*, never a constraint.
+
+- **STATES (all four reachable):**
+  - **zero-history** — the organiser has never named a tier (or the fetch is
+    still loading, or it failed): the field renders **exactly as before** — a
+    plain typable `ZukaTextField`, no dropdown affordance, no "no suggestions"
+    empty box. Indistinguishable from the F006 field. (RPC contract explicitly
+    permits silently doing nothing here.)
+  - **has-suggestions** — on focus/typing, a dropdown of the organiser's past
+    names appears (matching = case-insensitive substring; an **empty query shows
+    the full history**, so tapping into the field reveals every past name). The
+    list uses the shared surface language — `ink1` panel, `ink5` rows, 10px
+    radius, capped at ~220px tall and the field's width.
+  - **typing-a-new-name** — a name **not** in the list is always accepted and
+    committed verbatim; the suggestions never limit `create_tier(p_tier_name…)`.
+    A non-matching query simply shows no dropdown.
+  - **suggestion-selected** — tapping a row fills the field with that name and
+    pushes it into flow state (identical to typed input); the field **stays
+    editable** afterwards (the organiser can tweak "VIP" → "VIP (table)").
+- **Fetch discipline:** resolved **once per tier-step entry** (watched at the
+  **TierEditor** level, not per row, not per keystroke), via an `autoDispose`
+  provider — a **point-in-time read, never cached across visits** (the organiser
+  may have created tiers since; the R1 post-live `reopenTierStep` re-fetches).
+  A loading/error state **degrades silently to the plain field** — never a
+  spinner over the field, never a fetch-error banner: the suggestions are an
+  enhancement, never a gate on tier entry, and never block the 60-second proof.
+- **No new colour law, no coral.** The combobox is a pre-live convenience; §5E's
+  no-`liveCoral` rule stands. Reuses `ZukaTextField`/`ZukaTypography`/`ZukaColors`
+  only — no new shared component minted.
+
 ---
 
 ### §6 — Gathering Detail (the 3-tap launchpad)

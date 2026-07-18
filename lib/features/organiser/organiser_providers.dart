@@ -132,6 +132,23 @@ final myGatheringsProvider = FutureProvider.autoDispose<List<MyGathering>>(
   (ref) => ref.watch(organiserRepositoryProvider).listMyGatherings(),
 );
 
+/// §5E tier-name presets — `my_tier_name_suggestions()` (S058). Seeds the
+/// create-tier name combobox with the organiser's OWN past tier names.
+///
+/// **`autoDispose` is load-bearing** (same discipline as [myGatheringsProvider]):
+/// the RPC contract is a point-in-time read — re-resolve when the tier step
+/// (re)opens, never cache across visits (the organiser may have created new
+/// tiers since, e.g. via the R1 post-live reopen path). Leaving the tier step
+/// disposes it; the next entry re-fetches ONCE (the tier step watches it at the
+/// [TierEditor] level, not per row, not per keystroke).
+///
+/// The screen degrades loading/error to the plain typable field — suggestions
+/// are an enhancement, never a gate on tier entry — so a fetch failure is
+/// swallowed at the widget, never surfaced as a banner.
+final tierNameSuggestionsProvider = FutureProvider.autoDispose<List<String>>(
+  (ref) => ref.watch(organiserRepositoryProvider).fetchTierNameSuggestions(),
+);
+
 /// Drives the create → publish → go_live flow (§5B/§5C). Hand-written Notifier
 /// emitting an immutable [GoLiveState]. The screen switches sub-views on
 /// `state.phase`.

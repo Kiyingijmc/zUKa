@@ -196,6 +196,29 @@ class OrganiserRepository {
     return [for (final r in rows) MyGathering.fromRow(r)];
   }
 
+  /// `my_tier_name_suggestions()` (S058, §5E) → the organiser's OWN past
+  /// tier-name history, as presets for the create-tier name combobox. **No
+  /// parameters** — the backend binds the caller via `auth.uid()` (never
+  /// `current_user`) and returns only their own names. Read-only, STABLE, no
+  /// funds move, no event emitted.
+  ///
+  /// **Bounded ≤ 20**, most-recently-used first; a 21st distinct name is
+  /// silently absent (a deliberate MVP bound, RPC contract §5E). **Empty is the
+  /// honest zero state, not an error**: a caller with no tier history — or a
+  /// person-less authed caller — gets an empty list and no exception. These are
+  /// only SUGGESTIONS: the field always free-types, so this never limits what
+  /// `create_tier(p_tier_name …)` accepts.
+  ///
+  /// A network/timeout failure throws [ZukaRpcException] upward for the provider
+  /// to swallow to the plain typable field (the suggestions are an enhancement,
+  /// never a gate on tier entry); `anon` can't EXECUTE (`42501`). Not
+  /// blind-retried (ADR-021) — a read re-resolves on the next tier-step entry.
+  Future<List<String>> fetchTierNameSuggestions() async {
+    final raw = await _rpc.call('my_tier_name_suggestions');
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return [for (final r in rows) r['tier_name'] as String];
+  }
+
   /// VenuePicker source (§5B). Reads the anon/auth-readable `venue` table
   /// (`venue_select_active` RLS: is_active=true). A table read, not an RPC, so
   /// it does not use [ZukaRpcClient]; bounded with the same 10s ceiling so a

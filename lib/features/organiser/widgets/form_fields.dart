@@ -55,6 +55,7 @@ class ZukaTextField extends StatelessWidget {
     this.inputFormatters,
     this.suffix,
     this.onChanged,
+    this.focusNode,
   });
 
   final String label;
@@ -68,6 +69,11 @@ class ZukaTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final Widget? suffix;
   final ValueChanged<String>? onChanged;
+
+  /// Optional external focus node. Lets a combobox (e.g. the §5E tier-name
+  /// [RawAutocomplete]) drive the field's focus so its suggestion overlay can
+  /// open/dismiss. Null keeps the field's own internal focus (every other use).
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +89,7 @@ class ZukaTextField extends StatelessWidget {
         FieldLabel(label),
         TextField(
           controller: controller,
+          focusNode: focusNode,
           enabled: enabled,
           obscureText: obscure,
           maxLength: maxLength,

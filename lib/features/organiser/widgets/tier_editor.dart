@@ -31,6 +31,13 @@ class _TierEditorState extends ConsumerState<TierEditor> {
   Widget build(BuildContext context) {
     final state = ref.watch(goLiveControllerProvider);
     final controller = ref.read(goLiveControllerProvider.notifier);
+    // §5E tier-name presets (S058). Fetched ONCE per tier-step entry (this
+    // widget is the single watcher; rows receive the resolved list). Loading OR
+    // error degrades to an empty list → today's plain typable field, never a
+    // spinner or a fetch-error banner — the suggestions are an enhancement, not
+    // a gate on tier entry.
+    final tierNameSuggestions =
+        ref.watch(tierNameSuggestionsProvider).valueOrNull ?? const <String>[];
     final tiers = state.tiers;
     final committed = tiers.where((t) => t.isCommitted).toList();
     final editable = tiers.where((t) => !t.isCommitted).toList();
@@ -66,6 +73,7 @@ class _TierEditorState extends ConsumerState<TierEditor> {
                 _EditableTierRow(
                   key: ValueKey(t.key),
                   tier: t,
+                  nameSuggestions: tierNameSuggestions,
                   onChanged: (name, price, cap) => controller.editTier(
                     t.key,
                     name: name,
@@ -178,12 +186,18 @@ class _EditableTierRow extends StatefulWidget {
   const _EditableTierRow({
     super.key,
     required this.tier,
+    required this.nameSuggestions,
     required this.onChanged,
     required this.onSubmit,
     required this.onDiscard,
   });
 
   final TierEntry tier;
+
+  /// The organiser's own past tier names (S058, §5E), resolved once by the
+  /// parent [TierEditor]. Empty for a zero-history organiser (or while the fetch
+  /// is loading/failed) → the name field renders as today's plain field.
+  final List<String> nameSuggestions;
   final void Function(String name, String price, String capacity) onChanged;
   final VoidCallback onSubmit;
   final VoidCallback onDiscard;
@@ -199,17 +213,33 @@ class _EditableTierRowState extends State<_EditableTierRow> {
       TextEditingController(text: widget.tier.priceText);
   late final TextEditingController _capacity =
       TextEditingController(text: widget.tier.capacityText);
+  // Owned by this row so the §5E name combobox ([RawAutocomplete]) can drive the
+  // field's focus (open/dismiss its suggestion overlay). Unused when there are
+  // no suggestions — the field then renders exactly as today.
+  final FocusNode _nameFocus = FocusNode();
 
   @override
   void dispose() {
     _name.dispose();
     _price.dispose();
     _capacity.dispose();
+    _nameFocus.dispose();
     super.dispose();
   }
 
   void _push() =>
       widget.onChanged(_name.text, _price.text, _capacity.text);
+
+  /// Suggestions matching what's typed. Empty query → the full history (so
+  /// focusing an empty field reveals every past name); otherwise a
+  /// case-insensitive substring match. Never offered on a frozen row.
+  Iterable<String> _matchingNames(String typed) {
+    if (widget.nameSuggestions.isEmpty) return const Iterable<String>.empty();
+    final q = typed.trim().toLowerCase();
+    if (q.isEmpty) return widget.nameSuggestions;
+    return widget.nameSuggestions
+        .where((s) => s.toLowerCase().contains(q));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -241,14 +271,69 @@ class _EditableTierRowState extends State<_EditableTierRow> {
             FormBanner(message: t.error!, offline: t.errorIsNetwork),
             const SizedBox(height: ZukaSpacing.sm),
           ],
-          ZukaTextField(
-            label: 'Ticket name',
-            controller: _name,
-            hint: 'e.g. Early bird, VIP, General entry',
-            error: t.nameError,
-            enabled: !frozen,
-            maxLength: kMaxTierNameLength,
-            onChanged: (_) => _push(),
+          // §5E name combobox (S058). Free-typing is ALWAYS the primary path —
+          // the field wires exactly as today (onChanged/maxLength/error/frozen).
+          // When the organiser has past tier names, [RawAutocomplete] offers them
+          // as tap-to-fill suggestions (still editable after). With no
+          // suggestions the overlay never opens, so a zero-history organiser sees
+          // today's plain field, indistinguishable.
+          LayoutBuilder(
+            builder: (context, constraints) => RawAutocomplete<String>(
+              textEditingController: _name,
+              focusNode: _nameFocus,
+              optionsBuilder: (value) =>
+                  frozen ? const Iterable<String>.empty()
+                         : _matchingNames(value.text),
+              // The controller text is set by RawAutocomplete; push it into the
+              // tier model so a tapped suggestion behaves like typed input.
+              onSelected: (_) => _push(),
+              fieldViewBuilder:
+                  (context, controller, focusNode, onFieldSubmitted) =>
+                      ZukaTextField(
+                label: 'Ticket name',
+                controller: controller,
+                focusNode: focusNode,
+                hint: 'e.g. Early bird, VIP, General entry',
+                error: t.nameError,
+                enabled: !frozen,
+                maxLength: kMaxTierNameLength,
+                onChanged: (_) => _push(),
+              ),
+              optionsViewBuilder: (context, onSelected, options) => Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 4,
+                  color: ZukaColors.ink1,
+                  borderRadius: BorderRadius.circular(10),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxHeight: 220, maxWidth: constraints.maxWidth),
+                    child: ListView.builder(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      itemBuilder: (context, i) {
+                        final name = options.elementAt(i);
+                        return InkWell(
+                          onTap: () => onSelected(name),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: ZukaSpacing.md,
+                              vertical: ZukaSpacing.sm,
+                            ),
+                            child: Text(
+                              name,
+                              style: ZukaTypography.body
+                                  .copyWith(color: ZukaColors.ink5),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: ZukaSpacing.sm),
           Row(
