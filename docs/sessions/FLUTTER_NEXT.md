@@ -1,16 +1,15 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F014"
+last_session:   "F013"
 last_status:    "DONE"
 date:           "2026-07-18"
 next_mode:      "awaiting-promote"
-review_owed:    "RF014"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F014 · 2026-07-17 · "hosting-your-gatherings-screen"
+### Session F013 · 2026-07-17 · "map-lens-flutter-map-pins"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +65,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F014 -b session/F014
-  cd .claude/worktrees/F014
+  git worktree add .claude/worktrees/F013 -b session/F013
+  cd .claude/worktrees/F013
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,75 +161,51 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** "Your gatherings" recovery screen (Hosting robustness A2, client half)
+**Task title:** Map lens (client): ADR + flutter_map wiring + pins from the in-memory feed
 
-**Why it matters / what it unblocks:** Completes A2: an organiser whose app crashed
-after create, or who published without going live, currently has NO way back to their
-gathering — §5C Ready is single-gathering screen state. The backend read is DELIVERED:
-`list_my_gatherings()` (S052, main `79bbf54`) with its full contract entry in
-`docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` (§ "list_my_gatherings", incl. the ≤50 cap
-row and error posture). Authority spec:
-`docs/superpowers/specs/2026-07-16-hosting-robustness-design.md` §2 (A2), founder-approved.
+**Why it matters / what it unblocks:** Closes slice 2 of the map-lens build order (design spec §7): makes the LensControl Map toggle real — it is currently a stub snackbar in `city_pulse_screen.dart` — and unblocks both the Kampala tile-seed fast-follow and the slice-3 venue-creation pin-drop UI.
 
 **Exact scope (what "doing this task" means):**
-- **Routing change at the Hosting entry** (§5 entry point, `router.dart` / go-live flow
-  entry): a signed-in organiser with ≥1 gathering lands on the "Your gatherings" list;
-  an organiser with 0 gatherings goes straight to Create (unchanged behaviour). Anon
-  path unchanged (Sign-in first).
-- **The list screen** (`lib/features/organiser/`): repository method calling
-  `list_my_gatherings` through the existing `ZukaRpcClient` wrapper; Riverpod provider
-  per ADR-028; rows rendered with EXISTING shared components (StatusPill in words —
-  live coral pill per the colour law, plain text title/venue/time, tier count) — invent
-  no new card codepath (§0 contract 1 discipline).
-- **Row tap → the existing §5C Ready screen** for that gathering — which already
-  renders DRAFT/PUBLISHED/LIVE by state, so partial-chain recovery (publish-ok /
-  go-live-failed → [Go Live] alone) is reused verbatim, zero new logic.
-- A "+ New gathering" affordance on the list → Create (the previous straight-to-Create
-  path stays one tap away).
-- **States** (§1 rigour, all reachable): loading skeleton · empty (routes to Create,
-  so rarely visible — handle anyway) · offline (banner + retry, values kept) ·
-  RPC-error (mapped copy via the wrapper). The ≤50 cap needs NO UI (contract: 51st
-  silently absent by design — do not build pagination).
-- **Flutter verify inline where permitted**: `flutter analyze` + `flutter test` +
-  a mutation-teeth check on the changed invariant (e.g. break the ≥1-gathering routing
-  predicate and show the test fails). If the headless harness gates flutter/dart
-  execution (known limitation), STATE that explicitly in the hand-off so the gate/CI
-  runs it — never claim a green you didn't run.
-- Widget tests: routing fork (0 vs ≥1 gatherings) · row renders state words correctly ·
-  tap lands Ready with the right gathering id · offline/error states reachable.
-- Living-doc note: this screen is §2-A2 of the hosting spec; append the built-state
-  note to the Design Living Doc per normal practice (zuka-designer gate owns pixels).
+- Author an ADR (follow the `ADR-030-purchase-ui-client-deps.md` PROPOSED→ACCEPTED pattern) covering: `flutter_map` adoption, Mapbox raster-tile consumption, an own ~50MB LRU disk tile cache design, Mapbox ToS/pricing check for tile caching, token-handling posture, and whether a location/geolocator package is folded into this ADR or needs its own. No dependency is added to `pubspec.yaml` until this ADR is ACCEPTED (ADR-016 dependency bound).
+- Add `flutter_map` (and any ADR-specified supporting packages) to `pubspec.yaml` only after ADR acceptance.
+- Add nullable `venueLat`/`venueLng` fields to `FeedItem` (`lib/features/discovery/models.dart`), tolerant of null/absent geo everywhere (S051's DB columns may not have landed yet).
+- Replace the stub `onMapTapped` handler in `city_pulse_screen.dart` with a real map canvas swap, in place on the existing `/` screen — no new `go_router` route (design doc §5 Route Map).
+- Implement the map canvas: `flutter_map` + Mapbox raster tile layer; tiles load only while Map is engaged and dispose on exit.
+- Render pins from the current in-memory feed only (`CityPulseSnapshot.bands` / `cityPulseControllerProvider`) — no new fetch on toggle. Reuse `colourFor(FeedItemKind, GatheringState)` from `models.dart` for the colour law (coral live / gold soon / forest tonight-scheduled / neutral free / ghosted-muted Signal, never a brand colour). Items with null `venueLat`/`venueLng`, and all `medium == 'digital'` items, render no pin.
+- Tap a pin → open the existing `FeedItemCard` (`lib/features/discovery/widgets/feed_item.dart`) in a bottom sheet, reusing the `showOverflowSheet` modal idiom (`lib/features/discovery/widgets/overflow_sheet.dart`) — no new card codepath.
+- Kampala-default, zero-permission camera on open (fixed city-centre coordinates, no location prompt); add a "Use my location" chip that triggers the OS location-permission prompt only when tapped.
+- Implement required states: loading (map skeleton), empty (widen-radius messaging mirroring the backend's 5→10km→city-wide auto-widen), offline (last-cached pins from the existing `_lastGood` snapshot), low-data/tile-failure (list fallback, no tiles) — a Mapbox outage must never break discovery.
+- Lens-switch transition uses `ZukaMotion` T1 (200ms cross-fade), matching the existing `LensControl` switch precedent.
+- Widget tests (design spec §6): toggle state survival across lens switches, pin colour-law mapping, null-geo/digital-medium exclusion from pins, offline/low-data state selection. Golden tests for the pin set and the bottom sheet.
 
-**REVIEW CARRY — two prior runs of this session were reviewed CHANGES (founder-directed
-rerun 2026-07-18; full reports preserved at `.claude/state/F014.review-run2-report.md`).
-The branch already holds two commits (`feat` + the `Border.all` compile fix). This run
-must close the remaining HIGH finding, RF014 F014-2:**
-- **The zero-tier dead-end.** A resumed DRAFT/PUBLISHED gathering with **zero tiers** —
-  exactly the "crashed right after create, before adding a tier" case this screen exists
-  to recover — currently offers no way to add a ticket tier before going live; the
-  organiser is forced live with nothing to sell. The ordinary create flow offers the
-  add-tier action inline for the identical state; the resumed Ready view must too
-  (ADR-027 fences dashboards, it does NOT govern pre-live tier creation on your own
-  gathering). Add the widget test for this scenario (zero-tier resume → add-tier
-  affordance visible and routable).
-- Also carried (MEDIUM): the 60-second Go-Live proof is asserted, not verified — the
-  routing fork adds a network round-trip before a first-time organiser sees Create;
-  either bound it (timeout → straight to Create) or state the residual honestly.
+**REVIEW CARRY — a prior run of this session was reviewed CONCERNS (founder-directed
+rerun 2026-07-18; full report preserved at `.claude/state/F013.review-run1-report.md`).
+The branch already holds the feature commit (`d47b1f9`). This run must close:**
+- **F013-R1 (MEDIUM, the blocker):** the "Use my location" chip only recenters the map
+  camera — it never wires the granted device position into the feed source.
+  Design spec §3.3 calls for the feed to reflect the real location on grant
+  (`CityPulseController` still always queries from the fixed Kampala centre). Either
+  wire the granted position into the controller's query (per spec §3.3), or — if the
+  session judges that re-fetch belongs to a later slice — say so EXPLICITLY in ADR-033
+  and the hand-off with the spec-section citation; silent deviation is what failed
+  review. Add/adjust the widget test for whichever behavior ships.
+- **F013-R3 (ADVISORY):** remove the stale Living Doc changelog note describing the
+  already-fixed pin-border issue.
+- S051 has since LANDED on main (venue_lat/venue_lng are real feed columns now) —
+  rebase/verify the model mapping against the live contract doc, don't assume.
 - Do NOT write or commit anything under `docs/session-reviews/` — that path is the
   independent reviewer's alone.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- ANY edit/delete/analytics on the list (ADR-027 fence: recovery surface, NOT a
-  dashboard — no attendee counts, no revenue, no unpublish).
-- Backend changes of any kind (the RPC is done; if a contract gap surfaces, RECORD it).
-- Password reset (B), description/tier-note (C1), map/venue work (sibling spec).
-- Pagination / raising the 50 cap.
-- Restyling §5C Ready or the go-live flow beyond the entry routing fork.
+- S051's backend deliverables themselves (venue_lat/venue_lng columns, create_venue/deactivate_venue RPCs) — separate session; this task proceeds against nullable client-side fields regardless of S051's landing status.
+- Kampala core-tile seed (z11–z14 pre-seeding) — separate fast-follow session `map-lens-kampala-tile-seed` (this task's declared `unblocks`).
+- Venue self-service creation/deactivation UI and standing venue pins (pin-drop UI in go-live) — slice 3, needs both slice 1 and slice 2 complete.
+- Heat-map / crowd-density shading — deferred indefinitely (design doc §11), waits on crowd signals.
+- Any new `go_router` route for Map — it is an in-place lens/canvas swap, not a destination.
+- Native Mapbox GL / `mapbox_maps_flutter` package — explicitly rejected in the design spec (Decision #1); `flutter_map` + raster tiles is the only sanctioned rendering path.
+- Pin clustering / static-image tile tier — out of scope permanently (design doc §8).
 
-**Relevant Bible volume(s) / ADRs:** ADR-028 (+ `docs/flutter/README.md`, design tokens,
-RPC contract — read FIRST per §0) · ADR-027 (scope fence) · Design Living Doc §5/§5C ·
-authority spec `2026-07-16-hosting-robustness-design.md` §2/§6 · CLAUDE.md flutter_client
-gate row (inline verify + zuka-reviewer ADR-028 conformance + zuka-designer for new pixels).
+**Relevant Bible volume(s) / ADRs:** docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md (authoritative) · ADR-028 (Flutter shell) · ADR-016 (dependency bound) · ADR-030 (dependency-ADR precedent) · docs/design/ZUKA_DESIGN_LIVING_DOC.md §2 · ZukaBibleV4 (zero-login discovery MVP proof)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -312,23 +287,18 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Routing fork works: signed-in organiser with ≥1 gathering → list; with 0 →
-      straight to Create; anon → Sign-in (widget tests prove all three).
-- [ ] Row tap opens the EXISTING §5C Ready screen with the tapped gathering; a
-      PUBLISHED-not-live gathering shows [Go Live] alone (partial-chain recovery
-      reused, asserted in a widget test).
-- [ ] List renders via existing shared components only (StatusPill words, colour law:
-      live = coral pill) — no new card codepath (grep-provable: no new FeedItem-like
-      widget class).
-- [ ] All states reachable: loading skeleton · empty · offline banner+retry ·
-      mapped RPC-error (widget tests or goldens).
-- [ ] `flutter analyze` clean + `flutter test` green + one mutation-teeth run on the
-      routing predicate — RUN and quoted, or explicitly deferred to gate/CI with the
-      headless limitation stated (never a claimed-but-unrun green).
-- [ ] The 60s Go Live proof unregressed: the new list adds at most ONE tap for a
-      returning organiser with gatherings ("+ New gathering" → Create), and the
-      0-gathering first-time path is byte-identical.
-- [ ] Design Living Doc updated (built-state note for the A2 surface).
+- [ ] ADR authored and ACCEPTED: flutter_map + Mapbox raster tiles + own ~50MB LRU disk cache + ToS/pricing check + token handling + location-package decision
+- [ ] `flutter_map` (and any ADR-specified packages) added to `pubspec.yaml` only after ADR acceptance; ADR-016 dependency bound respected
+- [ ] `FeedItem` gains nullable `venueLat`/`venueLng`, tolerant of null geo everywhere
+- [ ] LensControl Map toggle swaps to a real `flutter_map` canvas in place; stub `_later(context, 'Map view')` removed; no new `go_router` route added
+- [ ] Pins render for every in-memory FeedItem with non-null `venueLat`/`venueLng`, coloured via `colourFor()`; null-geo and `medium == 'digital'` items render no pin
+- [ ] Tap-pin opens the existing `FeedItemCard` in a bottom sheet via the existing modal-sheet idiom — no duplicate card widget
+- [ ] Kampala-default camera loads with zero location-permission prompt; "Use my location" chip triggers the OS prompt only on tap
+- [ ] Loading, empty (widen-radius), offline (last-cached pins), and low-data/tile-failure (list fallback) states implemented, each covered by a widget test
+- [ ] Widget tests cover toggle-state survival, pin colour-law mapping, null-geo/digital exclusion, offline/low-data state selection; golden tests cover pin set + bottom sheet
+- [ ] `flutter analyze` and `flutter test` pass clean; tiles verified to dispose on Map exit
+- [ ] zuka-reviewer confirms ADR-028 conformance (Riverpod-only state, feature-first structure, no new router); zuka-designer signs off against Design Living Doc §2
+- [ ] Simulated/documented Mapbox outage or tile failure confirms feed/list discovery still works
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -481,14 +451,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F014-2026-07-17-hosting-your-gatherings-screen.md
+   docs/sessions/archive/F013-2026-07-17-map-lens-flutter-map-pins.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F014 | 2026-07-17 | hosting-your-gatherings-screen | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F013 | 2026-07-17 | map-lens-flutter-map-pins | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -518,12 +488,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F014 — {{status}}
+SESSION F013 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF014
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF013
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

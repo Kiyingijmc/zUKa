@@ -104,6 +104,7 @@
 | S054 | 2026-07-18 | adopt-shared-tier-is-open-predicate | DONE | schema_change | finalized via zuka (review PASS) | parent: none |
 | S055 | 2026-07-18 | add-non-zero-site-floor-to | DONE | schema_change | finalized via zuka (review PASS) | parent: none |
 | S056 | 2026-07-18 | vendor-rate-authoring | DONE | schema_change | finalized via zuka (review PASS) | parent: none |
+| F013 | 2026-07-18 | map-lens-flutter-map-pins | DONE | flutter_client | finalized via zuka (review UNKNOWN) | parent: none |
 <!-- ZUKA-BUILD-ROWS-END (zuka finalize inserts new build rows before this marker; keep it at the end of the build table) -->
 
 ---
