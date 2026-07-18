@@ -32,7 +32,8 @@ the spec of record.
 | Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | REVIEWED (Variant A + spacing ratified) | 2026-07-18 | Design Foundations |
 | Receipts — in-app · share image · document (A-04/05/06 trio) | REVIEWED | 2026-07-18 | §12 |
 | Clips — list rows · social snippets · video previews (A-13/14/17) | REVIEWED | 2026-07-18 | §13 |
-| Message templates &amp; screen scaffolds (A-15/16) | DRAFTED | 2026-07-18 | §14 |
+| Message templates &amp; screen scaffolds (A-15/16) | REVIEWED | 2026-07-18 | §14 |
+| Documents — printable ticket · vendor statement (A-18/19) | DRAFTED | 2026-07-18 | §15 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -2509,7 +2510,7 @@ one system; live-share coral exception + timestamp-honesty rule proposed.
 
 ### §14 — Message Templates &amp; Screen Scaffolds (A-15/A-16)
 
-**Status: DRAFTED (A-15/A-16 · 2026-07-18 · awaiting founder review).**
+**Status: REVIEWED (A-15/A-16 · founder-approved 2026-07-18 — consent-basis law + universal scaffold law ratified).**
 Mockup: `mockups/a-15-messages-scaffolds/messages-and-scaffolds.html`.
 
 **1. A-15 — MESSAGE TEMPLATES (10 messages · 3 channels · 3 consent bases).**
@@ -2554,6 +2555,48 @@ top; states render in-place (never a blank page); the primary action lives
 in the thumb zone; one primary per screen.
 
 **3. CHANGELOG** *2026-07-18 (A-15/16):* created.
+
+---
+
+### §15 — Documents (printable ticket · vendor statement — A-18/A-19)
+
+**Status: DRAFTED (A-18/A-19 · 2026-07-18 · awaiting founder review).**
+Mockup: `mockups/a-18-documents/ticket-and-vendor-docs.html`. Both ride
+A-06's ratified light-print exception; coral appears on neither (paper is
+never a live state).
+
+**1. A-18 — PRINTABLE TICKET (the credential, on paper).** Holder-initiated
+only ([Save PDF] as §8's quiet secondary — never auto-generated, never
+emailed unasked). Full QR + full `ZKA_TCK_…` + the spoken-code line;
+**no person name by design** (the scanner judges tokens, not identity, at
+M0 — a printed name is DPPA surface with zero admission value).
+- **Load-bearing line, printed on every copy:** *"Treat this like cash.
+  Anyone holding it can enter — once. After the gate scans it, it's used; a
+  photocopy won't get a second person in."* Protections are token rotation
+  (used = void) + the scanner's sole authority — not masking.
+- **§12.3 reconciliation (recorded):** the masking law governs documents
+  *about* a ticket (receipts, shares); A-18 *is* the ticket — the holder
+  exporting their own credential equals showing their screen at the gate.
+- Why it exists: dead battery · borrowed phone · no smartphone (paper
+  complements A-15/S1's SMS code path). Footer states the void conditions
+  (refunded/used ⇒ paper void; the app's ticket always wins).
+
+**2. A-19 — VENDOR STATEMENT (design-ahead for Vendor Marketplace §9B
+Phase-2; the declaration is law now).** No vendor order flow is live — this
+template fixes the document's shape and its NPS-posture declaration so the
+paper is already lawful when orders exist. Nothing invents money semantics:
+- **Load-bearing declaration, leading the document:** *"Your money never
+  passed through ZUKA. Every order below was paid by the buyer directly to
+  your MoMo via Flutterwave. This statement is a record — not a payout, not
+  a settlement. There is nothing to 'release': you already have it."*
+- Rows = Flutterwave-confirmed transactions verbatim (tx ref · item · UGX
+  integer); **the platform-fee row is RESERVED, empty, and says why** (fee
+  mechanics land with §9B and its own agreement — never invented here).
+- Gates on the eventual build: payment_rails domain — zuka-security +
+  zuka-legal before ship; counsel wording for the declaration.
+
+**3. CHANGELOG** *2026-07-18 (A-18/19):* created — catalogue complete
+(A-00–A-19 all designed).
 
 ---
 

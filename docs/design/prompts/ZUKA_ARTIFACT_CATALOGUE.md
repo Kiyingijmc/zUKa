@@ -46,8 +46,8 @@ template-document
 |---|---|---|---|---|---|---|
 | A-13 | Compact list rows (search · notifications · inbox) | clip-listrow | §0 contracts + §13 | REVIEWED (2026-07-18 — approved) | zero-login-discovery | no |
 | A-14 | Social snippets — ticket flex · gathering announce · "I'm going" | clip-social | §13 + A-05/A-09 (4 ratified, 2 new) | REVIEWED (2026-07-18 — approved; live-share coral exception ratified) | none | no |
-| A-15 | Message templates — SMS · push · WhatsApp (ticket confirm, reminder, gift) with Vol 25 Ch3 voice + length rules | template-message | Vol 25 Ch3 + §14 | DRAFTED (2026-07-18, pair sheet, awaiting founder review; consent-basis law proposed) | none | yes (confirmations name UGX) |
-| A-16 | Screen scaffold templates (list · detail · form · empty/offline/error) codified from built screens | template-scaffold | §1/§6/§5 built patterns + §14 | DRAFTED (2026-07-18, pair sheet; five scaffolds + universal scaffold law) | none | no |
+| A-15 | Message templates — SMS · push · WhatsApp (ticket confirm, reminder, gift) with Vol 25 Ch3 voice + length rules | template-message | Vol 25 Ch3 + §14 | REVIEWED (2026-07-18 — approved; consent-basis law ratified) | none | yes (confirmations name UGX) |
+| A-16 | Screen scaffold templates (list · detail · form · empty/offline/error) codified from built screens | template-scaffold | §1/§6/§5 built patterns + §14 | REVIEWED (2026-07-18 — approved; scaffolds + universal law ratified) | none | no |
 | A-17 | Video moment preview card (cellular-autoplay-off default state) | clip-video | §0/§1 + §13 | REVIEWED (2026-07-18 — approved; media pipeline = named backend ask) | zero-login-discovery | no |
-| A-18 | Ticket-with-QR document (printable) | template-document | §8 | PLANNED | none | yes |
-| A-19 | Vendor statement document (vendor-direct language law) | template-document | §11 | PLANNED | none | **yes** |
+| A-18 | Ticket-with-QR document (printable) | template-document | §8 + §15 | DRAFTED (2026-07-18, pair sheet, awaiting founder review; treat-like-cash law + §12.3 reconciliation proposed) | none | yes |
+| A-19 | Vendor statement document (vendor-direct language law) | template-document | §11 + §15 | DRAFTED (2026-07-18, pair sheet; declaration-leads law; §9B design-ahead, fee row reserved) | none | **yes** |
