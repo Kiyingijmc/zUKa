@@ -1205,6 +1205,40 @@ reviewed against ZUKA's design law and **conforms** — no code change requested
   feed convention (coral = live), whereas §5C is a single-gathering control view.
   Left as-is; flagged only for the record.
 
+**VISUAL PASS — ENRICHMENT + POSTER TEMPLATES (A-08/A-09 · 2026-07-18 ·
+DRAFTED — awaiting founder review)** Mockup:
+`mockups/a-08-go-live-enrichment/enrichment-and-posters.html` (one sheet for
+the pair — templates are picked from inside enrichment).
+- **Iron rule, stated and rendered:** the 60-second path gains zero required
+  fields, zero screens, zero taps — frame 1 is §5B untouched, as the proof
+  statement. Enrichment attaches ONLY behind go-live: a skippable offer card
+  on the live confirmation (*"Make it easier to find?"*, dismisses per
+  gathering, never nags twice) + quiet rows on "Your gatherings" (§5-A2).
+- **Description (A-08):** one optional field, ≤ 400 chars, length-only
+  validation, voice guidance (*"write it like you'd tell a friend"*); offline
+  = saved-on-phone, posts-when-online, gathering stays live. Renders on §6
+  Detail under the facts, body type, plain text. **Backend ask:** the
+  `gathering.description` column exists but has NO write path —
+  `p_description` on create (unused by the 60s form) or an enrich RPC
+  (ADR-015-friendly correction-append posture); backend track decides shape.
+- **Poster (A-08):** two doors — template (A-09) or own photo. Photo path is
+  budget-honest: on-device compression to the PROPOSED ≤ 80 KB hero budget
+  with the size shown (*"2.1 MB → 74 KB — loads 28× faster on 3G"*); failure
+  copy routes to templates. **Poster = Media (bytes, ADR-009 — never
+  conflated with Memory); no backend home exists: Storage bucket + media
+  reference + attach RPC are the named asks.**
+- **Poster templates (A-09):** three named styles, auto-filled entirely from
+  existing gathering data (title · type · venue · starts_at · tier price) —
+  the organiser edits nothing, one tap: **T1 "Midnight Pulse"** (midnight +
+  gold energy) · **T2 "Ember"** (full gold — sunlight/boda-distance loud) ·
+  **T3 "Forest Gate"** (scheduled-state calm). Each renders 4:5 (Detail hero
+  + feed) and 9:16 story (WhatsApp/IG). **Colour law extension minted: NO
+  CORAL ON POSTERS — a poster advertises the future; coral means live NOW
+  and the feed's pill owns it.** Founder picks which templates ship.
+- On founder approval: A-08/A-09 → REVIEWED (incl. the no-coral-on-posters
+  law + template set); backend asks route to the backend track; build also
+  needs on-device render/compression deps (ADR-030 pile).
+
 ---
 
 ### §6 — Gathering Detail (the 3-tap launchpad)
