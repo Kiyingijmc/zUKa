@@ -117,11 +117,22 @@ RESET ROLE;
 SET LOCAL "request.jwt.claim.role" TO 'service_role';
 SET LOCAL ROLE service_role;
 DO $$
-DECLARE v_fee_id UUID; v_active_ct INT; v_amount BIGINT; v_version INT;
 BEGIN
-    v_fee_id := public.set_vendor_credential_fee(
-        'ca560000-0000-0000-0000-0000000000f0', 'fully', 500);
+    PERFORM set_config('s056.fee_id',
+        public.set_vendor_credential_fee(
+            'ca560000-0000-0000-0000-0000000000f0', 'fully', 500)::text, true);
+END $$;
 
+-- Verification reads run as postgres: on a CLEAN DB service_role holds no table
+-- grant on vendor_credential_fee (only authenticated has SELECT, 20260706100000:261)
+-- — the drifted local DB's out-of-band blanket vendor-table grants masked this
+-- (s014-class; caught by CI clean-apply 2026-07-18). The write path under test is
+-- the SECURITY DEFINER RPC; asserting the rows is the engine's job, not the role's.
+RESET ROLE;
+DO $$
+DECLARE v_fee_id UUID := current_setting('s056.fee_id')::uuid;
+        v_active_ct INT; v_amount BIGINT; v_version INT;
+BEGIN
     SELECT count(*) FILTER (WHERE active),
            max(amount_ugx) FILTER (WHERE active),
            max(version)    FILTER (WHERE active)
@@ -147,13 +158,19 @@ RESET ROLE;
 SET LOCAL "request.jwt.claim.role" TO 'service_role';
 SET LOCAL ROLE service_role;
 DO $$
+BEGIN
+    PERFORM public.set_vendor_credential_fee(
+        'ca560000-0000-0000-0000-0000000000f0', 'fully', 750);
+END $$;
+
+-- Same split as [3]: the replace happens as service_role, the rows are asserted
+-- as postgres (service_role has no SELECT on the table on a clean DB).
+RESET ROLE;
+DO $$
 DECLARE
-    v_fee_id UUID; v_active_ct INT; v_total_ct INT; v_inactive_500 INT;
+    v_active_ct INT; v_total_ct INT; v_inactive_500 INT;
     v_active_amount BIGINT; v_active_version INT;
 BEGIN
-    v_fee_id := public.set_vendor_credential_fee(
-        'ca560000-0000-0000-0000-0000000000f0', 'fully', 750);
-
     SELECT
         count(*) FILTER (WHERE active),
         count(*),
