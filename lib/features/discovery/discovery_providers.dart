@@ -17,12 +17,34 @@ import 'models.dart';
 // codegen can be reintroduced (a one-line ADR note) once the build_runner
 // environment issue is resolved. The providers below are ordinary Riverpod.
 
-/// Kampala CBD. MVP uses a fixed city centre — real device geolocation needs a
-/// location package NOT in the ADR-028-authorised set, so it waits for its own
-/// ADR + the Nearby/Map screen (§2). A fixed centre is enough to prove
-/// zero-login discovery in F001.
+/// Kampala CBD. The zero-permission DEFAULT origin the feed queries from — a
+/// fixed city centre asks for nothing on open (mirrors zero-login), and is enough
+/// to prove zero-login discovery. The opt-in "Use my location" chip (F013 /
+/// ADR-033 geolocator) can override it at runtime via [feedOriginProvider].
 const kampalaCentreLat = 0.3163;
 const kampalaCentreLng = 32.5822;
+
+/// The geographic origin the City Pulse feed queries from. WGS-84. Defaults to
+/// the fixed Kampala metro centre — the zero-permission posture (no device
+/// location asked on open; mirrors zero-login). The map lens's "Use my location"
+/// chip, on an explicit OS-permission GRANT, switches this to the device
+/// position (design spec §3.3: grant → the feed source reflects the real
+/// location), which re-runs the feed load from that point. Deny leaves it at
+/// Kampala — nothing changes. Kept in Riverpod so [CityPulseController] watches
+/// it and re-fetches when it changes, no manual refresh wiring.
+final feedOriginProvider =
+    NotifierProvider<FeedOrigin, ({double lat, double lng})>(FeedOrigin.new);
+
+class FeedOrigin extends Notifier<({double lat, double lng})> {
+  @override
+  ({double lat, double lng}) build() =>
+      (lat: kampalaCentreLat, lng: kampalaCentreLng);
+
+  /// Switch the feed origin to a granted device position (spec §3.3). Only ever
+  /// called from an explicit "Use my location" grant — never on map open.
+  void useDeviceLocation(double lat, double lng) =>
+      state = (lat: lat, lng: lng);
+}
 
 final discoveryRepositoryProvider = Provider<DiscoveryRepository>(
   (ref) => DiscoveryRepository(
@@ -90,6 +112,10 @@ class CityPulseController extends AsyncNotifier<CityPulseSnapshot> {
 
   Future<CityPulseSnapshot> _load() async {
     final repo = ref.watch(discoveryRepositoryProvider);
+    // Watched, not read: a granted "Use my location" changes the origin and
+    // this build re-runs from the new point (spec §3.3). `_lastGood` survives
+    // the rebuild (same notifier instance), so the offline law still holds.
+    final origin = ref.watch(feedOriginProvider);
     final forceOffline = ref.watch(debugForceOfflineProvider);
     try {
       // Debug affordance only — lets a real hand exercise the offline path
@@ -103,8 +129,8 @@ class CityPulseController extends AsyncNotifier<CityPulseSnapshot> {
       }
       final sw = Stopwatch()..start();
       final snap = await repo.loadCityPulse(
-        lat: kampalaCentreLat,
-        lng: kampalaCentreLng,
+        lat: origin.lat,
+        lng: origin.lng,
       );
       // Perf marker (stripped in release). Measures feed fetch → data ready:
       // device compute + RPC round-trip. Read via `adb logcat | grep ZUKA-PERF`.

@@ -86,8 +86,15 @@ class _MapLensCanvasState extends ConsumerState<MapLensCanvas> {
       _locating = false;
       if (loc != null) _myLocation = loc;
     });
-    // Deny → nothing changes (spec §3.3). Grant → recenter on the blue dot.
-    if (loc != null) _controller.move(loc, _locatedZoom);
+    // Deny → nothing changes (spec §3.3). Grant → recenter on the blue dot AND
+    // re-point the feed origin, so the feed (and its pins) re-load from the
+    // real position — the grant is the only thing that ever moves it.
+    if (loc != null) {
+      ref
+          .read(feedOriginProvider.notifier)
+          .useDeviceLocation(loc.latitude, loc.longitude);
+      _controller.move(loc, _locatedZoom);
+    }
   }
 
   void _openPinSheet(FeedItem item) {

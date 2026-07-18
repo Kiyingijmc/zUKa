@@ -1,12 +1,14 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:zuka/core/rpc/zuka_rpc_client.dart';
 import 'package:zuka/core/theme/zuka_colors.dart';
 import 'package:zuka/features/discovery/city_pulse_screen.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
+import 'package:zuka/features/discovery/discovery_repository.dart';
 import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/discovery/widgets/map_lens.dart';
 
@@ -58,6 +60,32 @@ class _FakeController extends CityPulseController {
 class _LowDataOn extends LowDataMode {
   @override
   bool build() => true;
+}
+
+/// Records the origin each [loadCityPulse] was asked to query from — the teeth
+/// for "the feed loads FROM [feedOriginProvider]". Same lazy-collaborator
+/// construction as rpc_and_state_test's _FakeRepo (no network is touched).
+class _RecordingRepo extends DiscoveryRepository {
+  _RecordingRepo()
+      : super(
+          ZukaRpcClient(SupabaseClient('http://localhost', 'test-anon-key')),
+          SupabaseClient('http://localhost', 'test-anon-key'),
+        );
+
+  double? lastLat;
+  double? lastLng;
+
+  @override
+  Future<CityPulseSnapshot> loadCityPulse({
+    required double lat,
+    required double lng,
+    int limit = 30,
+    DateTime? nowOverride,
+  }) async {
+    lastLat = lat;
+    lastLng = lng;
+    return const CityPulseSnapshot(bands: [], liveCount: 0, totalCount: 0);
+  }
 }
 
 Future<void> _pumpScreen(
@@ -225,6 +253,42 @@ void main() {
     });
   });
 
+  // ── Feed origin follows a granted location (spec §3.3) ─────────────────────
+  group('feedOriginProvider — the feed loads FROM the origin', () {
+    test('defaults to the fixed Kampala centre (zero-permission posture)', () {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      final origin = container.read(feedOriginProvider);
+      expect(origin.lat, kampalaCentreLat);
+      expect(origin.lng, kampalaCentreLng);
+    });
+
+    test('useDeviceLocation re-runs the feed load from the device position',
+        () async {
+      final repo = _RecordingRepo();
+      final container = ProviderContainer(
+        overrides: [discoveryRepositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(container.dispose);
+
+      // First load queries from the zero-permission default.
+      await container.read(cityPulseControllerProvider.future);
+      expect(repo.lastLat, kampalaCentreLat);
+      expect(repo.lastLng, kampalaCentreLng);
+
+      // A granted "Use my location" moves the origin → the controller
+      // re-fetches FROM that point (not the hardcoded centre — teeth against
+      // reverting _load to the constants).
+      container
+          .read(feedOriginProvider.notifier)
+          .useDeviceLocation(0.35, 32.60);
+      await container.read(cityPulseControllerProvider.future);
+      expect(repo.lastLat, 0.35);
+      expect(repo.lastLng, 32.60);
+    });
+  });
+
   // ── Toggle survival + canvas swap (DoD) ────────────────────────────────────
   testWidgets('Map toggle swaps to the canvas in place; survives a lens switch',
       (t) async {
@@ -247,9 +311,14 @@ void main() {
     await t.pump(const Duration(milliseconds: 250));
     expect(find.byType(MapLensCanvas), findsOneWidget);
 
-    // Toggle back → canvas gone (tiles dispose with it).
+    // Toggle back → canvas gone (tiles dispose with it). The swap is a T1
+    // AnimatedSwitcher fade (200ms standard): the first pump starts the exit
+    // animation with the outgoing canvas still mounted, the second runs it to
+    // completion, and the third rebuilds the switcher without the child.
     await t.tap(find.text('Map'));
     await t.pump(const Duration(milliseconds: 250));
+    await t.pump(const Duration(milliseconds: 250));
+    await t.pump();
     expect(find.byType(MapLensCanvas), findsNothing);
   });
 
