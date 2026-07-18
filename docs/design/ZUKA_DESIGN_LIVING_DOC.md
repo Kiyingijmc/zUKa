@@ -30,6 +30,7 @@ the spec of record.
 | Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
 | Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
 | Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | REVIEWED (Variant A + spacing ratified) | 2026-07-18 | Design Foundations |
+| Receipts — in-app · share image · document (A-04/05/06 trio) | DRAFTED | 2026-07-18 | §12 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -2012,7 +2013,9 @@ gate] is device-local** — the server session stays downloadable until
   (mirroring sync's branch, `20260703100002:394-412`) would restore the
   amber ALREADY-IN verdict online. Backend item.
 
-**12. VISUAL PASS (A-07 · 2026-07-18 · DRAFTED — awaiting founder review)**
+**12. VISUAL PASS (A-07 · 2026-07-18 · REVIEWED — founder-approved 2026-07-18;
+full-bleed verdict-card fills ratified as the operator-screen exception to
+Ember Edge)**
 Mockup: `mockups/a-07-scanner-checkin/scanner.html` — six operator-first
 frames (organiser hand-off · operator entry incl. neutral-mismatch + ZK423
 lockout · manifest lifecycle downloading/ready/ageing/expired · scan screen
@@ -2241,6 +2244,78 @@ and accept the current vendor terms, then try again."*).
   is terminal, no reopen RPC — so it alone is confirm-gated; OPEN/PAUSE/SOLD_OUT
   stay single-tap). Coral held to LIVE + the destructive confirm only; register
   success is green.
+
+---
+
+### §12 — Receipts (in-app · share image · document — the A-04/05/06 trio)
+
+**Status: DRAFTED (A-04/A-05/A-06 · 2026-07-18 · awaiting founder review).**
+Mockup: `mockups/a-04-purchase-receipt/receipt-trio.html` — one sheet for the
+trio, deliberately: a receipt is ONE identity across three surfaces, and the
+system (facts, masking law, copy) must be designed once. Design-ahead: **no
+receipt-read RPC exists** (Open Questions).
+
+**1. PURPOSE** The honest record of what was paid (or claimed free), kept
+forever, shareable without ever becoming an admission credential.
+
+**2. ENTRY POINTS** [Receipt] row on the ticket (§8) · the confirmed moment's
+quiet secondary action (§7) · resurfaced from My Tickets history.
+
+**3. THE TWO LAWS (bind all three surfaces)**
+- **Money facts are server-returned verbatim:** `amount_ugx` and `tx_ref`
+  render exactly as the backend supplied them at initiate/confirm — the
+  client never computes, sums, or reformats beyond `UGX n,nnn`.
+- **Admission credentials never leave the app:** the QR never appears on any
+  receipt surface; `ticket_ref` renders FULL only on the in-app view (A-04)
+  and is MASKED (`ZKA_TCK_••••`) on every exported surface (A-05 image,
+  A-06 document) — ticket_ref is a typed gate fallback (§10.10), so an
+  exported receipt must admit no one. `tx_ref` (Flutterwave payment ref) is
+  the receipt's public identity: full everywhere, useless at a gate.
+
+**4. A-04 — IN-APP VIEW.** Ember Edge success spine; the amount in display
+type; facts as rows (gathering · when · venue · paid-at · payment ref ·
+ticket ref); [Share image] + [Save PDF]. States: paid · free claim (*"Free
+entry · no payment made"*, `UGX 0`, no payment-ref row — an empty row never
+renders; no FREE!!! theater) · offline (*"saved on this phone — it doesn't
+change"*: a receipt is history, cacheable by nature) · loading skeleton ·
+error (*"your ticket and money are untouched"*).
+
+**5. A-05 — SHARE IMAGE.** Generated on-device from receipt facts (never a
+screenshot); two aspects: story 1080×1920 (leads social: *"I'm going."*, no
+amount) and square 1080×1080 (leads proof: *"Ticket secured ✓"*, amount
+shown). Both: wordmark, gathering, date/venue, footer `tx_ref · masked ref ·
+zuka.ug`. No QR, no person name — a shared image admits no one and
+identifies no one (DPPA-min). Amount-on-story is a founder-flippable choice
+(default off: flaunting price is not the vibe).
+
+**6. A-06 — DOCUMENT (PDF/print).** **The one deliberate light surface in
+ZUKA** — paper is white and receipts are read in daylight; midnight ink on
+paper is a toner joke at a Kampala print shop. Brand carries via wordmark +
+print-safe darker gold + Grotesk headings. Facts table + total; boundary
+line printed on every copy: *"This document records a payment; it does not
+admit entry — your QR ticket lives in the ZUKA app and works offline."*
+Support routes on the payment reference. Logged like A-07's exception: the
+light-print theme needs an explicit founder ruling.
+
+**7. COLOUR LOGIC** Success green for the paid/claimed state line; neutral
+ink for facts; coral never (a receipt is never a live state); A-06 flips to
+light per above.
+
+**8. OPEN QUESTIONS (backend/build dependencies)**
+- **Receipt-read RPC (blocker for build):** the paid facts (amount_ugx,
+  tx_ref, paid_at, method) live server-side but no RPC returns them
+  post-purchase — `my_tickets()` carries none of them. Ask:
+  `my_ticket_receipt(p_ticket_id)` returning the §12.4 fact set; free
+  claims return the claim record (no payment fields).
+- Tier name on the receipt = the same missing-column question as §8.7.
+- On-device image/PDF generation packages — fold into the ADR-030
+  candidate list (§7.7/§8.7/§10.11).
+- EAT timezone rendering on the document (backend returns timestamptz;
+  display rule needed once, here).
+
+**9. CHANGELOG** *2026-07-18 (A-04/05/06):* created — trio designed as one
+system; masking law (full ref in-app only) and the light-print exception
+proposed.
 
 ---
 
