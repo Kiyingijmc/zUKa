@@ -403,13 +403,138 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- =========================================================================
+-- CLAIM-PATH END-TO-END ([13][14][15]) — added by S054 (adopt-shared-tier-is-open
+-- -predicate), which routes the THIRD, last hand-encoded call site,
+-- claim_free_ticket, through _tier_is_open (migration 20260718100000).
+--
+-- [7][8][9] already pin the PURE identity collapse for the exact three signatures
+-- the claim path uses — they are SHARED with the engine (same identity args), so a
+-- future edit to _tier_is_open that breaks any collapse fails there regardless of
+-- call site. These three add the END-TO-END proof for the free-claim path: they
+-- drive the real claim_free_ticket RPC and assert SQLSTATE + message, exactly the
+-- coverage [11][12] added for the purchase engine. A wrong identity argument in any
+-- claim_free_ticket _tier_is_open call would re-gate the claim path with NOTHING
+-- else to catch it — so these prove each gate is LIVE.
+--
+-- Free tiers (price 0) so ONLY the gate under test can reject (a paid tier would be
+-- caught first by the claim path's price-space partition, out of _tier_is_open):
+--   claim_inactive : free, roomy (cap 50), on the PUBLISHED gathering, deactivated
+--   claim_draft_g  : free, roomy, on the DRAFT gathering
+--   claim_soldout  : free, capacity 1, on the PUBLISHED gathering, pre-filled to 1
+-- =========================================================================
+SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000a';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+    PERFORM set_config('s044.claim_inactive',
+        public.create_tier('03310000-0000-0000-0000-000000000001','S054 Free Inactive', 0, 50, gen_random_uuid())::text, true);
+    PERFORM set_config('s044.claim_draft_g',
+        public.create_tier('03310000-0000-0000-0000-000000000002','S054 Free Draft Gathering', 0, 50, gen_random_uuid())::text, true);
+    PERFORM set_config('s044.claim_soldout',
+        public.create_tier('03310000-0000-0000-0000-000000000001','S054 Free Cap1', 0, 1, gen_random_uuid())::text, true);
+END $$;
+RESET ROLE;
+
+-- Superuser fixture mutation: deactivate the free tier; fill the cap-1 free tier.
+UPDATE public.gathering_tier SET is_active = false
+ WHERE id = current_setting('s044.claim_inactive')::uuid;
+UPDATE public.gathering_tier SET tickets_sold = 1
+ WHERE id = current_setting('s044.claim_soldout')::uuid;
+
+-- =========================================================================
+-- [13] CLAIM — TIER-ACTIVE gate. An inactive free tier on a ticketable gathering
+--      must reject check_violation + 'is not active'. Sourced via
+--      _tier_is_open(v_tier_is_active, NULL, 0, 'PUBLISHED') after S054.
+-- =========================================================================
+SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000b';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_state TEXT := 'NONE'; v_msg TEXT := '';
+BEGIN
+    BEGIN
+        PERFORM public.claim_free_ticket(
+            '03310000-0000-0000-0000-000000000001'::uuid,
+            current_setting('s044.claim_inactive')::uuid);
+    EXCEPTION WHEN OTHERS THEN
+        v_state := SQLSTATE; v_msg := SQLERRM;
+    END;
+
+    IF v_state = '23514' AND v_msg LIKE '%is not active%' THEN
+        RAISE NOTICE '[PASS][13] CLAIM tier-active gate: inactive free tier REJECTED with check_violation (%) — msg: %', v_state, v_msg;
+    ELSE
+        RAISE EXCEPTION '[FAIL][13] inactive free tier: SQLSTATE=% msg=% (want 23514 check_violation + ''is not active''. NONE means claim_free_ticket ISSUED a ticket on an inactive tier — the identity args in its tier-active _tier_is_open call are wrong).',
+            v_state, COALESCE(NULLIF(v_msg,''),'<none>');
+    END IF;
+END $$;
+RESET ROLE;
+
+-- =========================================================================
+-- [14] CLAIM — GATHERING-STATUS gate (checked BEFORE the tier row lock). A free
+--      tier on a DRAFT gathering must reject check_violation + 'must be PUBLISHED,
+--      ACTIVE or LIVE'. Sourced via _tier_is_open(true, NULL, 0, v_gathering_status)
+--      after S054 — the [7] identity collapse protects it (a condition added over an
+--      existing param would send this call NULL and silently kill the gate).
+-- =========================================================================
+SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000b';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_state TEXT := 'NONE'; v_msg TEXT := '';
+BEGIN
+    BEGIN
+        PERFORM public.claim_free_ticket(
+            '03310000-0000-0000-0000-000000000002'::uuid,
+            current_setting('s044.claim_draft_g')::uuid);
+    EXCEPTION WHEN OTHERS THEN
+        v_state := SQLSTATE; v_msg := SQLERRM;
+    END;
+
+    IF v_state = '23514' AND v_msg LIKE '%must be PUBLISHED, ACTIVE or LIVE%' THEN
+        RAISE NOTICE '[PASS][14] CLAIM gathering-status gate: DRAFT gathering REJECTED with check_violation (%) — msg: %', v_state, v_msg;
+    ELSE
+        RAISE EXCEPTION '[FAIL][14] DRAFT gathering: SQLSTATE=% msg=% (want 23514 check_violation + ''must be PUBLISHED, ACTIVE or LIVE''. NONE means claim_free_ticket issued for a DRAFT gathering — its pre-lock status gate is dead).',
+            v_state, COALESCE(NULLIF(v_msg,''),'<none>');
+    END IF;
+END $$;
+RESET ROLE;
+
+-- =========================================================================
+-- [15] CLAIM — SOLD-OUT gate (the NEGATION of _tier_is_open(true, cap, sold,
+--      'PUBLISHED')). A free capacity-1 tier already at 1 sold must reject with the
+--      distinct ZK410 code and 'is sold out' — the S029 ruling PRESERVED by S054
+--      (do NOT regress to check_violation / a count message). This proves the claim
+--      path's re-sourced sold-out boolean is byte-equivalent AND still speaks ZK410.
+-- =========================================================================
+SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000b';
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE v_state TEXT := 'NONE'; v_msg TEXT := '';
+BEGIN
+    BEGIN
+        PERFORM public.claim_free_ticket(
+            '03310000-0000-0000-0000-000000000001'::uuid,
+            current_setting('s044.claim_soldout')::uuid);
+    EXCEPTION WHEN OTHERS THEN
+        v_state := SQLSTATE; v_msg := SQLERRM;
+    END;
+
+    IF v_state = 'ZK410' AND v_msg LIKE '%is sold out%' THEN
+        RAISE NOTICE '[PASS][15] CLAIM sold-out gate: full free tier REJECTED with ZK410 (%) — msg: % (S029 count-free code preserved)', v_state, v_msg;
+    ELSE
+        RAISE EXCEPTION '[FAIL][15] full free tier: SQLSTATE=% msg=% (want ZK410 + ''is sold out''. A 23514/count message means S054 REGRESSED S029; NONE means claim_free_ticket oversold — its sold-out _tier_is_open negation is wrong).',
+            v_state, COALESCE(NULLIF(v_msg,''),'<none>');
+    END IF;
+END $$;
+RESET ROLE;
+
 DO $$
 BEGIN
     RAISE NOTICE '[S044] all assertions passed — _tier_is_open is the single source of truth for tier availability; engine and discovery cannot desync';
+    RAISE NOTICE '[S054] claim_free_ticket (the third call site) proven end-to-end on the same predicate ([13][14][15]); free-claim path cannot desync either';
 END $$;
 
 -- =====================================================================
--- TEARDOWN — ROLLBACK disposes the [11]/[12] fixtures ([1]–[10] create none).
+-- TEARDOWN — ROLLBACK disposes the [11]/[12]/[13][14][15] fixtures ([1]–[10] none).
 -- =====================================================================
 RESET ROLE;
 ROLLBACK;
