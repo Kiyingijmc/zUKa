@@ -6,7 +6,7 @@ slug:          "tier-name-combobox-presets"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "flutter_client"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 needs:         "tier-name-suggestions-rpc"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
