@@ -22,13 +22,13 @@ template-document
 
 | ID | Artifact | Class | Prior art | Status | Proof tie | Money/trust |
 |---|---|---|---|---|---|---|
-| A-01 | Purchase & Pay flow (MoMo hosted checkout) | page | §7 (REVIEWED) + §7.9 visual pass | DRAFTED (2026-07-18, awaiting founder review; build stays blocked on §7.7) | 3-tap-ticket | **yes** |
+| A-01 | Purchase & Pay flow (MoMo hosted checkout) | page | §7 (REVIEWED) + §7.9 visual pass | REVIEWED (2026-07-18 — approved; build stays blocked on §7.7) | 3-tap-ticket | **yes** |
 | A-02 | My Ticket + QR card + PendingMeter | page + card | §8 (REVIEWED) + §8.9 visual pass | REVIEWED (2026-07-18 — approved; meter motion ratified) | 3-tap-ticket | **yes** |
 | A-03 | My Tickets list | page | §8.2 | PLANNED | none | yes |
 | A-04 | Purchase receipt — in-app view | receipt | §7/§8 (new sub-§) | PLANNED | none | **yes** |
 | A-05 | Purchase receipt — WhatsApp-shareable image | clip-social + receipt | A-04 | PLANNED | none | **yes** |
 | A-06 | Purchase receipt — document export (PDF) | template-document | A-04 | PLANNED | none | **yes** |
-| A-07 | Scanner check-in (M0) | page | §10 (REVIEWED) | PLANNED | none | no |
+| A-07 | Scanner check-in (M0) | page | §10 (REVIEWED) + §10.12 visual pass | DRAFTED (2026-07-18, awaiting founder review; build blocked on ADR-030 + deactivate RPC) | none | no |
 
 ## Priority 2 — near-term backlog on built surfaces
 

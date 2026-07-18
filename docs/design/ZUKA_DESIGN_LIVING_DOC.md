@@ -1599,7 +1599,7 @@ purchase`, CheckoutHandoff, PendingMeter, url_launcher/ADR, redirect deep link)
 and all-tiers-sold waitlist. Free path fully live end-to-end.
 *2026-07-18 (A-01):* visual pass added (§7.9); no §7.1–7.7 semantics changed.
 
-**9. VISUAL PASS (A-01 · 2026-07-18 · DRAFTED — awaiting founder review)**
+**9. VISUAL PASS (A-01 · 2026-07-18 · REVIEWED — founder-approved 2026-07-18)**
 Mockup: `mockups/a-01-purchase-pay/purchase-pay.html` — the PAID rail in 7
 frames (AccountSheet attendee skin · CheckoutHandoff transient beat ·
 launch-failure fallback · PendingMeter · abandoned/TTL-pressure · Confirmed
@@ -2011,6 +2011,39 @@ gate] is device-local** — the server session stays downloadable until
   token NULLed on check-in) — an online `redeemed_token_fp` lookup
   (mirroring sync's branch, `20260703100002:394-412`) would restore the
   amber ALREADY-IN verdict online. Backend item.
+
+**12. VISUAL PASS (A-07 · 2026-07-18 · DRAFTED — awaiting founder review)**
+Mockup: `mockups/a-07-scanner-checkin/scanner.html` — six operator-first
+frames (organiser hand-off · operator entry incl. neutral-mismatch + ZK423
+lockout · manifest lifecycle downloading/ready/ageing/expired · scan screen
+with green/amber verdicts + sync chip · red/stale verdicts + typed
+ticket_ref fallback · sync reconcile + close-gate double-confirm), 360px,
+per the A-00 foundation. Design-ahead: build stays blocked on the
+camera/QR-decode dep (ADR-030 candidate) and the deactivate RPC (§10.11).
+- **Night-gate type decision:** verdict words render at display size (32px
+  Space Grotesk — GO AHEAD · ALREADY IN · NOT ON THIS LIST) so the verdict
+  reads at arm's length in the dark; one verdict at a time per §10.10.
+- **Expressive-layer variation (logged for founder eyes):** status/progress
+  cards carry the Ember Edge spine, but scan-verdict cards use full-bleed
+  state-colour fills instead — glanceability at a gate beats card anatomy;
+  this is proposed as the operator-screen exception, not a new default.
+- **Security grammar rendered exactly:** one neutral mismatch line (never
+  which part failed, never attempts left), lockout self-heals in copy,
+  hold-to-reveal PIN + "share them like keys" + the un-revocable honesty
+  line, verdicts carry ticket_ref only (no person_id on any surface — the
+  §10.10 discard rule visualised), coral absent from every verdict.
+- **Honest-fork copy on red:** NOT-ON-THIS-LIST never accuses — "their
+  ticket may be newer than the list"; the attendee's own CHECKED_IN screen
+  (§8.4) is the disambiguator; typed ticket_ref entry offered on every
+  reject.
+- **Sync truthfulness:** per-row server outcomes rendered (Confirmed ·
+  Already in — listed for organiser · State changed after list — flagged);
+  capacity overrun surfaced as "worth a look", never blocking (ADR-014);
+  close-gate clears only after final sync or an explicit discard
+  double-confirm.
+- On founder approval: A-07 → REVIEWED (incl. ruling on the full-bleed
+  verdict-card exception); visual truth for the §10 build session
+  (post ADR-030 + deactivate RPC).
 
 **12. CHANGELOG** *2026-07-10 (FDES-03):* created — two-doors/one-PIN-gate
 + five-state result grammar (founder rulings); throttle UX per the S013
