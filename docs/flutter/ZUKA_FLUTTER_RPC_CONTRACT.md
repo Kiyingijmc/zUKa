@@ -119,6 +119,7 @@ not surprises:
 | `gathering_detail(uuid)` — sold-out shape | per tier: `is_sold_out` BOOLEAN **always**; `remaining` present **only** as a true count in **1..10**, else `NULL` | Render "sold out" from `is_sold_out`; render "N left" **only** when `remaining` is non-null (a real 1..10 fact). `NULL remaining` means either >10 left, unlimited capacity, or sold out — never infer a number from its absence. The backend never puts a raw inventory count on the wire (founder ruling ②); do not reconstruct one. |
 | `my_tickets()` | **≤ 100 tickets** (PAYMENT_PENDING/ISSUED/CHECKED_IN/REFUND_QUEUED; upcoming-first) | The Tickets tab shows at most 100 active/held tickets. **`REFUND_QUEUED` (S030): the buyer's payment was verified but the tier filled before the late webhook landed — a refund is owed and a human is processing it.** Render it as a distinct "refund pending" state (copy says *refund*, never credit/balance/wallet — legal condition); it disappears once the refund is executed (→ REFUNDED, which is not returned). Other terminal/transfer states (EXPIRED/REFUNDED/GIFT_*/…) are intentionally not returned yet (a later feature). |
 | `gathering_detail(uuid)` — visibility | returns a row **only** when the gathering is discoverable **and not a DRAFT** | An unpublished/DRAFT gathering returns **zero rows** to anon (RS029-F2 floor). All post-publish statuses (PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED) **are** returned so the client can render the honest ENDED/CANCELLED banner — branch on `status`, don't assume a returned row is purchasable. |
+| `gathering_detail(uuid)` — poster (S057) | one nullable column `poster_object_path TEXT` (Storage object key, ADR-009 — a reference, never bytes) | `NULL` = no poster → render a template (A-09) or the neutral hero, never a broken image. When present, the poster is served **public, zero-login** at `<SUPABASE_URL>/storage/v1/object/public/gathering-poster/<poster_object_path>` (CDN-cacheable; the object is already ≤ 80 KB — see the upload contract below, so no on-fetch resize needed). The path is opaque; do not parse the `<gathering_id>/<uuid>.<ext>` shape client-side. |
 | `list_my_gatherings()` | **≤ 50 gatherings** (the caller's own, ordered live → upcoming → draft → past; id tiebreak) | The "Your gatherings" recovery screen (S052) shows at most **50** of the organiser's gatherings. A 51st is **silently absent** — a deliberate MVP bound; at MVP an organiser with >50 gatherings is not a real case, and a fix is a backend change (raise the `LIMIT` / paginate), not a client workaround. `tier_count` counts only the organiser's **active own** ticket tiers (`is_active AND vendor_category_id IS NULL`) — vendor tiers excluded (reader-sweep, RS021). |
 | `discovery_feed(p_limit_n, p_offset_n)` | **≤ 50 rows** (`p_limit_n` clamped to `[1,50]`, default 20; `NULL`/0/negative floored, S014) | The zero-login Pulse feed. **Map-lens columns (S051): `venue_lat DOUBLE PRECISION`, `venue_lng DOUBLE PRECISION`, both nullable.** A venue with a stored point yields its exact WGS-84 coords (`ST_Y`=lat, `ST_X`=lng); a **null-geo venue OR a digital gathering yields `venue_lat=venue_lng=NULL` — no pin** (`FeedItem.venueLat/venueLng` nullable; the map plots only rows where both are non-null; the list still shows the item). Anon+authenticated EXECUTE; caps/columns are the same across both roles. |
 | `discovery_feed_nearby(p_lat, p_lng, p_limit_n)` | **each section ≤ 50**; `ranked` honours `p_limit_n` clamped `[1,50]` (S014); radius auto-widens 5→10km→city-wide | Same two nullable **`venue_lat`/`venue_lng`** map-lens columns (S051), per section: `live_now`/`ranked` carry the venue point; **`digital_only` rows are always `NULL`/`NULL`** (no venue). Null-geo venues in `live_now` are `NULL`/`NULL` too. Plot pins only where both are non-null; the section/`is_live`/`score` ordering is unchanged. |
@@ -241,6 +242,29 @@ which already renders DRAFT/PUBLISHED/LIVE by `status`.
 | **`venue_name` is nullable** | `NULL` when the gathering has no venue (venue is optional). Render a neutral placeholder; never fabricate a name. |
 | **Empty list = the honest zero state, NOT an error** | A caller with no gatherings **or a person-less authed caller** gets **zero rows** and **no exception** (never a `42501` leak-through). `OrganiserRepository` maps empty → the "you haven't hosted anything yet → Create" entry, exactly as the Hosting entry does when the organiser has no gatherings. Anon can't EXECUTE (`42501` → the wrapper's generic error). |
 | **No cache** | A point-in-time read; re-resolve on screen (re)entry rather than caching across visits — a gathering's status can change from another device or from the go-live path itself. Not in `kNoCacheRpcs` (that list is admission-verification only, ADR-021), but treat it as live-read. |
+
+### `attach_gathering_poster(p_gathering_id uuid, p_object_path text) → TABLE(gathering_id uuid, poster_object_path text, poster_updated_at timestamptz)` · `clear_gathering_poster(p_gathering_id uuid) → void` — S057
+
+The **poster upload is two steps**, both organiser-only (`authenticated`; `anon` gets
+`42501`). This RPC does **not** carry bytes — bytes go through the Storage API.
+
+1. **Compress on-device to ≤ 80 KB** (the hero budget), then **upload the bytes to the
+   `gathering-poster` bucket** via `supabase.storage` at path
+   **`<p_gathering_id>/<v4-uuid>.<ext>`** (jpeg/webp/png). Storage RLS lets an organiser
+   write only under a gathering id they own; the bucket hard-caps at 96 KiB.
+2. **Call `attach_gathering_poster`** to link the uploaded object. It re-validates
+   ownership, that the object exists, is **≤ 80 KB** (`ZK413` if not — the client must
+   compress before uploading, never rely on the server to shrink), and has an allowed
+   image mime; then it sets `gathering.poster_object_path` and returns it. Render the
+   poster from the §5 serve URL once this returns.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Two-step, ordered** | Upload bytes **first**, then attach. Attaching a path with no uploaded object → `no_data_found` (`ZK404`-class). Never call attach against a path you haven't finished uploading. |
+| **Path shape is fixed** | `<p_gathering_id>/<uuid>.<ext>` — the first segment MUST be the gathering id or attach rejects it (`check_violation`); this is what binds the object to the gathering. Mint the `<uuid>` client-side (`mintClientKey()`); keep the real file extension. |
+| **≤ 80 KB is the client's job** | The server rejects an over-budget object (`ZK413`) — it does not resize. Show the honest "2.1 MB → 74 KB — loads 28× faster on 3G" compression result (A-08) and route to templates (A-09) on a compression/upload failure. |
+| **Replace = re-upload + re-attach** | To change the poster, upload a new object and attach it (the reference just re-points; orphan bytes are cleaned by a later janitor). `clear_gathering_poster` drops the reference (human takedown, ADR-014) → `poster_object_path` becomes `NULL`; delete the bytes via the Storage API `remove()` (owner-only DELETE policy). |
+| **Behind go-live only** | Never on the 60-second path — the poster is an enrichment offered *after* go-live (A-08 iron rule). No funds move; not in `kNoCacheRpcs`. |
 
 ## 7. Write RPCs the attendee free-claim flow calls (F008)
 
