@@ -1,12 +1,12 @@
 # ADR-033 — Map-lens client dependencies (flutter_map + Mapbox raster tiles + own disk cache + geolocator)
 
 ```
-Status:   PROPOSED  (drafted by F013; the founder disposes — no dependency is
-                     added to pubspec until this ADR is ACCEPTED. Under the
-                     orchestrator (ADR-031) the founder's acceptance is the
-                     session-confirmation gate; the worktree stages the pubspec
-                     changes contingent on it and must not ff-merge to main
-                     before acceptance.)
+Status:   ACCEPTED 2026-07-18 (founder confirmed the F013 session gate —
+                     `zuka confirm F013`, merged to main at a8c69a2 — after
+                     being explicitly flagged that confirming constituted
+                     accepting this dependency bundle. Mechanism per the
+                     Status note below: the orchestrator's (ADR-031)
+                     session-confirmation gate is where the founder disposes.)
 Date:     2026-07-17
 Session:  F013 (map-lens-flutter-map-pins) · slice 2 of the map-lens build order
 Deciders: Kiyingi James (founder)
@@ -156,7 +156,7 @@ separable item in this bundle.
 - An **empty** token (unconfigured dev) simply means tiles 404 → blank/grey canvas
   with pins still functional. Discovery never breaks on a missing token.
 
-## Decision (PROPOSED — pending founder)
+## Decision (ACCEPTED 2026-07-18 — founder confirmed the F013 gate)
 
 Adopt, as one map-lens bundle, pinning exact versions and committing `pubspec.lock`:
 
@@ -191,9 +191,13 @@ are **written in-repo**, not pulled as packages.
 
 ## Status note
 
-This ADR is **PROPOSED**. Per SOUL red line 7 / CLAUDE §3 / ADR-016, no dependency
-reaches `main` until the founder marks it ACCEPTED. F013 stages the `pubspec.yaml`
-changes and the map-lens implementation on the `session/F013` worktree contingent on
-that acceptance; the orchestrator's session-confirmation gate is where the founder
-disposes. If deferring `geolocator` (Decision #4), the "Use my location" chip ships
-disabled and the remaining three dependencies stand.
+This ADR is **ACCEPTED** (2026-07-18). The founder disposed at the orchestrator's
+session-confirmation gate as this note prescribed: `zuka confirm F013`, given after
+the acceptance implication was flagged twice in-session, merged the staged
+`pubspec.yaml` + `pubspec.lock` and the map-lens implementation to main (`a8c69a2`).
+All four packages stand, `geolocator` included (Decision #4 — the "Use my location"
+chip shipped enabled, opt-in, zero-permission default).
+
+Original acceptance terms (for the record): per SOUL red line 7 / CLAUDE §3 /
+ADR-016, no dependency reaches `main` until the founder marks it ACCEPTED; F013
+staged the changes on the `session/F013` worktree contingent on that acceptance.
