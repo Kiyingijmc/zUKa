@@ -1,4 +1,4 @@
--- 20260717110000_revoke_default_privilege_role_grants.sql
+-- 20260717113000_revoke_default_privilege_role_grants.sql
 -- S050 · schema_change · forward-only security lockdown — close the default-ACL grant leaks.
 --
 -- THE TRAP (memory project_supabase_auto_grant, corrections 1–3). Supabase's

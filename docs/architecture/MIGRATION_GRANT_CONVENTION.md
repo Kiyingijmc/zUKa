@@ -27,7 +27,7 @@ container → all migrations via `psql` in order → all suites). The local DB i
 Superseded single/partial-form comments still in the tree (do **not** copy them):
 `20260716120000:91-96` (`_tier_is_open`), `20260715100000:16`
 (`seed_trust_profile`), `20260714100002:299` (the notify_sms drain). All three
-were closed by `20260717110000_revoke_default_privilege_role_grants.sql`.
+were closed by `20260717113000_revoke_default_privilege_role_grants.sql`.
 
 ## The definitive lock (use this, always)
 

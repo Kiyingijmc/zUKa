@@ -7,7 +7,7 @@
 -- Authored by: Session S052. Suite file: s052 (one file per feature session).
 --
 -- Scope (migration under test):
---   20260717120000_fn_list_my_gatherings.sql
+--   20260717123000_fn_list_my_gatherings.sql
 --     list_my_gatherings() — SECURITY DEFINER, no params, caller-scoped via
 --     auth.uid() -> person. Returns ONLY the caller's gatherings ordered
 --     live -> upcoming -> draft -> past, with venue_name + tier_count, LIMIT 50.
