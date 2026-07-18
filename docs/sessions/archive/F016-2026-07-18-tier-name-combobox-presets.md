@@ -4,7 +4,7 @@ session_id:    "F016"
 date:          "2026-07-18"
 slug:          "tier-name-combobox-presets"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "flutter_client"
 spec_state:    "approved"
 needs:         "tier-name-suggestions-rpc"            # advisory cross-track dep (ADR-031)
