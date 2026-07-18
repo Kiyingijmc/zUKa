@@ -69,6 +69,23 @@ EMITTED="$(printf '%s\n%s\n' "$emitted_A" "$emitted_B" | grep -v '^$' | sort -u)
 # silently missing an event (the exact class of bug S041 was written to catch).
 # ---------------------------------------------------------------------------
 insert_count="$(grep -rhaP "INSERT INTO public\.domain_events" "$MIG_DIR"/*.sql 2>/dev/null | grep -c .)"
+
+# Non-zero site floor — the anti-vacuous-pass teeth (RS041-A1). If NO emission
+# sites are found, everything downstream is trivially zero: accounted (0) equals
+# insert_count (0), the coverage self-check passes, and the guard would print
+# "OK — all 0 ... registered" and exit 0 — a FALSE GREEN that silently disables
+# the very guard this script exists to be. A repo that has emitted domain events
+# for years cannot legitimately have zero sites; zero means MIG_DIR was renamed,
+# emptied, or the glob broke. Treat it as a guard FAILURE, not a pass.
+if [ "$insert_count" -eq 0 ]; then
+  echo "REGISTRY GUARD FAIL — no 'INSERT INTO public.domain_events' emission sites found"
+  echo "  in ${MIG_DIR}. The Event Store (ADR-015) has domain events; zero sites means"
+  echo "  the migrations dir was moved/renamed/emptied or the file glob is broken."
+  echo "  This is treated as a guard FAILURE (a vacuous zero-site run must not pass),"
+  echo "  NOT the coverage mismatch above and NOT an 'all registered' OK."
+  exit 1
+fi
+
 a_count="$(printf '%s\n' "$emitted_A" | grep -c .)"
 b_count="$(grep -rhaPzo ",[[:space:]]*CASE[[:space:]]+WHEN[\s\S]*?END,[[:space:]]*[0-9]+" \
   "$MIG_DIR"/*.sql 2>/dev/null | tr '\0' '\n' | grep -ca 'CASE')"
