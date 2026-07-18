@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S054"
+last_session:   "S055"
 last_status:    "DONE"
 date:           "2026-07-18"
 next_mode:      "awaiting-promote"
-review_owed:    "RS054"
+review_owed:    "RS055"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S054 · 2026-07-18 · "adopt-shared-tier-is-open-predicate"
+### Session S055 · 2026-07-18 · "add-non-zero-site-floor-to"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S054 -b session/S054
-  cd .claude/worktrees/S054
+  git worktree add .claude/worktrees/S055 -b session/S055
+  cd .claude/worktrees/S055
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,27 +162,23 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Adopt shared `_tier_is_open` predicate in `claim_free_ticket` (third hand-encoded call site)
+**Task title:** Add a non-zero site floor to check_event_registry.sh
 
-**Why it matters / what it unblocks:** `claim_free_ticket` (`supabase/migrations/20260711100001_fn_claim_free_ticket.sql`) still hand-encodes the gathering-status, tier-active, and capacity/sold-out "is this tier open" checks that S044 already extracted into `public._tier_is_open` for `list_open_vendor_tiers` and `_issue_pending_ticket`. This is the third hand-encoding of the same conjunction (Rule-of-Three met, S044 explicitly deferred it) — leaving it unconverted keeps a live desync risk between the free-claim path and the two already-unified call sites.
+**Why it matters / what it unblocks:** Closes the RS041-A1 vacuous-pass branch: if `supabase/migrations/*.sql` is empty or the dir gets renamed, `insert_count=0` and `accounted=0`, so the existing coverage self-check (`accounted -eq insert_count`) trivially passes and the guard prints "OK — all 0 emitted domain event(s) are registered" with exit 0 — a false-green that would silently disable the CI guard this script exists to provide.
 
 **Exact scope (what "doing this task" means):**
-- New forward-only migration that `CREATE OR REPLACE FUNCTION public.claim_free_ticket(...)`, byte-faithful to the current body (`20260711100001_fn_claim_free_ticket.sql`) except the three boolean sources below, mirroring the identity-arg collapse pattern `_issue_pending_ticket` already uses (`supabase/migrations/20260716120000_fn_tier_is_open_predicate.sql:245-291`):
-  - Gathering-status check (current lines 123–127): source from `public._tier_is_open(true, NULL, 0, v_gathering_status)`; keep the exact message and `ERRCODE = 'check_violation'`.
-  - Tier-active check (current lines 146–149): source from `public._tier_is_open(v_tier_is_active, NULL, 0, 'PUBLISHED')`; keep the exact message and `ERRCODE = 'check_violation'`.
-  - Capacity/sold-out check (current lines 168–171): source the sold-out boolean from the negation of `public._tier_is_open(true, v_tier_capacity, v_tier_tickets_sold, 'PUBLISHED')`; **preserve the distinct count-carrying message** `'Tier % is sold out (% / % claimed)'` with `p_tier_id, v_tier_tickets_sold, v_tier_capacity` and `ERRCODE = 'check_violation'` (do NOT adopt the paid-engine's `ZK410` code — that is a deliberate, separate S029 ruling for `_issue_pending_ticket` only).
-- Every other line (auth guard, velocity check, price-space partition at line 154–157, vendor-tier reject at 161–164, dedupe pre-check, ticket insert, event emission, grants) stays byte-identical — only the SOURCE of the three booleans changes.
-- Extend the pgTAP identity-collapse suite (pattern: `supabase/tests/s033_tier_is_open_predicate.sql` assertions [7]/[8]/[9]) to also pin `claim_free_ticket`'s three identity-arg calls against the same truth table, so a future edit to `_tier_is_open` that silently breaks the collapse fails the suite instead of shipping.
-- Re-run the existing free-claim regression suites (`supabase/tests/s025_free_ticket_claim.sql`, `s026_purchase_prereqs.sql`, `f006_skip_default_tier_claimable.sql`) unmodified against the new function body to confirm byte-identical externally observed behavior (messages, ERRCODEs, dedupe, capacity race).
+- In `scripts/registry/check_event_registry.sh`, immediately after `insert_count` is computed (currently line 71), add a floor check: if `insert_count` is `0`, print a clear message and `exit 1`.
+- Message must be distinguishable from the existing "EXTRACTOR COVERAGE MISMATCH" failure (line 78) — e.g. state plainly that zero `INSERT INTO public.domain_events` sites were found in `$MIG_DIR` and that this is treated as a guard failure, not a pass.
+- Leave the existing coverage self-check (`accounted -ne insert_count`, lines 77–84) and the rest of the script (extraction, Bible diff, final OK message) untouched — this is an additive guard, not a rewrite.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No change to `_issue_pending_ticket`, `list_open_vendor_tiers`, or `_tier_is_open` itself (S044 already converted the first two call sites; this session is the third).
-- No change to the price-space partition check (`v_tier_price_ugx <> 0`) — that is a claim-vs-purchase routing rule, not a tier-"open" condition, and stays out of `_tier_is_open`'s scope exactly as S040 scoped it.
-- No change to the vendor-tier reject, dedupe pre-check/backstop, velocity check, or event payload shape.
-- No ERRCODE or wire-contract change — this is a pure internal re-sourcing, not a behavior change. Do not introduce `ZK410` into the free-claim path.
-- No RLS policy touch (`_tier_is_open` reads no table).
+- No changes to the Form A / Form B event_type extractor regexes.
+- No changes to the Bible-v4 registry diff/membership logic (lines 86–120).
+- No CI workflow edits — `.github/workflows/supabase-checks.yml:55` already invokes this script unchanged and needs no wiring changes.
+- No changes to any other registry/guard script.
+- No change to `MIG_DIR`/`BIBLE_DIR` path handling.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ch2/Ch11 (tiers, price) · S044 (`20260716120000_fn_tier_is_open_predicate.sql`) · S028/S029 (claim_free_ticket, ZK410 ruling — not reused here) · RS037-A1
+**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only Event Store — the guard's rationale); origin finding RS041-A1 (event-registry review).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,12 +260,10 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] New migration file adds `CREATE OR REPLACE FUNCTION public.claim_free_ticket(...)` sourcing all three availability booleans from `public._tier_is_open`, with the sold-out message still carrying the live count and `check_violation` ERRCODE preserved on all three checks.
-- [ ] Diff of live-before vs live-after function body (via `pg_get_functiondef`) contains only the three enumerated boolean-source hunks — no other line changes.
-- [ ] `REVOKE ... FROM PUBLIC, anon` / `GRANT ... TO authenticated` grant posture on `claim_free_ticket` is unchanged and reasserted.
-- [ ] pgTAP identity-collapse assertions added for `claim_free_ticket`'s three `_tier_is_open` call sites (status / active / capacity), passing over the same truth table as s033 [6]/[7]/[8]/[9].
-- [ ] `s025_free_ticket_claim.sql`, `s026_purchase_prereqs.sql`, and `f006_skip_default_tier_claimable.sql` all pass unmodified against the new function (clean-apply / `supabase db reset`, not local drifted DB).
-- [ ] `git grep` confirms no remaining hand-encoded inline copy of the `is_active AND (capacity slack) AND status IN (...)` conjunction outside `_tier_is_open` itself in `supabase/migrations/`.
+- [ ] Running the script against a directory with zero `INSERT INTO public.domain_events` sites (e.g. `MIG_DIR` pointed at an empty scratch dir, or temporarily renamed) exits 1 with the new explicit "no emission sites found" message.
+- [ ] Running the script unmodified against the real `supabase/migrations/` still exits 0 with the existing "REGISTRY GUARD OK — all N emitted domain event(s) are registered (M emission sites)." message, N and M unchanged from before the edit.
+- [ ] The existing coverage-mismatch failure path (`accounted -ne insert_count` with `insert_count > 0`) still fires correctly — no regression from the new floor check.
+- [ ] `bash scripts/registry/check_event_registry.sh` runs clean in CI (`.github/workflows/supabase-checks.yml`) with no wiring changes needed.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -422,14 +416,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S054-2026-07-18-adopt-shared-tier-is-open-predicate.md
+   docs/sessions/archive/S055-2026-07-18-add-non-zero-site-floor-to.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S054 | 2026-07-18 | adopt-shared-tier-is-open-predicate | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S055 | 2026-07-18 | add-non-zero-site-floor-to | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -459,12 +453,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S054 — {{status}}
+SESSION S055 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS054
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS055
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
