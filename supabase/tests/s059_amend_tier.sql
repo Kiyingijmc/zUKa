@@ -108,6 +108,19 @@ VALUES
      'standard','ISSUED','purchase', 5000, gen_random_uuid(),
      jsonb_build_object('tier_id','71590000-0000-0000-0000-000000000001'));
 
+-- A prior GatheringTierCreated event for the PAID tier, so [14] can prove that an
+-- amend NEVER rewrites the created event (append-only isolation, ADR-015). Without
+-- a real created row the "prior GatheringTierCreated row is untouched" clause would
+-- be vacuous — the fixture seeds tiers by direct INSERT and emits no such event
+-- otherwise (RS059-F1). Its exact payload is asserted byte-unchanged in [14].
+INSERT INTO public.domain_events
+    (aggregate_type, aggregate_id, event_type, event_version, payload, metadata, recorded_by)
+VALUES
+    ('GatheringTier','71590000-0000-0000-0000-000000000001','GatheringTierCreated', 1,
+     jsonb_build_object('tier_id','71590000-0000-0000-0000-000000000001',
+                        'price_ugx',5000,'capacity',10,'tier_name','Ordinary'),
+     '{}'::jsonb, '05900000-0000-0000-0000-0000000000aa');
+
 -- Helper: run as organiser A / B / D.
 -- (inline SET LOCAL per assertion below; no function needed.)
 
@@ -135,11 +148,15 @@ BEGIN
       INTO v_row_name, v_row_price, v_row_cap
       FROM public.gathering_tier WHERE id = '71590000-0000-0000-0000-000000000001';
 
+    -- Select THIS amend's event by its unique post-state (after-name 'Ordinary+'),
+    -- NOT by physical row order. ctid is a physical locator with no insertion-order
+    -- guarantee (page fill / slot reuse) — a logical predicate is deterministic
+    -- across a clean-apply table and a fragmented dev DB alike (RS059-F2).
     SELECT payload INTO v_ev
       FROM public.domain_events
      WHERE aggregate_id = '71590000-0000-0000-0000-000000000001'
        AND event_type = 'TierAmended'
-     ORDER BY ctid DESC LIMIT 1;   -- last-inserted this txn (recorded_at is constant intra-txn)
+       AND payload->'changes'->'tier_name'->>'after' = 'Ordinary+';
 
     IF v_row_name = 'Ordinary+' AND v_row_price = 6000 AND v_row_cap = 8
        AND v_ret_name = 'Ordinary+' AND v_ret_price = 6000 AND v_ret_cap = 8 AND v_ret_sold = 3
@@ -172,10 +189,13 @@ BEGIN
     PERFORM public.amend_tier('71590000-0000-0000-0000-000000000001'::uuid, 'VIP', NULL, NULL);
     SELECT tier_name, price_ugx, capacity INTO v_name, v_price, v_cap
       FROM public.gathering_tier WHERE id = '71590000-0000-0000-0000-000000000001';
+    -- Deterministic select of THIS amend's event by its unique post-state
+    -- (after-name 'VIP'), not physical ctid order (RS059-F2).
     SELECT payload->'changes' INTO v_changes
       FROM public.domain_events
-     WHERE aggregate_id = '71590000-0000-0000-0000-000000000001' AND event_type = 'TierAmended'
-     ORDER BY ctid DESC LIMIT 1;   -- last-inserted this txn (recorded_at is constant intra-txn)
+     WHERE aggregate_id = '71590000-0000-0000-0000-000000000001'
+       AND event_type = 'TierAmended'
+       AND payload->'changes'->'tier_name'->>'after' = 'VIP';
     -- price/capacity carried over from [1] (6000 / 8) and MUST be unchanged; the
     -- event's changes object must contain ONLY tier_name.
     IF v_name = 'VIP' AND v_price = 6000 AND v_cap = 8
@@ -446,18 +466,26 @@ BEGIN
       WHERE aggregate_type = 'GatheringTier' AND aggregate_id = '71590000-0000-0000-0000-000000000001'
         AND event_type = 'TierAmended';
     -- (>= 4 TierAmended rows: [1] name+price+cap, [2] name, [8] capacity, [11] price.)
+    -- The prior GatheringTierCreated event (seeded in the fixture) must survive every
+    -- amend byte-unchanged — amend appends TierAmended and never rewrites the created
+    -- event (append-only isolation, ADR-015). Assert the exact row still exists with
+    -- its original payload (RS059-F1: this was a dead, aggregate-unscoped tautology).
     SELECT count(*) INTO v_created FROM public.domain_events
-      WHERE event_type = 'GatheringTierCreated' AND event_type <> 'TierAmended';
+      WHERE aggregate_type = 'GatheringTier'
+        AND aggregate_id = '71590000-0000-0000-0000-000000000001'
+        AND event_type = 'GatheringTierCreated'
+        AND payload = jsonb_build_object('tier_id','71590000-0000-0000-0000-000000000001',
+                                         'price_ugx',5000,'capacity',10,'tier_name','Ordinary');
     BEGIN
         UPDATE public.domain_events SET payload = '{}'::jsonb
          WHERE aggregate_id = '71590000-0000-0000-0000-000000000001' AND event_type = 'TierAmended';
         v_blocked := 'UPDATE ALLOWED (append-only VIOLATED)';
     EXCEPTION WHEN OTHERS THEN v_blocked := 'blocked';
     END;
-    IF v_amended >= 4 AND v_blocked = 'blocked' THEN
-        RAISE NOTICE '[PASS][14] % TierAmended rows appended; domain_events UPDATE blocked by the append-only trigger (ADR-015)', v_amended;
+    IF v_amended >= 4 AND v_created = 1 AND v_blocked = 'blocked' THEN
+        RAISE NOTICE '[PASS][14] % TierAmended rows appended; the prior GatheringTierCreated event is byte-unchanged; domain_events UPDATE blocked by the append-only trigger (ADR-015)', v_amended;
     ELSE
-        RAISE EXCEPTION '[FAIL][14] amended=% blocked=% (want >=4, blocked)', v_amended, v_blocked;
+        RAISE EXCEPTION '[FAIL][14] amended=% created_unchanged=% blocked=% (want >=4, 1, blocked)', v_amended, v_created, v_blocked;
     END IF;
 END $$;
 
