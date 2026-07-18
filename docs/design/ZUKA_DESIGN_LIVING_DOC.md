@@ -31,6 +31,7 @@ the spec of record.
 | Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
 | Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | REVIEWED (Variant A + spacing ratified) | 2026-07-18 | Design Foundations |
 | Receipts — in-app · share image · document (A-04/05/06 trio) | REVIEWED | 2026-07-18 | §12 |
+| Clips — list rows · social snippets · video previews (A-13/14/17) | DRAFTED | 2026-07-18 | §13 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -573,8 +574,8 @@ placement (per §9 Two Doors ruling), push-consent-at-first-follow moment
 *2026-07-18 (A-11/A-12):* visual pass added (§4.13); no §4.1–4.11 semantics
 changed.
 
-**13. VISUAL PASS (A-11/A-12 · 2026-07-18 · DRAFTED — awaiting founder
-review)** Mockup: `mockups/a-11-shelves-account/shelves-and-account.html`
+**13. VISUAL PASS (A-11/A-12 · 2026-07-18 · REVIEWED — founder-approved
+2026-07-18)** Mockup: `mockups/a-11-shelves-account/shelves-and-account.html`
 (pair sheet — AccountSheet is the ⋯ sheet's third door, so the pair shares
 one entry). Both surfaces are BUILT but unrouted; this pass = A-00 visual
 conformance + the routing asks.
@@ -2429,6 +2430,52 @@ light per above.
 **9. CHANGELOG** *2026-07-18 (A-04/05/06):* created — trio designed as one
 system; masking law (full ref in-app only) and the light-print exception
 proposed.
+
+---
+
+### §13 — Clips (list rows · social snippets · video previews — A-13/14/17)
+
+**Status: DRAFTED (A-13/A-14/A-17 · 2026-07-18 · awaiting founder review).**
+Mockup: `mockups/a-13-clips/clips.html` — one sheet for the clip class.
+
+**1. A-13 — THE CANONICAL LIST ROW (Ember Edge compact, codified).** Already
+live in A-03 (tickets) and A-10 (low-data map list); now law: 6px state
+spine · line 1 = title + one right-aligned context-owned fact (distance in
+search/map, time in tickets, nothing in inbox) · line 2 = context line + AT
+MOST one state chip. A row is a glance, not a card. Contexts rendered:
+search results; inbox/notification rows (the "went live" push landing, ticket
+system rows) — unread is a quiet gold dot, never a count badge; row tap = the
+push's own deep link. `/inbox` stays a reserved route (§9) — rows are
+designed now, the screen assembles when it registers.
+
+**2. A-14 — THE SHARE FAMILY (consolidated, 6 snippets, 2 new).** Referenced
+as already ratified: "I'm going"/ticket-flex story + square (A-05) ·
+gathering-announce story (A-09). New: **"LIVE NOW" venue share** (from
+feed/Detail ⋯ while live) and **CITY PULSE count share** (the count as
+display-type hero). **These two are the only exported surfaces that may wear
+coral — they share a genuinely live state, and every live snippet carries
+its timestamp so a stale reshare never lies about "right now."** Family
+rules: on-device generation from feed data only; the count share renders the
+REAL pulse count only (launch-status honesty); §12.3 masking law
+family-wide; tagline verbatim; no engagement-bait copy (Vol 16).
+
+**3. A-17 — VIDEO MOMENT PREVIEW (design-ahead).** Ember Edge card + media
+frame. **Cellular default: a still poster frame (part of the feed thumb
+budget), a play button, and the data cost as the consent chip ("12 MB") —
+zero video bytes load until tapped.** Wi-Fi: muted autoplay, loops once,
+sound is a tap. Reduce-motion: never autoplays anywhere. Loading keeps the
+frame; unavailable degrades to the fully-working text card ("video is
+garnish, never the meal"). **No media/moment pipeline exists** — poster
+frame + video are Media (ADR-009, never conflated with Memory); Storage/CDN
+pipeline is the named backend ask.
+
+**4. OPEN QUESTIONS** `/inbox` route registration (§9 reserved) · media
+pipeline (A-17 blocker) · on-device share rendering (ADR-030 pile) ·
+moment capture/upload flow is NOT designed here (organiser/venue side —
+future artifact, needs its own catalogue row when the pipeline is real).
+
+**5. CHANGELOG** *2026-07-18 (A-13/14/17):* created — clip class designed as
+one system; live-share coral exception + timestamp-honesty rule proposed.
 
 ---
 

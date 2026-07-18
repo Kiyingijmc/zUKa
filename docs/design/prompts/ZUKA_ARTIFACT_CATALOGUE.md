@@ -37,17 +37,17 @@ template-document
 | A-08 | Go-Live form evolution — poster upload, description, richer validation (**behind** go-live; the 60s path gains zero required fields) | form | §5 (BUILT baseline) + §5 visual pass (A-08/09) | REVIEWED (2026-07-18 — approved) | 60s-go-live | no |
 | A-09 | Organiser poster templates (pick-a-layout) | template-poster | §5 + assets/brand/ + A-08 sheet | REVIEWED (2026-07-18 — approved; all 3 templates ship; no-coral-on-posters ratified) | 60s-go-live | no |
 | A-10 | Nearby / Map | page | §2 (DRAFTED; F013/S051 groundwork) + §2 visual pass | REVIEWED (2026-07-18 — approved; visual truth for F013) | zero-login-discovery | no |
-| A-11 | Shelves (Saved · Following) routing + polish | page | §4 (REVIEWED, built unrouted) + §4.13 visual pass | DRAFTED (2026-07-18, pair sheet, awaiting founder review) | none | no |
-| A-12 | AccountSheet polish | page (sheet) | §5D law + §4.13 (A-11 sheet) | DRAFTED (2026-07-18, pair sheet; DPPA-rights stub seam named) | none | no |
+| A-11 | Shelves (Saved · Following) routing + polish | page | §4 (REVIEWED, built unrouted) + §4.13 visual pass | REVIEWED (2026-07-18 — approved) | none | no |
+| A-12 | AccountSheet polish | page (sheet) | §5D law + §4.13 (A-11 sheet) | REVIEWED (2026-07-18 — approved; DPPA-rights stub seam to build track) | none | no |
 
 ## Priority 3 — clips & templates
 
 | ID | Artifact | Class | Prior art | Status | Proof tie | Money/trust |
 |---|---|---|---|---|---|---|
-| A-13 | Compact list rows (search · notifications · inbox) | clip-listrow | §0 contracts | PLANNED | zero-login-discovery | no |
-| A-14 | Social snippets — ticket flex · gathering announce · "I'm going" | clip-social | assets/brand/social + og-share | PLANNED | none | no |
+| A-13 | Compact list rows (search · notifications · inbox) | clip-listrow | §0 contracts + §13 | DRAFTED (2026-07-18, clip sheet, awaiting founder review) | zero-login-discovery | no |
+| A-14 | Social snippets — ticket flex · gathering announce · "I'm going" | clip-social | §13 + A-05/A-09 (4 ratified, 2 new) | DRAFTED (2026-07-18, clip sheet; live-share coral exception proposed) | none | no |
 | A-15 | Message templates — SMS · push · WhatsApp (ticket confirm, reminder, gift) with Vol 25 Ch3 voice + length rules | template-message | Vol 25 Ch3 | PLANNED | none | yes (confirmations name UGX) |
 | A-16 | Screen scaffold templates (list · detail · form · empty/offline/error) codified from built screens | template-scaffold | §1/§6/§5 built patterns | PLANNED | none | no |
-| A-17 | Video moment preview card (cellular-autoplay-off default state) | clip-video | §0/§1 | PLANNED | zero-login-discovery | no |
+| A-17 | Video moment preview card (cellular-autoplay-off default state) | clip-video | §0/§1 + §13 | DRAFTED (2026-07-18, clip sheet; media pipeline = named backend ask) | zero-login-discovery | no |
 | A-18 | Ticket-with-QR document (printable) | template-document | §8 | PLANNED | none | yes |
 | A-19 | Vendor statement document (vendor-direct language law) | template-document | §11 | PLANNED | none | **yes** |
