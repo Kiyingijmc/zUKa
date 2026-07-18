@@ -36,9 +36,9 @@ template-document
 |---|---|---|---|---|---|---|
 | A-08 | Go-Live form evolution — poster upload, description, richer validation (**behind** go-live; the 60s path gains zero required fields) | form | §5 (BUILT baseline) + §5 visual pass (A-08/09) | REVIEWED (2026-07-18 — approved) | 60s-go-live | no |
 | A-09 | Organiser poster templates (pick-a-layout) | template-poster | §5 + assets/brand/ + A-08 sheet | REVIEWED (2026-07-18 — approved; all 3 templates ship; no-coral-on-posters ratified) | 60s-go-live | no |
-| A-10 | Nearby / Map | page | §2 (DRAFTED; F013/S051 groundwork) + §2 visual pass | DRAFTED (2026-07-18, awaiting founder review; visual truth for F013) | zero-login-discovery | no |
-| A-11 | Shelves (Saved · Following) routing + polish | page | §4 (REVIEWED, built unrouted) | PLANNED | none | no |
-| A-12 | AccountSheet polish | page (sheet) | §5D law | PLANNED | none | no |
+| A-10 | Nearby / Map | page | §2 (DRAFTED; F013/S051 groundwork) + §2 visual pass | REVIEWED (2026-07-18 — approved; visual truth for F013) | zero-login-discovery | no |
+| A-11 | Shelves (Saved · Following) routing + polish | page | §4 (REVIEWED, built unrouted) + §4.13 visual pass | DRAFTED (2026-07-18, pair sheet, awaiting founder review) | none | no |
+| A-12 | AccountSheet polish | page (sheet) | §5D law + §4.13 (A-11 sheet) | DRAFTED (2026-07-18, pair sheet; DPPA-rights stub seam named) | none | no |
 
 ## Priority 3 — clips & templates
 

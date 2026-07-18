@@ -417,7 +417,8 @@ no tiles). Digital gatherings have no pin — they stay a list affordance.
 **UX RULES** Same anti-drain + provenance floor as §1 (a Signal pin never
 visually dominates a live real pin). Zero-login (proof 2 holds on the map too).
 
-**VISUAL PASS (A-10 · 2026-07-18 · DRAFTED — awaiting founder review)**
+**VISUAL PASS (A-10 · 2026-07-18 · REVIEWED — founder-approved 2026-07-18;
+low-data tile-drop rule ratified)**
 Mockup: `mockups/a-10-nearby-map/nearby-map.html` — five frames (default lens ·
 pin-tapped bottom sheet · empty/auto-widen · offline + low-data list fallback ·
 loading), 360px, per A-00. Design-ahead for the F013 build; geo grounded in
@@ -569,6 +570,35 @@ basis and a DRL gate.
 **12. CHANGELOG** *2026-07-10 (FDES-02):* stub → full spec — ⋯-sheet
 placement (per §9 Two Doors ruling), push-consent-at-first-follow moment
 (DPPA-separate), full state set, all backend gaps logged (nothing invented).
+*2026-07-18 (A-11/A-12):* visual pass added (§4.13); no §4.1–4.11 semantics
+changed.
+
+**13. VISUAL PASS (A-11/A-12 · 2026-07-18 · DRAFTED — awaiting founder
+review)** Mockup: `mockups/a-11-shelves-account/shelves-and-account.html`
+(pair sheet — AccountSheet is the ⋯ sheet's third door, so the pair shares
+one entry). Both surfaces are BUILT but unrouted; this pass = A-00 visual
+conformance + the routing asks.
+- **A-11 Shelves (5 frames):** the ⋯ sheet (Saved · Following · Account rows
+  with one-line subs) · Saved (tonight pinned, live coral pill, "Removed." +
+  inline [Undo], PAST folded + dimmed) · Following (entity rows with state in
+  words; a live venue surfaces its live card indented beneath; **go-live
+  pings toggle rendered ON the row, separate from unfollow** per the legal
+  amendment) · the push moment (own sheet, own consent record, FCM named,
+  declining still follows) · empties/anon/offline (writes disabled offline
+  honestly — no silent queue).
+- **A-12 AccountSheet (3 frames):** attendee skin verbatim (§5D fields,
+  "— to hold your ticket.", DPPA required + marketing default-off) ·
+  sign-in swap with §5 FormBanner error grammar + the armed-action law
+  restated (sheet success fires the kept tap) · **the signed-in "Account"
+  door: a plain identity row + [Sign out] + a DPPA-rights row — NAMED SEAM:
+  routes to a stub stating the rights + support channel (counsel wording);
+  self-serve flows are a later build. No avatars, no bios — identity stays
+  quiet at M0.**
+- Routing asks (build): register the shelf routes (`/shelf/saved`,
+  `/shelf/following` — ShelfScreen exists, unrouted); wire the ⋯ Account row
+  to the built AccountSheet; add the DPPA-rights stub screen.
+- On founder approval: A-11/A-12 → REVIEWED; the routing asks + FCM seam +
+  DPPA stub route to the build/backend tracks.
 
 ---
 
