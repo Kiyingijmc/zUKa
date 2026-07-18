@@ -1,20 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "F015"
-date:          "2026-07-18"
-slug:          "draft-resume-wiring-5c"
-parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
-touches_money: false                # true → extra plan-gate required
-touches_trust_or_identity: false    # true → extra plan-gate required
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "F-track (Flutter session chain)"
+last_session:   "F015"
+last_status:    "DONE"
+date:           "2026-07-18"
+next_mode:      "awaiting-promote"
+review_owed:    "RF015"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
@@ -171,17 +162,45 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Wire the "Your gatherings" DRAFT-row tap to resume at §5C Ready (Go Live now / Publish only)
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** Part B of the founder-approved
+interruption-recovery spec
+(`docs/superpowers/specs/2026-07-18-create-flow-interruption-recovery-design.md`,
+§5): a crash after `create_gathering` currently strands the DRAFT — F014's
+recovery list SHOWS it but tapping it must resume the go-live path. Closes the
+"killed after create, before go-live" interruption with zero new dependencies.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- On `your_gatherings_screen.dart`, a row whose status is DRAFT navigates to the
+  §5C Ready screen for THAT gathering (title/venue/when summary + DRAFT
+  StatusPill + [Go Live now] primary + [Publish only — go live later]
+  secondary), hydrated from the `list_my_gatherings()` row the tap came from —
+  no new read RPC.
+- From that resumed §5C, [Go Live now] calls the existing go-live RPC for the
+  existing gathering id; the §5E Tickets step remains reachable and its
+  `create_tier` re-submits are safe (idempotency already live,
+  `20260717100002_fn_create_tier_idempotency.sql`) — verify, don't rebuild.
+- States per §5 grammar: offline/timeout on the go-live call = calm FormBanner,
+  tap preserved; a row whose status changed out from under the tap (already
+  LIVE) resolves to the LIVE control surface, never an error.
+- `flutter analyze` clean + widget test(s): DRAFT-row tap lands on Ready with
+  the right gathering; go-live from resume fires with the existing id (mocked
+  RPC); already-LIVE resolution. Mutation-teeth on the status-routing invariant.
+- Living-doc note: §5C gains the resume entry point line (spec §6) — one-line
+  amendment, zuka-designer conformance per the flutter_client routing row.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- Part A (local draft persistence / `shared_preferences`) — blocked on its ADR;
+  separate backlog row `golive-draft-persistence`.
+- Any backend/SQL change (no new RPC, no migration — this is pure client wiring).
+- Tier editing on LIVE gatherings (`tier-amend-after-golive-*` rows), poster/
+  description enrichment (A-08), and any §5B form change.
+- The 60-second happy path: zero new taps, prompts, or required fields on it.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing/Gathering lifecycle);
+ADR-028 (state mgmt/navigation); ADR-015 (no destructive edit — resume, never
+rewrite); living doc §5C/§5E + F014's "Your gatherings" block.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +282,17 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] DRAFT row tap on "Your gatherings" lands on §5C Ready hydrated with that
+      gathering's title/venue/starts (widget test proves gathering-id binding).
+- [ ] [Go Live now] from the resumed Ready fires the existing go-live RPC with
+      the existing gathering id (mocked-RPC test); no duplicate gathering is
+      ever created on the resume path.
+- [ ] Already-LIVE race resolves to the LIVE control surface (test), never an
+      error state; offline go-live = FormBanner + preserved tap.
+- [ ] `flutter analyze` clean; full `flutter test` green; mutation-teeth on the
+      DRAFT→Ready routing invariant (break the status check → a test fails).
+- [ ] Living-doc §5C resume-entry line appended (spec §6); 60s path untouched
+      (no new taps/prompts — state the tap count unchanged).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.

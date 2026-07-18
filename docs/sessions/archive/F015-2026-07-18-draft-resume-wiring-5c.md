@@ -4,9 +4,9 @@ session_id:    "F015"
 date:          "2026-07-18"
 slug:          "draft-resume-wiring-5c"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "flutter_client"
-spec_state:    "approved"       # founder-approved spec: docs/superpowers/specs/2026-07-18-create-flow-interruption-recovery-design.md (§5 Part B)
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
