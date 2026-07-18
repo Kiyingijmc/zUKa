@@ -401,6 +401,19 @@ PaymentIntentVerified
 PayoutInitiated
   Payload: payout_id, recipient_id, amount, account_type, flw_transfer_code
   Side effects: WalletLedger entry; organiser notified
+
+TierAmended
+  Aggregate: GatheringTier (aggregate_id = tier_id)
+  Payload: tier_id, gathering_id, amended_by (person_id),
+           changes { <field>: { before, after } } for each of the amended
+           fields tier_name / price_ugx / capacity (a NULL param is unchanged
+           and absent from changes)
+  Side effects: gathering_tier.tier_name/price_ugx/capacity updated in place
+  Emitted by: amend_tier RPC (S059). Organiser-only, post-go-live tier edit.
+  Rule: reject-only guards — capacity may never drop below tickets_sold and a
+        price change may not cross the free/paid (price_ugx = 0) boundary; NO
+        ticket is ever auto-revoked (ADR-014). Appended, never an UPDATE of
+        GatheringTierCreated (ADR-015). No raw PII in payload.
 ```
 
 ---
@@ -448,10 +461,10 @@ Memory Domain:         9 event types
 Community Domain:      9 event types
 Trust Domain:          9 event types
 Opportunity Domain:    9 event types
-Ticketing & Commerce: 13 event types
+Ticketing & Commerce: 14 event types
 Intelligence Domain:   5 event types
 ────────────────────────────────────
-Total registered:     77 event types
+Total registered:     78 event types
 ```
 
 ---

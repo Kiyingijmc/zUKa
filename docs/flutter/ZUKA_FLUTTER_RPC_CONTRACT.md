@@ -222,6 +222,27 @@ Consistency note: `gathering_detail` returns only the **8 cheapest** attendee
 tiers (§5) and the cap here is **8**, so nothing an organiser creates through
 `create_tier` can be silently invisible on the attendee Detail screen.
 
+### `amend_tier(p_tier_id uuid, p_tier_name text = NULL, p_price_ugx bigint = NULL, p_capacity int = NULL) → TABLE(tier_id uuid, tier_name text, price_ugx bigint, capacity int, tickets_sold int)` — S059
+
+Edits ONE of the organiser's OWN ticket tiers **after go-live** — fix a name /
+price / capacity typo. Before S059 `gathering_tier` had no client UPDATE path at
+all. SECURITY DEFINER, auth-bound to `auth.uid()`, **ownership-guarded** (only the
+gathering's organiser may call it), emits `TierAmended` (ADR-015). Grant posture
+verified live in `s059`: `authenticated`=t, `anon`=f, `service_role`=f.
+**Listed price only — no funds move, no payment rail is touched** (ZUKA is not an
+aggregator, NPS Act 2020). Returns the **authoritative post-amend row** — render
+from it, no re-read needed.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Partial update — NULL = leave unchanged** | Send only the field(s) the organiser edited; a `NULL` param leaves that column as-is. **At least one non-NULL field is required** — an all-NULL call is `23514` (`check_violation`), not a no-op. Build the call from a diff of the edited form against the loaded tier, not the whole form. |
+| **⚠ Capacity can be LOWERED or RAISED but never set back to unlimited** | `p_capacity = NULL` means *unchanged*, and unlimited is *also* represented as `NULL` on the row — they collide. So this RPC can set a finite capacity or change it, but **cannot** turn a finite capacity back into unlimited. If the UI offers "make unlimited," disable it for now and surface why; a future RPC revision (a `p_clear_capacity` flag) will close this. Known gap, S059. |
+| **Capacity floor — reject-only, never revokes** | A `p_capacity` **below `tickets_sold`** is rejected `23514` (`check_violation`); it is **never** clamped and **never** revokes an issued ticket (ADR-014 — revocation is human). `capacity == tickets_sold` is allowed (freezes further sales). The RPC locks the tier row `FOR UPDATE`, so a racing purchase cannot slip the count under the floor (`s018_15`). To go below the sold count, the organiser must refund first — there is no force path. |
+| **Price partition — no free↔paid crossing** | A price change that crosses the `price_ugx = 0` boundary in **either** direction (free→paid or paid→free) is rejected `23514`. Same-side changes (a paid amount → a different paid amount) are allowed. `p_price_ugx` is **BIGINT integer UGX** — same integer-only parse/reject as `create_tier` (no `double`/float on the price path); `0` renders **"Free"**. Crossing the boundary is deferred (it would strand issued receipts) — surface "you can't switch a tier between free and paid after it exists," not the raw constraint. |
+| **Receipts are immutable** | Amending the tier's live price does **not** touch any already-issued `ticket.price_ugx` — a sold ticket keeps its paid snapshot. The organiser is changing the *listed* price for future sales only. |
+| **Vendor tiers are not amendable here** | A vendor tier (`vendor_category_id` set) is rejected `23514` — vendor tier amendment is separate future work. This RPC is for the organiser's own ticket tiers only. |
+| **Error codes** | `insufficient_privilege` (not signed in / not the organiser / no Person) → app-state error, re-auth; `no_data_found` (unknown tier id); `23514` (`check_violation`: all-NULL, capacity below sold, free/paid crossing, bad price/capacity sign, or a vendor tier) → surface "That's not something you can do right now," never the raw constraint. **Not idempotent / no `client_key`** — a network-ambiguous amend must NOT be blindly auto-retried (a re-fire could apply a second same-side price nudge or re-emit an event); on timeout, **re-read the tier and reconcile against the intended values** before any retry. Idempotent double-submit handling is a known deferred gap (S059). |
+
 ### `list_my_gatherings() → TABLE(id uuid, title text, status text, starts_at timestamptz, ends_at timestamptz, venue_name text, tier_count int)` — S052
 
 The organiser **recovery-read**: the caller's OWN gatherings, render-ready for the
