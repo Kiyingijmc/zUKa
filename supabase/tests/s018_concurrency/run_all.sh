@@ -35,6 +35,7 @@ PROOFS=(
   "s018_12_recovery_last_slot_race.sh|S030 EXPIRED-recovery vs live claim, last slot"
   "s018_13_create_gathering_idempotency_race.sh|S048 create_gathering idempotency double-tap race"
   "s018_14_create_tier_idempotency_race.sh|S048 create_tier idempotency double-tap race"
+  "s018_15_amend_tier_capacity_race.sh|S059 amend_tier capacity-floor race + FOR UPDATE teeth"
 )
 
 fails=0; rows=""
