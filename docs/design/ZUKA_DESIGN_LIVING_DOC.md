@@ -1654,6 +1654,37 @@ push on ISSUED (FCM wiring — M0 item, not this build).
 **8. CHANGELOG** *2026-07-10 (FDES-01):* created. *2026-07-10 (FDES-02):*
 §8.2 entry points amended — Tickets promoted to a quiet permanent tab per the
 §9 Two Doors founder ruling (badge-only emphasis; deviation logged in place).
+*2026-07-18 (A-02):* visual pass added (§8.9); no §8.1–8.7 semantics changed.
+
+**9. VISUAL PASS (A-02 · 2026-07-18 · DRAFTED — awaiting founder review)**
+Mockup: `mockups/a-02-my-ticket-qr/my-ticket.html` — the single-ticket screen
+in 7 states (ISSUED · ISSUED+live pill · PENDING/PendingMeter · CHECKED_IN ·
+EXPIRED · OFFLINE cached-QR · loading/error), 360px frame, per A-00 foundation.
+- **Ember Edge applied (A-00 binding):** the 6px spine carries the *ticket
+  state* colour (PENDING gold · ISSUED/CHECKED_IN success · EXPIRED error ·
+  neutral ink2 while loading/error). Coral appears only as the gathering's
+  live pill — the spine never wears coral (a ticket state is not a live state).
+- **Data honesty:** every rendered field maps to a `my_tickets()` column
+  (ticket_ref, status, qr_token, gathering_title, venue_name, starts_at,
+  ends_at, is_live). **Tier name and price are NOT in the RPC** — not shown,
+  logged in §8.7 (do we want them on the ticket? needs an RPC column, not
+  invented copy).
+- **Motion adjudication (recorded):** the money/trust never-animate rule is
+  read as *amounts, prices, and action buttons are static*; the PendingMeter's
+  calm indeterminate drift is the state's own information signal (prior §7
+  spec) and the QR settle (~400ms, T2 per the motion table) marks the
+  admission artifact *arriving*. Both freeze under reduce-motion. If the
+  founder wants PENDING fully static, the meter drops to a static bar +
+  elapsed words with no other change.
+- **Loading keeps the QR's footprint** (240px square skeleton) — no layout
+  jump at the gate; error state re-shows a cached QR when one exists, never a
+  blank gate screen.
+- Copy verbatim from §8.5 ("Show this at the gate.", spoken-code fallback,
+  no screenshot scolding); EXPIRED carries the §7 reconcile promise ("if money
+  left your account, it reconciles — keep the MoMo SMS") + WhatsApp support
+  ribbon with the ticket code.
+- On founder approval: A-02 → REVIEWED; QR-painter dependency ADR and the
+  tier/price RPC question go to the backend track.
 
 ---
 
