@@ -13,6 +13,12 @@ class Env {
   /// Optional — empty DSN means Sentry runs as a no-op (fine for local dev).
   static const sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
+  /// Mapbox **publishable** token for the map lens (ADR-033 Decision #5) —
+  /// URL/app-restricted in the Mapbox console, NOT a secret key. Injected via
+  /// `--dart-define`, never hardcoded/committed. Empty (unconfigured dev) → tiles
+  /// 404 → blank/grey canvas with pins still functional; discovery never breaks.
+  static const mapboxToken = String.fromEnvironment('MAPBOX_TOKEN');
+
   /// `dev` | `staging` | `prod` — labels crash reports and gates prod-only
   /// behaviour later. Defaults to dev.
   static const environment =

@@ -18,7 +18,7 @@ the spec of record.
 |---------------|--------|--------------|---------|
 | Feed System Architecture (contracts) | DRAFTED | 2026-07-04 | §0 |
 | City Pulse — Home Feed | DRAFTED | 2026-07-04 | §1 |
-| Nearby / Map | DRAFTED | 2026-07-04 | §2 |
+| Nearby / Map | REVIEWED | 2026-07-18 | §2 |
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
@@ -443,6 +443,31 @@ S051's `venue_lat/venue_lng` (live in both feed RPCs).
 - On founder approval: A-10 → REVIEWED; visual truth for F013
   (map-lens-flutter-map-pins) + the queued Kampala tile-seed session; heat-map
   stays deferred with §2's crowd-signal dependency.
+
+**CHANGELOG**
+- *2026-07-18 (F013 implementation review — SIGN-OFF-WITH-NOTES):* Reviewed the
+  built map lens (`map_lens.dart`, `lens_control.dart`, `city_pulse_screen.dart`)
+  against §2, §1 and the slice-2 spec. **Confirmed right:** map is a lens not a
+  destination (bool `mapEngagedProvider` + in-place Stack overlay, no route; same
+  `cityPulseControllerProvider`, no refetch; segment Lens still narrows pins via
+  `applyLens`); colour-as-information literal (`mapPinColour` reuses `colourFor` —
+  coral reserved for LIVE, gold soon, forest tonight, ink4 neutral scheduled/free,
+  ink3 ghosted Signal @0.55, no brand colour on Signal or free/scheduled); Signal
+  provenance floor holds spatially (ghosted, no ring; live pin coral + ink5 ring
+  dominates; Signals omitted offline); zero-permission default (Kampala camera,
+  OS prompt only on chip tap; location dot uses system `info` blue, not brand);
+  Mapbox-down-never-breaks (blank Midnight canvas, pins/sheet/detail survive; feed
+  error → list fallback); low-data list fallback (tiles off, honest note, toggle
+  stays); calm motion (single T1 200ms cross-fade, MapPin static — no T2 bloom,
+  LIVE deliberately un-pulsed). **Carry-forward notes (visual-designer / fast-
+  follow, not colour-law violations):** (1) forest "tonight" pin (#1A3A2A) is
+  low-contrast against Midnight at 34px and the non-live pin border is `midnight`
+  (invisible) — verify a tonight pin reads and is not out-shouted by the lighter
+  ink4 neutral pin; consider a faint hairline on non-live pins. (2) `_MapSkeleton`
+  is a calm placard, not a content-shaped skeleton — acceptable, revisit for
+  consistency with §1's skeleton language.
+
+---
 
 ### §3 — Dynamic Action Matrix (shared across all feed surfaces)
 

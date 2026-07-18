@@ -258,6 +258,11 @@ class DiscoveryRepository {
       distanceKm: (r['distance_km'] as num?)?.toDouble(),
       minPriceUgx: (r['min_price_ugx'] as num?)?.toInt(),
       medium: medium,
+      // Map-lens geo (S051): both feed RPCs emit nullable venue_lat/venue_lng
+      // via ST_Y/ST_X. Tolerant of ABSENT keys too (older backend that predates
+      // S051 simply has no key → null), so this is safe before S051 lands.
+      venueLat: (r['venue_lat'] as num?)?.toDouble(),
+      venueLng: (r['venue_lng'] as num?)?.toDouble(),
     );
   }
 

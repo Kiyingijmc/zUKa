@@ -34,6 +34,17 @@ Color? colourFor(FeedItemKind kind, GatheringState state) {
   }
 }
 
+/// Map-pin colour (map lens, F013). Reuses the [colourFor] law so the map can
+/// never invent a colour the feed wouldn't use, then resolves its two "no
+/// information-colour" cases to concrete neutral ink for a dot that still has to
+/// paint: a **Signal** pin is ghosted `ink3` (never a brand colour — the
+/// provenance floor holds spatially), and a plain scheduled/free item is neutral
+/// `ink4`. Coral stays reserved for LIVE, exactly as on the card.
+Color mapPinColour(FeedItemKind kind, GatheringState state) {
+  if (kind == FeedItemKind.signal) return ZukaColors.ink3; // ghosted, muted
+  return colourFor(kind, state) ?? ZukaColors.ink4; // scheduled/free = neutral
+}
+
 /// Human label for a StatusPill.
 String labelFor(GatheringState state) {
   switch (state) {
@@ -67,6 +78,8 @@ class FeedItem {
     this.medium = 'physical',
     this.signalSource,
     this.confidenceState,
+    this.venueLat,
+    this.venueLng,
   });
 
   final String id;
@@ -92,8 +105,38 @@ class FeedItem {
   final String? signalSource;
   final String? confidenceState;
 
+  /// Venue geo (map lens, F013 / S051). WGS-84. **Nullable and tolerant of
+  /// absence everywhere** — S051's DB columns may not have landed yet, a venue
+  /// may have no stored point, and digital gatherings never have one. Both must
+  /// be non-null for the item to plot a pin.
+  final double? venueLat;
+  final double? venueLng;
+
   bool get isFree => minPriceUgx == null || minPriceUgx == 0;
   bool get isLive => state == GatheringState.live;
+
+  /// Plots a map pin? Both coords present AND the gathering is physical. Digital
+  /// gatherings (null geo by construction, but guarded here too) show only in
+  /// the list — never a pin (design spec §3.2).
+  bool get isPlottable =>
+      venueLat != null &&
+      venueLng != null &&
+      medium != 'digital' &&
+      kind != FeedItemKind.digital;
+}
+
+/// The in-memory feed items that plot a pin (map lens, F013). Pure so the
+/// exclusion law (null-geo, digital) is unit-testable without a widget. When
+/// [offline] (the snapshot is last-cached), **Signals are omitted** — a stale
+/// unverified pin is too volatile to show over yesterday's tiles (spec STATES:
+/// offline). Reads the SAME [snapshot] the feed already holds — no new fetch.
+List<FeedItem> plottablePins(CityPulseSnapshot snapshot, {bool offline = false}) {
+  return [
+    for (final band in snapshot.bands)
+      for (final item in band.items)
+        if (item.isPlottable && !(offline && item.kind == FeedItemKind.signal))
+          item,
+  ];
 }
 
 enum BandLayout { rail, stack }

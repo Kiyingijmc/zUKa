@@ -15,11 +15,16 @@ class LensControl extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onMapTapped,
+    this.mapEngaged = false,
   });
 
   final Lens selected;
   final ValueChanged<Lens> onSelect;
   final VoidCallback onMapTapped;
+
+  /// Whether the Map lens is currently engaged — the toggle reads as active
+  /// (F013), so it's clear the map is a *toggle* on the same feed, not a nav tab.
+  final bool mapEngaged;
 
   static const _labels = {
     Lens.all: 'All',
@@ -45,7 +50,7 @@ class LensControl extends StatelessWidget {
             ),
             const SizedBox(width: ZukaSpacing.sm),
           ],
-          _MapToggle(onTap: onMapTapped),
+          _MapToggle(onTap: onMapTapped, active: mapEngaged),
         ],
       ),
     );
@@ -87,13 +92,15 @@ class _Segment extends StatelessWidget {
 }
 
 class _MapToggle extends StatelessWidget {
-  const _MapToggle({required this.onTap});
+  const _MapToggle({required this.onTap, this.active = false});
   final VoidCallback onTap;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
+    final fg = active ? ZukaColors.midnight : ZukaColors.ink4;
     return Material(
-      color: ZukaColors.ink1,
+      color: active ? ZukaColors.ink5 : ZukaColors.ink1,
       borderRadius: BorderRadius.circular(999),
       child: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -103,15 +110,18 @@ class _MapToggle extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: ZukaSpacing.md),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: ZukaColors.ink2),
+            border: Border.all(color: active ? ZukaColors.ink5 : ZukaColors.ink2),
           ),
           child: Row(
             children: [
-              Icon(Icons.map_outlined, size: 16, color: ZukaColors.ink4),
+              Icon(active ? Icons.map : Icons.map_outlined, size: 16, color: fg),
               const SizedBox(width: ZukaSpacing.xs),
               Text(
                 'Map',
-                style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+                style: ZukaTypography.caption.copyWith(
+                  color: fg,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                ),
               ),
             ],
           ),

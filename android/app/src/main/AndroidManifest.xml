@@ -1,4 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Network — Supabase RPCs + Mapbox raster tiles (ADR-033). Declared for
+         release builds; Flutter's debug/profile manifests inject INTERNET too. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Opt-in device location for the map lens "Use my location" chip
+         (ADR-033 Decision #4, via geolocator). DECLARED, never exercised until
+         the user taps the chip — declaration is not a prompt. If the founder
+         defers geolocator, drop these two lines. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
         android:label="zuka"
         android:name="${applicationName}"

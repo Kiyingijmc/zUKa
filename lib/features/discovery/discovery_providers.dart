@@ -58,6 +58,21 @@ class LensSelection extends Notifier<Lens> {
   void select(Lens lens) => state = lens;
 }
 
+/// Map lens engaged? (F013) The Map toggle is a *canvas swap on the same
+/// screen*, NOT a `go_router` route and NOT a [Lens] value — so it is its own
+/// bit of state, independent of the segmented lens. Kept in Riverpod so it
+/// survives lens switches and rebuilds (toggle-state survival, DoD). The segment
+/// [Lens] still applies to the pins shown on the map.
+final mapEngagedProvider =
+    NotifierProvider<MapEngaged, bool>(MapEngaged.new);
+
+class MapEngaged extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void toggle() => state = !state;
+  void set(bool v) => state = v;
+}
+
 final cityPulseControllerProvider =
     AsyncNotifierProvider<CityPulseController, CityPulseSnapshot>(
   CityPulseController.new,

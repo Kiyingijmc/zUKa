@@ -5,8 +5,11 @@ publish_to: 'none'
 
 # Shell decisions frozen by ADR-028 (state mgmt = Riverpod, nav = go_router,
 # feature-first structure). Dependency set is CONSTITUTIONALLY BOUNDED: no
-# package may be added here without a new ADR (ADR-016). The authorised set for
-# F001 is riverpod + go_router + supabase_flutter + sentry_flutter only.
+# package may be added here without a new ADR (ADR-016). The F001 authorised set
+# is riverpod + go_router + supabase_flutter + sentry_flutter; the map-lens set
+# (flutter_map + latlong2 + path_provider + geolocator) is added under ADR-033,
+# which is PROPOSED — these four are staged pending founder acceptance and must
+# NOT ff-merge to main (nor commit pubspec.lock there) until ADR-033 is ACCEPTED.
 version: 1.0.0+1
 
 environment:
@@ -34,6 +37,19 @@ dependencies:
   # (needs >=1.8), and 8.x's Linux native build wants a libcurl feature this host
   # lacks. 9.x is built for the modern toolchain.
   sentry_flutter: ^9.0.0
+
+  # ── Map lens (ADR-033, F013) ── The map toggle renders the in-memory feed as
+  # pins over Mapbox raster tiles. Pure-Dart canvas (no native GL) for
+  # predictable RAM on 2GB Android. The ~50MB LRU disk tile cache and the
+  # geolocator wrapper are written IN-REPO (map/tile_cache.dart,
+  # map/location_service.dart) — GPL flutter_map_tile_caching deliberately NOT
+  # adopted. Version constraints below; exact pins land in pubspec.lock at
+  # `flutter pub get` (run at the review/CI gate — headless flutter is
+  # permission-gated on this host).
+  flutter_map: ^7.0.2 # pure-Dart raster map + widget markers
+  latlong2: ^0.9.1 # LatLng coordinate type (flutter_map's own)
+  path_provider: ^2.1.4 # app cache dir for the own LRU tile cache
+  geolocator: ^13.0.1 # opt-in "Use my location" — permission + one position
 
 dev_dependencies:
   flutter_test:
