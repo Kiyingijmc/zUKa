@@ -29,6 +29,7 @@ the spec of record.
 | App Shell & Navigation ("Two Doors") | BUILT (F005) | 2026-07-13 (shell; §4/§6/§7/§8/§10 unchanged) | §9 |
 | Scanner (M0 check-in) | REVIEWED (RFDES03, fixes applied in-review) | 2026-07-11 | §10 |
 | Vendor Console (browse tiers · register · live-status toggle) | BUILT (F009) — context resolver + N1 confirm (F010) | 2026-07-16 | §11 |
+| Visual Foundation Sheet (A-00 · tokens, card anatomy, states, motion) | DRAFTED | 2026-07-18 | Design Foundations |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -210,6 +211,46 @@ instead of redefining.
   "You're in") · EXPIRED (error red, honest next step). Coral appears on §8
   ONLY as the gathering's own live pill (the gathering is live — the ticket
   state never wears coral).
+
+### Visual Foundation Sheet (A-00 · design-prompt-system Phase 0)
+
+**Status: DRAFTED — awaiting founder review (2026-07-18).** First session run
+under the design prompt system (`prompts/`). Mockup:
+`mockups/a-00-visual-foundation/foundation-sheet.html` — self-contained HTML,
+renders the full token gallery (colour, type ramp, spacing, motion tiers), the
+universal state set, and the card-anatomy variants at 360px reference width.
+
+- **Token gallery** restates locked law only (Vol 25 Ch4/Ch5 via
+  `lib/core/theme/`) — no new tokens introduced.
+- **Spacing ratification request (open):** the 8px grid
+  (xs 4 · sm 8 · md 16 · lg 24 · xl 32 · xxl 48), PROPOSED since
+  `zuka_spacing.dart`, is formally submitted here for founder approval →
+  one-line Vol 25 Ch4/5 amendment. Image weight budgets (hero ≤ 80 KB ·
+  thumb ≤ 25 KB · icon ≤ 8 KB) submitted the same way as a separate decision.
+  Nothing locks silently.
+- **Card anatomy (expressive layer, open):** three named variants, founder
+  picks one as the canonical gathering-card expression:
+  - **A · "Ember Edge"** — 6px status-colour spine on the card's left edge;
+    zero-image-capable, colour law at the scan line. *(Session
+    recommendation: degrades gracefully on 3G; poster becomes optional
+    enhancement.)*
+  - **B · "Pulse Thumb"** — poster thumbnail leads (≤ 25 KB budget);
+    visual-first.
+  - **C · "Ink Frame"** — flat outline, no fill; lightest paint.
+  - Shared locked semantics in all three: status pill · title (h3) · venue +
+    distance (caption) · time (data) · price (bodyStrong, UGX integer).
+- **Universal state set:** default · loading (skeleton, T1 shimmer) · empty
+  (direction-not-mood, names real neighbourhoods) · offline (designed state:
+  stale-as-of time, QR-still-works reassurance, SMS fallback CTA) · error
+  (blame-free, "nothing was charged", retry) · success (success green, never
+  coral). These six are the floor for every future artifact spec.
+- **Motion demos:** T0 silent / T1 feedback (120–280ms incl. route
+  transitions) / T2 bloom on LIVE only; page honours `prefers-reduced-motion`
+  (all demos freeze).
+- On founder approval: variant choice + spacing ratification recorded here,
+  A-00 status → REVIEWED, approved variant becomes binding prior art for all
+  card-class catalogue rows (A-02, A-13, A-17); brand-evolution log entry
+  flags the Vol 25 amendment.
 
 ---
 
