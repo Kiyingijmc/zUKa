@@ -417,7 +417,29 @@ no tiles). Digital gatherings have no pin — they stay a list affordance.
 **UX RULES** Same anti-drain + provenance floor as §1 (a Signal pin never
 visually dominates a live real pin). Zero-login (proof 2 holds on the map too).
 
----
+**VISUAL PASS (A-10 · 2026-07-18 · DRAFTED — awaiting founder review)**
+Mockup: `mockups/a-10-nearby-map/nearby-map.html` — five frames (default lens ·
+pin-tapped bottom sheet · empty/auto-widen · offline + low-data list fallback ·
+loading), 360px, per A-00. Design-ahead for the F013 build; geo grounded in
+S051's `venue_lat/venue_lng` (live in both feed RPCs).
+- **Pins:** state colour + dark contrast ring; the live pin wears the T2 pulse
+  ring — the map's only expressive motion (coral is CORRECT on a pin: a live
+  pin is a live place). Blue dot = OS location, asked in context, never at
+  launch. Radius chip mirrors the backend ladder (5 → 10 km → city-wide).
+- **Pin tap = the same FeedItem card** as a bottom sheet, Ember Edge spine =
+  the pin's state, [See it] → §6 Detail + [Directions]. The map invents no
+  new card (lens law).
+- **Digital gatherings** never get a fake pin — an honest chip ("3 digital
+  gatherings — list") routes to the list affordance.
+- **Low-data mode minted:** tiles are the map's only heavy asset and they are
+  droppable — low-data renders the same places as an Ember Edge list with
+  distances, no tiles. Offline = cached pins + as-of time ("states may have
+  changed").
+- **3G load order:** pins first (geo is already in the feed response), tiles
+  fill behind, never a full-screen spinner.
+- On founder approval: A-10 → REVIEWED; visual truth for F013
+  (map-lens-flutter-map-pins) + the queued Kampala tile-seed session; heat-map
+  stays deferred with §2's crowd-signal dependency.
 
 ### §3 — Dynamic Action Matrix (shared across all feed surfaces)
 
@@ -1206,7 +1228,8 @@ reviewed against ZUKA's design law and **conforms** — no code change requested
   Left as-is; flagged only for the record.
 
 **VISUAL PASS — ENRICHMENT + POSTER TEMPLATES (A-08/A-09 · 2026-07-18 ·
-DRAFTED — awaiting founder review)** Mockup:
+REVIEWED — founder-approved 2026-07-18: no-coral-on-posters law ratified;
+all three templates ship)** Mockup:
 `mockups/a-08-go-live-enrichment/enrichment-and-posters.html` (one sheet for
 the pair — templates are picked from inside enrichment).
 - **Iron rule, stated and rendered:** the 60-second path gains zero required
