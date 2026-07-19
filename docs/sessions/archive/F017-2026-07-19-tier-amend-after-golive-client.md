@@ -4,7 +4,7 @@ session_id:    "F017"
 date:          "2026-07-19"
 slug:          "tier-amend-after-golive-client"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "flutter_client"
 spec_state:    "approved"
 needs:         "tier-amend-after-golive-backend"            # advisory cross-track dep (ADR-031)
