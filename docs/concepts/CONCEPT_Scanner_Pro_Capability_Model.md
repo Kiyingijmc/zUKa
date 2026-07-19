@@ -283,6 +283,12 @@ default-deny**, every grant/expiry/revoke an **append-only event** (ADR-015), an
 ## 11. The enforcement boundary — where authorization must live (MVP), and the non-destructive oracle
 
 > **Status:** Proposed (hardens §3 + §5 into a buildable MVP boundary).
+> **The `authorized_kinds` MVP cut line below is BUILT** — S061, migration
+> `20260719160000_scanner_authorized_kinds.sql`, hardened per review RS061
+> (`docs/session-reviews/RS061.md`). Rules 6 and 7 and the mid-event note were
+> written by that remediation and are statements of shipped behaviour, not
+> proposals. The wider capability model (§4 delegation, gate/zone scope) remains a
+> proposal awaiting `zuka-reality-checker` + ADR.
 > **Provenance:** ZUKA Scanner Pro / Smart Bucket hardening brainstorm, 2026-07-09,
 > with a `zuka-security` design audit (designated `smart_bucket_qr` agent) run the
 > same session. Evidence: `20260630170000_scanner_session.sql:36-44`,
@@ -293,8 +299,9 @@ default-deny**, every grant/expiry/revoke an **append-only event** (ADR-015), an
 
 The whole "minimum-disclosure, context-isolated scanner" claim rests on ONE
 property: a scanner can only ask the bucket the questions its **server-verified
-context** authorizes. That property is **not built today** — it is a design goal,
-not a current fact:
+context** authorizes. The *kind* axis of that property was built by S061; the
+gate/zone/time axes remain design goals. The diagnosis below is the **pre-S061**
+state, kept because it is what the MVP fix was written against:
 
 - `scanner_session` carries **no scope columns** — only `gathering_id` +
   `operator_person_id` + `pin_hash` (+ optional `expires_at`). No `gate_id`, zone,
@@ -352,8 +359,15 @@ comp, staff, vendor}. Concrete rules:
    food-vendor scanner can't redeem a VIP pass" becomes true by construction. **MVP
    posture:** NULL=all at the main gate is an accepted pragmatic trade; any
    *delegated* sub-scanner (§4) MUST carry an explicit array, never NULL —
-   default-deny where isolation actually matters. (This NULL=all default is the one
-   build-time decision worth founder sign-off.)
+   default-deny where isolation actually matters. **RATIFIED (founder, 2026-07-19,
+   S061 spec approval):** *"NULL = unscoped at the main gate; any delegated
+   sub-scanner (§4) must carry an explicit non-null array."* The backlog's pending
+   "NULL=all vs strict" decision is therefore CLOSED — NULL=all is the settled MVP
+   posture. Note what is and is not enforced: the *validity* of a non-null array is
+   enforced (column CHECK + create-time rejection), but the §4 rule that a delegated
+   sub-scanner MUST be non-null is a **convention, enforced nowhere** — there is no
+   delegation surface yet to enforce it in. It becomes an enforceable precondition
+   when §4 delegation ships, and must be built as one then.
 2. **Validate at creation; reject unknown kinds.** A typo'd `{'VIP'}` must fail
    loudly at `create_scanner_session`, not silently match nothing at the gate.
    Fail-closed is only safe if misconfiguration is loud.
@@ -367,7 +381,44 @@ comp, staff, vendor}. Concrete rules:
    is incomplete — and misleading — without this.
 5. **Immutable + audited.** Set once at creation (a change = deactivate + new
    session, append-only spirit); carry `authorized_kinds` in the
-   `ScannerSessionCreated` event payload.
+   `ScannerSessionCreated` event payload (emitted at `event_version = 2` from S061 —
+   the payload shape changed, so the version moves with it).
+6. **PIN uniqueness within a gathering is a PRECONDITION of the whole scope model**
+   (RS061-F2, added 2026-07-19). `check_in_ticket` resolves whichever *active*
+   session on the gathering matches the presented PIN. Once sessions carry
+   *different* authority, a PIN reused across an unscoped main-gate session and a
+   `{vendor}`-scoped one means the unscoped row answers and the kind boundary is
+   silently void — no error, and nothing in the event stream distinguishes it.
+   No constraint can express this (bcrypt salts defeat
+   `UNIQUE(gathering_id, pin_hash)`), so `create_scanner_session` crypt-compares
+   the new PIN against every active session on the gathering and rejects a
+   collision (`check_violation`), under the gathering row's `FOR UPDATE` so
+   concurrent creates serialise. **Residual:** sessions created before S061 were
+   never collision-checked; a gathering with pre-existing active sessions should
+   start scoping from a fresh session.
+7. **Out-of-scope ≠ wrong PIN for telemetry purposes** (RS061-F1). The kind is
+   evaluated *after* the session resolves on PIN alone, not folded into the
+   resolution `WHERE` clause. Folding it in was the natural reading of "enforce by
+   WHERE-fold" (rule 3) but it routed out-of-scope scans — which carry a *correct*
+   PIN — through the wrong-PIN branch, consuming the gathering-wide S013 throttle:
+   routine mis-scans polluted the only brute-force PIN telemetry there is, burned
+   the lockout budget, and after exhaustion made a correct PIN raise `ZK423`,
+   re-coupling the correct-PIN path that S013 deliberately decoupled. Rule 3 still
+   holds for the *response* (one bit, no "wrong kind" raise); it must not be read
+   as a requirement to share the wrong-PIN *accounting*. The residual is that the
+   two deny paths are no longer latency-identical — a local timing oracle could
+   separate them, disclosing only "this PIN is valid for some session here", which
+   whoever holds the scanner already knows.
+
+**A mis-scoped session cannot be fixed mid-event** (RS061-F7). `authorized_kinds` is
+immutable after create and nothing deactivates a scanner session — `is_active` and
+`expires_at` exist but no RPC toggles them (tracked as the
+`scanner-session-deactivate-rpc` backlog item). S061 does not worsen this and
+correctly did not invent a revocation surface (ADR-014: revocation is human), but it
+**raises the cost**: pre-scope, a wrongly-created session was merely redundant;
+post-scope, a wrongly-*scoped* one either refuses valid tickets at a gate or admits
+invalid ones, and the organiser's only remedy is to create another session and hope
+operators switch PINs. That gap is now higher-priority than when it was logged.
 
 Deferred (don't build now): `gate_id` / zone / time-window (need multi-gate infra
 that doesn't exist yet). Generalization: when the bucket holds order tokens, scope
