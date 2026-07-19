@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F018"
-last_status:    "DONE"
-date:           "2026-07-19"
-next_mode:      "awaiting-promote"
-review_owed:    "RF018"
+session_id:    "F020"
+date:          "2026-07-19"
+slug:          "shelf-account-routing"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F018 · 2026-07-19 · "gathering-experiences-client"
+### Session F020 · 2026-07-19 · "shelf-account-routing"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F018 -b session/F018
-  cd .claude/worktrees/F018
+  git worktree add .claude/worktrees/F020 -b session/F020
+  cd .claude/worktrees/F020
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,29 +171,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Gathering Type: client multi-select chips (1–6) + repair the S060 RPC-shape break
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** S060 (merged to main) DROP+CREATE'd `create_gathering` to `p_gathering_types TEXT[]` and reshaped `gathering_detail`/`discovery_feed*` to return `gathering_types` — the client still calls the old `p_gathering_type` param and reads the now-gone `gathering_type` column, so **Go Live (Sacred Proof #1) is currently broken on main**. This session both repairs that break and ships the multi-select chip UI it was meant to enable.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- `lib/features/organiser/models.dart`: replace `GatheringDraft.type` (single `GatheringTypeOption?`) with a multi-select field (cardinality 1–6, backed by `kGatheringTypes`); `validate()` enforces both the min-1 and max-6 bound with distinct FieldError copy
-- `lib/features/organiser/widgets/form_fields.dart`: add a multi-select chip component (reuse the existing `_Chip` visuals) — do NOT change `ChoiceSelector<T>` itself, since Medium still needs single-select
-- `lib/features/organiser/go_live_screen.dart`: swap the §5B Type field to the new multi-select component; tap-to-toggle, first tap satisfies submit, deselecting the sole remaining chip is a no-op (min-1), selecting an 8th-option after 6 are already chosen is blocked (max-6)
-- `lib/features/organiser/organiser_repository.dart`: `createGathering` — rename `gatheringType` (String) → `gatheringTypes` (List<String>), send as `p_gathering_types` matching S060's `create_gathering` signature
-- `lib/features/discovery/gathering_detail.dart`: fix `GatheringDetail.fromRow` to read `r['gathering_types']` (array) instead of the now-nonexistent `r['gathering_type']`; expose the list on the DTO
-- `lib/features/discovery/gathering_detail_screen.dart`: `_kindLine` joins multiple type labels (e.g. "Music, Comedy") instead of assuming one
-- Update `test/organiser_go_live_test.dart`, `test/discovery_composition_test.dart`, `test/gathering_detail_test.dart` fixtures/assertions to the array shape; add coverage for min-1/max-6 chip behavior and the one-tap-suffices path
-- zuka-designer appends a §5B amendment to `docs/design/ZUKA_DESIGN_LIVING_DOC.md` specifying the multi-select chip states (selected/unselected/max-reached-disabled) and recording the SACRED-PROOF GUARD ruling in writing, before this ships
-- zuka-reality-checker signs off that the 60-second Go Live and 3-tap ticket proofs are unaffected
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any backend/migration change — S060 already shipped and is byte-frozen for this session
-- Editing the `kGatheringTypes` token set (adding/removing/renaming types)
-- Attendee-side filter/search by type on the discovery feed — display-only join, not new filtering UI
-- Post-create editing of a gathering's chosen types (ADR-015 append-only; no edit UI this pass, consistent with existing §5C scope)
-- Renaming any schema/RPC/event field to "experience_type" — S060's naming ruling keeps `gathering_type(s)` at that layer; "Experiences" stays a UI-only label
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** ADR-011 (Gathering terminology), ADR-015 (append-only/no edit), ADR-028 (Flutter engineering conformance), Vol 03 Canonical Language Dictionary; docs/design/ZUKA_DESIGN_LIVING_DOC.md §5B/§5.6/§5.7
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -266,15 +263,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `organiser_repository.createGathering` sends `p_gathering_types` (1–6 tokens) and the Go Live path succeeds end-to-end against current main's `create_gathering`
-- [ ] `GatheringDraft` multi-select field validates both min-1 and max-6, with FieldError copy for each
-- [ ] New multi-select chip widget ships without altering `ChoiceSelector<T>`'s single-select contract used by Medium
-- [ ] A test proves a single tap alone (one type selected) is sufficient to submit — zero new required interactions on the 60s path
-- [ ] UI blocks deselecting the last remaining chip and blocks a 7th selection (not just `validate()` — the tap handler itself)
-- [ ] `gathering_detail.dart` / `gathering_detail_screen.dart` read and render `gathering_types` (array); attendee detail screen shows multiple types correctly
-- [ ] `flutter analyze` clean and `flutter test` green on all changed/updated test files
-- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §5B carries the zuka-designer amendment (chip states + SACRED-PROOF GUARD ruling) before merge
-- [ ] zuka-reality-checker sign-off recorded confirming the 60-second Go Live and 3-tap ticket proofs are unaffected
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -427,14 +417,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F018-2026-07-19-gathering-experiences-client.md
+   docs/sessions/archive/F020-2026-07-19-shelf-account-routing.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F018 | 2026-07-19 | gathering-experiences-client | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F020 | 2026-07-19 | shelf-account-routing | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -464,12 +454,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F018 — {{status}}
+SESSION F020 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF018
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF020
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

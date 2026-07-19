@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "S-track (backend session chain)"
-last_session:   "S060"
-last_status:    "DONE"
-date:           "2026-07-19"
-next_mode:      "awaiting-promote"
-review_owed:    "RS060"
+session_id:    "S065"
+date:          "2026-07-19"
+slug:          "legal-credential-fee-collection"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S060 · 2026-07-19 · "gathering-experiences-backend"
+### Session S065 · 2026-07-19 · "legal-credential-fee-collection"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S060 -b session/S060
-  cd .claude/worktrees/S060
+  git worktree add .claude/worktrees/S065 -b session/S065
+  cd .claude/worktrees/S065
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,36 +171,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Gathering type: single-value → multi-select (1-6) array, backend
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** Founders want an organiser to tag a gathering with 1-6 experience types instead of exactly one; this unblocks the client chip-UI session (`gathering-experiences-client`, F-track) which is already minted and blocked on this backend change landing first.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- Naming ruling (resolves the backlog's "FOUNDER RULING first" gate): apply the existing ADR-011 precedent (Gathering/"Event" — UI may label differently than the semantic/DB name) to this case. Schema, RPC params, and event payloads keep the name `gathering_type(s)` — never `experience_type` — so the DB/semantic layer never collides with Vol 03's "Experience Capital". The word "Experiences" may appear only in the client's UI label (that session's concern, not this one). No new ADR is filed for this naming question; record the ruling in the migration/PR description.
-- Forward-only migration on `gathering` (`supabase/migrations/`, schema owned since `20260630130002_gathering.sql:59`). **Column-add order matters — resolve the empty-array-vs-CHECK contradiction deliberately (do NOT ship `NOT NULL DEFAULT '{}'` alongside a `cardinality ≥ 1` CHECK; `'{}'` is cardinality 0 and violates it):**
-  - Add `gathering_types TEXT[]` **nullable, no default** first (so the ADD never has to invent a value).
-  - Backfill from the old column: `UPDATE gathering SET gathering_types = ARRAY[gathering_type] WHERE gathering_type IS NOT NULL`.
-  - Decide + handle NULL-`gathering_type` legacy rows explicitly: the current column is nullable (`20260630130002_gathering.sql:59`), so a row with no type can exist. Either they cannot exist on a clean apply (prove it — the only writer `create_gathering` has always required a type param) and add a guard, OR map them to a sentinel. A NULL row must NOT be left to become an empty/NULL array that then fails the constraint.
-  - Only after every row holds 1–6 values: `ALTER … SET NOT NULL` + `ADD CONSTRAINT … CHECK (cardinality(gathering_types) BETWEEN 1 AND 6)`. There is **no** column default — a gathering must always supply its types via `create_gathering` (the CHECK + create-time validation are the two enforcers).
-  - Drop the old singular `gathering_type TEXT` column in the same migration (no down-migration; correct forward per project convention).
-  - **The DoD's `supabase db reset` clean-apply is the proof this ordering is correct — it must pass with zero errors.**
-- `create_gathering` RPC (currently `p_gathering_type TEXT`, scalar `RETURNS uuid`, live at `supabase/migrations/20260717100001_fn_create_gathering_idempotency.sql:36-44`): change param to `p_gathering_types TEXT[]`; validate array length 1-6 inside the function (`RAISE EXCEPTION` otherwise) before insert. A param-type change forbids `CREATE OR REPLACE` — use `DROP FUNCTION IF EXISTS public.create_gathering(<old full arg list>)` then `CREATE FUNCTION`, then re-assert `REVOKE EXECUTE ... FROM PUBLIC, anon; GRANT EXECUTE ... TO authenticated` exactly as the last two migrations to this function already do.
-- Update all three `RETURNS TABLE` feed functions projecting `gathering_type TEXT` → `gathering_types TEXT[]`, each requiring DROP FUNCTION (old signature) + CREATE (RETURNS TABLE shape changes forbid CREATE OR REPLACE, confirmed by this repo's own migration comments) + full ACL re-grant matching each function's existing grant set:
-  - `discovery_feed(INT, INT)` — live at `20260717120000_feed_venue_geo_columns.sql:42-96`; re-grant to `anon, authenticated, service_role`.
-  - `discovery_feed_nearby(DOUBLE PRECISION, DOUBLE PRECISION, INT)` — live at `20260718130000_discovery_feed_nearby_null_default_coords.sql:34-56`; column appears in all 3 UNION branches (`live_now`/`ranked`/`digital_only`); re-grant matching its current set.
-  - `gathering_detail(UUID)` — live at `20260718120002_gathering_detail_poster_path.sql:26-107`; re-grant to `anon, authenticated`.
-- Update the `GatheringCreated` domain-event payload to emit `gathering_types` (array) instead of singular `gathering_type` (append-only Event Store — emit going forward, never mutate past events).
-- Update any pgTAP/SQL tests exercising these four functions for the new array shape.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Flutter/Dart client changes (multi-select chip UI, `lib/features/organiser/models.dart`, `organiser_repository.dart`, `gathering_detail.dart`) — tracked separately as `gathering-experiences-client` (F-track), blocked on this session.
-- Filing a new ADR for the "Experiences" naming question — this session resolves it by reusing ADR-011, not by raising a new one.
-- Expanding or changing the taxonomy of allowed values (the client's 8 chip tokens, or Vol 13 Ch4's 40+ category list) — this is a cardinality change (1 → 1-6 selections from the existing open-domain TEXT values), not a new taxonomy.
-- The separate "primary type (1) + vibe tags (up to 3)" structure described in Bible Vol 13 Ch4 — out of scope; this session treats all 1-6 selections as one flat array per the backlog's literal text.
-- Adding a GIN index or array-containment filtering to the feed RPCs — none of the three feeds currently filter WHERE on `gathering_type`; add only if a future metric trigger fires (Migration Ladder).
-- Any RLS policy changes — confirmed none of the existing RLS policies reference `gathering_type`.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** ADR-011 (Gathering/Event naming precedent, applied to resolve "Experiences" collision) · ADR-015 (append-only Event Store — GatheringCreated) · ADR-016 (modular monolith / schema_change gate) · Vol 03 Canonical Language Dictionary (Experience Capital) · Vol 04 Canonical Data Model (gathering_type) · Vol 13 Ch4 (Gathering Categories — domain-value context only, not in scope)
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -273,14 +263,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Naming ruling recorded in the migration/PR description: schema, RPC params, and event payloads use `gathering_type(s)`, never `experience_type`; no new ADR filed (ADR-011 precedent applied).
-- [ ] Forward-only migration adds `gathering_types TEXT[]` (nullable-first → backfill all rows incl. NULL-type legacy rows handled explicitly → `SET NOT NULL` + `CHECK (cardinality BETWEEN 1 AND 6)`, **no `DEFAULT '{}'`** — empty array violates the CHECK), and drops the old singular `gathering_type` column — single migration, no down-migration, clean-apply proven.
-- [ ] `create_gathering` accepts `p_gathering_types TEXT[]`, rejects arrays outside 1-6 with `RAISE EXCEPTION`, and its EXECUTE grant is re-asserted (`REVOKE ... FROM PUBLIC, anon; GRANT ... TO authenticated`).
-- [ ] `discovery_feed`, `discovery_feed_nearby`, and `gathering_detail` all project `gathering_types TEXT[]` instead of the singular column, each via DROP+CREATE (not CREATE OR REPLACE), with ACL re-granted to match their pre-existing grant sets (verified via `has_function_privilege`, not assumed).
-- [ ] `GatheringCreated` event payload emits `gathering_types` (array) for new events; no existing event rows mutated.
-- [ ] `supabase db reset` (clean apply) succeeds with no errors — the only grant-truth oracle per this project's CI history.
-- [ ] pgTAP/SQL tests covering these four functions updated for the array shape and passing.
-- [ ] zuka-reviewer sign-off on the schema_change gate (ADR-016 conformance; confirms no scope drift into client work or taxonomy expansion).
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -433,14 +417,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S060-2026-07-19-gathering-experiences-backend.md
+   docs/sessions/archive/S065-2026-07-19-legal-credential-fee-collection.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S060 | 2026-07-19 | gathering-experiences-backend | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S065 | 2026-07-19 | legal-credential-fee-collection | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -470,12 +454,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S060 — {{status}}
+SESSION S065 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS060
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS065
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
