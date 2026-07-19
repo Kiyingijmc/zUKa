@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S061"
+last_session:   "S066"
 last_status:    "DONE"
 date:           "2026-07-19"
 next_mode:      "awaiting-promote"
-review_owed:    "RS061"
+review_owed:    "RS066"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S065 · 2026-07-19 · "legal-credential-fee-collection"
+### Session S066 · 2026-07-19 · "teach-triage-rank-to-down-rank"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S065 -b session/S065
-  cd .claude/worktrees/S065
+  git worktree add .claude/worktrees/S066 -b session/S066
+  cd .claude/worktrees/S066
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,17 +162,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Teach zuka triage/rank to detect and exclude conditional (trigger-not-met) backlog rows
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** On 2026-07-17 `zuka go` promoted `reduce-motion-flag-to-provider-if-spreads` to F011 even though its own desc said "Promote ... IF the pattern spreads ... — not before"; it had to be hand-demoted same-day. The ranker has no concept of a conditional/unmet-trigger row, so this class of mistake will recur silently until caught by a human.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- Add `_infer_conditional()` in `scripts/zuka/zuka` (parallel to `_infer_risky()` at zuka:1478-1484) that regex-matches `_row_desc` (zuka:115-119) against explicit conditional-trigger phrasing — at minimum `\bIF\b.*not before\b`, `\bnot yet\b`, `\bonly (once|when|if)\b` — grounded in the real F011 desc: "Promote to a Riverpod provider IF the pattern spreads beyond motion ... — not before" (verbatim, recovered via `git show a4529452:docs/sessions/_BACKLOG.md`).
+- Define a desc-suffix marker convention (e.g. a literal `[TRIGGER MET]` tag appended to `desc`) that authors add to a conditional row once its condition is satisfied — no new backlog column; keep the existing 9-column pipe-table schema (`_BACKLOG.md:18-20`) and `_backlog_rows`/`_row_*` parsing contract (zuka:104, 115-119) untouched.
+- Modify `_ready()` (zuka:1448-1454) so a row that is conditional-and-trigger-not-met is excluded from the pool `_ranked_ready()` (zuka:1466-1473) builds, so `cmd_go` (zuka:1298-1304) can never top-rank or promote it.
+- Modify `cmd_triage` (zuka:1518-1551) to visibly separate conditional/trigger-not-met rows from normal `RANKED READY`, following the existing informational-section pattern used for `CAT-3 STALE` and `AMBIGUOUS TRACK` (zuka:1536-1549).
+- Add test coverage in `scripts/zuka/test/`: extend `t_30_flags.sh` or add `t_35_conditional.sh` asserting (a) a row with conditional desc is flagged/segregated in `zuka triage` output, (b) it is absent from `_ranked_ready`'s pool so `zuka go` never selects it, (c) appending the trigger-met marker restores normal ranked-ready eligibility.
+- Update the `_BACKLOG.md` column legend/header (~line 18-20) to document the trigger-met marker convention.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- No new column added to the backlog table schema — encode conditional/trigger-met state via a desc-text marker convention only.
+- No retroactive re-scan or re-flagging of already-archived/promoted/retired backlog rows (the original reduce-motion row is already resolved via RETIRED-CONDITIONAL).
+- No changes to Cat-1 auto-retire (`_retire_cat1`), risk-flag (`_infer_risky`), or stale-flag logic beyond adding the new conditional check alongside them.
+- No UI/dashboard work outside `zuka triage` / `zuka go` CLI output — no changes to `zuka route`, `zuka digest`, `zuka brainstorm`.
+- No NLP/LLM-based trigger detection — regex-only, matching the existing `_infer_risky` pattern for consistency and testability.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator) — dev tooling, no ZukaBibleV4 product volume applies
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -254,8 +263,13 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `_infer_conditional()` (or equivalently named function) added to `scripts/zuka/zuka`, detecting conditional-trigger phrasing in `_row_desc`
+- [ ] `_ready()` / `_ranked_ready()` excludes conditional rows whose trigger is not marked met from the pool `cmd_go` promotes from
+- [ ] `cmd_triage` output visibly distinguishes CONDITIONAL (trigger not met) rows from normal RANKED READY rows
+- [ ] Trigger-met marker convention is implemented and documented (author appends it to `desc`; row becomes normally rankable)
+- [ ] New/extended test (`t_35_conditional.sh` or `t_30_flags.sh` extension) passes, covering flagged+excluded pre-trigger and eligible post-trigger-met
+- [ ] Full `scripts/zuka/test/run.sh` suite (t_00 through t_90) still green
+- [ ] `_BACKLOG.md` legend documents the new marker convention
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -408,14 +422,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S065-2026-07-19-legal-credential-fee-collection.md
+   docs/sessions/archive/S066-2026-07-19-teach-triage-rank-to-down-rank.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S065 | 2026-07-19 | legal-credential-fee-collection | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S066 | 2026-07-19 | teach-triage-rank-to-down-rank | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -445,12 +459,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S065 — {{status}}
+SESSION S066 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS065
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS066
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
