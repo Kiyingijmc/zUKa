@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S059"
+last_session:   "S060"
 last_status:    "DONE"
 date:           "2026-07-19"
 next_mode:      "awaiting-promote"
-review_owed:    "RS059"
+review_owed:    "RS060"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S059 · 2026-07-18 · "tier-amend-after-golive-backend"
+### Session S060 · 2026-07-19 · "gathering-experiences-backend"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S059 -b session/S059
-  cd .claude/worktrees/S059
+  git worktree add .claude/worktrees/S060 -b session/S060
+  cd .claude/worktrees/S060
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,37 +162,36 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `amend_tier` RPC — organiser edits a ticket tier's name/price/capacity after go-live, ADR-015-correct
+**Task title:** Gathering type: single-value → multi-select (1-6) array, backend
 
-**Why it matters / what it unblocks:** `gathering_tier` today has zero UPDATE policy for any client role (confirmed: only `create_tier` INSERTs it) — organisers cannot fix a pricing/capacity mistake once a gathering is live. This unblocks the client-side sibling session `tier-amend-after-golive-client` (F-track), which is gated on this RPC existing.
+**Why it matters / what it unblocks:** Founders want an organiser to tag a gathering with 1-6 experience types instead of exactly one; this unblocks the client chip-UI session (`gathering-experiences-client`, F-track) which is already minted and blocked on this backend change landing first.
 
 **Exact scope (what "doing this task" means):**
-- New `public.amend_tier(p_tier_id UUID, p_tier_name TEXT DEFAULT NULL, p_price_ugx BIGINT DEFAULT NULL, p_capacity INT DEFAULT NULL)` RPC, `SECURITY DEFINER`, `SET search_path = public` — partial-update semantics: a `NULL` param leaves that field unchanged.
-- Caller auth: resolve `auth.uid()` → `person.id` (S058 pattern); reject with `insufficient_privilege` unless caller is the organiser of the tier's gathering.
-- Scope to organiser ticket tiers only: reject (`check_violation`) if `vendor_category_id IS NOT NULL` (vendor tiers are a separate future session).
-- Lock the target row `SELECT ... FOR UPDATE` on `gathering_tier` before validating, to close the race with a concurrent `initiate_ticket_purchase`/`claim_free_ticket` incrementing `tickets_sold` mid-amend.
-- **HARD GUARD — capacity floor:** reject outright (`check_violation`) any `p_capacity < tickets_sold`. `NULL` (unlimited) is always allowed. No auto-revocation of issued tickets, ever (ADR-014) — this session ships the reject-only guard; a human-facing capacity-breach flagging queue does not exist yet and is not built here.
-- **HARD GUARD — price-space partition:** reject outright (`check_violation`) any price change that crosses the `price_ugx = 0` boundary in either direction (free→paid or paid→free). Same-side price changes are allowed.
-- **HARD GUARD — receipts immutable:** the RPC must never write to `ticket.price_ugx` or any issued ticket row. (Already structurally true — `ticket.price_ugx` is its own snapshot column, independent of `gathering_tier.price_ugx` — this session adds a test asserting it, not new mechanism.)
-- UPDATE `gathering_tier`'s `tier_name`/`price_ugx`/`capacity` for the fields provided (`updated_at` via existing trigger).
-- In the same transaction, append a `TierAmended` DomainEvent: `aggregate_type='GatheringTier'`, `aggregate_id=tier_id`, payload carries `tier_id`, `gathering_id`, before/after values per amended field, `amended_by` (caller's person id). Never UPDATE the prior `GatheringTierCreated` row (ADR-015 trigger already blocks this).
-- Register `TierAmended` in `docs/architecture/books-appendices/ZUKA_Appendix_D_Master_Event_Registry.md` (an event type not in the registry is not canonical, per the registry's own rule).
-- Grants: 4-role named convention — `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated, service_role;` then `GRANT EXECUTE ... TO authenticated;` (S058 house style).
-- Committed, re-runnable test suite at `supabase/tests/s059_amend_tier.sql` (real shipped convention: plain SQL, `RAISE EXCEPTION` on failure/`RAISE NOTICE` on pass — not literal pgTAP) covering every guard above plus non-organiser/anon rejection and a concurrency race proof (reuse the two-session harness at `supabase/tests/s018_concurrency/`).
-- Update `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` with the new RPC's signature/error codes so the client-track sibling session can consume it.
-- Mandatory `zuka-security` review (payment_rails gate) before ship; `zuka-legal` review per the same gate (`CLAUDE.md` routing table: `payment_rails → careful + freeze payments/ → zuka-security.md + zuka-legal.md`).
+- Naming ruling (resolves the backlog's "FOUNDER RULING first" gate): apply the existing ADR-011 precedent (Gathering/"Event" — UI may label differently than the semantic/DB name) to this case. Schema, RPC params, and event payloads keep the name `gathering_type(s)` — never `experience_type` — so the DB/semantic layer never collides with Vol 03's "Experience Capital". The word "Experiences" may appear only in the client's UI label (that session's concern, not this one). No new ADR is filed for this naming question; record the ruling in the migration/PR description.
+- Forward-only migration on `gathering` (`supabase/migrations/`, schema owned since `20260630130002_gathering.sql:59`). **Column-add order matters — resolve the empty-array-vs-CHECK contradiction deliberately (do NOT ship `NOT NULL DEFAULT '{}'` alongside a `cardinality ≥ 1` CHECK; `'{}'` is cardinality 0 and violates it):**
+  - Add `gathering_types TEXT[]` **nullable, no default** first (so the ADD never has to invent a value).
+  - Backfill from the old column: `UPDATE gathering SET gathering_types = ARRAY[gathering_type] WHERE gathering_type IS NOT NULL`.
+  - Decide + handle NULL-`gathering_type` legacy rows explicitly: the current column is nullable (`20260630130002_gathering.sql:59`), so a row with no type can exist. Either they cannot exist on a clean apply (prove it — the only writer `create_gathering` has always required a type param) and add a guard, OR map them to a sentinel. A NULL row must NOT be left to become an empty/NULL array that then fails the constraint.
+  - Only after every row holds 1–6 values: `ALTER … SET NOT NULL` + `ADD CONSTRAINT … CHECK (cardinality(gathering_types) BETWEEN 1 AND 6)`. There is **no** column default — a gathering must always supply its types via `create_gathering` (the CHECK + create-time validation are the two enforcers).
+  - Drop the old singular `gathering_type TEXT` column in the same migration (no down-migration; correct forward per project convention).
+  - **The DoD's `supabase db reset` clean-apply is the proof this ordering is correct — it must pass with zero errors.**
+- `create_gathering` RPC (currently `p_gathering_type TEXT`, scalar `RETURNS uuid`, live at `supabase/migrations/20260717100001_fn_create_gathering_idempotency.sql:36-44`): change param to `p_gathering_types TEXT[]`; validate array length 1-6 inside the function (`RAISE EXCEPTION` otherwise) before insert. A param-type change forbids `CREATE OR REPLACE` — use `DROP FUNCTION IF EXISTS public.create_gathering(<old full arg list>)` then `CREATE FUNCTION`, then re-assert `REVOKE EXECUTE ... FROM PUBLIC, anon; GRANT EXECUTE ... TO authenticated` exactly as the last two migrations to this function already do.
+- Update all three `RETURNS TABLE` feed functions projecting `gathering_type TEXT` → `gathering_types TEXT[]`, each requiring DROP FUNCTION (old signature) + CREATE (RETURNS TABLE shape changes forbid CREATE OR REPLACE, confirmed by this repo's own migration comments) + full ACL re-grant matching each function's existing grant set:
+  - `discovery_feed(INT, INT)` — live at `20260717120000_feed_venue_geo_columns.sql:42-96`; re-grant to `anon, authenticated, service_role`.
+  - `discovery_feed_nearby(DOUBLE PRECISION, DOUBLE PRECISION, INT)` — live at `20260718130000_discovery_feed_nearby_null_default_coords.sql:34-56`; column appears in all 3 UNION branches (`live_now`/`ranked`/`digital_only`); re-grant matching its current set.
+  - `gathering_detail(UUID)` — live at `20260718120002_gathering_detail_poster_path.sql:26-107`; re-grant to `anon, authenticated`.
+- Update the `GatheringCreated` domain-event payload to emit `gathering_types` (array) instead of singular `gathering_type` (append-only Event Store — emit going forward, never mutate past events).
+- Update any pgTAP/SQL tests exercising these four functions for the new array shape.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Flutter/UI work — belongs to `tier-amend-after-golive-client` (F-track sibling, gated on this session).
-- Deactivating/reactivating a tier (`is_active`) — separate concern, untouched.
-- Vendor tier amendment (`vendor_category_id IS NOT NULL` tiers) — rejected, not built.
-- A human-review/flagging queue for capacity-breach attempts (the ADR-014 "flag" path) — no such table exists anywhere in the schema today; this session hard-rejects instead. Building a flag/admin-queue system is separate future work.
-- Allowing a guarded/human-authorised crossing of the free↔paid price boundary — deferred; this session only rejects the crossing.
-- Idempotency/double-submit `client_key` handling for repeated amend calls under retry (Africa-first offline/3G context) — flagged as a known gap, not built here.
-- Bulk/multi-tier amendment in a single call.
-- Any change to `create_tier`, `_tier_is_open`, or `list_open_vendor_tiers`.
+- Flutter/Dart client changes (multi-select chip UI, `lib/features/organiser/models.dart`, `organiser_repository.dart`, `gathering_detail.dart`) — tracked separately as `gathering-experiences-client` (F-track), blocked on this session.
+- Filing a new ADR for the "Experiences" naming question — this session resolves it by reusing ADR-011, not by raising a new one.
+- Expanding or changing the taxonomy of allowed values (the client's 8 chip tokens, or Vol 13 Ch4's 40+ category list) — this is a cardinality change (1 → 1-6 selections from the existing open-domain TEXT values), not a new taxonomy.
+- The separate "primary type (1) + vibe tags (up to 3)" structure described in Bible Vol 13 Ch4 — out of scope; this session treats all 1-6 selections as one flat array per the backlog's literal text.
+- Adding a GIN index or array-containment filtering to the feed RPCs — none of the three feeds currently filter WHERE on `gathering_type`; add only if a future metric trigger fires (Migration Ladder).
+- Any RLS policy changes — confirmed none of the existing RLS policies reference `gathering_type`.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing/Commerce (Rule 4, revocation is human) · ADR-015 (append-only events, Temporal Truth Principle) · ADR-014 (revocation is human) · Appendix D Master Event Registry
+**Relevant Bible volume(s) / ADRs:** ADR-011 (Gathering/Event naming precedent, applied to resolve "Experiences" collision) · ADR-015 (append-only Event Store — GatheringCreated) · ADR-016 (modular monolith / schema_change gate) · Vol 03 Canonical Language Dictionary (Experience Capital) · Vol 04 Canonical Data Model (gathering_type) · Vol 13 Ch4 (Gathering Categories — domain-value context only, not in scope)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -274,20 +273,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Premise verified live: cite `file:line` proving `gathering_tier` still has zero client UPDATE policy before writing the migration.
-- [ ] `amend_tier` ships `SECURITY DEFINER`, `SET search_path = public`, 4-role `REVOKE ... FROM PUBLIC, anon, authenticated, service_role` + `GRANT EXECUTE ... TO authenticated`.
-- [ ] Target row is locked `FOR UPDATE` before guard checks; a committed concurrency test (reusing `supabase/tests/s018_concurrency/`) proves a racing purchase can't slip capacity below the floor.
-- [ ] Non-organiser and anon callers are rejected with `insufficient_privilege` — proven by test.
-- [ ] `p_capacity < tickets_sold` is rejected outright (`check_violation`), never silently clamped, never triggers ticket revocation — proven by test.
-- [ ] A price change crossing `price_ugx = 0` in either direction is rejected (`check_violation`) — proven by test, both directions.
-- [ ] An already-sold ticket's `ticket.price_ugx` is unchanged after `amend_tier` changes the tier's live price — proven by test.
-- [ ] Vendor tiers (`vendor_category_id IS NOT NULL`) are rejected by this RPC — proven by test.
-- [ ] `TierAmended` is appended (never an UPDATE) with `aggregate_type='GatheringTier'`, `aggregate_id=tier_id`, before/after values in payload.
-- [ ] `TierAmended` added to Appendix D Master Event Registry.
-- [ ] Test suite committed at `supabase/tests/s059_amend_tier.sql`, `RAISE EXCEPTION`-on-fail convention.
-- [ ] `zuka-security` review completed (payment_rails gate) — verdict (PASS / PASS-WITH-FIXES / BLOCK) recorded in the session file.
-- [ ] `zuka-legal` review completed per the payment_rails routing — verdict recorded.
-- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` updated with the new RPC's shape.
+- [ ] Naming ruling recorded in the migration/PR description: schema, RPC params, and event payloads use `gathering_type(s)`, never `experience_type`; no new ADR filed (ADR-011 precedent applied).
+- [ ] Forward-only migration adds `gathering_types TEXT[]` (nullable-first → backfill all rows incl. NULL-type legacy rows handled explicitly → `SET NOT NULL` + `CHECK (cardinality BETWEEN 1 AND 6)`, **no `DEFAULT '{}'`** — empty array violates the CHECK), and drops the old singular `gathering_type` column — single migration, no down-migration, clean-apply proven.
+- [ ] `create_gathering` accepts `p_gathering_types TEXT[]`, rejects arrays outside 1-6 with `RAISE EXCEPTION`, and its EXECUTE grant is re-asserted (`REVOKE ... FROM PUBLIC, anon; GRANT ... TO authenticated`).
+- [ ] `discovery_feed`, `discovery_feed_nearby`, and `gathering_detail` all project `gathering_types TEXT[]` instead of the singular column, each via DROP+CREATE (not CREATE OR REPLACE), with ACL re-granted to match their pre-existing grant sets (verified via `has_function_privilege`, not assumed).
+- [ ] `GatheringCreated` event payload emits `gathering_types` (array) for new events; no existing event rows mutated.
+- [ ] `supabase db reset` (clean apply) succeeds with no errors — the only grant-truth oracle per this project's CI history.
+- [ ] pgTAP/SQL tests covering these four functions updated for the array shape and passing.
+- [ ] zuka-reviewer sign-off on the schema_change gate (ADR-016 conformance; confirms no scope drift into client work or taxonomy expansion).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -440,14 +433,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S059-2026-07-18-tier-amend-after-golive-backend.md
+   docs/sessions/archive/S060-2026-07-19-gathering-experiences-backend.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S059 | 2026-07-18 | tier-amend-after-golive-backend | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S060 | 2026-07-19 | gathering-experiences-backend | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -461,12 +454,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-18-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -477,12 +470,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S059 — {{status}}
+SESSION S060 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS059
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS060
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
