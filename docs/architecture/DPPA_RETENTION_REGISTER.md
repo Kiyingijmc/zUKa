@@ -75,6 +75,14 @@ The register's format makes each of these a cheap add when its session comes. Li
 by name only — **not** audited or reconciled here (that is out of S043's scope):
 
 - **Ticketing** — `ticket` / purchase records referencing the buyer `person(id)`.
+- **B2B credential-fee collection** — the vendor-fee payer's PII (email / phone /
+  name) forwarded to Flutterwave at `initiate-flutterwave-payment` for a
+  `ticket_type='vendor'` charge. Distinct purpose from attendee ticketing: the
+  payer is the **vendor Person** and the lawful basis is **contract-with-vendor**,
+  not contract-with-attendee (S065 addendum §E,
+  `ADR-026-COLLECTION-ADDENDUM-S065.md`). Minimisation posture (minimal fields, no
+  raw-body logging — S007) already applies; entry recorded here so the differing
+  lawful basis is explicit when reconciled.
 - **Orders** — vendor-order records (Phase 2) referencing buyer/vendor `person(id)`.
 - **Notifications** — delivery records referencing recipient contact (SMS/FCM).
 - **Trust seeding** — `TrustProfileSeeded` and related events referencing `person(id)`.
