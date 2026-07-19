@@ -21,7 +21,7 @@ the spec of record.
 | Nearby / Map | REVIEWED | 2026-07-18 | §2 |
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
-| Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
+| Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-19 (F018 §5B Type multi-select amendment) | §5 |
 | Ticket Tiers — Organiser editor (Tickets step) | BUILT (F006) | 2026-07-13 | §5E |
 | Tier amendment after go-live (organiser · "Your gatherings" → Edit tickets) | BUILD-READY (F017) | 2026-07-19 | §5E-A |
 | Gathering Detail (the 3-tap launchpad) | BUILT (F008) — reader + FREE claim & tier-select live; PAID path deferred | 2026-07-16 | §6 |
@@ -154,6 +154,15 @@ instead of redefining.
 - **ChoiceSelector** (2026-07-07) — single-select control. Segmented variant for
   `medium` (Physical · Digital · Hybrid); wrap-chip variant for `type`. Selected =
   gold outline/fill; unselected = `ink2` outline. One tap per choice.
+- **MultiChoiceSelector** (2026-07-19, F018) — bounded multi-select chip group
+  (1..`max`), tap to toggle, selection-ordered. A SEPARATE component from
+  ChoiceSelector by design: `medium` is a genuine single-select and its contract
+  was not bent to absorb this. Bounds live in the TAP HANDLER, not only in
+  validate — the sole remaining chip refuses deselection (min-1) and unselected
+  chips dim-disable at the ceiling (max-N), while selected chips stay tappable so
+  a slot can be freed. Optional `hint` line under the label. Same gold-selected
+  grammar as ChoiceSelector; never coral. Full state/token spec in §5B's F018
+  amendment.
 - **DateTimeField** (2026-07-07) — opens the NATIVE platform date+time picker
   (low-memory, no custom calendar widget), renders the chosen local time as text.
   Owns the end-after-start rule client-side (see §5 validation).
@@ -700,9 +709,10 @@ FeedItem / StatusPill / CityPulseStrip unchanged.
   order so the mental model matches the write: **Title** (ZukaTextField) → **Medium**
   (ChoiceSelector: Physical · Digital · Hybrid) → **Venue** (VenuePicker; hidden
   when Medium = Digital) → **Starts** (DateTimeField) → **Ends** (DateTimeField) →
-  **Type** (ChoiceSelector chips: Nightclub · Bar · Live music · Concert · Comedy ·
-  Sports screening · Festival · Other…). Sticky **[Create gathering]** primary at
-  the bottom. FormBanner slot at top.
+  **Type** (**MultiChoiceSelector** chips, 1–6 of: Live music · Nightlife · Comedy ·
+  Theatre · Arts · Networking · Sports screening · Other — *amended F018/S060, was a
+  single-select ChoiceSelector; hint line "Pick 1–6." sits under the label*). Sticky
+  **[Create gathering]** primary at the bottom. FormBanner slot at top.
 - **§5C Ready:** plain text summary of what was entered + a DRAFT StatusPill
   (neutral — it is not live yet, so NO coral here) → primary **[Go Live now]** →
   secondary **[Publish only — go live later]** → a tertiary text link back to edit
@@ -716,7 +726,7 @@ FeedItem / StatusPill / CityPulseStrip unchanged.
 | Venue | required when Medium ∈ {Physical, Hybrid}; must pick from list; null when Digital | "Where is it? Pick a venue." |
 | Starts | required; valid datetime | "When does it start?" |
 | Ends | required (table NOT NULL); MUST be after Starts | "End time must be after the start." |
-| Type | required; pick one chip (maps to free-text `gathering_type`) | "What kind of gathering?" |
+| Type | required; pick **1–6** chips (maps to `gathering_types text[]`, selection-ordered) — bounds enforced in the tap handler, so validate() is a backstop (F018/S060) | empty → "What kind of gathering?" · over-full → "Pick up to 6 types." |
 Client validates end > start BEFORE calling — the backend's `23514` duration guard
 is a backstop, not the first line of defence. Invalid fields block submit and mark
 each offending field; the primary button stays enabled (so the tap surfaces the
@@ -1517,6 +1527,110 @@ primary path; suggestions are an *offer*, never a constraint.
 - **No new colour law, no coral.** The combobox is a pre-live convenience; §5E's
   no-`liveCoral` rule stands. Reuses `ZukaTextField`/`ZukaTypography`/`ZukaColors`
   only — no new shared component minted.
+
+**AMENDED (F018, 2026-07-19) — §5B Type becomes a BOUNDED MULTI-SELECT (1–6).**
+Consumes S060, which widened `gathering.gathering_type TEXT` →
+`gathering_types TEXT[]` with a CHECK of cardinality BETWEEN 1 AND 6, and moved
+`create_gathering` to `p_gathering_types text[]`. A gathering is rarely one thing
+("Live music" *and* "Nightlife" is the honest description of most Kampala nights);
+forcing one chip made organisers file a real night under a lie. The field-stack
+line and the validation-table Type row above are amended in place; this block
+carries the reasoning, the states, and the guard.
+
+- **THE SACRED-PROOF GUARD (ruling, in writing).** The group **starts empty and ONE
+  tap satisfies submit**. The 60-second Go Live path therefore gains **zero required
+  interactions** versus the old single-select — the organiser who taps one chip and
+  hits [Create gathering] performs the byte-identical number of taps they did
+  before. **The multi-select is strictly opt-in depth**: taps 2–6 are an
+  affordance an organiser may reach for, never a cost the form imposes. This is the
+  same iron rule the A-08/A-09 enrichment pass ships under (zero required fields,
+  zero screens, zero taps), applied to a field that already existed. Any future
+  change that makes a second chip *required*, or that lands the group pre-seeded
+  with a default the organiser must clear, breaks Proof #1 and is forbidden here.
+
+- **CHIP STATES (three, all reachable — `MultiChoiceSelector` / `_Chip`).**
+  | State | Fill | Border | Text | Tappable |
+  |---|---|---|---|---|
+  | unselected | `ink1` | `ink2` | `ink5`, w400 | yes |
+  | selected | `emberGold` | `emberGold` | `midnight`, w600 | yes (deselects) |
+  | max-reached-disabled | `ink1` | `ink2` | `ink5`, w400 — whole chip wrapped in `Opacity 0.4` | **no** (`onTap: null`) |
+  Gold-on-selected is unchanged ChoiceSelector grammar: a chosen chip is a *choice*,
+  not a live state, so this is gold's action/active register — **no coral anywhere on
+  this field**. The dimmed state deliberately does NOT borrow the `error` treatment:
+  "you already have six" is a boundary, not a mistake.
+
+- **BOUNDS ARE ENFORCED IN THE TAP HANDLER, not merely in validate().** This is the
+  load-bearing choice, not a detail. An out-of-range selection is made *unreachable*
+  rather than *reported*:
+  - **min-1** — deselecting the SOLE remaining chip is a silent no-op. The organiser
+    can never empty a field they have already satisfied, so the empty-state error
+    cannot be re-entered by accident once passed.
+  - **max-6** — at six, unselected chips dim and refuse taps; **a selected chip stays
+    tappable at the ceiling**, so the ceiling is a swap, not a wall. Without that,
+    six taps would trap you.
+  - Consequence to know when building: `validate()`'s over-full copy **"Pick up to 6
+    types."** is a backstop for a state the UI cannot currently produce. Keep it —
+    it is the guard if a future entry path (deep link, draft restore, paste) ever
+    seeds the list from outside the chip group — but do not design around it firing.
+  - Empty-state copy stays **"What kind of gathering?"**. Distinct copy per bound is
+    mandatory: an empty selection and an over-full one are different mistakes and
+    must never share a message.
+
+- **Selection ORDER is meaning, not incidental.** The list is stored and sent in the
+  order the organiser tapped, and every reader renders that order. First chip tapped
+  reads first everywhere — it is the organiser's own ranking of what the night mostly
+  is. Never client-re-sort the array alphabetically or by the catalogue order.
+
+- **Downstream reads (already built this session).**
+  - **§5C Ready** summary row "Type" joins the chosen labels with `", "`.
+  - **§6 Gathering Detail** (`_kindLine`) reads the `gathering_types` array and joins
+    into the kind line — e.g. *"Music, Comedy · In person"*. Blank/whitespace tokens
+    are dropped rather than rendered as an empty segment.
+
+- **§5-A2 RESUMED READY STILL HIDES TYPE — unchanged, and correct.** The
+  `list_my_gatherings()` recovery read does not carry the type field, so the resumed
+  §5C Ready view continues to omit the Type row entirely (as it already omits
+  Medium). It renders honestly from only what the recovery read returns. **Do not
+  fabricate it** — not from the local draft (a cold start has none), not with a
+  placeholder, not as "Type: —". A hidden row is honest; an invented one is a lie
+  about the organiser's own gathering. Revisit only if the recovery RPC is widened
+  to return `gathering_types`.
+
+- **NAMING RULING (S060 · recorded here so the UI layer cannot drift).** The
+  schema, the RPC parameter, and the event payload all say **`gathering_type(s)`**
+  — **never `experience_type`** — so Vol 03's "Experience Capital" is never
+  shadowed by an unrelated taxonomy field. **"Experiences" is permitted as a
+  UI-ONLY label**, under exactly the latitude ADR-011 already gives the UI to say
+  "Events" over `gathering`. So: consumer-facing chrome may read "Experiences";
+  every semantic, structural, and code-level name stays `gathering_types`. This is
+  a *use* of an existing allowance, not a new deviation — nothing to log in the
+  Bible Deviations register.
+
+- **NOT changed:** `ChoiceSelector` remains single-select and still owns **Medium**
+  (Physical · Digital · Hybrid) — a genuine single-select whose contract was
+  deliberately not bent to absorb multi-select. Two components, two honest contracts.
+
+- **CARRIED FORWARD (design notes for the next pass on this field, none blocking).**
+  1. **The silent min-1 refusal has no explanation.** Tapping your last chip does
+     nothing and says nothing. Cheapest honest fix if it ever confuses anyone: on a
+     blocked deselect, briefly swap the hint line to *"Keep at least one."*
+  2. **The dim ceiling likewise refuses silently.** Consider swapping the hint line
+     to *"That's 6 — tap one to swap."* while `atMax`. Directional, not scolding.
+  3. **`Opacity 0.4` on `ink5`-over-`ink1` is a contrast risk** under Kampala
+     sunlight on a cheap panel. Worth measuring against WCAG before this pattern is
+     reused elsewhere; a dedicated dim token would beat a blanket opacity.
+  4. **`_Chip` is a bare `GestureDetector` with no `Semantics`** — a screen reader
+     gets no selected/disabled state and no toggle role. Pre-existing (it predates
+     this change and affects ChoiceSelector equally), logged here because
+     multi-select is where the missing state actually costs comprehension.
+
+- **CHANGELOG.**
+  - *2026-07-19 (F018):* Type amended single-select → bounded multi-select 1–6
+    (S060 `gathering_types text[]`). §5B field-stack line and validation-table Type
+    row edited in place (both error strings); `MultiChoiceSelector` catalogued in the
+    Shared Component Library. Sacred-proof guard and the S060 naming ruling recorded.
+    §5-A2 resumed-Ready Type omission confirmed unchanged. Four non-blocking notes
+    carried (silent min/max refusals · dim-state contrast · chip semantics).
 
 ---
 

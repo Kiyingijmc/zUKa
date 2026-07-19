@@ -58,7 +58,7 @@ Future<String> _create(OrganiserRepository repo, String key) => repo.createGathe
       title: 'Nyege Warmup',
       startsAt: DateTime(2026, 7, 8, 20),
       endsAt: DateTime(2026, 7, 8, 23),
-      gatheringType: 'music',
+      gatheringTypes: const ['music'],
       gatheringMedium: 'physical',
       clientKey: key,
     );
@@ -82,6 +82,27 @@ void main() {
       final repo = _repoOf(rpc);
       await _create(repo, 'the-key');
       expect(rpc.lastParams?['p_client_key'], 'the-key');
+    });
+
+    // S060/F018 — the RPC shape the backend actually has. `p_gathering_type`
+    // (singular, TEXT) no longer exists: sending it would fail every Go Live.
+    test('sends p_gathering_types as a TEXT[] and NOT the old singular param',
+        () async {
+      final rpc = _StubRpc(result: 'gid-1');
+      final repo = _repoOf(rpc);
+      await repo.createGathering(
+        organiserPersonId: 'p1',
+        venueId: 'v1',
+        title: 'Nyege Warmup',
+        startsAt: DateTime(2026, 7, 8, 20),
+        endsAt: DateTime(2026, 7, 8, 23),
+        gatheringTypes: const ['music', 'comedy'],
+        gatheringMedium: 'physical',
+        clientKey: 'k',
+      );
+      expect(rpc.lastParams!.containsKey('p_gathering_type'), isFalse);
+      expect(rpc.lastParams?['p_gathering_types'], ['music', 'comedy']);
+      expect(rpc.lastParams?['p_gathering_types'], isA<List<String>>());
     });
 
     test('retries a network failure then succeeds (bounded)', () async {

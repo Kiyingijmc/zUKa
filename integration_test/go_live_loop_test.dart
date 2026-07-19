@@ -106,7 +106,7 @@ void main() {
         title: title,
         startsAt: now.subtract(const Duration(minutes: 5)),
         endsAt: now.add(const Duration(hours: 3)),
-        gatheringType: 'music',
+        gatheringTypes: const ['music'],
         gatheringMedium: 'physical',
         clientKey: mintClientKey(),
       );

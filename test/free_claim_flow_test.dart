@@ -42,7 +42,7 @@ GatheringDetail _detail({
     GatheringDetail(
       id: _id,
       title: 'Nyege Warmup Set',
-      type: 'concert',
+      types: const ['concert'],
       medium: 'physical',
       status: status,
       isLive: isLive,

@@ -82,7 +82,7 @@ class OrganiserRepository {
     required String title,
     required DateTime startsAt,
     required DateTime endsAt,
-    required String gatheringType,
+    required List<String> gatheringTypes,
     required String gatheringMedium,
     required String clientKey,
   }) async {
@@ -92,7 +92,9 @@ class OrganiserRepository {
       'p_title': title.trim(),
       'p_starts_at': startsAt.toUtc().toIso8601String(),
       'p_ends_at': endsAt.toUtc().toIso8601String(),
-      'p_gathering_type': gatheringType,
+      // S060: TEXT[] of 1..6 tokens. The server re-checks the band and rejects a
+      // NULL element; the form makes both unreachable from the UI.
+      'p_gathering_types': gatheringTypes,
       'p_gathering_medium': gatheringMedium,
       'p_client_key': clientKey,
     }));

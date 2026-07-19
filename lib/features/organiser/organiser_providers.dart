@@ -331,7 +331,7 @@ class _CreateAttempt {
     required this.title,
     required this.startsAt,
     required this.endsAt,
-    required this.gatheringType,
+    required this.gatheringTypes,
     required this.gatheringMedium,
   });
 
@@ -339,7 +339,11 @@ class _CreateAttempt {
   final String title;
   final DateTime startsAt;
   final DateTime endsAt;
-  final String gatheringType;
+
+  /// Frozen copy of the tokens (unmodifiable) — the draft's list keeps being
+  /// edited behind a pending submit, and a retry-only replay must resend byte
+  /// -for-byte what the ambiguous attempt sent (RS048-F1).
+  final List<String> gatheringTypes;
   final String gatheringMedium;
 }
 
@@ -431,7 +435,7 @@ class GoLiveController extends Notifier<GoLiveState> {
             title: draft.title,
             startsAt: draft.startsAt!,
             endsAt: draft.endsAt!,
-            gatheringType: draft.type!.token,
+            gatheringTypes: List.unmodifiable(draft.typeTokens),
             gatheringMedium: draft.medium.token,
           );
 
@@ -443,7 +447,7 @@ class GoLiveController extends Notifier<GoLiveState> {
         title: attempt.title,
         startsAt: attempt.startsAt,
         endsAt: attempt.endsAt,
-        gatheringType: attempt.gatheringType,
+        gatheringTypes: attempt.gatheringTypes,
         gatheringMedium: attempt.gatheringMedium,
         clientKey: _gatheringClientKey,
       );

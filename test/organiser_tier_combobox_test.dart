@@ -67,7 +67,7 @@ class _FakeTierRepo extends OrganiserRepository {
     required String title,
     required DateTime startsAt,
     required DateTime endsAt,
-    required String gatheringType,
+    required List<String> gatheringTypes,
     required String gatheringMedium,
     required String clientKey,
   }) async =>
@@ -95,7 +95,7 @@ GatheringDraft _validDraft() => GatheringDraft()
   ..venue = const VenueOption(id: 'v1', name: 'Guvnor Kampala')
   ..startsAt = DateTime(2026, 7, 8, 20)
   ..endsAt = DateTime(2026, 7, 8, 23)
-  ..type = kGatheringTypes.first;
+  ..types.add(kGatheringTypes.first);
 
 /// Pump the TierEditor at the tier step (one empty editable row present), backed
 /// by [repo] so the real `tierNameSuggestionsProvider` resolves against it.

@@ -167,33 +167,130 @@ class ChoiceSelector<T> extends StatelessWidget {
   }
 }
 
+/// A multi-select chip group (§5B, S060) — 1..[max] choices, tap to toggle.
+///
+/// Deliberately a SEPARATE widget from [ChoiceSelector]: Medium is still a
+/// genuine single-select and its contract must not bend to accommodate this.
+///
+/// The bounds are enforced in the TAP HANDLER, not only in `validate()`, so an
+/// out-of-range selection is unreachable rather than merely reported:
+///   • deselecting the sole remaining chip is a no-op (min-1) — the last chip
+///     reads as selected and simply does not respond;
+///   • once [max] are chosen, the unselected chips go dimmed-disabled — you
+///     can still deselect a chosen one to free a slot.
+/// Sacred-proof guard: the group starts empty and ONE tap satisfies submit, so
+/// the 60-second Go Live path gains zero required interactions.
+class MultiChoiceSelector<T> extends StatelessWidget {
+  const MultiChoiceSelector({
+    super.key,
+    required this.label,
+    required this.options,
+    required this.labelOf,
+    required this.selected,
+    required this.onToggle,
+    required this.max,
+    this.enabled = true,
+    this.error,
+    this.hint,
+  });
+
+  final String label;
+  final List<T> options;
+  final String Function(T) labelOf;
+  final List<T> selected;
+
+  /// Called ONLY when the tap is permitted — a blocked tap never fires it.
+  final ValueChanged<T> onToggle;
+
+  /// Upper bound on selections (mirrors the server's cardinality guard).
+  final int max;
+
+  final bool enabled;
+  final String? error;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final atMax = selected.length >= max;
+    final isSole = selected.length == 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FieldLabel(label),
+        if (hint != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: ZukaSpacing.xs),
+            child: Text(
+              hint!,
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink3),
+            ),
+          ),
+        ],
+        Wrap(
+          spacing: ZukaSpacing.sm,
+          runSpacing: ZukaSpacing.sm,
+          children: [
+            for (final o in options)
+              () {
+                final isSelected = selected.contains(o);
+                // min-1: the sole selection cannot be turned off.
+                // max-N: a new selection is refused once the band is full.
+                final blocked =
+                    isSelected ? isSole : atMax;
+                return _Chip(
+                  label: labelOf(o),
+                  selected: isSelected,
+                  dimmed: enabled && blocked && !isSelected,
+                  onTap: (enabled && !blocked) ? () => onToggle(o) : null,
+                );
+              }(),
+          ],
+        ),
+        FieldError(error),
+      ],
+    );
+  }
+}
+
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.selected, this.onTap});
+  const _Chip({
+    required this.label,
+    required this.selected,
+    this.onTap,
+    this.dimmed = false,
+  });
   final String label;
   final bool selected;
+
+  /// Unselectable-right-now (the max-reached state). Visually recedes; it is
+  /// not an error, so it never borrows the error treatment.
+  final bool dimmed;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: ZukaSpacing.md,
-          vertical: ZukaSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? ZukaColors.emberGold : ZukaColors.ink1,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
+      child: Opacity(
+        opacity: dimmed ? 0.4 : 1.0,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ZukaSpacing.md,
+            vertical: ZukaSpacing.sm,
           ),
-        ),
-        child: Text(
-          label,
-          style: ZukaTypography.caption.copyWith(
-            color: selected ? ZukaColors.midnight : ZukaColors.ink5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          decoration: BoxDecoration(
+            color: selected ? ZukaColors.emberGold : ZukaColors.ink1,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
+            ),
+          ),
+          child: Text(
+            label,
+            style: ZukaTypography.caption.copyWith(
+              color: selected ? ZukaColors.midnight : ZukaColors.ink5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ),
       ),

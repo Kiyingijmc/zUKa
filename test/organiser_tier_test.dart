@@ -46,7 +46,7 @@ class FakeTierRepo extends OrganiserRepository {
     required String title,
     required DateTime startsAt,
     required DateTime endsAt,
-    required String gatheringType,
+    required List<String> gatheringTypes,
     required String gatheringMedium,
     required String clientKey,
   }) async =>
@@ -86,7 +86,7 @@ GatheringDraft _validDraft() => GatheringDraft()
   ..venue = const VenueOption(id: 'v1', name: 'Guvnor Kampala')
   ..startsAt = DateTime(2026, 7, 8, 20)
   ..endsAt = DateTime(2026, 7, 8, 23)
-  ..type = kGatheringTypes.first;
+  ..types.add(kGatheringTypes.first);
 
 /// A container advanced through the real `createGathering` to the ready phase,
 /// so tests start exactly at the tier step — no protected-state poking.

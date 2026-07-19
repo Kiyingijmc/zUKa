@@ -436,15 +436,19 @@ class _CreateForm extends ConsumerWidget {
                 },
               ),
               const SizedBox(height: ZukaSpacing.md),
-              ChoiceSelector<GatheringTypeOption>(
+              MultiChoiceSelector<GatheringTypeOption>(
                 label: 'Type',
+                hint: 'Pick 1–$kMaxGatheringTypes.',
                 options: kGatheringTypes,
                 labelOf: (t) => t.label,
-                selected: draft.type,
+                selected: draft.types,
+                max: kMaxGatheringTypes,
                 enabled: !frozen,
                 error: errors.type,
-                onSelect: (t) {
-                  draft.type = t;
+                onToggle: (t) {
+                  // The widget only fires for permitted taps (min-1/max-6 are
+                  // enforced there), so this is a plain toggle.
+                  if (!draft.types.remove(t)) draft.types.add(t);
                   onChanged();
                 },
               ),
@@ -541,7 +545,12 @@ class _ReadyView extends ConsumerWidget {
               // Type/Medium are known on the create flow only — the recovery read
               // doesn't carry them, so hide (never fabricate) them when resumed.
               if (!resumed) ...[
-                _summaryRow('Type', draft.type?.label ?? '—'),
+                _summaryRow(
+                  'Type',
+                  draft.types.isEmpty
+                      ? '—'
+                      : [for (final t in draft.types) t.label].join(', '),
+                ),
                 _summaryRow('Medium', draft.medium.label),
               ],
               const SizedBox(height: ZukaSpacing.md),

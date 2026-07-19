@@ -167,15 +167,19 @@ class _DetailView extends StatelessWidget {
   }
 
   static String _kindLine(GatheringDetail d) {
-    final type = d.type.trim();
     final medium = switch (d.medium) {
       'digital' => 'Online',
       'hybrid' => 'In person + online',
       _ => 'In person',
     };
-    final typeLabel = type.isEmpty
-        ? ''
-        : type[0].toUpperCase() + type.substring(1).toLowerCase();
+    // S060: 1..6 types, joined in the order the organiser chose them
+    // ("Music, Comedy"). A blank/whitespace token is dropped rather than
+    // rendered as an empty segment.
+    final typeLabel = [
+      for (final raw in d.types)
+        if (raw.trim().isNotEmpty)
+          raw.trim()[0].toUpperCase() + raw.trim().substring(1).toLowerCase(),
+    ].join(', ');
     if (typeLabel.isEmpty) return medium;
     return '$typeLabel  ·  $medium';
   }

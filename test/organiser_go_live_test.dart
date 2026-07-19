@@ -12,6 +12,8 @@ import 'package:zuka/features/organiser/models.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/organiser/organiser_repository.dart';
 import 'package:zuka/features/organiser/sign_in_screen.dart';
+// MultiChoiceSelector — the 1..6 chip group under test below.
+import 'package:zuka/features/organiser/widgets/form_fields.dart';
 import 'package:zuka/features/organiser/widgets/live_confirmation.dart';
 
 /// A throwaway client for fakes — never hits the network (same idiom as F001's
@@ -54,7 +56,7 @@ class FakeOrgRepo extends OrganiserRepository {
     required String title,
     required DateTime startsAt,
     required DateTime endsAt,
-    required String gatheringType,
+    required List<String> gatheringTypes,
     required String gatheringMedium,
     required String clientKey,
   }) async {
@@ -93,7 +95,7 @@ GatheringDraft _validDraft() => GatheringDraft()
   ..venue = const VenueOption(id: 'v1', name: 'Guvnor Kampala')
   ..startsAt = DateTime(2026, 7, 8, 20)
   ..endsAt = DateTime(2026, 7, 8, 23)
-  ..type = kGatheringTypes.first;
+  ..types.add(kGatheringTypes.first);
 
 Future<ProviderContainer> _container(FakeOrgRepo repo, {FakeAuth? auth}) async {
   final c = ProviderContainer(overrides: [
@@ -132,9 +134,147 @@ void main() {
       expect(digital.validate().venue, isNull);
     });
 
-    test('type is required', () {
-      final d = _validDraft()..type = null;
+    test('at least one type is required', () {
+      final d = _validDraft()..types.clear();
       expect(d.validate().type, 'What kind of gathering?');
+    });
+
+    test('more than 6 types is rejected with its OWN copy', () {
+      final d = _validDraft()..types.clear();
+      d.types.addAll(kGatheringTypes.take(kMaxGatheringTypes + 1));
+      expect(d.types.length, 7);
+      expect(d.validate().type, 'Pick up to 6 types.');
+      // Distinct from the min-1 message — the two mistakes never share copy.
+      expect(d.validate().type, isNot('What kind of gathering?'));
+    });
+
+    test('1..6 types all validate clean', () {
+      for (var n = kMinGatheringTypes; n <= kMaxGatheringTypes; n++) {
+        final d = _validDraft()..types.clear();
+        d.types.addAll(kGatheringTypes.take(n));
+        expect(d.validate().type, isNull, reason: '$n types should be valid');
+        expect(d.validate().isEmpty, isTrue, reason: '$n types');
+      }
+    });
+
+    test('typeTokens are the server tokens, in selection order', () {
+      final d = _validDraft()..types.clear();
+      d.types.addAll([kGatheringTypes[2], kGatheringTypes[0]]); // comedy, music
+      expect(d.typeTokens, ['comedy', 'music']);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────
+  // S060/F018 — the multi-select chip group. The bounds live in the TAP
+  // HANDLER, not just validate(), so an out-of-band selection is unreachable
+  // from the UI rather than merely reported after the fact.
+  // ───────────────────────────────────────────────────────────────────────
+  group('MultiChoiceSelector (gathering types, 1–6)', () {
+    Future<void> pumpChips(
+      WidgetTester tester,
+      List<GatheringTypeOption> selected,
+      void Function(GatheringTypeOption) onToggle,
+    ) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => MultiChoiceSelector<GatheringTypeOption>(
+              label: 'Type',
+              options: kGatheringTypes,
+              labelOf: (t) => t.label,
+              selected: selected,
+              max: kMaxGatheringTypes,
+              onToggle: (t) => setState(() => onToggle(t)),
+            ),
+          ),
+        ),
+      ));
+    }
+
+    testWidgets('one tap selects — and that alone satisfies submit', (t) async {
+      final selected = <GatheringTypeOption>[];
+      await pumpChips(t, selected, (o) {
+        if (!selected.remove(o)) selected.add(o);
+      });
+
+      await t.tap(find.text('Live music'));
+      await t.pump();
+
+      expect(selected.map((e) => e.token), ['music']);
+      // Sacred proof #1: ONE interaction on the type field is enough — the
+      // draft validates with a single chip, zero extra taps vs. single-select.
+      final d = _validDraft()..types.clear();
+      d.types.addAll(selected);
+      expect(d.validate().isEmpty, isTrue);
+    });
+
+    testWidgets('tapping a selected chip deselects it (when not the last)',
+        (t) async {
+      final selected = [kGatheringTypes[0], kGatheringTypes[1]];
+      await pumpChips(t, selected, (o) {
+        if (!selected.remove(o)) selected.add(o);
+      });
+
+      await t.tap(find.text('Live music'));
+      await t.pump();
+
+      expect(selected.map((e) => e.token), ['nightlife']);
+    });
+
+    testWidgets('min-1: deselecting the SOLE remaining chip is a no-op',
+        (t) async {
+      final selected = [kGatheringTypes[0]];
+      var toggles = 0;
+      await pumpChips(t, selected, (o) {
+        toggles++;
+        if (!selected.remove(o)) selected.add(o);
+      });
+
+      await t.tap(find.text('Live music'));
+      await t.pump();
+
+      // The handler never even fired — the tap is refused at the widget, not
+      // undone afterwards.
+      expect(toggles, 0);
+      expect(selected.map((e) => e.token), ['music']);
+    });
+
+    testWidgets('max-6: a 7th selection is blocked at the tap handler',
+        (t) async {
+      final selected = kGatheringTypes.take(kMaxGatheringTypes).toList();
+      var toggles = 0;
+      await pumpChips(t, selected, (o) {
+        toggles++;
+        if (!selected.remove(o)) selected.add(o);
+      });
+      expect(selected.length, 6);
+
+      // 'Sports screening' is the 7th option — unselected, and the band is full.
+      await t.tap(find.text('Sports screening'));
+      await t.pump();
+
+      expect(toggles, 0);
+      expect(selected.length, 6);
+      expect(selected.map((e) => e.token), isNot(contains('sports')));
+    });
+
+    testWidgets('at max, deselecting a chosen chip frees a slot again',
+        (t) async {
+      final selected = kGatheringTypes.take(kMaxGatheringTypes).toList();
+      await pumpChips(t, selected, (o) {
+        if (!selected.remove(o)) selected.add(o);
+      });
+
+      // A SELECTED chip stays tappable at the ceiling (it is not the sole one).
+      await t.tap(find.text('Live music'));
+      await t.pump();
+      expect(selected.length, 5);
+
+      // …and the freed slot now accepts the previously-blocked option.
+      await t.tap(find.text('Sports screening'));
+      await t.pump();
+      expect(selected.length, 6);
+      expect(selected.map((e) => e.token), contains('sports'));
     });
   });
 

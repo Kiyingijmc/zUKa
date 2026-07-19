@@ -27,7 +27,7 @@ void main() {
       {
         'id': id,
         'title': 'G-$id',
-        'gathering_type': 'music',
+        'gathering_types': ['music'],
         'gathering_medium': medium,
         'starts_at': iso(starts),
         'ends_at': iso(starts + const Duration(hours: 3)),
@@ -44,7 +44,7 @@ void main() {
   Map<String, dynamic> feed(String id, String status, Duration starts) => {
         'id': id,
         'title': 'G-$id',
-        'gathering_type': 'music',
+        'gathering_types': ['music'],
         'gathering_medium': 'physical',
         'starts_at': iso(starts),
         'ends_at': iso(starts + const Duration(hours: 3)),

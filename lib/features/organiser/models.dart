@@ -48,8 +48,13 @@ extension GatheringMediumX on GatheringMedium {
 }
 
 /// A gathering-type chip. Label is human; [token] is the free-text value stored
-/// in `gathering.gathering_type` (no DB CHECK — kept lowercase to match the
-/// values already in the feed data: music/nightlife/comedy/arts/theatre/...).
+/// in `gathering.gathering_types` (no DB vocabulary CHECK — kept lowercase to
+/// match the values already in the feed data: music/nightlife/comedy/...).
+///
+/// UI-label note (S060 naming ruling): the schema/RPC/event layer says
+/// `gathering_type(s)` and never `experience_type`, so "Experience Capital"
+/// (Vol 03) is never shadowed. "Experiences" is allowed as a UI label only —
+/// the same latitude ADR-011 gives the UI to say "Events" over `gathering`.
 @immutable
 class GatheringTypeOption {
   const GatheringTypeOption(this.label, this.token);
@@ -67,6 +72,14 @@ const kGatheringTypes = <GatheringTypeOption>[
   GatheringTypeOption('Sports screening', 'sports'),
   GatheringTypeOption('Other', 'other'),
 ];
+
+/// The cardinality band `create_gathering` enforces server-side (S060:
+/// `p_gathering_types must contain between 1 and 6 values`, plus the table's
+/// `gathering_types_cardinality_chk`). Mirrored here so the form never lets an
+/// organiser build a payload the backend will reject — the server guard stays
+/// the backstop, not the first line of defence (§5B).
+const kMinGatheringTypes = 1;
+const kMaxGatheringTypes = 6;
 
 /// Which fields failed client validation (§5B table). Empty == valid.
 @immutable
@@ -102,7 +115,14 @@ class GatheringDraft {
   VenueOption? venue;
   DateTime? startsAt;
   DateTime? endsAt;
-  GatheringTypeOption? type;
+
+  /// 1–6 experience types (S060). Order is selection order — the backend stores
+  /// the array as sent, so the first chip tapped reads first everywhere.
+  /// Mutated in place by the chip group's toggle; [validate] bounds it.
+  final List<GatheringTypeOption> types = <GatheringTypeOption>[];
+
+  /// The tokens `create_gathering(p_gathering_types)` expects, in selection order.
+  List<String> get typeTokens => [for (final t in types) t.token];
 
   /// Client-side validation, run BEFORE any RPC. The backend's `23514` duration
   /// guard is a backstop, not the first line of defence (§5B).
@@ -121,7 +141,13 @@ class GatheringDraft {
           : (startsAt != null && !endsAt!.isAfter(startsAt!)
               ? 'End time must be after the start.'
               : null),
-      type: type == null ? 'What kind of gathering?' : null,
+      // Distinct copy per bound: an empty selection and an over-full one are
+      // different mistakes and must not share a message.
+      type: types.length < kMinGatheringTypes
+          ? 'What kind of gathering?'
+          : (types.length > kMaxGatheringTypes
+              ? 'Pick up to $kMaxGatheringTypes types.'
+              : null),
     );
   }
 }

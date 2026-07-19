@@ -20,7 +20,7 @@ class GatheringDetail {
   const GatheringDetail({
     required this.id,
     required this.title,
-    required this.type,
+    required this.types,
     required this.medium,
     required this.status,
     required this.isLive,
@@ -34,7 +34,11 @@ class GatheringDetail {
 
   final String id;
   final String title;
-  final String type; // raw gathering_type (e.g. 'concert')
+  /// Raw `gathering_types` tokens, 1..6 (e.g. `['music','comedy']`) — S060
+  /// replaced the scalar `gathering_type` with this array. Empty only if the
+  /// RPC returned NULL, which the table's NOT NULL makes unreachable in
+  /// practice; the UI still degrades quietly rather than asserting.
+  final List<String> types;
   final String medium; // physical | digital | hybrid
   final String status; // PUBLISHED/ACTIVE/LIVE/ENDED/CLOSED/CANCELLED
 
@@ -80,7 +84,10 @@ class GatheringDetail {
     return GatheringDetail(
       id: r['gathering_id'] as String,
       title: (r['title'] as String?) ?? 'Untitled',
-      type: (r['gathering_type'] as String?) ?? '',
+      types: [
+        for (final t in (r['gathering_types'] as List<dynamic>? ?? const []))
+          if (t != null) t as String,
+      ],
       medium: (r['gathering_medium'] as String?) ?? 'physical',
       status: (r['status'] as String?) ?? '',
       isLive: (r['is_live'] as bool?) ?? false,

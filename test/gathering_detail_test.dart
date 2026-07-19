@@ -27,12 +27,13 @@ GatheringDetail _detail({
   String? venueName = 'Guvnor Kampala',
   String? venueAddress = 'Kampala Road',
   String medium = 'physical',
+  List<String> types = const ['concert'],
   List<DetailTier>? tiers,
 }) =>
     GatheringDetail(
       id: _id,
       title: 'Nyege Warmup Set',
-      type: 'concert',
+      types: types,
       medium: medium,
       status: status,
       isLive: isLive,
@@ -75,6 +76,24 @@ void main() {
       expect(find.textContaining('Two rooms'), findsOneWidget);
       expect(find.text('Tickets'), findsOneWidget);
       expect(find.text('VIP'), findsOneWidget);
+    });
+
+    // S060/F018 — a gathering now carries 1..6 types. The kind line must join
+    // them all; mutate _kindLine back to `d.types.first` and this turns red.
+    testWidgets('multiple types render joined, in order', (t) async {
+      await _pumpScreen(t, (ref) async => _detail(types: ['music', 'comedy']));
+      expect(find.text('Music, Comedy  ·  In person'), findsOneWidget);
+    });
+
+    testWidgets('a single type still renders exactly as before', (t) async {
+      await _pumpScreen(t, (ref) async => _detail(types: ['music']));
+      expect(find.text('Music  ·  In person'), findsOneWidget);
+    });
+
+    testWidgets('no types ⇒ medium alone, never a dangling separator',
+        (t) async {
+      await _pumpScreen(t, (ref) async => _detail(types: const []));
+      expect(find.text('In person'), findsOneWidget);
     });
 
     // MUTATION-TOOTH #1 — a 0-price tier renders "Free", never "UGX 0".
@@ -203,7 +222,7 @@ void main() {
           'gathering_id': _id,
           'title': 'Nyege',
           'description': '   ', // blank → hasDescription false
-          'gathering_type': 'concert',
+          'gathering_types': ['concert', 'comedy'],
           'gathering_medium': 'physical',
           'starts_at': '2026-07-16T20:00:00+03:00',
           'ends_at': '2026-07-16T23:30:00+03:00',
@@ -232,6 +251,20 @@ void main() {
       expect(d.tiers[1].remaining, 3);
       expect(d.tiers[2].isSoldOut, isTrue);
       expect(d.isEnded, isFalse);
+    });
+
+    // S060/F018 — the RPC returns `gathering_types` (TEXT[]); the scalar
+    // `gathering_type` column is gone, so reading it would yield '' forever.
+    test('fromRow reads the gathering_types ARRAY, in order', () {
+      final d = GatheringDetail.fromRow(row());
+      expect(d.types, ['concert', 'comedy']);
+    });
+
+    test('fromRow tolerates a missing/empty types array (renders nothing)', () {
+      expect(GatheringDetail.fromRow({...row(), 'gathering_types': null}).types,
+          isEmpty);
+      expect(GatheringDetail.fromRow({...row(), 'gathering_types': <String>[]})
+          .types, isEmpty);
     });
 
     test('fromRows([]) ⇒ null (DRAFT/stale id not-found)', () {
