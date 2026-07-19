@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/app/router.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
-import 'package:zuka/features/account/account_sheet.dart';
 import 'package:zuka/features/account/data_rights_screen.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/discovery/models.dart';
