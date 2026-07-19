@@ -90,10 +90,10 @@ VALUES ('d0000000-0000-0000-0000-0000000000d1','Kampala S025','kampala-s025',tru
 
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('e0000000-0000-0000-0000-0000000000e1','d0000000-0000-0000-0000-0000000000d1','a0000000-0000-0000-0000-0000000000a1',
-     'S025 Gathering', now()-interval '1h', now()+interval '6h','LIVE',true,'physical','concert', NULL);
+     'S025 Gathering', now()-interval '1h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- Buyer holds a CHECKED_IN ticket for the gathering (attendance gate).
 INSERT INTO public.ticket (id, gathering_id, owner_id, ticket_type, status, price_ugx)

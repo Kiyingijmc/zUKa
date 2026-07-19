@@ -114,18 +114,18 @@ VALUES ('c0000000-0000-0000-0000-0000000000cc','Kampala Grounds S012','kampala-s
 -- Gatherings: confirm, checkin/sync, bloom(1000), overrun(cap=1), fail-secure
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('11110000-0000-0000-0000-000000000001','c0000000-0000-0000-0000-0000000000cc','a0000000-0000-0000-0000-0000000000aa',
-     'Confirm S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical','concert', NULL),
+     'Confirm S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical',ARRAY['concert'], NULL),
     ('22220000-0000-0000-0000-000000000002','c0000000-0000-0000-0000-0000000000cc','a0000000-0000-0000-0000-0000000000aa',
-     'Checkin/Sync S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical','concert', NULL),
+     'Checkin/Sync S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical',ARRAY['concert'], NULL),
     ('33330000-0000-0000-0000-000000000003','c0000000-0000-0000-0000-0000000000cc','a0000000-0000-0000-0000-0000000000aa',
-     'Bloom S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical','concert', NULL),
+     'Bloom S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical',ARRAY['concert'], NULL),
     ('44440000-0000-0000-0000-000000000004','c0000000-0000-0000-0000-0000000000cc','a0000000-0000-0000-0000-0000000000aa',
-     'Overrun S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical','concert', 1),
+     'Overrun S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical',ARRAY['concert'], 1),
     ('55550000-0000-0000-0000-000000000005','c0000000-0000-0000-0000-0000000000cc','a0000000-0000-0000-0000-0000000000aa',
-     'FailSecure S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical','concert', NULL);
+     'FailSecure S012', now()+interval '1h', now()+interval '5h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- A tier for the confirm gathering (tier_id referenced from ticket attributes)
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, tickets_sold, is_active)

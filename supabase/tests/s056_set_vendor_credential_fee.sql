@@ -67,10 +67,10 @@ VALUES
 
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('56000000-0000-0000-0000-000000000001', NULL, '05600000-0000-0000-0000-0000000000aa',
-     'S056 G', now()+interval '2h', now()+interval '6h', 'PUBLISHED', true, 'digital', 'livestream', NULL);
+     'S056 G', now()+interval '2h', now()+interval '6h', 'PUBLISHED', true, 'digital', ARRAY['livestream'], NULL);
 
 INSERT INTO public.vendor_category (id, name, trackability_level, active, sort_order)
 VALUES ('ca560000-0000-0000-0000-0000000000f0','Food S056','fully',true,1);

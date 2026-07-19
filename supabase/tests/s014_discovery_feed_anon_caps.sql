@@ -72,40 +72,40 @@ VALUES ('c1400000-0000-0000-0000-0000000000cc','Remote S014','remote-s014',true,
 -- 60 ranked-eligible (PUBLISHED, at the remote venue, discoverable)
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type)
+     gathering_medium, gathering_types)
 SELECT gen_random_uuid(),
        'c1400000-0000-0000-0000-0000000000cc',
        'a1400000-0000-0000-0000-0000000000aa',
        'S014 ranked ' || i,
        now() + (i || ' hours')::interval,
        now() + (i || ' hours')::interval + interval '4 hours',
-       'PUBLISHED', true, 'physical', 'concert'
+       'PUBLISHED', true, 'physical', ARRAY['concert']
 FROM generate_series(1, 60) AS i;
 
 -- 60 live_now (LIVE, at the remote venue, discoverable)
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type)
+     gathering_medium, gathering_types)
 SELECT gen_random_uuid(),
        'c1400000-0000-0000-0000-0000000000cc',
        'a1400000-0000-0000-0000-0000000000aa',
        'S014 live ' || i,
        now() - interval '1 hour',
        now() + interval '4 hours',
-       'LIVE', true, 'physical', 'concert'
+       'LIVE', true, 'physical', ARRAY['concert']
 FROM generate_series(1, 60) AS i;
 
 -- 60 digital_only (PUBLISHED, NO venue, discoverable)
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type)
+     gathering_medium, gathering_types)
 SELECT gen_random_uuid(),
        NULL,
        'a1400000-0000-0000-0000-0000000000aa',
        'S014 digital ' || i,
        now() + (i || ' hours')::interval,
        now() + (i || ' hours')::interval + interval '4 hours',
-       'PUBLISHED', true, 'digital', 'livestream'
+       'PUBLISHED', true, 'digital', ARRAY['livestream']
 FROM generate_series(1, 60) AS i;
 
 DO $$

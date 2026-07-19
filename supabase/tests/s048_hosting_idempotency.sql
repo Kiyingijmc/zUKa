@@ -95,9 +95,9 @@ BEGIN
     -- [1] Gathering same-key convergence
     -- =====================================================================
     v_g1a := public.create_gathering(
-        c_org_a, c_venue, 'S048 Idem Gathering', v_start, v_end, 'concert', 'physical', k1);
+        c_org_a, c_venue, 'S048 Idem Gathering', v_start, v_end, ARRAY['concert'], 'physical', k1);
     v_g1a_rep := public.create_gathering(
-        c_org_a, c_venue, 'S048 Idem Gathering (replay)', v_start, v_end, 'concert', 'physical', k1);
+        c_org_a, c_venue, 'S048 Idem Gathering (replay)', v_start, v_end, ARRAY['concert'], 'physical', k1);
 
     IF v_g1a = v_g1a_rep THEN RAISE NOTICE '[PASS][1.1] same key → same gathering id returned';
     ELSE RAISE EXCEPTION '[FAIL][1.1] same key returned different ids (% vs %)', v_g1a, v_g1a_rep; END IF;
@@ -119,7 +119,7 @@ BEGIN
     -- [3] Distinct key → distinct gathering (+ its own event)
     -- =====================================================================
     v_g2a := public.create_gathering(
-        c_org_a, c_venue, 'S048 Distinct Gathering', v_start, v_end, 'comedy', 'physical', k2);
+        c_org_a, c_venue, 'S048 Distinct Gathering', v_start, v_end, ARRAY['comedy'], 'physical', k2);
     IF v_g2a <> v_g1a THEN RAISE NOTICE '[PASS][3.1] distinct key → distinct gathering id';
     ELSE RAISE EXCEPTION '[FAIL][3.1] distinct key returned the same gathering id'; END IF;
 
@@ -133,7 +133,7 @@ BEGIN
     -- =====================================================================
     PERFORM set_config('request.jwt.claim.sub', c_auth_b::text, true);
     v_g1b := public.create_gathering(
-        c_org_b, c_venue, 'S048 Org-B Same Key', v_start, v_end, 'arts', 'physical', k1);
+        c_org_b, c_venue, 'S048 Org-B Same Key', v_start, v_end, ARRAY['arts'], 'physical', k1);
     IF v_g1b <> v_g1a THEN RAISE NOTICE '[PASS][4.1] organiser B reusing A''s key → a DISTINCT gathering (index is organiser-scoped)';
     ELSE RAISE EXCEPTION '[FAIL][4.1] organiser B''s same-key call collided onto A''s gathering (cross-organiser leak!)'; END IF;
 
@@ -147,7 +147,7 @@ BEGIN
     -- =====================================================================
     BEGIN
         PERFORM public.create_gathering(
-            c_org_a, c_venue, 'S048 No Key', v_start, v_end, 'concert', 'physical', NULL);
+            c_org_a, c_venue, 'S048 No Key', v_start, v_end, ARRAY['concert'], 'physical', NULL);
         RAISE EXCEPTION '[FAIL][5] create_gathering accepted a NULL client_key';
     EXCEPTION WHEN check_violation THEN
         RAISE NOTICE '[PASS][5] create_gathering rejects a NULL client_key (check_violation)';
@@ -185,7 +185,7 @@ BEGIN
     -- [9] Cross-gathering same-key ISOLATION — reuse tk1 on a second gathering
     -- =====================================================================
     v_g_for_tier := public.create_gathering(
-        c_org_a, c_venue, 'S048 Second Gathering', v_start, v_end, 'music', 'physical',
+        c_org_a, c_venue, 'S048 Second Gathering', v_start, v_end, ARRAY['music'], 'physical',
         '11110480-0000-0000-0000-0000000000f2');
     v_t_cross := public.create_tier(v_g_for_tier, 'Ordinary', 100000, 200, tk1);
     IF v_t_cross <> v_t1 THEN RAISE NOTICE '[PASS][9.1] same tier key on a DIFFERENT gathering → a distinct tier (index is gathering-scoped)';
@@ -199,7 +199,7 @@ BEGIN
     -- [10] 8th-tier replay CONVERGES (does not trip the cap); 9th distinct trips
     -- =====================================================================
     v_g_cap := public.create_gathering(
-        c_org_a, c_venue, 'S048 Cap Gathering', v_start, v_end, 'concert', 'physical',
+        c_org_a, c_venue, 'S048 Cap Gathering', v_start, v_end, ARRAY['concert'], 'physical',
         '11110480-0000-0000-0000-0000000000ca');
     -- Fill exactly 8 tiers with distinct keys; remember the 8th key + id.
     FOR i IN 1..8 LOOP
@@ -239,9 +239,9 @@ BEGIN
     -- [12] Grants live (post-DROP+recreate ACL) — anon=false, authenticated=true
     -- =====================================================================
     SELECT has_function_privilege('anon',
-        'public.create_gathering(uuid,uuid,text,timestamptz,timestamptz,text,text,uuid)', 'EXECUTE'),
+        'public.create_gathering(uuid,uuid,text,timestamptz,timestamptz,text[],text,uuid)', 'EXECUTE'),
            has_function_privilege('authenticated',
-        'public.create_gathering(uuid,uuid,text,timestamptz,timestamptz,text,text,uuid)', 'EXECUTE')
+        'public.create_gathering(uuid,uuid,text,timestamptz,timestamptz,text[],text,uuid)', 'EXECUTE')
       INTO v_anon, v_auth;
     IF v_anon = false AND v_auth = true THEN RAISE NOTICE '[PASS][12.1] create_gathering ACL: anon=f, authenticated=t';
     ELSE RAISE EXCEPTION '[FAIL][12.1] create_gathering ACL anon=% auth=% (expected f,t)', v_anon, v_auth; END IF;
@@ -262,7 +262,7 @@ BEGIN
     v_denied := false;
     BEGIN
         EXECUTE 'SELECT public.create_gathering($1,$2,$3,$4,$5,$6,$7,$8)'
-            USING c_org_a, c_venue, 'anon breach', v_start, v_end, 'concert', 'physical',
+            USING c_org_a, c_venue, 'anon breach', v_start, v_end, ARRAY['concert'], 'physical',
                   '11110480-0000-0000-0000-0000000000ab'::uuid;
     EXCEPTION WHEN insufficient_privilege THEN v_denied := true;
     END;

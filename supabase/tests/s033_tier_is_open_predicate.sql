@@ -320,12 +320,12 @@ VALUES
 -- GD: DRAFT (non-ticketable) -> isolates the GATHERING-STATUS gate.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('03310000-0000-0000-0000-000000000001',NULL,'03300000-0000-0000-0000-0000000000a0',
-     'S044 GP published', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital','livestream',NULL),
+     'S044 GP published', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'],NULL),
     ('03310000-0000-0000-0000-000000000002',NULL,'03300000-0000-0000-0000-0000000000a0',
-     'S044 GD draft',     now()+interval '2h', now()+interval '6h','DRAFT',    false,'digital','livestream',NULL);
+     'S044 GD draft',     now()+interval '2h', now()+interval '6h','DRAFT',    false,'digital',ARRAY['livestream'],NULL);
 
 -- Tiers authored via the real RPC (both paid + roomy, so ONLY the gate under test
 -- can reject: price > 0 clears the price guard, capacity 50/0 sold clears sold-out).

@@ -101,10 +101,10 @@ VALUES ('c1900000-0000-0000-0000-0000000000cc','Kampala S019','kampala-s019',tru
 
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61900000-0000-0000-0000-000000000001','c1900000-0000-0000-0000-0000000000cc','019a0000-0000-0000-0000-0000000000b0',
-     'S019 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL);
+     'S019 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- Platform reference data + a vendor tier (for the register-stamp test, item 3a).
 INSERT INTO public.vendor_category (id, name, trackability_level, sort_order)

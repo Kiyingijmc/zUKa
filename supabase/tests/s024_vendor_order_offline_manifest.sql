@@ -73,10 +73,10 @@ VALUES ('d0000000-0000-0000-0000-0000000000d7','Kampala S027','kampala-s027',tru
 
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('e0000000-0000-0000-0000-0000000000e7','d0000000-0000-0000-0000-0000000000d7','a0000000-0000-0000-0000-0000000000a7',
-     'S027 Gathering', now()-interval '1h', now()+interval '6h','LIVE',true,'physical','concert', NULL);
+     'S027 Gathering', now()-interval '1h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 INSERT INTO public.ticket (id, gathering_id, owner_id, ticket_type, status, price_ugx)
 VALUES ('f0000000-0000-0000-0000-0000000000f7','e0000000-0000-0000-0000-0000000000e7',
@@ -503,9 +503,9 @@ END $$;
 --      log row's gathering_id = G2 (the order's), and matches VendorOrderCollected.
 -- =========================================================================
 -- G2 fixtures: second gathering, team-A menu there, buyer CHECKED_IN, an order → READY.
-INSERT INTO public.gathering (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type, max_capacity)
+INSERT INTO public.gathering (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types, max_capacity)
 VALUES ('e0000000-0000-0000-0000-0000000000e8','d0000000-0000-0000-0000-0000000000d7','a0000000-0000-0000-0000-0000000000a7',
-        'S027 Gathering 2', now()-interval '1h', now()+interval '6h','LIVE',true,'physical','concert', NULL);
+        'S027 Gathering 2', now()-interval '1h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert'], NULL);
 INSERT INTO public.ticket (id, gathering_id, owner_id, ticket_type, status, price_ugx)
 VALUES ('f0000000-0000-0000-0000-0000000000f8','e0000000-0000-0000-0000-0000000000e8','b0000000-0000-0000-0000-0000000000b7','standard','CHECKED_IN',10000);
 DO $$

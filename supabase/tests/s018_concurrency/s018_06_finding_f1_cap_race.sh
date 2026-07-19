@@ -73,8 +73,8 @@ seed() {
     INSERT INTO public.person (id,auth_user_id,display_name,phone_e164,consent_data_processing)
       VALUES ('$P_O','$AUTH_O','Conc Organiser F1','+256700000961',true) ON CONFLICT (id) DO NOTHING;
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Conc Venue F1','conc-venue-ca999',true);
-    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type,max_capacity)
-      VALUES ('$GATH','$VENUE','$P_O','Conc Finding F1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert',NULL);
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types,max_capacity)
+      VALUES ('$GATH','$VENUE','$P_O','Conc Finding F1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'],NULL);
     INSERT INTO public.vendor_category (id,name,trackability_level,sort_order) VALUES ('$CAT','Food F1','fully',1);
     INSERT INTO public.vendor_credential_fee (vendor_category_id,trackability_tier,amount_ugx) VALUES ('$CAT','fully',100000);
   " >/dev/null

@@ -60,10 +60,10 @@ seed() {
 }
 
 # Real create_gathering as the authenticated organiser, inside the open txn.
-cg_line() { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_A'; SELECT 'MK='||public.create_gathering('$P_A'::uuid,'$VENUE'::uuid,'Race Gathering', now()+interval '7 days', now()+interval '7 days'+interval '4 hours','concert','physical','$KEY'::uuid)::text;"; }
+cg_line() { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_A'; SELECT 'MK='||public.create_gathering('$P_A'::uuid,'$VENUE'::uuid,'Race Gathering', now()+interval '7 days', now()+interval '7 days'+interval '4 hours',ARRAY['concert'],'physical','$KEY'::uuid)::text;"; }
 # RAW gathering insert (no RPC → ZERO domain_events). $1 = gathering.id; the
 # (organiser_id, client_key) is what contends on the partial unique index.
-raw_gathering_line() { echo "INSERT INTO public.gathering (id,organiser_id,venue_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type,client_key) VALUES ('$1','$P_A','$VENUE','Raw Winner', now()+interval '7 days', now()+interval '7 days'+interval '4 hours','DRAFT',false,'physical','concert','$KEY'); SELECT 'RAWINS=$1';"; }
+raw_gathering_line() { echo "INSERT INTO public.gathering (id,organiser_id,venue_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types,client_key) VALUES ('$1','$P_A','$VENUE','Raw Winner', now()+interval '7 days', now()+interval '7 days'+interval '4 hours','DRAFT',false,'physical',ARRAY['concert'],'$KEY'); SELECT 'RAWINS=$1';"; }
 
 RC=0
 seed

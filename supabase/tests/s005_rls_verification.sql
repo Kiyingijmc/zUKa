@@ -69,18 +69,18 @@ VALUES
 -- ends_at is NOT NULL since S011 (20260702120001) — supplied here so this
 -- direct INSERT stays aligned with the live schema.
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('55555555-5555-5555-5555-555555555555',
      '33333333-3333-3333-3333-333333333333',
      '11111111-1111-1111-1111-111111111111',
      'Draft Gathering S005', now() + interval '7 days', now() + interval '7 days' + interval '4 hours',
-     'DRAFT', false, 'physical', 'concert'),
+     'DRAFT', false, 'physical', ARRAY['concert']),
     ('66666666-6666-6666-6666-666666666666',
      '33333333-3333-3333-3333-333333333333',
      '11111111-1111-1111-1111-111111111111',
      'Published Gathering S005', now() + interval '3 days', now() + interval '3 days' + interval '4 hours',
-     'PUBLISHED', true, 'physical', 'concert');
+     'PUBLISHED', true, 'physical', ARRAY['concert']);
 
 INSERT INTO public.ticket
     (id, gathering_id, owner_id, original_purchaser_id, ticket_type, status, provenance_origin, price_ugx)
@@ -418,7 +418,7 @@ BEGIN
         'Impersonated Gathering',
         now() + interval '5 days',
         now() + interval '5 days' + interval '4 hours',   -- p_ends_at (7-arg signature since S011)
-        'concert',
+        ARRAY['concert'],
         'physical',
         gen_random_uuid());
     RAISE EXCEPTION '[FAIL] create_gathering impersonation SUCCEEDED (should be denied)';

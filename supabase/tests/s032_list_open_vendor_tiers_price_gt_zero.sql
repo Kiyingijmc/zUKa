@@ -67,10 +67,10 @@ VALUES
 -- G: PUBLISHED + discoverable -> the ticketable gathering under test.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('64000000-0000-0000-0000-000000000001',NULL,'04000000-0000-0000-0000-0000000000aa',
-     'S040 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital','livestream', NULL);
+     'S040 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'], NULL);
 
 -- Platform reference data: FOOD, fully-trackable, credential fee 500.
 INSERT INTO public.vendor_category (id, name, trackability_level, active, sort_order)

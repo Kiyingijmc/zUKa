@@ -129,11 +129,11 @@ VALUES
      ST_SetSRID(ST_MakePoint(32.5825, 0.3476), 4326)::geography);
 
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('44444444-0027-0000-0000-000000000001'::uuid,
      '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027',
-     'Recovery Test S027', now() + interval '2 hours', now() + interval '6 hours', 'LIVE', true, 'physical', 'concert');
+     'Recovery Test S027', now() + interval '2 hours', now() + interval '6 hours', 'LIVE', true, 'physical', ARRAY['concert']);
 
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
 VALUES
@@ -940,20 +940,20 @@ VALUES
 -- IS the scenario: the gathering ends (or is cancelled) while the webhook is
 -- still riding Flutterwave's retry tail.
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('44444444-0031-0000-0000-000000000001'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
      '11111111-1111-1111-1111-111111110027', 'Terminal ENDED S031',
-     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', ARRAY['concert']),
     ('44444444-0031-0000-0000-000000000002'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
      '11111111-1111-1111-1111-111111110027', 'Terminal CLOSED S031',
-     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', ARRAY['concert']),
     ('44444444-0031-0000-0000-000000000003'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
      '11111111-1111-1111-1111-111111110027', 'Terminal CANCELLED S031',
-     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', 'concert'),
+     now() - interval '6 hours', now() - interval '1 hour', 'LIVE', true, 'physical', ARRAY['concert']),
     ('44444444-0031-0000-0000-000000000004'::uuid, '33333333-3333-3333-3333-333333330027'::uuid,
      '11111111-1111-1111-1111-111111110027', 'Not-Yet-Live PUBLISHED S031',
-     now() + interval '3 days', now() + interval '3 days' + interval '4 hours', 'PUBLISHED', true, 'physical', 'concert');
+     now() + interval '3 days', now() + interval '3 days' + interval '4 hours', 'PUBLISHED', true, 'physical', ARRAY['concert']);
 
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
 VALUES
@@ -1342,15 +1342,15 @@ VALUES
 -- g1-g5 born LIVE (purchase happens while live); g6 PUBLISHED, g7 ACTIVE stay
 -- non-terminal for the boundary test.
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
-    ('44444444-0032-0000-0000-000000000001'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight ENDED S032',     now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
-    ('44444444-0032-0000-0000-000000000002'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight CLOSED S032',    now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
-    ('44444444-0032-0000-0000-000000000003'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight CANCELLED S032', now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
-    ('44444444-0032-0000-0000-000000000004'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight MISMATCH S032',  now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
-    ('44444444-0032-0000-0000-000000000005'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight FAILEDpin S032', now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', 'concert'),
-    ('44444444-0032-0000-0000-000000000006'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight PUBLISHED S032', now() + interval '3d', now() + interval '3d' + interval '4h', 'PUBLISHED', true, 'physical', 'concert'),
-    ('44444444-0032-0000-0000-000000000007'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight ACTIVE S032',    now() + interval '12h', now() + interval '16h', 'ACTIVE',    true, 'physical', 'concert');
+    ('44444444-0032-0000-0000-000000000001'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight ENDED S032',     now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', ARRAY['concert']),
+    ('44444444-0032-0000-0000-000000000002'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight CLOSED S032',    now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', ARRAY['concert']),
+    ('44444444-0032-0000-0000-000000000003'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight CANCELLED S032', now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', ARRAY['concert']),
+    ('44444444-0032-0000-0000-000000000004'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight MISMATCH S032',  now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', ARRAY['concert']),
+    ('44444444-0032-0000-0000-000000000005'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight FAILEDpin S032', now() - interval '6h', now() - interval '1h', 'LIVE',      true, 'physical', ARRAY['concert']),
+    ('44444444-0032-0000-0000-000000000006'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight PUBLISHED S032', now() + interval '3d', now() + interval '3d' + interval '4h', 'PUBLISHED', true, 'physical', ARRAY['concert']),
+    ('44444444-0032-0000-0000-000000000007'::uuid, '33333333-3333-3333-3333-333333330027'::uuid, '11111111-1111-1111-1111-111111110027', 'Inflight ACTIVE S032',    now() + interval '12h', now() + interval '16h', 'ACTIVE',    true, 'physical', ARRAY['concert']);
 
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
 VALUES

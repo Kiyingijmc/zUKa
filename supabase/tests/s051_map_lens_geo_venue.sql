@@ -89,18 +89,18 @@ VALUES ('c0510000-0000-0000-0000-0000000000e2','Null S051','null-s051',true, NUL
 --   g_null_live LIVE      @ null venue  -> nearby.live_now (lat/lng NULL)
 --   g_digital   PUBLISHED  no venue     -> discovery_feed + nearby.digital_only (NULL)
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('90510000-0000-0000-0000-000000000001','c0510000-0000-0000-0000-0000000000e1','00510000-0000-0000-0000-0000000000a1',
-     'S051 geo', now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', true, 'physical','concert'),
+     'S051 geo', now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', true, 'physical',ARRAY['concert']),
     ('90510000-0000-0000-0000-000000000002','c0510000-0000-0000-0000-0000000000e1','00510000-0000-0000-0000-0000000000a1',
-     'S051 geo live', now() - interval '1 hour', now() + interval '4 hours', 'LIVE', true, 'physical','concert'),
+     'S051 geo live', now() - interval '1 hour', now() + interval '4 hours', 'LIVE', true, 'physical',ARRAY['concert']),
     ('90510000-0000-0000-0000-000000000003','c0510000-0000-0000-0000-0000000000e2','00510000-0000-0000-0000-0000000000a1',
-     'S051 null', now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', true, 'physical','concert'),
+     'S051 null', now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', true, 'physical',ARRAY['concert']),
     ('90510000-0000-0000-0000-000000000004','c0510000-0000-0000-0000-0000000000e2','00510000-0000-0000-0000-0000000000a1',
-     'S051 null live', now() - interval '1 hour', now() + interval '4 hours', 'LIVE', true, 'physical','concert'),
+     'S051 null live', now() - interval '1 hour', now() + interval '4 hours', 'LIVE', true, 'physical',ARRAY['concert']),
     ('90510000-0000-0000-0000-000000000005', NULL,'00510000-0000-0000-0000-0000000000a1',
-     'S051 digital', now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', true, 'digital','livestream');
+     'S051 digital', now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', true, 'digital',ARRAY['livestream']);
 
 -- =====================================================================
 -- [1] discovery_feed: geo venue's gathering carries the exact lat/lng (ST_Y=lat,
@@ -445,10 +445,10 @@ END $$;
 -- =====================================================================
 RESET ROLE;
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES ('90510000-0000-0000-0000-0000000000f1','c0510000-0000-0000-0000-0000000000f1','00510000-0000-0000-0000-0000000000a1',
         'S051 uses P1 venue', now() + interval '1 day', now() + interval '1 day' + interval '4 hours',
-        'PUBLISHED', true, 'physical','concert');
+        'PUBLISHED', true, 'physical',ARRAY['concert']);
 
 RESET ROLE;
 SET LOCAL "request.jwt.claim.sub" TO 'a0510000-0000-0000-0000-0000000000b1';   -- P1, the creator
@@ -527,7 +527,7 @@ DO $$
 DECLARE v_rows INT; v_ncols INT;
 BEGIN
     SELECT count(*) INTO v_rows FROM (
-        SELECT id, title, gathering_type, gathering_medium, starts_at, ends_at, status,
+        SELECT id, title, gathering_types, gathering_medium, starts_at, ends_at, status,
                venue_id, max_capacity, min_price_ugx, venue_lat, venue_lng
           FROM public.discovery_feed(3, 0)
     ) q;
@@ -535,7 +535,7 @@ BEGIN
         RAISE EXCEPTION '[FAIL][14] below-cap limit not honoured: % rows (want <= 3)', v_rows;
     END IF;
     -- nearby: prove all prior columns + the two new ones select cleanly too.
-    PERFORM id, title, gathering_type, gathering_medium, starts_at, ends_at, status,
+    PERFORM id, title, gathering_types, gathering_medium, starts_at, ends_at, status,
             venue_id, max_capacity, min_price_ugx, is_live, distance_km, score, section,
             venue_lat, venue_lng
        FROM public.discovery_feed_nearby(5.0, -20.0, 3);

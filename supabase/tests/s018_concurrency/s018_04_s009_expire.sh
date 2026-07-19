@@ -60,8 +60,8 @@ seed() {
        INSERT INTO public.person (id,auth_user_id,display_name,phone_e164,consent_data_processing)
          VALUES ('$PERSON_O','$AUTH_O','Conc Expire Owner','+256700000941',true);
        INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Conc Venue E4','conc-venue-0c0de4',true);
-       INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type)
-         VALUES ('$GATH','$VENUE','$PERSON_O','Conc Expire', now()+interval '2h', now()+interval '6h','LIVE',true,'physical','concert');
+       INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types)
+         VALUES ('$GATH','$VENUE','$PERSON_O','Conc Expire', now()+interval '2h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert']);
        INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,tickets_sold,is_active)
          VALUES ('$TIER','$GATH','GA',5000,100,1,true);
        INSERT INTO public.ticket (id,gathering_id,owner_id,original_purchaser_id,ticket_type,status,provenance_origin,price_ugx,qr_token,created_at,attributes)

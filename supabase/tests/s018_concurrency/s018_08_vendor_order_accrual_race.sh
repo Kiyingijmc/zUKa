@@ -64,8 +64,8 @@ seed() {
       ('$PERSON_A','$AUTH_A','Owner A 08','+256700000811',true),
       ('$PERSON_B','$AUTH_B','Owner B 08','+256700000812',true);
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Venue 08','venue-08',true);
-    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type,max_capacity)
-      VALUES ('$GATH','$VENUE','$PERSON_A','Gath 08', now()-interval '1h', now()+interval '6h','LIVE',true,'physical','concert',NULL);
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types,max_capacity)
+      VALUES ('$GATH','$VENUE','$PERSON_A','Gath 08', now()-interval '1h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert'],NULL);
     INSERT INTO public.vendor_company (id,name,owner_person_id) VALUES ('$CO_X','Co X 08','$PERSON_A'),('$CO_Y','Co Y 08','$PERSON_B');
     INSERT INTO public.vendor_team (id,vendor_company_id,label) VALUES ('$TEAM_X','$CO_X','Crew X 08'),('$TEAM_Y','$CO_Y','Crew Y 08');
     INSERT INTO public.menu_template (id,vendor_company_id,name,version,active) VALUES

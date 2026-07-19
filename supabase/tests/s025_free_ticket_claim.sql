@@ -79,14 +79,14 @@ VALUES ('02500000-0000-0000-0000-0000000000f0','Kampala S028','kampala-s028',tru
 -- G1: mixed tiers (free/paid/vendor). G2: capacity=1 free. G3: unlimited free.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('02510000-0000-0000-0000-000000000001','02500000-0000-0000-0000-0000000000f0','02500000-0000-0000-0000-0000000000a0',
-     'S028 G1 mixed', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical','concert', NULL),
+     'S028 G1 mixed', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'], NULL),
     ('02510000-0000-0000-0000-000000000002','02500000-0000-0000-0000-0000000000f0','02500000-0000-0000-0000-0000000000a0',
-     'S028 G2 cap1',  now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical','concert', NULL),
+     'S028 G2 cap1',  now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'], NULL),
     ('02510000-0000-0000-0000-000000000003','02500000-0000-0000-0000-0000000000f0','02500000-0000-0000-0000-0000000000a0',
-     'S028 G3 unlimited', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical','concert', NULL);
+     'S028 G3 unlimited', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'], NULL);
 
 -- Vendor reference data (for the [3] vendor tier).
 INSERT INTO public.vendor_category (id, name, trackability_level, active, sort_order)

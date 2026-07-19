@@ -56,8 +56,8 @@ seed() {
     INSERT INTO public.person (id,auth_user_id,display_name,phone_e164,consent_data_processing)
       VALUES ('$P_A','$AUTH_A','Idem Organiser 14','+256700009014',true) ON CONFLICT (id) DO NOTHING;
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Idem Venue 14','idem-venue-ca14',true);
-    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type,max_capacity)
-      VALUES ('$GATH','$VENUE','$P_A','Idem Gathering 14', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert',NULL);
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types,max_capacity)
+      VALUES ('$GATH','$VENUE','$P_A','Idem Gathering 14', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'],NULL);
   " >/dev/null
 }
 

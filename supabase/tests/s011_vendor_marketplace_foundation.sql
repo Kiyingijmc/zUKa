@@ -99,10 +99,10 @@ DECLARE v_sqlstate TEXT;
 BEGIN
     BEGIN
         INSERT INTO public.gathering
-            (venue_id, organiser_id, title, starts_at, ends_at, status, gathering_medium)
+            (venue_id, organiser_id, title, starts_at, ends_at, status, gathering_medium, gathering_types)
         VALUES
             ('44444444-4444-4444-4444-444444440011'::uuid, '11111111-1111-1111-1111-111111110011',
-             'Null Ends At S011', now() + interval '1 hour', NULL, 'DRAFT', 'physical');
+             'Null Ends At S011', now() + interval '1 hour', NULL, 'DRAFT', 'physical', ARRAY['concert']);
         PERFORM set_config('s011.null_ends_at_sqlstate', 'NO_EXCEPTION_RAISED', true);
     EXCEPTION WHEN OTHERS THEN
         GET STACKED DIAGNOSTICS v_sqlstate = RETURNED_SQLSTATE;
@@ -125,11 +125,11 @@ END $$;
 -- [2] grace_window_minutes defaults to 120 on a fresh row
 -- =========================================================================
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, gathering_medium)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, gathering_medium, gathering_types)
 VALUES
     ('55555555-0011-0000-0000-000000000001'::uuid,
      '44444444-4444-4444-4444-444444440011'::uuid, '11111111-1111-1111-1111-111111110011',
-     'Grace Window S011', now() + interval '2 hours', now() + interval '6 hours', 'DRAFT', 'physical');
+     'Grace Window S011', now() + interval '2 hours', now() + interval '6 hours', 'DRAFT', 'physical', ARRAY['concert']);
 
 DO $$
 DECLARE v_grace INT;
@@ -516,7 +516,7 @@ DECLARE v_gathering_id UUID; v_bad_sqlstate TEXT;
 BEGIN
     v_gathering_id := public.create_gathering(
         '11111111-1111-1111-1111-111111110011'::uuid, NULL, 'Create Gathering Regression S011',
-        now() + interval '2 hours', now() + interval '6 hours', 'concert', 'physical', gen_random_uuid()
+        now() + interval '2 hours', now() + interval '6 hours', ARRAY['concert'], 'physical', gen_random_uuid()
     );
     IF v_gathering_id IS NULL THEN
         RAISE EXCEPTION '[FAIL][13a] create_gathering() returned NULL';
@@ -525,7 +525,7 @@ BEGIN
     BEGIN
         PERFORM public.create_gathering(
             '11111111-1111-1111-1111-111111110011'::uuid, NULL, 'Bad Duration S011',
-            now() + interval '2 hours', now() + interval '1 hour', 'concert', 'physical', gen_random_uuid()
+            now() + interval '2 hours', now() + interval '1 hour', ARRAY['concert'], 'physical', gen_random_uuid()
         );
         v_bad_sqlstate := 'NO_EXCEPTION_RAISED';
     EXCEPTION WHEN OTHERS THEN

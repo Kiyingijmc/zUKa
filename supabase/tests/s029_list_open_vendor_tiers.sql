@@ -75,12 +75,12 @@ VALUES
 -- GT: created PUBLISHED, forced to ENDED below -> the terminal-status exclusion case.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('63700000-0000-0000-0000-000000000001',NULL,'03700000-0000-0000-0000-0000000000aa',
-     'S037 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital','livestream', NULL),
+     'S037 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'], NULL),
     ('63700000-0000-0000-0000-000000000002',NULL,'03700000-0000-0000-0000-0000000000aa',
-     'S037 GT (terminal)', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital','livestream', NULL);
+     'S037 GT (terminal)', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'], NULL);
 
 -- Platform reference data: FOOD, fully-trackable, credential fee 500.
 INSERT INTO public.vendor_category (id, name, trackability_level, active, sort_order)

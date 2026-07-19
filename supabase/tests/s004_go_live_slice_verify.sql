@@ -99,7 +99,7 @@ BEGIN
     v_g_main := public.create_gathering(
         c_org, c_venue, 'S004 Skyline Live',
         now() + interval '7 days', now() + interval '7 days' + interval '4 hours',
-        'concert', 'physical', gen_random_uuid());
+        ARRAY['concert'], 'physical', gen_random_uuid());
 
     SELECT status, is_discoverable INTO v_status, v_disc
       FROM public.gathering WHERE id = v_g_main;
@@ -117,7 +117,7 @@ BEGIN
     v_g_draft := public.create_gathering(
         c_org, c_venue, 'S004 Hidden Draft',
         now() + interval '9 days', now() + interval '9 days' + interval '4 hours',
-        'comedy', 'physical', gen_random_uuid());
+        ARRAY['comedy'], 'physical', gen_random_uuid());
 
     -- =====================================================================
     -- STEP 3 — publish_gathering (DRAFT -> PUBLISHED)  [1-arg, auth-bound]
@@ -243,8 +243,8 @@ BEGIN
     v_denied := false;
     BEGIN
         EXECUTE format(
-            'INSERT INTO public.gathering (organiser_id, title, starts_at, ends_at, status) '
-            'VALUES (%L, %L, now(), now() + interval ''4 hours'', %L)',
+            'INSERT INTO public.gathering (organiser_id, title, starts_at, ends_at, status, gathering_types) '
+            'VALUES (%L, %L, now(), now() + interval ''4 hours'', %L, ARRAY[''concert''])',
             c_org, 'RLS breach attempt', 'DRAFT');
     EXCEPTION WHEN OTHERS THEN
         v_denied := true;

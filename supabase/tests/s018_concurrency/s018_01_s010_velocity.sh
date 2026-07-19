@@ -59,8 +59,8 @@ seed() {
       ('$PERSON_A','$AUTH_A','Concurrency Buyer A','+256700000902',true),
       ('$PERSON_B','$AUTH_B','Concurrency Buyer B','+256700000903',true);
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Conc Venue','conc-venue-c0de1',true);
-    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type)
-      VALUES ('$GATH','$VENUE','$PERSON_O','Conc Velocity', now()+interval '2h', now()+interval '6h','LIVE',true,'physical','concert');
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types)
+      VALUES ('$GATH','$VENUE','$PERSON_O','Conc Velocity', now()+interval '2h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert']);
     INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,is_active)
       VALUES ('$TIER','$GATH','GA',5000,100,true),
              ('$TIER2','$GATH','VIP',9000,100,true);

@@ -57,10 +57,10 @@ INSERT INTO public.person (id, auth_user_id, display_name) VALUES
     ('11110049-0000-0000-0000-00000000000b', 'b0490002-0000-0000-0000-000000000002', 'Person B S049'),
     ('11110049-0000-0000-0000-00000000000c', 'c0490003-0000-0000-0000-000000000003', 'Person C S049');
 
-INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status)
+INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status, gathering_types)
 VALUES ('44440049-0000-0000-0000-000000000001',
         '11110049-0000-0000-0000-00000000000a',
-        'Nyege Nyege', now() - interval '2 hours', now() - interval '1 hour', 'ENDED');
+        'Nyege Nyege', now() - interval '2 hours', now() - interval '1 hour', 'ENDED', ARRAY['concert']);
 
 -- personA owns one device token (setup for the RLS + drain-has-token + claim tests).
 INSERT INTO public.person_device_token (person_id, fcm_token, platform)
@@ -248,8 +248,8 @@ BEGIN
                                'amount_ugx', 500000, 'currency','UGX', 'flw_transaction_id','FLW-A'),
             '{}'::jsonb, NULL);
     -- personB (no token) refund event (distinct gathering to keep grains separate).
-    INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status)
-    VALUES ('44440049-0000-0000-0000-000000000002', v_pa, 'Blankets', now()-interval '2h', now()-interval '1h', 'ENDED');
+    INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status, gathering_types)
+    VALUES ('44440049-0000-0000-0000-000000000002', v_pa, 'Blankets', now()-interval '2h', now()-interval '1h', 'ENDED', ARRAY['concert']);
     INSERT INTO public.domain_events (aggregate_type, aggregate_id, event_type, event_version, payload, metadata, recorded_by)
     VALUES ('Ticket', gen_random_uuid(), 'PaidTicketRefundQueued', 1,
             jsonb_build_object('owner_id', v_pb, 'gathering_id', '44440049-0000-0000-0000-000000000002',
@@ -333,8 +333,8 @@ DECLARE v_id UUID; v_claimable BOOLEAN; v_tokens TEXT[]; v_state TEXT;
         v_pb UUID := '11110049-0000-0000-0000-00000000000b';   -- no tokens
         v_gx UUID := '44440049-0000-0000-0000-0000000000ff';
 BEGIN
-    INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status)
-    VALUES (v_gx, '11110049-0000-0000-0000-00000000000a', 'Ghost', now()-interval '2h', now()-interval '1h', 'ENDED');
+    INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status, gathering_types)
+    VALUES (v_gx, '11110049-0000-0000-0000-00000000000a', 'Ghost', now()-interval '2h', now()-interval '1h', 'ENDED', ARRAY['concert']);
     -- Direct-insert a PENDING fcm dispatch whose owner has no device tokens.
     INSERT INTO public.notification_dispatch (owner_id, gathering_id, event_type, template_key, channel, total_amount_ugx)
     VALUES (v_pb, v_gx, 'PaidTicketRefundQueued', 'refund_queued_fcm_v1', 'fcm', 500000)
@@ -360,8 +360,8 @@ DECLARE v_id UUID; v_state TEXT; v_code SMALLINT;
         v_pb UUID := '11110049-0000-0000-0000-00000000000b';
         v_gy UUID := '44440049-0000-0000-0000-0000000000ee';
 BEGIN
-    INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status)
-    VALUES (v_gy, '11110049-0000-0000-0000-00000000000a', 'Retry', now()-interval '2h', now()-interval '1h', 'ENDED');
+    INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status, gathering_types)
+    VALUES (v_gy, '11110049-0000-0000-0000-00000000000a', 'Retry', now()-interval '2h', now()-interval '1h', 'ENDED', ARRAY['concert']);
     INSERT INTO public.notification_dispatch (owner_id, gathering_id, event_type, template_key, channel, total_amount_ugx)
     VALUES (v_pb, v_gy, 'PaidTicketRefundQueued', 'refund_queued_fcm_v1', 'fcm', 500000)
     RETURNING id INTO v_id;

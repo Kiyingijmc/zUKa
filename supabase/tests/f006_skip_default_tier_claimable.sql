@@ -46,7 +46,7 @@ SELECT public.create_gathering(
     'F006 skip-default-tier verify',
     now() - interval '5 min',
     now() + interval '3 h',
-    'music',
+    ARRAY['music'],
     'physical',
     gen_random_uuid()
 ) AS gathering_id \gset

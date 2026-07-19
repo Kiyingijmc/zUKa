@@ -91,8 +91,8 @@ seed() {
       ('$P_M1','$AUTH_M1','Conc Member 1','+256700000952',true),
       ('$P_M2','$AUTH_M2','Conc Member 2','+256700000953',true);
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Conc Venue B','conc-venue-0c0de5',true);
-    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type,max_capacity)
-      VALUES ('$GATH','$VENUE','$P_O','Conc Finding B', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert',NULL);
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types,max_capacity)
+      VALUES ('$GATH','$VENUE','$P_O','Conc Finding B', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'],NULL);
     INSERT INTO public.vendor_category (id,name,trackability_level,sort_order) VALUES
       ('$CAT1','Food B','fully',1),('$CAT2','Crafts B','fully',2);
     INSERT INTO public.vendor_credential_fee (vendor_category_id,trackability_tier,amount_ugx) VALUES

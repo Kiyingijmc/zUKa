@@ -339,7 +339,7 @@ BEGIN
         'Integration Gathering F003',
         now() + interval '7 days',
         now() + interval '7 days' + interval '4 hours',
-        'concert',
+        ARRAY['concert'],
         'physical',
         gen_random_uuid()
     );
@@ -363,7 +363,7 @@ BEGIN
         'Should Not Exist',
         now() + interval '7 days',
         now() + interval '7 days' + interval '4 hours',
-        'concert',
+        ARRAY['concert'],
         'physical',
         gen_random_uuid()
     );

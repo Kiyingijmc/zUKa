@@ -85,10 +85,10 @@ VALUES ('c1800000-0000-0000-0000-0000000000cc','Kampala S018','kampala-s018',tru
 -- One gathering to import into (organiser is immaterial to menu import).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61800000-0000-0000-0000-000000000001','c1800000-0000-0000-0000-0000000000cc','11111111-1111-1111-1111-111111110018',
-     'S018 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL);
+     'S018 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- Companies + teams via the S011 RPCs (the real write path).
 SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0018';

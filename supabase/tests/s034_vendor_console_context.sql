@@ -75,10 +75,10 @@ VALUES
 -- G: PUBLISHED + discoverable.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('63400000-0000-0000-0000-000000000001',NULL,'03400000-0000-0000-0000-0000000000aa',
-     'F010 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital','livestream', NULL);
+     'F010 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'], NULL);
 
 -- Organiser's active terms template (version 1).
 INSERT INTO public.vendor_terms_template (id, organiser_person_id, version, body, active)

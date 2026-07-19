@@ -66,8 +66,8 @@ seed() {
       ('$P_O','$AUTH_O','Conc Organiser S059','+256700000590',true),
       ('$P_A','$AUTH_A','Conc Attendee A S059','+256700000591',true) ON CONFLICT (id) DO NOTHING;
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Conc Venue S059','conc-venue-ca959',true);
-    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_type,max_capacity)
-      VALUES ('$GATH','$VENUE','$P_O','Conc S059', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert',NULL);
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types,max_capacity)
+      VALUES ('$GATH','$VENUE','$P_O','Conc S059', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'],NULL);
     INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,tickets_sold) VALUES
       ('$PT','$GATH','Paid Cap2',5000,2,1);
   " >/dev/null

@@ -90,14 +90,14 @@ VALUES ('c2100000-0000-0000-0000-0000000000cc','Kampala S026','kampala-s026',tru
 -- vendor-exclusion filter (DEFECT 2, zuka-tester).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('62100000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-0000000000cc','a2100000-0000-0000-0000-0000000000aa',
-     'S026 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical','concert', NULL),
+     'S026 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'], NULL),
     ('62100000-0000-0000-0000-000000000002','c2100000-0000-0000-0000-0000000000cc','a2100000-0000-0000-0000-0000000000aa',
-     'S026 GL (live)', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL),
+     'S026 GL (live)', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL),
     ('62100000-0000-0000-0000-000000000003',NULL,'a2100000-0000-0000-0000-0000000000aa',
-     'S026 GD (digital)', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital','livestream', NULL);
+     'S026 GD (digital)', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'], NULL);
 
 -- Platform reference data: FOOD, fully-trackable, fee 500 (DELIBERATELY LOWER than
 -- the 5000 attendee price so a discovery leak would be visible).

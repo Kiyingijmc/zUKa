@@ -102,10 +102,10 @@ VALUES ('c1700000-0000-0000-0000-0000000000cc','Kampala S017','kampala-s017',tru
 -- G1: LIVE, discoverable — everything registers against it.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61700000-0000-0000-0000-000000000001','c1700000-0000-0000-0000-0000000000cc','a1700000-0000-0000-0000-0000000000aa',
-     'S017 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL);
+     'S017 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- Platform reference data (direct INSERT as superuser — no client write path).
 INSERT INTO public.vendor_category (id, name, trackability_level, sort_order)

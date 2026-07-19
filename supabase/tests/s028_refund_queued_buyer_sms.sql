@@ -67,10 +67,10 @@ BEGIN;
 INSERT INTO public.person (id, display_name)
 VALUES ('11111111-1111-1111-1111-111111110033', 'Organiser S033');
 
-INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status)
+INSERT INTO public.gathering (id, organiser_id, title, starts_at, ends_at, status, gathering_types)
 VALUES ('44444444-0033-0000-0000-000000000001',
         '11111111-1111-1111-1111-111111110033',
-        'Nyege Nyege', now() - interval '2 hours', now() - interval '1 hour', 'ENDED');
+        'Nyege Nyege', now() - interval '2 hours', now() - interval '1 hour', 'ENDED', ARRAY['concert']);
 
 -- Helper seed of a PaidTicketRefundQueued event (append-only INSERT is allowed;
 -- only UPDATE/DELETE are forbidden on domain_events).

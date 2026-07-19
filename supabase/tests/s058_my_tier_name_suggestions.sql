@@ -82,23 +82,23 @@ VALUES
 -- A's two gatherings (tier names spread across BOTH -> the join must aggregate).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61580000-0000-0000-0000-000000000001', NULL,
      '05800000-0000-0000-0000-0000000000aa','A gathering 1', now()-interval '20 days', now()-interval '20 days'+interval '3h',
-     'ENDED', false,'physical','concert', NULL),
+     'ENDED', false,'physical',ARRAY['concert'], NULL),
     ('61580000-0000-0000-0000-000000000002', NULL,
      '05800000-0000-0000-0000-0000000000aa','A gathering 2', now()+interval '2 days', now()+interval '2 days 4h',
-     'PUBLISHED', true,'physical','concert', NULL);
+     'PUBLISHED', true,'physical',ARRAY['concert'], NULL);
 
 -- B's single gathering (the cross-visibility trap).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('62580000-0000-0000-0000-000000000001', NULL,
      '05800000-0000-0000-0000-0000000000bb','B gathering', now()+interval '3 days', now()+interval '3 days 4h',
-     'PUBLISHED', true,'physical','concert', NULL);
+     'PUBLISHED', true,'physical',ARRAY['concert'], NULL);
 
 -- A vendor_category for the excluded-vendor-tier trap.
 INSERT INTO public.vendor_category (id, name, trackability_level)
@@ -275,11 +275,11 @@ END $$;
 RESET ROLE;
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type)
+     gathering_medium, gathering_types)
 VALUES
     ('61e80000-0000-0000-0000-000000000001', NULL, '05800000-0000-0000-0000-0000000000ee',
      'E cap gathering', now()+interval '5 days', now()+interval '5 days 4h',
-     'PUBLISHED', true, 'physical', 'concert');
+     'PUBLISHED', true, 'physical', ARRAY['concert']);
 
 INSERT INTO public.gathering_tier
     (gathering_id, tier_name, price_ugx, is_active, vendor_category_id)

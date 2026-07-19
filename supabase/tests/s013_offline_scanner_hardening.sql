@@ -68,12 +68,12 @@ VALUES ('c1300000-0000-0000-0000-0000000000cc','Kampala S013','kampala-s013',tru
 -- G2: clamp-expired case (expires_at < starts_at).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61300000-0000-0000-0000-000000000001','c1300000-0000-0000-0000-0000000000cc','a1300000-0000-0000-0000-0000000000aa',
-     'S013 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL),
+     'S013 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL),
     ('62300000-0000-0000-0000-000000000002','c1300000-0000-0000-0000-0000000000cc','a1300000-0000-0000-0000-0000000000aa',
-     'S013 G2', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL);
+     'S013 G2', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- =====================================================================
 -- [1] check_in PIN throttle — 10 wrong PINs empty, 11th (correct) -> ZK423

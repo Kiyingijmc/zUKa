@@ -81,33 +81,33 @@ VALUES ('5e520000-0000-0000-0000-000000000001','Kampala Serena Hotel','kampala-s
 -- A's four gatherings, one per ordering bucket.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     -- LIVE (venue set -> venue_name resolves)
     ('61520000-0000-0000-0000-000000000001','5e520000-0000-0000-0000-000000000001',
      '05200000-0000-0000-0000-0000000000aa','A LIVE now', now()-interval '1h', now()+interval '3h',
-     'LIVE', true,'physical','concert', NULL),
+     'LIVE', true,'physical',ARRAY['concert'], NULL),
     -- UPCOMING (PUBLISHED, future; no venue -> venue_name NULL)
     ('61520000-0000-0000-0000-000000000002', NULL,
      '05200000-0000-0000-0000-0000000000aa','A upcoming', now()+interval '2 days', now()+interval '2 days 4h',
-     'PUBLISHED', true,'physical','concert', NULL),
+     'PUBLISHED', true,'physical',ARRAY['concert'], NULL),
     -- DRAFT (time in the PAST but still a draft -> must rank as draft, not past)
     ('61520000-0000-0000-0000-000000000003', NULL,
      '05200000-0000-0000-0000-0000000000aa','A draft orphan', now()-interval '5 days', now()-interval '5 days'+interval '2h',
-     'DRAFT', false,'physical','concert', NULL),
+     'DRAFT', false,'physical',ARRAY['concert'], NULL),
     -- PAST (ENDED)
     ('61520000-0000-0000-0000-000000000004', NULL,
      '05200000-0000-0000-0000-0000000000aa','A past ended', now()-interval '10 days', now()-interval '10 days'+interval '3h',
-     'ENDED', false,'physical','concert', NULL);
+     'ENDED', false,'physical',ARRAY['concert'], NULL);
 
 -- B's single gathering (the cross-visibility trap).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('62520000-0000-0000-0000-000000000001', NULL,
      '05200000-0000-0000-0000-0000000000bb','B LIVE now', now()-interval '1h', now()+interval '3h',
-     'LIVE', true,'physical','concert', NULL);
+     'LIVE', true,'physical',ARRAY['concert'], NULL);
 
 -- Tiers: G_UP gets 2 active organiser tiers + 1 INACTIVE + 1 VENDOR (excluded);
 -- G_LIVE gets 1. tier_count must therefore be G_UP=2, G_LIVE=1, others=0.
@@ -321,10 +321,10 @@ END $$;
 RESET ROLE;
 INSERT INTO public.gathering
     (venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type)
+     gathering_medium, gathering_types)
 SELECT NULL, '05200000-0000-0000-0000-0000000000ee',
        'E cap #' || n, now()+ (n || ' hours')::interval, now()+ ((n+2) || ' hours')::interval,
-       'PUBLISHED', true, 'physical', 'concert'
+       'PUBLISHED', true, 'physical', ARRAY['concert']
   FROM generate_series(1, 55) AS n;
 
 SET LOCAL "request.jwt.claim.sub" TO '05200000-0000-0000-0000-0000000000e0';

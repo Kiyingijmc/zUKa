@@ -83,10 +83,10 @@ VALUES ('c1600000-0000-0000-0000-0000000000cc','Kampala S016','kampala-s016',tru
 -- G1: the gathering everything scans against.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61600000-0000-0000-0000-000000000001','c1600000-0000-0000-0000-0000000000cc','a1600000-0000-0000-0000-0000000000aa',
-     'S016 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL);
+     'S016 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 RESET ROLE;
 SET LOCAL "request.jwt.claim.sub" TO 'a16a0000-0000-0000-0000-00000000000a';

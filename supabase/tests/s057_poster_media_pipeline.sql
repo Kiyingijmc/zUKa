@@ -63,11 +63,11 @@ VALUES
 
 -- g1: PUBLISHED + discoverable so gathering_detail (anon zero-login) returns it.
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('90570000-0000-0000-0000-000000000001', NULL, '00570000-0000-0000-0000-0000000000a1',
      'S057 poster host', now() + interval '2 hours', now() + interval '6 hours',
-     'PUBLISHED', true, 'digital', 'concert');
+     'PUBLISHED', true, 'digital', ARRAY['concert']);
 
 -- Seed storage objects as postgres (bypasses RLS) so the RPC's existence/size/mime
 -- checks have something to read. metadata mirrors what the Storage API records.

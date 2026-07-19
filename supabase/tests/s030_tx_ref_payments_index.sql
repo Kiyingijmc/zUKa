@@ -66,12 +66,12 @@ VALUES
      ST_SetSRID(ST_MakePoint(32.5825, 0.3476), 4326)::geography);
 
 INSERT INTO public.gathering
-    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_type)
+    (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('44444444-0038-0000-0000-000000000001'::uuid,
      '33333333-3333-3333-3333-333333330038'::uuid, '11111111-1111-1111-1111-111111110038',
      'Index Test S038', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours',
-     'LIVE', true, 'physical', 'concert');
+     'LIVE', true, 'physical', ARRAY['concert']);
 
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
 VALUES

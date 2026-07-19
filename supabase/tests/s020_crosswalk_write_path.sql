@@ -82,12 +82,12 @@ VALUES ('c2000000-0000-0000-0000-0000000000cc','Kampala S024','kampala-s024',tru
 -- G2: LIVE, discoverable — the 8-cap gathering (isolated from G1 state).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('62000000-0000-0000-0000-000000000001','c2000000-0000-0000-0000-0000000000cc','a2000000-0000-0000-0000-0000000000aa',
-     'S024 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL),
+     'S024 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL),
     ('62000000-0000-0000-0000-000000000002','c2000000-0000-0000-0000-0000000000cc','a2000000-0000-0000-0000-0000000000aa',
-     'S024 G2 (cap)', now()-interval '1h', now()+interval '4h','LIVE',true,'physical','concert', NULL);
+     'S024 G2 (cap)', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- Platform reference data (direct INSERT as superuser — no client write path).
 --   FOOD:     fully-trackable, fee 100000

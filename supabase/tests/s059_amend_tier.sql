@@ -79,11 +79,11 @@ VALUES
 
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('61590000-0000-0000-0000-000000000001', NULL,
      '05900000-0000-0000-0000-0000000000aa','A gathering S059', now()-interval '1h', now()+interval '4h',
-     'LIVE', true,'physical','concert', NULL);
+     'LIVE', true,'physical',ARRAY['concert'], NULL);
 
 INSERT INTO public.vendor_category (id, name, trackability_level)
 VALUES ('7c590000-0000-0000-0000-000000000001','Food S059','fully')

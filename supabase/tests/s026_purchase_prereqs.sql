@@ -80,14 +80,14 @@ VALUES ('026ca000-0000-0000-0000-0000000000f0','Food S029','fully',true,1);
 -- G1 discoverable (shape tiers) · G2 discoverable (race tiers) · G3 NOT discoverable.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, description, max_capacity)
+     gathering_medium, gathering_types, description, max_capacity)
 VALUES
     ('02610000-0000-0000-0000-000000000001','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
-     'S029 G1 shape', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical','concert','Detail desc S029', NULL),
+     'S029 G1 shape', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'],'Detail desc S029', NULL),
     ('02610000-0000-0000-0000-000000000002','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
-     'S029 G2 race',  now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical','concert',NULL, NULL),
+     'S029 G2 race',  now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'],NULL, NULL),
     ('02610000-0000-0000-0000-000000000003','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
-     'S029 G3 hidden', now()+interval '2h', now()+interval '6h','PUBLISHED',false,'physical','concert',NULL, NULL);
+     'S029 G3 hidden', now()+interval '2h', now()+interval '6h','PUBLISHED',false,'physical',ARRAY['concert'],NULL, NULL);
 
 -- Organiser authors the attendee tiers via the real RPC.
 SET LOCAL "request.jwt.claim.sub" TO '0260a000-0000-0000-0000-00000000000a';
@@ -392,10 +392,10 @@ END $$;
 -- G4: a DRAFT, forced-discoverable (superuser fixture — never a client path).
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
-     gathering_medium, gathering_type, max_capacity)
+     gathering_medium, gathering_types, max_capacity)
 VALUES
     ('02610000-0000-0000-0000-000000000004','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
-     'S029 G4 draft-discoverable', now()+interval '2h', now()+interval '6h','DRAFT',true,'physical','concert', NULL);
+     'S029 G4 draft-discoverable', now()+interval '2h', now()+interval '6h','DRAFT',true,'physical',ARRAY['concert'], NULL);
 
 SET LOCAL ROLE anon;
 DO $$
