@@ -1,16 +1,26 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F017"
-last_status:    "DONE"
-date:           "2026-07-19"
-next_mode:      "awaiting-promote"
-review_owed:    "RF017"
+session_id:    "F018"
+date:          "2026-07-19"
+slug:          "gathering-experiences-client"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+needs:         "gathering-experiences-backend"            # advisory cross-track dep (ADR-031)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F017 · 2026-07-19 · "tier-amend-after-golive-client"
+### Session F018 · 2026-07-19 · "gathering-experiences-client"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +76,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F017 -b session/F017
-  cd .claude/worktrees/F017
+  git worktree add .claude/worktrees/F018 -b session/F018
+  cd .claude/worktrees/F018
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,29 +172,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** §5E tier editor: amend an existing tier's name/price/capacity on a live gathering, reached from "Your gatherings"
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** S059 shipped `amend_tier` (DONE, `main`) but nothing consumes it — organisers still cannot fix a live gathering's pricing/capacity typo from the app. This closes the loop the backend session was built to unblock.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- zuka-designer §5E amendment to `docs/design/ZUKA_DESIGN_LIVING_DOC.md` (current §5E at lines 996-1170+ explicitly says "create-only — there is no edit or delete RPC... a committed tier is permanent" and `_CommittedTierCard` at `lib/features/organiser/widgets/tier_editor.dart:146-180` says "NO edit, NO delete (no backend RPC exists)" — both are now stale post-S059 and must be corrected). Spec: entry point off "Your gatherings", edit states on a committed tier, and honest copy for the two client-relevant S059 guards: (a) capacity floor — reject-only if below `tickets_sold`, never silently clamp; (b) capacity cannot be cleared back to unlimited once finite (`NULL` means "unchanged", not "clear" — documented S059 gap) — the UI must not offer that path; (c) a price change cannot cross the free↔paid (`price_ugx = 0`) boundary — surface "you can't switch a tier between free and paid," never the raw `23514`.
-- Add an entry point in `lib/features/organiser/your_gatherings_screen.dart` — today a LIVE row's tap goes straight to the public reader (`_open`, lines 69-77, `context.push('/g/${g.id}')`) with no path back to tier management. Add the affordance the design amendment specifies.
-- Wire `amend_tier(p_tier_id, p_tier_name, p_price_ugx, p_capacity)` into the RPC client per its documented contract (`docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md:225-244`): partial-update (send only edited fields; an all-NULL call is a client-side no-op, never fired), render from the RPC's returned row (no re-read), map `insufficient_privilege` / `no_data_found` / `23514` through the existing `ZukaRpcException` pattern used elsewhere (see `your_gatherings_screen.dart`'s `_ErrorState`).
-- Give `CommittedTierCard` (or its reopened-context equivalent) an edit affordance reusing `ZukaTextField` / `ZukaButton` / `FormBanner` and the same commit-once/frozen-while-busy pattern `_EditableTierRow` already uses (`tier_editor.dart:209-398`) — diff the edited form against the loaded tier to build the partial-update call.
-- Extend `lib/features/organiser/models.dart` / `organiser_providers.dart` only as needed to carry an existing committed tier into the amend flow and issue the call — do not touch the pre-live `GoLiveController.submitTier`/`create_tier` path.
-- Session frontmatter: `touches_money: true` (amends `gathering_tier.price_ugx`) → payment_rails gate per `CLAUDE.md`'s routing table (`zuka-security` + `zuka-legal`, mandatory before ship).
-- `flutter analyze` + `flutter test` clean on touched files, run from the interactive session per the project's established gate pattern (see `[[project_headless_flutter_gated]]`).
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any change to `amend_tier` or other backend/SQL — S059 is DONE; this session is client-only.
-- Clearing a finite capacity back to unlimited (no `p_clear_capacity` exists yet — do not fake it client-side).
-- Any client-side workaround for the free↔paid price-boundary rejection.
-- Vendor tier amendment (`vendor_category_id` tiers) — `amend_tier` already rejects these; no client path should attempt it.
-- Deactivate/reactivate (`is_active`) tier toggling — separate, untouched.
-- Any dashboard/analytics feature creep on "Your gatherings" beyond the tier-edit entry point — it stays a recovery surface (ADR-027 fence), not a dashboard.
-- Idempotency/`client_key` handling for amend retries beyond the reconcile-on-retry behaviour the RPC contract already documents as a known deferred gap.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing/Commerce · ADR-014 (revocation is human) · ADR-015 (append-only events) · ADR-027 (Your-gatherings recovery-surface fence) · ADR-028 (Flutter architecture)
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -266,16 +264,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Premise re-verified live: `amend_tier`'s signature/guards confirmed against `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md:225-244` before writing client code.
-- [ ] zuka-designer §5E amendment lands in `ZUKA_DESIGN_LIVING_DOC.md`, correcting the stale "no edit/delete RPC" language and specifying entry point, states, and guard copy.
-- [ ] Organiser can edit an existing committed tier's name/price/capacity on a LIVE gathering, reached from "Your gatherings"; the updated row renders from the RPC response with no re-read.
-- [ ] Only edited fields are sent per call (partial-update honoured); an all-NULL call is never fired.
-- [ ] "Make unlimited" is not offered once a tier has a finite capacity — no UI path attempts an unlimited-clearing amend.
-- [ ] Capacity-below-sold and free↔paid-crossing rejections surface mapped `ZukaRpcException` copy, never a raw constraint/DB error.
-- [ ] Non-organiser/anon paths cannot reach the edit affordance.
-- [ ] `flutter analyze` clean and `flutter test` green on touched files.
-- [ ] `touches_money: true` set in session frontmatter; `zuka-security` + `zuka-legal` reviews completed with recorded verdicts before the session is marked done.
-- [ ] No backend/SQL files modified; no out-of-scope files touched.
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -428,14 +418,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F017-2026-07-19-tier-amend-after-golive-client.md
+   docs/sessions/archive/F018-2026-07-19-gathering-experiences-client.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F017 | 2026-07-19 | tier-amend-after-golive-client | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F018 | 2026-07-19 | gathering-experiences-client | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -465,12 +455,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F017 — {{status}}
+SESSION F018 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF017
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF018
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
