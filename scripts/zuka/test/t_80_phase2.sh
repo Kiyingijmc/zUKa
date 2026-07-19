@@ -61,6 +61,19 @@ assert_state S053 gate_deadline 0
 assert_file_contains "$MOCK_DIR/calls.log" "review:opus"
 assert_file_contains "$MOCK_DIR/calls.log" "build:opus"
 
+# ── 4b · COMPOUND risky domain ("schema_change / storage") HOLDs too ──
+# regression: whole-string matching in _is_risky lost the exemption for any
+# compound domain (S057 2026-07-19: schema_change/storage got risky=false)
+phase2_fixture
+seed_run_pointer S153 poster-pipeline "schema_change / storage" approved
+zk run S
+assert_rc 0
+assert_contains "high-blast-radius domain"
+assert_state S153 risky true
+assert_state S153 gate_deadline 0
+assert_file_contains "$MOCK_DIR/calls.log" "review:opus"
+assert_file_contains "$MOCK_DIR/calls.log" "build:opus"
+
 # ── 5 · tick auto-proceeds a due countdown gate ──
 phase2_fixture
 seed_run_pointer S054 auto-lands infra approved

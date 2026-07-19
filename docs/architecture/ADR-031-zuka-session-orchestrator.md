@@ -202,3 +202,14 @@ doctor). Suite: 135 passing.
 **Autonomy posture unchanged:** two human checkpoints (spec approve, merge gate);
 money/trust exemptions, the NDS founder gate, and the Cat-2 premise gate are
 untouched.
+
+## Amendment (2026-07-19) — compound-domain gate exemption fix
+
+`_is_risky` matched the WHOLE domain string against `RISKY_DOMAINS`, so any
+compound domain ("schema_change / storage", "payment_rails + ticketing") silently
+lost both the never-auto-proceed gate exemption and the STRONG-model forcing.
+Caught auditing S057 (`risky=false` despite schema_change; no harm — its gate
+HELD anyway on an UNKNOWN verdict, and a state-file survey shows no other
+compound domain ever ran). Fixed: `_is_risky` now tokenizes and flags if ANY
+token is risky; regression case §4b in `test/t_80_phase2.sh` (suite: 186 passing).
+Autonomy posture unchanged — this only widens what HOLDs.

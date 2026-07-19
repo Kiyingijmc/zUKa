@@ -678,7 +678,16 @@ _notify() {  # <event> <id> <msg>
 ZUKA_TEST_DB_URL="${ZUKA_TEST_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
 ZUKA_TEST_RESET_TIMEOUT="${ZUKA_TEST_RESET_TIMEOUT:-300}"
 
-_is_risky() { case " $RISKY_DOMAINS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
+# Domain strings can be compound ("schema_change / storage", "payment_rails + ticketing");
+# risky if ANY token matches — a whole-string match silently lost the gate exemption
+# for every compound domain (caught 2026-07-19 via S057: schema_change/storage → risky=false).
+_is_risky() {
+  local tok
+  for tok in $(printf '%s' "$1" | tr -c 'a-z_' ' '); do
+    case " $RISKY_DOMAINS " in *" $tok "*) return 0 ;; esac
+  done
+  return 1
+}
 
 _state_set() {  # <id> <key> <val>
   mkdir -p "$STATE_DIR"; local f="$STATE_DIR/$1.json" tmp
