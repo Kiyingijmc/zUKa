@@ -19,6 +19,15 @@
 (brainstorm/review-carry/founder/discovered) · `needs` (slug|id, blank=none) ·
 `unblocks` (slug|id, blank=none) · `added` (date) · `desc` (one line + `[ref]`).
 
+**Conditional (trigger-not-met) rows.** A row whose `desc` says "not before its
+trigger fires" — phrasing like `IF … not before`, `not yet`, or `only once/when/if`
+— is treated as **conditional**: `zuka triage` lists it under a separate `CONDITIONAL`
+section and `zuka go` / `_ranked_ready` will **not** promote it (it is kept out of the
+ready pool). When the author has confirmed the trigger fired, append the literal marker
+`[TRIGGER MET]` to that row's `desc`; the row then ranks as ready normally. (Guards the
+2026-07-17 miss where `zuka go` promoted `reduce-motion-flag-to-provider` despite its own
+"not before" caveat — S066.)
+
 <!-- ZUKA-BACKLOG-TABLE (zuka parses rows between the markers; keep the header + separator) -->
 | slug | track | status | source | needs | unblocks | added | desc |
 |------|-------|--------|--------|-------|----------|-------|------|

@@ -1445,9 +1445,12 @@ _leverage() {  # count backlog rows whose needs == $1
   echo "$c"
 }
 
-_ready() {  # rc0 if inbox + needs satisfied (needed slug not still inbox)
+_ready() {  # rc0 if inbox + needs satisfied (needed slug not still inbox) + trigger met
   local r="$1" ne ns
   [ "$(_row_status "$r")" = inbox ] || return 1
+  # conditional row whose trigger is not yet marked met is NOT ready — keep it out of
+  # the pool cmd_go / _ranked_ready promote from (S066)
+  [ -n "$(_infer_conditional "$(_row_desc "$r")")" ] && return 1
   ne="$(_row_needs "$r")"; [ -z "$ne" ] && return 0
   ns="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"
   [ "$ns" = inbox ] && return 1 || return 0
@@ -1480,6 +1483,20 @@ _infer_risky() {  # desc → risk domain tag or empty
   echo "$d" | grep -qiE 'momo|flutterwave|payout|settle|commission|payment' && { echo payment_rails; return; }
   echo "$d" | grep -qiE '\btrust\b|dimension' && { echo trust_os; return; }
   echo "$d" | grep -qiE 'RLS|REVOKE|GRANT|SECURITY DEFINER|policy' && { echo schema_change; return; }
+  echo ""
+}
+
+# A conditional row carries an explicit "not before its trigger fires" caveat in its
+# desc (e.g. "Promote … IF the pattern spreads … — not before"). Such a row must NOT
+# rank as ready until its author appends the CONDITIONAL_MET_MARK marker to the desc.
+# Grounded in the 2026-07-17 miss: `zuka go` promoted reduce-motion-flag-to-provider
+# even though its own desc said "not before"; it was hand-demoted same day.
+CONDITIONAL_MET_MARK='[TRIGGER MET]'
+_infer_conditional() {  # desc → 'conditional' iff it carries an UNMET conditional trigger, else empty
+  local d="$1"
+  # an explicit trigger-met marker clears the condition — author has confirmed it fired
+  case "$d" in *"$CONDITIONAL_MET_MARK"*) echo ""; return;; esac
+  echo "$d" | grep -qiE '\bIF\b.*\bnot before\b|\bnot yet\b|\bonly (once|when|if)\b' && { echo conditional; return; }
   echo ""
 }
 
@@ -1537,6 +1554,11 @@ cmd_triage() {
     _backlog_rows | while read -r r; do
       [ "$(_row_track "$r")" = "$track" ] && [ "$(_row_status "$r")" = inbox ] || continue
       [ "$(_age_days "$(_row_added "$r")")" -gt "$STALE_DAYS" ] && printf '    ~ %-34s (added %s)\n' "$(_row_slug "$r")" "$(_row_added "$r")"
+    done
+    echo "[$track] CONDITIONAL (trigger not met — excluded from ready; append '$CONDITIONAL_MET_MARK' to enable):"
+    _backlog_rows | while read -r r; do
+      [ "$(_row_track "$r")" = "$track" ] && [ "$(_row_status "$r")" = inbox ] || continue
+      [ -n "$(_infer_conditional "$(_row_desc "$r")")" ] && printf '    ⏸ %-34s %s\n' "$(_row_slug "$r")" "$(_row_desc "$r")"
     done
   done
   # ambiguous-track block: only when scanning all tracks
