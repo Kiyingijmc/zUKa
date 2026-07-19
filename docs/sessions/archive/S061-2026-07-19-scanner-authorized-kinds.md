@@ -4,7 +4,7 @@ session_id:    "S061"
 date:          "2026-07-19"
 slug:          "scanner-authorized-kinds"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "smart_bucket_qr"
 spec_state:    "approved"
 unblocks:      "offline-manifest-kind-scope"            # advisory cross-track dep (ADR-031)
