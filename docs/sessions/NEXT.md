@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S058"
+last_session:   "S059"
 last_status:    "DONE"
-date:           "2026-07-18"
+date:           "2026-07-19"
 next_mode:      "awaiting-promote"
-review_owed:    "RS058"
+review_owed:    "RS059"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S058 · 2026-07-18 · "tier-name-suggestions-rpc"
+### Session S059 · 2026-07-18 · "tier-amend-after-golive-backend"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S058 -b session/S058
-  cd .claude/worktrees/S058
+  git worktree add .claude/worktrees/S059 -b session/S059
+  cd .claude/worktrees/S059
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,40 +162,37 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `my_tier_name_suggestions()` — the organiser's own DISTINCT past tier names as a read RPC
+**Task title:** `amend_tier` RPC — organiser edits a ticket tier's name/price/capacity after go-live, ADR-015-correct
 
-**Why it matters / what it unblocks:** Founder ask ("set their types of tickets
-so the next gathering is less hassle") delivered the YAGNI way: the organiser's
-tier history IS their presets — no new table, no write surface, no management
-UI. Unblocks the F-track `tier-name-combobox-presets` (§5E name field becomes
-a combobox: pick from history or type freely).
+**Why it matters / what it unblocks:** `gathering_tier` today has zero UPDATE policy for any client role (confirmed: only `create_tier` INSERTs it) — organisers cannot fix a pricing/capacity mistake once a gathering is live. This unblocks the client-side sibling session `tier-amend-after-golive-client` (F-track), which is gated on this RPC existing.
 
 **Exact scope (what "doing this task" means):**
-- One forward-only migration adding `my_tier_name_suggestions()`:
-  SECURITY DEFINER, `auth.uid()`-bound (never `current_user`), joins the
-  caller's Person → their gatherings → `gathering_tier`, returns DISTINCT
-  trimmed tier names, most-recently-used first, **capped (LIMIT ~20 — state
-  the cap)**. STABLE, `SET search_path = public`.
-- Grant lock per the standing trap: `REVOKE EXECUTE … FROM PUBLIC` (named),
-  GRANT to `authenticated` only; anon denied.
-- pgTAP suite: anon denied (hard-fail) · organiser A never sees organiser B's
-  names (isolation) · DISTINCT + recency order proven · cap enforced ·
-  zero-history organiser returns empty (not error).
-- Echo the contract into `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`
-  (RS029-F3: the cap the backend knows, the client must know — the combobox
-  designs around ≤20 suggestions).
+- New `public.amend_tier(p_tier_id UUID, p_tier_name TEXT DEFAULT NULL, p_price_ugx BIGINT DEFAULT NULL, p_capacity INT DEFAULT NULL)` RPC, `SECURITY DEFINER`, `SET search_path = public` — partial-update semantics: a `NULL` param leaves that field unchanged.
+- Caller auth: resolve `auth.uid()` → `person.id` (S058 pattern); reject with `insufficient_privilege` unless caller is the organiser of the tier's gathering.
+- Scope to organiser ticket tiers only: reject (`check_violation`) if `vendor_category_id IS NOT NULL` (vendor tiers are a separate future session).
+- Lock the target row `SELECT ... FOR UPDATE` on `gathering_tier` before validating, to close the race with a concurrent `initiate_ticket_purchase`/`claim_free_ticket` incrementing `tickets_sold` mid-amend.
+- **HARD GUARD — capacity floor:** reject outright (`check_violation`) any `p_capacity < tickets_sold`. `NULL` (unlimited) is always allowed. No auto-revocation of issued tickets, ever (ADR-014) — this session ships the reject-only guard; a human-facing capacity-breach flagging queue does not exist yet and is not built here.
+- **HARD GUARD — price-space partition:** reject outright (`check_violation`) any price change that crosses the `price_ugx = 0` boundary in either direction (free→paid or paid→free). Same-side price changes are allowed.
+- **HARD GUARD — receipts immutable:** the RPC must never write to `ticket.price_ugx` or any issued ticket row. (Already structurally true — `ticket.price_ugx` is its own snapshot column, independent of `gathering_tier.price_ugx` — this session adds a test asserting it, not new mechanism.)
+- UPDATE `gathering_tier`'s `tier_name`/`price_ugx`/`capacity` for the fields provided (`updated_at` via existing trigger).
+- In the same transaction, append a `TierAmended` DomainEvent: `aggregate_type='GatheringTier'`, `aggregate_id=tier_id`, payload carries `tier_id`, `gathering_id`, before/after values per amended field, `amended_by` (caller's person id). Never UPDATE the prior `GatheringTierCreated` row (ADR-015 trigger already blocks this).
+- Register `TierAmended` in `docs/architecture/books-appendices/ZUKA_Appendix_D_Master_Event_Registry.md` (an event type not in the registry is not canonical, per the registry's own rule).
+- Grants: 4-role named convention — `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated, service_role;` then `GRANT EXECUTE ... TO authenticated;` (S058 house style).
+- Committed, re-runnable test suite at `supabase/tests/s059_amend_tier.sql` (real shipped convention: plain SQL, `RAISE EXCEPTION` on failure/`RAISE NOTICE` on pass — not literal pgTAP) covering every guard above plus non-organiser/anon rejection and a concurrency race proof (reuse the two-session harness at `supabase/tests/s018_concurrency/`).
+- Update `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` with the new RPC's signature/error codes so the client-track sibling session can consume it.
+- Mandatory `zuka-security` review (payment_rails gate) before ship; `zuka-legal` review per the same gate (`CLAUDE.md` routing table: `payment_rails → careful + freeze payments/ → zuka-security.md + zuka-legal.md`).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The Flutter combobox itself (`tier-name-combobox-presets`, F-track, needs
-  this).
-- Any preset TABLE or write path (explicitly rejected as YAGNI in the backlog
-  row); tier amendment (`tier-amend-after-golive-*`); `create_tier` changes.
-- Cross-organiser or global "popular tier names" (a ranking/intelligence
-  surface — DRL-gated, dormant).
+- Flutter/UI work — belongs to `tier-amend-after-golive-client` (F-track sibling, gated on this session).
+- Deactivating/reactivating a tier (`is_active`) — separate concern, untouched.
+- Vendor tier amendment (`vendor_category_id IS NOT NULL` tiers) — rejected, not built.
+- A human-review/flagging queue for capacity-breach attempts (the ADR-014 "flag" path) — no such table exists anywhere in the schema today; this session hard-rejects instead. Building a flag/admin-queue system is separate future work.
+- Allowing a guarded/human-authorised crossing of the free↔paid price boundary — deferred; this session only rejects the crossing.
+- Idempotency/double-submit `client_key` handling for repeated amend calls under retry (Africa-first offline/3G context) — flagged as a known gap, not built here.
+- Bulk/multi-tier amendment in a single call.
+- Any change to `create_tier`, `_tier_is_open`, or `list_open_vendor_tiers`.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing); API law 10 (RPC-first
-reads); ADR-016; standing traps: auto-EXECUTE grant, SECURITY DEFINER
-current_user, RETURNS TABLE ambiguity (wrap/qualify).
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing/Commerce (Rule 4, revocation is human) · ADR-015 (append-only events, Temporal Truth Principle) · ADR-014 (revocation is human) · Appendix D Master Event Registry
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -277,14 +274,20 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Migration applies cleanly on a fresh clean-apply (`supabase db reset`
-      path — the grant-truth oracle; unique timestamp vs parallel sessions).
-- [ ] `has_function_privilege` proves anon=false, authenticated=true on the
-      live DB (not just the migration text); REVOKE names PUBLIC.
-- [ ] pgTAP: anon denied · A/B organiser isolation · DISTINCT + recency ·
-      cap enforced · empty-history → empty result; all hard-fail on regression.
-- [ ] `ZUKA_FLUTTER_RPC_CONTRACT.md` carries the RPC signature + the stated cap.
-- [ ] 60s Go-Live proof untouched (read-only surface; no create-path change).
+- [ ] Premise verified live: cite `file:line` proving `gathering_tier` still has zero client UPDATE policy before writing the migration.
+- [ ] `amend_tier` ships `SECURITY DEFINER`, `SET search_path = public`, 4-role `REVOKE ... FROM PUBLIC, anon, authenticated, service_role` + `GRANT EXECUTE ... TO authenticated`.
+- [ ] Target row is locked `FOR UPDATE` before guard checks; a committed concurrency test (reusing `supabase/tests/s018_concurrency/`) proves a racing purchase can't slip capacity below the floor.
+- [ ] Non-organiser and anon callers are rejected with `insufficient_privilege` — proven by test.
+- [ ] `p_capacity < tickets_sold` is rejected outright (`check_violation`), never silently clamped, never triggers ticket revocation — proven by test.
+- [ ] A price change crossing `price_ugx = 0` in either direction is rejected (`check_violation`) — proven by test, both directions.
+- [ ] An already-sold ticket's `ticket.price_ugx` is unchanged after `amend_tier` changes the tier's live price — proven by test.
+- [ ] Vendor tiers (`vendor_category_id IS NOT NULL`) are rejected by this RPC — proven by test.
+- [ ] `TierAmended` is appended (never an UPDATE) with `aggregate_type='GatheringTier'`, `aggregate_id=tier_id`, before/after values in payload.
+- [ ] `TierAmended` added to Appendix D Master Event Registry.
+- [ ] Test suite committed at `supabase/tests/s059_amend_tier.sql`, `RAISE EXCEPTION`-on-fail convention.
+- [ ] `zuka-security` review completed (payment_rails gate) — verdict (PASS / PASS-WITH-FIXES / BLOCK) recorded in the session file.
+- [ ] `zuka-legal` review completed per the payment_rails routing — verdict recorded.
+- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` updated with the new RPC's shape.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -437,14 +440,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S058-2026-07-18-tier-name-suggestions-rpc.md
+   docs/sessions/archive/S059-2026-07-18-tier-amend-after-golive-backend.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S058 | 2026-07-18 | tier-name-suggestions-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S059 | 2026-07-18 | tier-amend-after-golive-backend | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -474,12 +477,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S058 — {{status}}
+SESSION S059 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS058
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS059
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
