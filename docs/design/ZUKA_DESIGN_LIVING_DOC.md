@@ -463,9 +463,10 @@ S051's `venue_lat/venue_lng` (live in both feed RPCs).
   stays); calm motion (single T1 200ms cross-fade, MapPin static — no T2 bloom,
   LIVE deliberately un-pulsed). **Carry-forward notes (visual-designer / fast-
   follow, not colour-law violations):** (1) forest "tonight" pin (#1A3A2A) is
-  low-contrast against Midnight at 34px and the non-live pin border is `midnight`
-  (invisible) — verify a tonight pin reads and is not out-shouted by the lighter
-  ink4 neutral pin; consider a faint hairline on non-live pins. (2) `_MapSkeleton`
+  low-contrast against Midnight at 34px — non-live pins ship with an `ink3`
+  1.5px hairline (the fix landed in F013 itself; stale "invisible midnight
+  border" wording corrected by RF013 filing) — still verify on-device that a
+  tonight pin reads and is not out-shouted by the lighter ink4 neutral pin. (2) `_MapSkeleton`
   is a calm placard, not a content-shaped skeleton — acceptable, revisit for
   consistency with §1's skeleton language.
 
