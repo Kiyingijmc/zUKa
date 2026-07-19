@@ -60,10 +60,16 @@ END
 $guard$;
 
 -- ─── 4. constrain: NOT NULL + cardinality 1..6 (NO default) ────────────────
+-- RS060-F3: cardinality() counts elements, it does not inspect them —
+-- cardinality(ARRAY[NULL]::text[]) = 1, so a phantom NULL-element type would
+-- otherwise pass both this CHECK and the create_gathering guard and persist as
+-- a gathering whose only "type" is NULL. One extra predicate is the DB backstop;
+-- element-vocabulary validation stays the client session's concern.
 ALTER TABLE public.gathering
     ALTER COLUMN gathering_types SET NOT NULL,
     ADD CONSTRAINT gathering_types_cardinality_chk
-        CHECK (cardinality(gathering_types) BETWEEN 1 AND 6);
+        CHECK (cardinality(gathering_types) BETWEEN 1 AND 6
+               AND array_position(gathering_types, NULL) IS NULL);
 
 -- ============================================================================
 -- 5. reshape the functions (all reference gathering_types after this block; the
@@ -136,6 +142,12 @@ BEGIN
        OR cardinality(p_gathering_types) > 6 THEN
         RAISE EXCEPTION 'p_gathering_types must contain between 1 and 6 values (got %)',
             COALESCE(cardinality(p_gathering_types), 0)
+            USING ERRCODE = 'check_violation';
+    END IF;
+    -- RS060-F3: reject a NULL element explicitly (cardinality alone would pass
+    -- ARRAY[NULL]) — a readable message here, the table CHECK as the backstop.
+    IF array_position(p_gathering_types, NULL) IS NOT NULL THEN
+        RAISE EXCEPTION 'p_gathering_types must not contain a NULL element'
             USING ERRCODE = 'check_violation';
     END IF;
 
