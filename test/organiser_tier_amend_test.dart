@@ -254,7 +254,7 @@ void main() {
       // timeout (surfacing as "read from a ProviderContainer that was already
       // disposed" once tearDown fires). Holding a listener keeps it alive for the
       // test; the subscription dies with the container in tearDown.
-      c.listen(tierAmendControllerProvider(gid), (_, __) {});
+      c.listen(tierAmendControllerProvider(gid), (_, _) {});
       final ctrl = c.read(tierAmendControllerProvider(gid).notifier);
       while (c.read(tierAmendControllerProvider(gid)).loading) {
         await Future<void>.delayed(Duration.zero);
