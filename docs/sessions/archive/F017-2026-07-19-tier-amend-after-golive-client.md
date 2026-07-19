@@ -6,7 +6,7 @@ slug:          "tier-amend-after-golive-client"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "flutter_client"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 needs:         "tier-amend-after-golive-backend"            # advisory cross-track dep (ADR-031)
 touches_money: true                 # amends gathering_tier.price_ugx → payment_rails: zuka-security + zuka-legal mandatory before ship
 touches_trust_or_identity: false    # true → extra plan-gate required
