@@ -4,9 +4,9 @@ session_id:    "F018"
 date:          "2026-07-19"
 slug:          "gathering-experiences-client"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+status:        "DONE"
+task_domain:   "flutter_client"
+spec_state:    "approved"
 needs:         "gathering-experiences-backend"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
@@ -172,17 +172,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Gathering Type: client multi-select chips (1–6) + repair the S060 RPC-shape break
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** S060 (merged to main) DROP+CREATE'd `create_gathering` to `p_gathering_types TEXT[]` and reshaped `gathering_detail`/`discovery_feed*` to return `gathering_types` — the client still calls the old `p_gathering_type` param and reads the now-gone `gathering_type` column, so **Go Live (Sacred Proof #1) is currently broken on main**. This session both repairs that break and ships the multi-select chip UI it was meant to enable.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- `lib/features/organiser/models.dart`: replace `GatheringDraft.type` (single `GatheringTypeOption?`) with a multi-select field (cardinality 1–6, backed by `kGatheringTypes`); `validate()` enforces both the min-1 and max-6 bound with distinct FieldError copy
+- `lib/features/organiser/widgets/form_fields.dart`: add a multi-select chip component (reuse the existing `_Chip` visuals) — do NOT change `ChoiceSelector<T>` itself, since Medium still needs single-select
+- `lib/features/organiser/go_live_screen.dart`: swap the §5B Type field to the new multi-select component; tap-to-toggle, first tap satisfies submit, deselecting the sole remaining chip is a no-op (min-1), selecting an 8th-option after 6 are already chosen is blocked (max-6)
+- `lib/features/organiser/organiser_repository.dart`: `createGathering` — rename `gatheringType` (String) → `gatheringTypes` (List<String>), send as `p_gathering_types` matching S060's `create_gathering` signature
+- `lib/features/discovery/gathering_detail.dart`: fix `GatheringDetail.fromRow` to read `r['gathering_types']` (array) instead of the now-nonexistent `r['gathering_type']`; expose the list on the DTO
+- `lib/features/discovery/gathering_detail_screen.dart`: `_kindLine` joins multiple type labels (e.g. "Music, Comedy") instead of assuming one
+- Update `test/organiser_go_live_test.dart`, `test/discovery_composition_test.dart`, `test/gathering_detail_test.dart` fixtures/assertions to the array shape; add coverage for min-1/max-6 chip behavior and the one-tap-suffices path
+- zuka-designer appends a §5B amendment to `docs/design/ZUKA_DESIGN_LIVING_DOC.md` specifying the multi-select chip states (selected/unselected/max-reached-disabled) and recording the SACRED-PROOF GUARD ruling in writing, before this ships
+- zuka-reality-checker signs off that the 60-second Go Live and 3-tap ticket proofs are unaffected
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- Any backend/migration change — S060 already shipped and is byte-frozen for this session
+- Editing the `kGatheringTypes` token set (adding/removing/renaming types)
+- Attendee-side filter/search by type on the discovery feed — display-only join, not new filtering UI
+- Post-create editing of a gathering's chosen types (ADR-015 append-only; no edit UI this pass, consistent with existing §5C scope)
+- Renaming any schema/RPC/event field to "experience_type" — S060's naming ruling keeps `gathering_type(s)` at that layer; "Experiences" stays a UI-only label
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-011 (Gathering terminology), ADR-015 (append-only/no edit), ADR-028 (Flutter engineering conformance), Vol 03 Canonical Language Dictionary; docs/design/ZUKA_DESIGN_LIVING_DOC.md §5B/§5.6/§5.7
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,8 +276,15 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `organiser_repository.createGathering` sends `p_gathering_types` (1–6 tokens) and the Go Live path succeeds end-to-end against current main's `create_gathering`
+- [ ] `GatheringDraft` multi-select field validates both min-1 and max-6, with FieldError copy for each
+- [ ] New multi-select chip widget ships without altering `ChoiceSelector<T>`'s single-select contract used by Medium
+- [ ] A test proves a single tap alone (one type selected) is sufficient to submit — zero new required interactions on the 60s path
+- [ ] UI blocks deselecting the last remaining chip and blocks a 7th selection (not just `validate()` — the tap handler itself)
+- [ ] `gathering_detail.dart` / `gathering_detail_screen.dart` read and render `gathering_types` (array); attendee detail screen shows multiple types correctly
+- [ ] `flutter analyze` clean and `flutter test` green on all changed/updated test files
+- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §5B carries the zuka-designer amendment (chip states + SACRED-PROOF GUARD ruling) before merge
+- [ ] zuka-reality-checker sign-off recorded confirming the 60-second Go Live and 3-tap ticket proofs are unaffected
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.

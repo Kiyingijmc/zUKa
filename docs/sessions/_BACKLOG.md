@@ -22,7 +22,7 @@
 <!-- ZUKA-BACKLOG-TABLE (zuka parses rows between the markers; keep the header + separator) -->
 | slug | track | status | source | needs | unblocks | added | desc |
 |------|-------|--------|--------|-------|----------|-------|------|
-| scanner-authorized-kinds | S | inbox | discovered | | offline-manifest-kind-scope | 2026-07-09 | Scanner-Pro `scanner_session.authorized_kinds text[]` default-deny predicate in check_in + manifest; founder decision pending (NULL=all vs strict) [CONCEPT_Scanner_Pro §11] |
+| scanner-authorized-kinds | S | promoted | discovered | | offline-manifest-kind-scope | 2026-07-09 | Scanner-Pro `scanner_session.authorized_kinds text[]` default-deny predicate in check_in + manifest; founder decision pending (NULL=all vs strict) [CONCEPT_Scanner_Pro §11] |
 | vendor-rate-authoring | S | promoted | discovered | | | 2026-07-09 | In-app write path for `vendor_credential_fee` (platform/ops role, not organiser — Ch 3H); removes the superuser-seed dependency [S024 offcut 1] |
 | seed-vendor-credential-fees | ? | inbox | discovered | | | 2026-07-09 | LAUNCH-CHECKLIST (not a build session): seed real `vendor_credential_fee` rows before any organiser creates a vendor tier; write-path inert until then [S024 offcut 2] |
 | legal-credential-fee-collection | S | inbox | discovered | | | 2026-07-09 | zuka-legal money-routing/NPS-Act aggregator review of the credential-fee COLLECTION path (register→Flutterwave); reviewer posture ≠ legal ruling [S024 F-③] |
@@ -171,4 +171,5 @@
 - tier-amend-after-golive-client → minted F017 (2026-07-19)
 - gathering-experiences-backend → minted S060 (2026-07-19)
 - gathering-experiences-client → minted F018 (2026-07-19)
+- scanner-authorized-kinds → minted S061 (2026-07-19)
 <!-- /ZUKA-PROMOTED-LOG -->
