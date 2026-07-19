@@ -166,10 +166,14 @@ void main() {
     expect(find.text('Saved'), findsOneWidget);
     expect(find.text('Following'), findsOneWidget);
     expect(find.text('Account'), findsOneWidget);
-    // Anon Account row shows the existing sign-in affordance, not a new screen.
-    expect(find.text('Sign in'), findsOneWidget);
+    // A-11/A-12 (F020): the ⋯ Account row is a SINGLE door into AccountSheet in
+    // both auth states — no inline "Sign in"/"Sign out" text on the row itself
+    // (the sheet carries those). Its open-both-states behaviour is covered in
+    // shelf_account_routes_test.
+    expect(find.text('Sign in'), findsNothing);
 
-    // Saved → §4.7 empty (anon: + the soft-wall account line).
+    // Saved → the §4.7 empty, now on the real /shelf/saved route (anon: + the
+    // soft-wall account line).
     await tester.tap(find.text('Saved'));
     await tester.pumpAndSettle();
     expect(
@@ -263,15 +267,17 @@ void main() {
     expect(_labelColor(tester, 'Pulse'), ZukaColors.ink5);
   });
 
-  testWidgets('signed in: ⋯ Account shows Sign out, and the shelf drops the '
-      'soft-wall line', (tester) async {
+  testWidgets('signed in: the ⋯ shelf drops the anon soft-wall line',
+      (tester) async {
     await tester.pumpWidget(_app(personId: 'person-1'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byIcon(Icons.more_horiz));
     await tester.pumpAndSettle();
-    // Existing auth surface reflects the session (§9): signed in ⇒ Sign out.
-    expect(find.text('Sign out'), findsOneWidget);
+    // A-11/A-12 (F020): the ⋯ Account row no longer carries inline sign-in/out
+    // text — it opens AccountSheet, whose signed-in Sign out lives INSIDE the
+    // sheet (covered in shelf_account_routes_test). The ⋯ sheet just routes.
+    expect(find.text('Sign out'), findsNothing);
     expect(find.text('Sign in'), findsNothing);
 
     // §4.7: the soft-wall account line is anon-only — hidden when signed in.

@@ -636,8 +636,17 @@ conformance + the routing asks.
 - Routing asks (build): register the shelf routes (`/shelf/saved`,
   `/shelf/following` — ShelfScreen exists, unrouted); wire the ⋯ Account row
   to the built AccountSheet; add the DPPA-rights stub screen.
+  **DELIVERED (F020, 2026-07-19):** all three shipped — `/shelf/saved` +
+  `/shelf/following` are top-level chrome-less routes (Back → Pulse); the ⋯
+  Account row now opens `showAccountSheet` in BOTH auth states (a single door,
+  no inline sign-in/out); `AccountSheet` gained the signed-in identity skin
+  (name · email · joined · [Sign out] · DPPA-rights row) per frame 8; and the
+  `/account/rights` DPPA-rights stub (interim, counsel-pending copy) is routed.
+  This REVERSED the RF005 "keep Saved/Following off the route map" stance, as
+  the founder-approved A-11/A-12 ruling directed.
 - On founder approval: A-11/A-12 → REVIEWED; the routing asks + FCM seam +
-  DPPA stub route to the build/backend tracks.
+  DPPA stub route to the build/backend tracks. (Routing asks DONE — F020; FCM
+  push-consent seam remains a backend-track candidate.)
 
 ---
 

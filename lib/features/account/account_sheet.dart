@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/rpc/zuka_rpc_exception.dart';
 import '../../core/theme/zuka_colors.dart';
@@ -36,10 +37,13 @@ Future<bool?> showAccountSheet(BuildContext context) {
   );
 }
 
-/// The two-mode identity sheet: **create** (display name · email · password ·
-/// DPPA consent · marketing) and **sign-in** (email · password), swappable via a
-/// link. Both flip the Person session and pop `true` on success. No coral anywhere
-/// — coral belongs to `go_live` alone; account creation is neutral (§5D law).
+/// The identity sheet. Signed OUT it is the two-mode auth moment: **create**
+/// (display name · email · password · DPPA consent · marketing) and **sign-in**
+/// (email · password), swappable via a link — both flip the Person session and
+/// pop `true` on success. Signed IN (the ⋯ "Account" door, A-12 frame 8) it is
+/// the identity skin: display name · email · joined, [Sign out], and the
+/// DPPA-rights row. It reads the session itself, so one sheet serves both. No
+/// coral anywhere — coral belongs to `go_live` alone; account is neutral (§5D law).
 class AccountSheet extends ConsumerStatefulWidget {
   const AccountSheet({super.key});
 
@@ -148,6 +152,141 @@ class _AccountSheetState extends ConsumerState<AccountSheet> {
 
   @override
   Widget build(BuildContext context) {
+    // The sheet's third skin (A-12 frame 8, F020): when a Person session is
+    // already resolved, this is the ⋯ "Account" door — a plain identity row, not
+    // the auth moment. It reads the session directly so the SAME sheet serves
+    // signed-out (create/sign-in, below) and signed-in without the caller
+    // forking. The armed-action callers open it signed-OUT and pop true before
+    // this rebuild ever shows, so they never see this skin.
+    final signedInPersonId = ref.watch(organiserSessionProvider).valueOrNull;
+    if (signedInPersonId != null) return _buildSignedIn(context);
+    return _buildAuthForm(context);
+  }
+
+  /// The signed-in identity skin (A-12 frame 8): display name · email · joined,
+  /// then [Sign out] and the DPPA-rights row. No avatar, no bio, no profile
+  /// surface — "identity stays quiet at M0" (A-12 scope). Everything read-only
+  /// off the existing session + auth user; nothing new is provisioned here.
+  Widget _buildSignedIn(BuildContext context) {
+    final auth = ref.read(authRepositoryProvider);
+    final user = auth.currentUser;
+    // Display name comes from the metadata stashed at sign-up. It is absent for a
+    // sign-in-only / legacy account (readPendingRegistration returns null then),
+    // so we fall back to honest generic copy rather than inventing a name.
+    final displayName =
+        auth.readPendingRegistration()?.displayName ?? 'Your account';
+    final email = user?.email;
+    final joined = _joinedLabel(user?.createdAt);
+    final subtitle = <String>[
+      if (email != null && email.isNotEmpty) email,
+      if (joined != null) 'joined $joined',
+    ].join(' · ');
+
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Grab handle — this is a dismissible sheet, not a full screen.
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(
+                top: ZukaSpacing.sm,
+                bottom: ZukaSpacing.md,
+              ),
+              decoration: BoxDecoration(
+                color: ZukaColors.ink3,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ZukaSpacing.lg,
+              0,
+              ZukaSpacing.lg,
+              ZukaSpacing.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  displayName,
+                  style:
+                      ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: ZukaSpacing.xs),
+                  Text(
+                    subtitle,
+                    style:
+                        ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ListTile(
+            title: Text(
+              'Sign out',
+              style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded,
+                color: ZukaColors.ink3),
+            onTap: _signOut,
+          ),
+          ListTile(
+            title: Text(
+              'Your data (DPPA rights)',
+              style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+            ),
+            subtitle: Text(
+              'See, correct, or delete what ZUKA holds',
+              style: ZukaTypography.micro.copyWith(color: ZukaColors.ink3),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded,
+                color: ZukaColors.ink3),
+            onTap: () => _openRights(context),
+          ),
+          const SizedBox(height: ZukaSpacing.sm),
+        ],
+      ),
+    );
+  }
+
+  /// Sign out via the existing session action, then close the sheet. Pops null
+  /// (no armed-action semantics here — this is the ⋯ door, not the auth moment).
+  Future<void> _signOut() async {
+    await ref.read(organiserSessionProvider.notifier).signOut();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Close the sheet, then push the DPPA-rights stub. [GoRouter] is captured
+  /// BEFORE the pop (it is not a context, so it survives) — the sheet context is
+  /// defunct the moment it pops.
+  void _openRights(BuildContext context) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/account/rights');
+  }
+
+  static const _months = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  /// "Month Year" from the auth user's ISO `created_at`, or null if unparseable.
+  String? _joinedLabel(String? iso) {
+    if (iso == null) return null;
+    final dt = DateTime.tryParse(iso);
+    if (dt == null) return null;
+    return '${_months[dt.month - 1]} ${dt.year}';
+  }
+
+  Widget _buildAuthForm(BuildContext context) {
     // Pad for the keyboard so fields stay visible on a 2GB device.
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return Padding(

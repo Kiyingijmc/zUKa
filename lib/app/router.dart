@@ -1,10 +1,12 @@
 import 'package:go_router/go_router.dart';
 
+import '../features/account/data_rights_screen.dart';
 import '../features/discovery/city_pulse_screen.dart';
 import '../features/discovery/gathering_detail_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/organiser/models.dart';
 import '../features/organiser/tier_management_screen.dart';
+import '../features/shelves/shelf_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
@@ -161,6 +163,43 @@ GoRouter buildRouter({String initialLocation = '/'}) {
             ),
           ),
         ],
+      ),
+      // §4 personal shelves (A-11/A-12, F020). Top-level / chrome-less — reached
+      // from the Pulse ⋯ sheet; a T1 fade-through, and Back returns to Pulse
+      // (ShelfScreen's "Back to Pulse" pops this route). ShelfScreen already
+      // existed, unrouted. This REVERSES the earlier RF005 "keep Saved/Following
+      // off the route map, ⋯-only leaves" stance: the founder-approved A-11/A-12
+      // routing ask (LIVING_DOC §4.13, 2026-07-18) makes them real routes — a
+      // declarative route is the ADR-028-correct home for a Back-to-Pulse
+      // surface. M0 renders the §4.7 empty states (no shelf backend yet).
+      GoRoute(
+        path: '/shelf/saved',
+        name: 'shelf-saved',
+        pageBuilder: (context, state) => zukaFadeThroughPage(
+          key: state.pageKey,
+          child: const ShelfScreen(kind: ShelfKind.saved),
+        ),
+      ),
+      GoRoute(
+        path: '/shelf/following',
+        name: 'shelf-following',
+        pageBuilder: (context, state) => zukaFadeThroughPage(
+          key: state.pageKey,
+          child: const ShelfScreen(kind: ShelfKind.following),
+        ),
+      ),
+      // §5D DPPA-rights stub (A-12 NAMED SEAM, F020). Reached from the signed-in
+      // AccountSheet's "Your data" row. Top-level / chrome-less, T1 fade-through.
+      // Interim/counsel-pending copy — states the DPPA 2019 rights + a support
+      // channel; the self-serve access/correction/deletion flows are a later
+      // build (out of scope this pass, CLAUDE.md §8).
+      GoRoute(
+        path: '/account/rights',
+        name: 'account-rights',
+        pageBuilder: (context, state) => zukaFadeThroughPage(
+          key: state.pageKey,
+          child: const DataRightsScreen(),
+        ),
       ),
     ],
   );
