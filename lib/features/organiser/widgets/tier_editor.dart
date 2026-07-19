@@ -141,8 +141,15 @@ class _TierEditorState extends ConsumerState<TierEditor> {
   }
 }
 
-/// A committed tier — locked (no edit/delete RPC exists). Name · PriceText ·
+/// A committed tier in the CREATE flow — view-only here. Name · PriceText ·
 /// capacity in plain words.
+///
+/// Post-S059 an EDIT path exists (`amend_tier`), but it is NOT wired here: in the
+/// create flow you just typed these values, so the right fix is to get them right
+/// before committing (or Remove an uncommitted row). Amending an ALREADY-live
+/// tier's name/price/capacity happens on the dedicated §5E-A "Edit tickets" surface
+/// (`TierManagementScreen`, F017), reached from a "Your gatherings" row — not by
+/// mutating this in-flow confirmation card. There is still no DELETE RPC.
 class _CommittedTierCard extends StatelessWidget {
   const _CommittedTierCard({required this.tier});
   final TierEntry tier;

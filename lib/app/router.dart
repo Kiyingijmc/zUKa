@@ -4,6 +4,7 @@ import '../features/discovery/city_pulse_screen.dart';
 import '../features/discovery/gathering_detail_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/organiser/models.dart';
+import '../features/organiser/tier_management_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
@@ -111,6 +112,23 @@ GoRouter buildRouter({String initialLocation = '/'}) {
               key: state.pageKey,
               child: GoLiveScreen(resume: state.extra as MyGathering?),
             ),
+          ),
+          // §5E-A (F017) — "Edit tickets" from a "Your gatherings" row: amend an
+          // existing tier on a live gathering. Chrome-less mode within hosting; the
+          // gathering rides `extra` (an in-app action, never a deep link). A missing
+          // extra pops back — nothing to amend without a gathering.
+          GoRoute(
+            path: 'tiers',
+            name: 'host-tiers',
+            pageBuilder: (context, state) {
+              final g = state.extra as MyGathering?;
+              return zukaFadeThroughPage(
+                key: state.pageKey,
+                child: g == null
+                    ? const TierManagementUnavailable()
+                    : TierManagementScreen(gathering: g),
+              );
+            },
           ),
         ],
       ),

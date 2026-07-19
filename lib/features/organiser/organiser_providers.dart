@@ -155,6 +155,172 @@ final tierNameSuggestionsProvider = FutureProvider.autoDispose<List<String>>(
 final goLiveControllerProvider =
     NotifierProvider<GoLiveController, GoLiveState>(GoLiveController.new);
 
+/// Drives the §5E-A tier-amendment screen (F017) for ONE gathering, keyed by its
+/// id. `autoDispose` + `family`: each amend surface is a live point-in-time read
+/// (`tickets_sold` moves as people buy), re-resolved on (re)entry and disposed on
+/// exit — never cached across visits (same discipline as [myGatheringsProvider]).
+final tierAmendControllerProvider = NotifierProvider.autoDispose
+    .family<TierAmendController, TierAmendState, String>(
+        TierAmendController.new);
+
+/// The amend controller (F017). Loads the organiser's OWN active tiers for a
+/// gathering (RLS-scoped read), then owns the per-row inline-edit lifecycle:
+/// validate → diff → `amend_tier` (partial update, never all-NULL) → re-seed from
+/// the returned row. Hand-written (no codegen, ADR-028 deviation-with-cause).
+class TierAmendController
+    extends AutoDisposeFamilyNotifier<TierAmendState, String> {
+  OrganiserRepository get _repo => ref.read(organiserRepositoryProvider);
+
+  /// This provider is `autoDispose`: the organiser can leave the screen while a
+  /// load or an amend is in flight, disposing this notifier. Setting `state` on a
+  /// disposed Notifier throws — so every async continuation checks this first
+  /// (the durable [GoLiveController] never needs this; a keyed autoDispose one does).
+  bool _disposed = false;
+
+  @override
+  TierAmendState build(String arg) {
+    ref.onDispose(() => _disposed = true);
+    // Fire the initial read; return the loading state synchronously.
+    _load();
+    return const TierAmendState(loading: true);
+  }
+
+  Future<void> _load() async {
+    try {
+      final tiers = await _repo.listMyTiers(arg);
+      if (_disposed) return;
+      state = TierAmendState(
+        loading: false,
+        rows: [for (final t in tiers) AmendRow(tier: t)],
+      );
+    } on ZukaRpcException catch (e) {
+      if (_disposed) return;
+      state = TierAmendState(
+        loading: false,
+        loadError: e.isNetwork
+            ? "Can't reach Kampala right now.\nCheck your connection and try again."
+            : e.userMessage,
+        loadErrorOffline: e.isNetwork,
+      );
+    }
+  }
+
+  /// The error-state Retry — re-run the initial read.
+  Future<void> reload() async {
+    state = const TierAmendState(loading: true);
+    await _load();
+  }
+
+  AmendRow? _row(String tierId) {
+    for (final r in state.rows) {
+      if (r.tier.id == tierId) return r;
+    }
+    return null;
+  }
+
+  void _replace(AmendRow row) {
+    state = state.copyWith(rows: [
+      for (final r in state.rows) r.tier.id == row.tier.id ? row : r,
+    ]);
+  }
+
+  /// Open the inline editor on a settled row, seeded from its current values.
+  void startEdit(String tierId) {
+    final row = _row(tierId);
+    if (row == null || row.isSaving) return;
+    _replace(row.toEditing());
+  }
+
+  /// Close the editor without saving (drops the draft).
+  void cancelEdit(String tierId) {
+    final row = _row(tierId);
+    if (row == null || row.isSaving) return;
+    _replace(row.toView());
+  }
+
+  /// Push edited text up; clears that row's stale field/row errors so a fresh
+  /// keystroke never keeps an error the organiser is already fixing.
+  void editField(String tierId,
+      {String? name, String? priceText, String? capacityText}) {
+    final row = _row(tierId);
+    if (row == null || !row.isEditing) return;
+    _replace(row.copyWith(
+      nameText: name,
+      priceText: priceText,
+      capacityText: capacityText,
+      clearFieldErrors: true,
+      clearRowError: true,
+    ));
+  }
+
+  /// Validate, diff, and — only when something actually changed — call
+  /// `amend_tier`. An all-NULL diff is NEVER sent (it just closes the editor: a
+  /// no-op amend is a `23514` and redundant event-log noise). On success the row
+  /// re-seeds from the RPC's authoritative returned row (no re-read); on failure
+  /// it stays in edit with the mapped error and the organiser's typed values.
+  Future<void> submitAmend(String tierId) async {
+    final row = _row(tierId);
+    if (row == null || !row.isEditing) return;
+
+    final result = validateTierAmend(
+      tier: row.tier,
+      nameText: row.nameText,
+      priceText: row.priceText,
+      capacityText: row.capacityText,
+    );
+    if (result.hasErrors) {
+      // Set exactly the validated error set (nulls included) — a plain copyWith
+      // would keep a stale error where the new value is null.
+      _replace(AmendRow(
+        tier: row.tier,
+        status: AmendRowStatus.editing,
+        nameText: row.nameText,
+        priceText: row.priceText,
+        capacityText: row.capacityText,
+        nameError: result.nameError,
+        priceError: result.priceError,
+        capacityError: result.capacityError,
+      ));
+      return;
+    }
+
+    if (result.diff.isEmpty) {
+      _replace(row.toView()); // nothing changed → close, fire no RPC
+      return;
+    }
+
+    _replace(row.copyWith(
+      status: AmendRowStatus.saving,
+      clearFieldErrors: true,
+      clearRowError: true,
+    ));
+
+    try {
+      final updated = await _repo.amendTier(
+        tierId: tierId,
+        tierName: result.diff.name,
+        priceUgx: result.diff.priceUgx,
+        capacity: result.diff.capacity,
+      );
+      if (_disposed) return; // navigated away mid-amend
+      final cur = _row(tierId);
+      if (cur == null) return;
+      _replace(cur.toView(updated));
+    } on ZukaRpcException catch (e) {
+      if (_disposed) return;
+      final cur = _row(tierId);
+      if (cur == null) return;
+      _replace(cur.copyWith(
+        status: AmendRowStatus.editing,
+        rowError: e.isNetwork
+            ? 'We couldn’t confirm that saved. Check your connection and try again.'
+            : e.userMessage,
+        rowErrorOffline: e.isNetwork,
+      ));
+    }
+  }
+}
+
 /// One `create_gathering` payload, frozen. Exists so a retry-only replay can send
 /// byte-for-byte what the ambiguous attempt sent, independently of the mutable
 /// [GatheringDraft] the screen keeps editing (RS048-F1).

@@ -365,6 +365,316 @@ class TierEntry {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// TIER AMENDMENT AFTER GO-LIVE (F017) — the organiser side of `amend_tier` (S059).
+// `create_tier` above is create-only; this is the one guarded EDIT path. Unlike
+// the create flow (in-memory `TierEntry` rows the organiser is typing), amendment
+// operates on tiers ALREADY committed on a live gathering, loaded fresh from the
+// DB (RLS-scoped `gathering_tier` read — the organiser sees only their OWN tiers).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// One committed ticket tier loaded for amendment (F017). Carries the
+/// AUTHORITATIVE server values — the amend flow diffs the edited form against
+/// these to build a partial update, and re-seeds them from `amend_tier`'s returned
+/// row after a successful edit (no re-read). `price_ugx` is BIGINT integer UGX
+/// (SOUL.md) and is NOT NULL in the schema; `capacity` null = unlimited.
+@immutable
+class AmendableTier {
+  const AmendableTier({
+    required this.id,
+    required this.name,
+    required this.priceUgx,
+    required this.capacity,
+    required this.ticketsSold,
+  });
+
+  final String id;
+  final String name;
+  final int priceUgx;
+  final int? capacity;
+  final int ticketsSold;
+
+  bool get isFree => priceUgx == 0;
+  bool get hasFiniteCapacity => capacity != null;
+
+  /// Decode a row from the RLS-scoped `gathering_tier` table read
+  /// ([OrganiserRepository.listMyTiers]) — the primary key column is `id`.
+  factory AmendableTier.fromRow(Map<String, dynamic> r) => AmendableTier(
+        id: r['id'] as String,
+        name: (r['tier_name'] as String?) ?? '',
+        priceUgx: (r['price_ugx'] as num?)?.toInt() ?? 0,
+        capacity: (r['capacity'] as num?)?.toInt(),
+        ticketsSold: (r['tickets_sold'] as num?)?.toInt() ?? 0,
+      );
+
+  /// Decode `amend_tier`'s authoritative post-amend return row — its id column is
+  /// named `tier_id` (the RETURNS TABLE shape, RPC contract §6), not `id`.
+  factory AmendableTier.fromAmendResult(Map<String, dynamic> r) => AmendableTier(
+        id: r['tier_id'] as String,
+        name: (r['tier_name'] as String?) ?? '',
+        priceUgx: (r['price_ugx'] as num?)?.toInt() ?? 0,
+        capacity: (r['capacity'] as num?)?.toInt(),
+        ticketsSold: (r['tickets_sold'] as num?)?.toInt() ?? 0,
+      );
+}
+
+/// The partial-update payload for `amend_tier`, computed by diffing the edited
+/// draft against the loaded [AmendableTier]. Only CHANGED fields are non-null —
+/// a `NULL` param tells the RPC "leave unchanged". [isEmpty] ⇒ nothing changed ⇒
+/// the client MUST NOT fire `amend_tier` (an all-NULL call is a `23514`, and even
+/// a same-value re-fire is redundant event-log noise — RPC contract §6).
+@immutable
+class TierAmendDiff {
+  const TierAmendDiff({this.name, this.priceUgx, this.capacity});
+  final String? name;
+  final int? priceUgx;
+  final int? capacity;
+
+  bool get isEmpty => name == null && priceUgx == null && capacity == null;
+}
+
+/// The result of validating an edited amend draft: per-field errors plus, when
+/// clean, the [TierAmendDiff] to send. Pure/immutable so the guard logic is
+/// unit-testable without pumping a widget (the same discipline as [TierEntry]).
+@immutable
+class AmendDraftResult {
+  const AmendDraftResult({
+    this.nameError,
+    this.priceError,
+    this.capacityError,
+    this.diff = const TierAmendDiff(),
+  });
+
+  final String? nameError;
+  final String? priceError;
+  final String? capacityError;
+
+  /// Valid ONLY when [hasErrors] is false.
+  final TierAmendDiff diff;
+
+  bool get hasErrors =>
+      nameError != null || priceError != null || capacityError != null;
+}
+
+/// Validate an amend draft against the loaded tier and, when clean, compute the
+/// partial-update diff. THE client-side first line of defence for the three S059
+/// guards, so the organiser sees honest copy instead of a raw `23514`:
+///
+///  - **Capacity floor** (reject-only, ADR-014): a finite capacity below
+///    `tickets_sold` is refused here; the RPC's `23514` is only a race backstop.
+///  - **Make-unlimited-once-finite is impossible** (S059 NULL-sentinel gap): once
+///    a tier has a finite capacity, clearing the field is an error — `NULL` means
+///    "unchanged", never "clear to unlimited". Going unlimited→finite IS allowed.
+///  - **Free↔paid boundary**: a price change crossing `price_ugx = 0` in either
+///    direction is refused (it would strand receipts / make a claimed free tier
+///    payable). Same-side paid→paid changes are fine.
+AmendDraftResult validateTierAmend({
+  required AmendableTier tier,
+  required String nameText,
+  required String priceText,
+  required String capacityText,
+}) {
+  // ── name ──
+  final n = nameText.trim();
+  final nameError = n.isEmpty
+      ? 'Name this ticket.'
+      : (n.length > kMaxTierNameLength
+          ? 'Keep the name under $kMaxTierNameLength characters.'
+          : null);
+
+  // ── price ──
+  final pt = priceText.trim();
+  int? parsedPrice;
+  String? priceError;
+  if (pt.isEmpty) {
+    priceError = 'Set a price. Enter 0 for free.';
+  } else {
+    parsedPrice = parseIntField(pt);
+    if (parsedPrice == null) {
+      priceError = 'Whole shillings only — no decimals, commas or minus.';
+    } else if (tier.isFree != (parsedPrice == 0)) {
+      // Boundary crossing in either direction — the S059 partition.
+      priceError = 'You can’t switch a tier between free and paid.';
+    }
+  }
+
+  // ── capacity ──
+  final ct = capacityText.trim();
+  int? parsedCap;
+  String? capacityError;
+  if (ct.isEmpty) {
+    // Blank means "unlimited". Only legal when the tier is ALREADY unlimited
+    // (unchanged); a finite tier cannot be cleared back to unlimited (S059 gap).
+    if (tier.hasFiniteCapacity) {
+      capacityError = 'Capacity can’t be cleared back to unlimited.';
+    }
+  } else {
+    parsedCap = parseIntField(ct);
+    if (parsedCap == null) {
+      capacityError = 'Whole number of tickets.';
+    } else if (parsedCap == 0) {
+      capacityError = 'A capacity of 0 sells nothing. Set at least 1.';
+    } else if (parsedCap < tier.ticketsSold) {
+      capacityError =
+          'You’ve already sold ${tier.ticketsSold} — capacity can’t go below that.';
+    }
+  }
+
+  if (nameError != null || priceError != null || capacityError != null) {
+    return AmendDraftResult(
+      nameError: nameError,
+      priceError: priceError,
+      capacityError: capacityError,
+    );
+  }
+
+  // ── diff (clean) — only changed fields are sent ──
+  return AmendDraftResult(
+    diff: TierAmendDiff(
+      name: n != tier.name ? n : null,
+      priceUgx: parsedPrice != tier.priceUgx ? parsedPrice : null,
+      // Blank is only reachable here on an already-unlimited tier ⇒ unchanged.
+      capacity: (ct.isNotEmpty && parsedCap != tier.capacity) ? parsedCap : null,
+    ),
+  );
+}
+
+/// Where an [AmendRow] is in its per-tier lifecycle on the amend screen.
+enum AmendRowStatus {
+  /// Showing the committed values (name · price · capacity/sold). Not editing.
+  view,
+
+  /// The inline edit form is open; the organiser is typing.
+  editing,
+
+  /// `amend_tier` is in flight for this tier. Fields disabled, primary spins.
+  saving,
+}
+
+/// One tier row on the amend screen. Immutable — the controller replaces it
+/// wholesale (same discipline as [TierEntry]). Holds the authoritative [tier]
+/// plus, while [status] is editing/saving, the draft text and field errors.
+@immutable
+class AmendRow {
+  const AmendRow({
+    required this.tier,
+    this.status = AmendRowStatus.view,
+    this.nameText = '',
+    this.priceText = '',
+    this.capacityText = '',
+    this.nameError,
+    this.priceError,
+    this.capacityError,
+    this.rowError,
+    this.rowErrorOffline = false,
+  });
+
+  final AmendableTier tier;
+  final AmendRowStatus status;
+
+  final String nameText;
+  final String priceText;
+  final String capacityText;
+
+  final String? nameError;
+  final String? priceError;
+  final String? capacityError;
+
+  /// A mapped, user-safe row-level `amend_tier` failure (RPC or network), or null.
+  final String? rowError;
+  final bool rowErrorOffline;
+
+  bool get isEditing => status == AmendRowStatus.editing;
+  bool get isSaving => status == AmendRowStatus.saving;
+  bool get hasFieldErrors =>
+      nameError != null || priceError != null || capacityError != null;
+
+  /// The edit form seeded from the authoritative values: name, price as digits,
+  /// capacity as digits (blank for unlimited).
+  AmendRow toEditing() => AmendRow(
+        tier: tier,
+        status: AmendRowStatus.editing,
+        nameText: tier.name,
+        priceText: tier.priceUgx.toString(),
+        capacityText: tier.capacity?.toString() ?? '',
+      );
+
+  /// Back to the settled view (drops any draft edits and errors).
+  AmendRow toView([AmendableTier? updated]) => AmendRow(
+        tier: updated ?? tier,
+        status: AmendRowStatus.view,
+      );
+
+  AmendRow copyWith({
+    AmendableTier? tier,
+    AmendRowStatus? status,
+    String? nameText,
+    String? priceText,
+    String? capacityText,
+    String? nameError,
+    String? priceError,
+    String? capacityError,
+    String? rowError,
+    bool? rowErrorOffline,
+    bool clearFieldErrors = false,
+    bool clearRowError = false,
+  }) {
+    return AmendRow(
+      tier: tier ?? this.tier,
+      status: status ?? this.status,
+      nameText: nameText ?? this.nameText,
+      priceText: priceText ?? this.priceText,
+      capacityText: capacityText ?? this.capacityText,
+      nameError: clearFieldErrors ? null : (nameError ?? this.nameError),
+      priceError: clearFieldErrors ? null : (priceError ?? this.priceError),
+      capacityError:
+          clearFieldErrors ? null : (capacityError ?? this.capacityError),
+      rowError: clearRowError ? null : (rowError ?? this.rowError),
+      rowErrorOffline:
+          clearRowError ? false : (rowErrorOffline ?? this.rowErrorOffline),
+    );
+  }
+}
+
+/// The amend screen's state (F017). The initial DB read's loading/error live
+/// here; once loaded, [rows] carries one [AmendRow] per active own tier.
+@immutable
+class TierAmendState {
+  const TierAmendState({
+    this.loading = true,
+    this.loadError,
+    this.loadErrorOffline = false,
+    this.rows = const [],
+  });
+
+  /// True until the first `gathering_tier` read resolves (or fails).
+  final bool loading;
+
+  /// A mapped, user-safe message for a FAILED initial read (null on success).
+  final String? loadError;
+  final bool loadErrorOffline;
+
+  final List<AmendRow> rows;
+
+  bool get hasLoadError => loadError != null;
+
+  TierAmendState copyWith({
+    bool? loading,
+    String? loadError,
+    bool clearLoadError = false,
+    bool? loadErrorOffline,
+    List<AmendRow>? rows,
+  }) {
+    return TierAmendState(
+      loading: loading ?? this.loading,
+      loadError: clearLoadError ? null : (loadError ?? this.loadError),
+      loadErrorOffline:
+          clearLoadError ? false : (loadErrorOffline ?? this.loadErrorOffline),
+      rows: rows ?? this.rows,
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // "YOUR GATHERINGS" RECOVERY READ (Hosting A2, F014) — the organiser-side render
 // of `list_my_gatherings()` (S052). ONE row per the caller's own gathering,
 // render-ready. Recovery surface, NOT a dashboard (ADR-027 scope fence): no
@@ -443,6 +753,19 @@ class MyGathering {
   /// terminal one is done — those route to the public reader instead.
   bool get isRecoverable =>
       status == 'DRAFT' || status == 'PUBLISHED' || status == 'ACTIVE';
+
+  /// True when the organiser can amend this gathering's ticket tiers (F017 —
+  /// [amend_tier]). Offered only when the gathering HAS ≥1 own tier and is NOT
+  /// terminal: a fix to the listed price/capacity is meaningful only while the
+  /// gathering can still sell. A 0-tier gathering has nothing to amend (create a
+  /// tier via the go-live/recovery flow instead); a terminal one (ENDED/CLOSED/
+  /// CANCELLED) sells nothing further. Recovery-surface scope (ADR-027): this
+  /// fixes YOUR OWN gathering, it is not a dashboard.
+  bool get canManageTiers =>
+      tierCount > 0 &&
+      status != 'ENDED' &&
+      status != 'CLOSED' &&
+      status != 'CANCELLED';
 
   /// Decode one `list_my_gatherings` row. Tolerant of the two shapes a
   /// timestamp/int can arrive in from PostgREST (string vs already-typed).

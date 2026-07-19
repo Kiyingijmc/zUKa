@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -217,6 +219,97 @@ class OrganiserRepository {
     final raw = await _rpc.call('my_tier_name_suggestions');
     final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
     return [for (final r in rows) r['tier_name'] as String];
+  }
+
+  /// The organiser's OWN active ticket tiers for one gathering (F017), loaded
+  /// for amendment. A DIRECT RLS-scoped table read (not an RPC) — the same
+  /// pattern as [fetchVenues] — because `gathering_tier` carries a SELECT policy
+  /// (`gathering_tier_select_own_or_active`) that returns the caller's own
+  /// tiers with their FULL rows (incl. raw `capacity` + `tickets_sold`), which
+  /// no read RPC exposes (`gathering_detail` deliberately hides both). The base
+  /// migration created that policy explicitly "for a future tier-management
+  /// dashboard" — this is it. Filters to the organiser's OWN ticket tiers:
+  /// `vendor_category_id IS NULL` (vendor tiers are not amendable here — S059)
+  /// and `is_active` (retired tiers are out of scope). Server-ordered by price
+  /// then name (matches `gathering_detail`'s tier order).
+  ///
+  /// Errors are mapped to [ZukaRpcException] so the screen's offline/error state
+  /// keys off `isNetwork` exactly like every RPC path (a raw table read would
+  /// otherwise surface `PostgrestException`/`SocketException` unmapped).
+  Future<List<AmendableTier>> listMyTiers(String gatheringId) async {
+    try {
+      final rows = await _supabase
+          .from('gathering_tier')
+          // No spaces in the column list — PostgREST 400s on a space.
+          .select('id,tier_name,price_ugx,capacity,tickets_sold')
+          .eq('gathering_id', gatheringId)
+          .isFilter('vendor_category_id', null) // organiser ticket tiers only
+          .eq('is_active', true)
+          .order('price_ugx')
+          .order('tier_name')
+          .timeout(ZukaRpcClient.kDefaultRpcTimeout);
+      return [
+        for (final r in (rows as List).cast<Map<String, dynamic>>())
+          AmendableTier.fromRow(r),
+      ];
+    } on PostgrestException catch (e, st) {
+      throw ZukaRpcClient.mapPostgrestError('gathering_tier.select', e, st);
+    } on SocketException {
+      throw const ZukaRpcException(
+        userMessage: "You're offline — showing what we can.",
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const ZukaRpcException(
+        userMessage: 'The network is slow right now — try again in a moment.',
+        isNetwork: true,
+      );
+    } catch (_) {
+      // Terminal catch-all (RS/RF security review, LOW): a direct table read has
+      // no ZukaRpcClient wrapper, so an unexpected type (e.g. AuthException, a
+      // decode error) would otherwise escape [_load]'s `ZukaRpcException` catch
+      // and hang the screen on its skeleton forever. Degrade to the generic error
+      // state instead — every failure surfaces as a mapped ZukaRpcException.
+      throw const ZukaRpcException(
+        userMessage: 'Something went wrong — try again.',
+      );
+    }
+  }
+
+  /// `amend_tier(p_tier_id, p_tier_name?, p_price_ugx?, p_capacity?)` (S059) →
+  /// the AUTHORITATIVE post-amend row (render from it, no re-read). Edits ONE of
+  /// the organiser's own ticket tiers after go-live. SECURITY DEFINER, auth-bound
+  /// + ownership-guarded, emits `TierAmended` (ADR-015). **Listed price only — no
+  /// funds move, no payment rail touched** (ZUKA is not an aggregator, NPS Act
+  /// 2020); an already-issued ticket keeps its own price snapshot.
+  ///
+  /// **Partial update:** pass ONLY the fields the organiser changed — a `NULL`
+  /// param leaves that column unchanged. The caller diffs the edited form against
+  /// the loaded tier and must never fire an all-NULL call (a `23514`, and pointless
+  /// event-log noise even if it were allowed); the assert makes that a hard error
+  /// in debug. `priceUgx` is BIGINT integer UGX (SOUL.md) — no `double` on the
+  /// price path.
+  ///
+  /// **NOT idempotent — never auto-retried.** Unlike `create_tier`, `amend_tier`
+  /// has no `client_key`: it SETs absolute values, so a blind replay is a redundant
+  /// `TierAmended` event. On a network failure it throws upward; the caller re-reads
+  /// and reconciles rather than looping (RPC contract §6). So this deliberately does
+  /// NOT use [_withIdempotentRetry].
+  Future<AmendableTier> amendTier({
+    required String tierId,
+    String? tierName,
+    int? priceUgx,
+    int? capacity,
+  }) async {
+    assert(tierName != null || priceUgx != null || capacity != null,
+        'amend_tier: never fire an all-NULL call — it is a 23514 and a no-op.');
+    final params = <String, dynamic>{'p_tier_id': tierId};
+    if (tierName != null) params['p_tier_name'] = tierName.trim();
+    if (priceUgx != null) params['p_price_ugx'] = priceUgx;
+    if (capacity != null) params['p_capacity'] = capacity;
+    final raw = await _rpc.call('amend_tier', params: params);
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return AmendableTier.fromAmendResult(rows.first);
   }
 
   /// VenuePicker source (§5B). Reads the anon/auth-readable `venue` table

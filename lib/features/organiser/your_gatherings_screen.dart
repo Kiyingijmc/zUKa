@@ -56,6 +56,7 @@ class YourGatheringsScreen extends ConsumerWidget {
               : _GatheringList(
                   list: list,
                   onOpen: (g) => _open(context, ref, g),
+                  onManageTiers: (g) => _manageTiers(context, ref, g),
                 ),
         ),
       ),
@@ -83,6 +84,17 @@ class YourGatheringsScreen extends ConsumerWidget {
       if (context.mounted) ref.invalidate(myGatheringsProvider);
     });
   }
+
+  /// "Edit tickets" (F017 · §5E-A) — amend an existing tier's name/price/capacity
+  /// on this gathering. A secondary affordance that does NOT change the row's
+  /// primary tap; offered only when [MyGathering.canManageTiers]. On return,
+  /// re-resolve the list so an amended tier_count (unchanged here, but a future
+  /// deactivate could move it) and any status drift are reflected.
+  void _manageTiers(BuildContext context, WidgetRef ref, MyGathering g) {
+    context.push('/host/tiers', extra: g).then((_) {
+      if (context.mounted) ref.invalidate(myGatheringsProvider);
+    });
+  }
 }
 
 /// The populated list — server-ordered rows, grouped under section headers
@@ -93,10 +105,12 @@ class _GatheringList extends StatelessWidget {
   const _GatheringList({
     required this.list,
     required this.onOpen,
+    required this.onManageTiers,
   });
 
   final List<MyGathering> list;
   final void Function(MyGathering) onOpen;
+  final void Function(MyGathering) onManageTiers;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +134,12 @@ class _GatheringList extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(
                     ZukaSpacing.md, 0, ZukaSpacing.md, ZukaSpacing.md),
-                child: _GatheringRow(gathering: g, onTap: () => onOpen(g)),
+                child: _GatheringRow(
+                  gathering: g,
+                  onTap: () => onOpen(g),
+                  onManageTiers:
+                      g.canManageTiers ? () => onManageTiers(g) : null,
+                ),
               ),
           ],
       ],
@@ -133,10 +152,18 @@ class _GatheringList extends StatelessWidget {
 /// tappable card shell, NOT the polymorphic feed [FeedItemCard] — the recovery
 /// surface has its own minimal, no-price/no-distance row.
 class _GatheringRow extends StatelessWidget {
-  const _GatheringRow({required this.gathering, required this.onTap});
+  const _GatheringRow({
+    required this.gathering,
+    required this.onTap,
+    this.onManageTiers,
+  });
 
   final MyGathering gathering;
   final VoidCallback onTap;
+
+  /// "Edit tickets" (F017) — non-null only when [MyGathering.canManageTiers].
+  /// A secondary action inside the card; the card's own tap stays [onTap].
+  final VoidCallback? onManageTiers;
 
   @override
   Widget build(BuildContext context) {
@@ -183,9 +210,34 @@ class _GatheringRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: ZukaSpacing.xs),
-              Text(
-                _tierLine(g.tierCount),
-                style: ZukaTypography.micro.copyWith(color: ZukaColors.ink3),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _tierLine(g.tierCount),
+                      style: ZukaTypography.micro
+                          .copyWith(color: ZukaColors.ink3),
+                    ),
+                  ),
+                  // "Edit tickets" — a distinct nested tap (wins over the card's
+                  // InkWell), shown only when the gathering has tiers to amend and
+                  // isn't terminal (F017 · canManageTiers).
+                  if (onManageTiers != null)
+                    TextButton.icon(
+                      onPressed: onManageTiers,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: ZukaSpacing.sm),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.edit,
+                          color: ZukaColors.emberGold, size: 14),
+                      label: Text('Edit tickets',
+                          style: ZukaTypography.micro
+                              .copyWith(color: ZukaColors.emberGold)),
+                    ),
+                ],
               ),
             ],
           ),

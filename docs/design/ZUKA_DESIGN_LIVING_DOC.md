@@ -23,6 +23,7 @@ the spec of record.
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-07 | §5 |
 | Ticket Tiers — Organiser editor (Tickets step) | BUILT (F006) | 2026-07-13 | §5E |
+| Tier amendment after go-live (organiser · "Your gatherings" → Edit tickets) | BUILD-READY (F017) | 2026-07-19 | §5E-A |
 | Gathering Detail (the 3-tap launchpad) | BUILT (F008) — reader + FREE claim & tier-select live; PAID path deferred | 2026-07-16 | §6 |
 | Purchase & Pay (MoMo via hosted checkout) | REVIEWED (RFDES01/02) | 2026-07-11 (F1 amendment + §7.2b free claim) | §7 |
 | My Ticket · My Tickets (QR) | REVIEWED (RFDES01/02) | 2026-07-11 (§8.2 tab amendment) | §8 |
@@ -1001,6 +1002,15 @@ Free pill); this designs how an organiser CREATES one. Scope stays hard-gated:
 create-only — there is no edit or delete RPC this session, so a committed tier is
 permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).*
 
+> **AMENDED (F017, 2026-07-19) — the "create-only … a committed tier is
+> permanent" language above is now STALE.** The S059 `amend_tier` RPC exists: an
+> organiser CAN correct a LIVE gathering's tier name/price/capacity post-go-live,
+> from **"Your gatherings" → [Edit tickets]**. That amendment surface is specced
+> in **§5E-A** below. Inside the create/go-live flow a committed card still stays
+> view-only (you just typed it — get it right, or Remove an uncommitted row);
+> post-go-live correction lives on the dedicated §5E-A surface. Delete/deactivate
+> a tier remains out of scope.
+
 - **PURPOSE.** Between "it exists" and "it's live", let the organiser say what
   people can buy or claim — one to eight tiers — or take the honest one-tap
   default (free entry). Never a gate: an organiser who skips or fails still goes
@@ -1048,7 +1058,11 @@ permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).
   - **CommittedTierCard** — a locked, non-editable tier: check glyph · name ·
     capacity in words (*"Unlimited"* / *"N tickets"*) · **PriceText**. NO edit,
     NO delete (no backend RPC exists — the client must not pretend one tier can
-    be un-created).
+    be un-created). *(Superseded in part, F017: `amend_tier` (S059) now exists,
+    so a committed tier's name/price/capacity CAN be corrected — but NOT here. In
+    the create/go-live flow the committed card stays view-only by design;
+    post-go-live amendment lives on §5E-A's `AmendTierCard`. Delete still has no
+    RPC — the un-created caveat holds.)*
   - **TicketSummary** (renders on §5C) — the committed tiers as name + PriceText
     rows, plus an add-tier link; OR the R1 no-tier warning card (below).
   - **LiveButUnticketable** (the R1 truth pane) — specced under STATES.
@@ -1170,13 +1184,21 @@ permanent. Go-live is NEVER blocked on the tier RPC (the 60s proof outranks it).
     `client_key` converges any replay that does reach `create_tier`.
   - **No edit/delete this session.** A committed tier is a locked card. Corrections
     would be a future append-style flow, not an in-place mutation (ADR-015 posture).
+    *(SUPERSEDED F017 → see §5E-A: the S059 `amend_tier` RPC now exists. Post-go-live
+    correction of name/price/capacity lives on the "Your gatherings" → [Edit tickets]
+    surface; in-create-flow committed cards stay view-only. Delete is still out of scope.)*
   - **Africa-first.** Text-first rows, native number keyboards, no imagery, values
     survive error/offline/background, 10s timeout → honest offline copy.
 
 - **OPEN QUESTIONS (backend dependencies).**
-  - **No edit/update tier RPC.** A typo in a permanent tier name (with the magic-
-    name hazard above) cannot be corrected in-app. An edit/append RPC — plus a
-    "this name grants comp/staff tickets — confirm?" guard — would close both.
+  - *AMENDMENT (F017, 2026-07-19): the "No edit/update tier RPC" question below is
+    RESOLVED — `amend_tier` (S059) ships, consumed by §5E-A. The magic-name
+    "confirm?" guard it asked for is still open (tracked in §5E-A's OPEN QUESTIONS).*
+  - ~~**No edit/update tier RPC.**~~ **RESOLVED (S059 · F017).** A typo in a tier
+    name/price/capacity CAN now be corrected post-go-live via `amend_tier`, on the
+    §5E-A "Your gatherings" → [Edit tickets] surface. Still open: the "this name
+    grants comp/staff tickets — confirm?" guard (the magic-name hazard above is
+    unchanged by amend), carried into §5E-A.
   - **`ticket_type`-FK gap (S007/S008).** The seven magic names are derived, not
     validated; a future backend fix (explicit tier→class mapping) would let the
     UI stop depending on organiser name-hygiene. Flagged, not owned here.
@@ -1284,6 +1306,142 @@ reviewed against ZUKA's design law and **conforms** — no code change requested
   arguably more colour-law-faithful divergence: a *list* row follows the discovery
   feed convention (coral = live), whereas §5C is a single-gathering control view.
   Left as-is; flagged only for the record.
+
+**§5E-A — TIER AMENDMENT AFTER GO-LIVE (organiser · F017)**
+
+*Consumes the S059 `amend_tier` RPC. Where §5E lets an organiser CREATE a tier
+(pre-live, in the go-live flow) and §5-A2 gives them a way BACK to their own
+gatherings, §5E-A lets them CORRECT a LIVE gathering's ticket tiers — name,
+price, capacity — from "Your gatherings". This is the surface that retires §5E's
+"a committed tier is permanent" language. It is recovery of your OWN gathering,
+NOT a dashboard: no attendee list, no revenue, no per-claim view.*
+
+- **PURPOSE.** After a gathering is live, let its organiser fix a tier they got
+  wrong — a mistyped name, a wrong price, a capacity that needs raising — without
+  taking the gathering down. One person, their own tiers, in place.
+
+- **ENTRY POINT.** On the §5-A2 **"Your gatherings"** recovery list, a row for a
+  gathering that HAS ≥ 1 of its own ticket tiers AND is NOT terminal (status ∉
+  `ENDED` / `CLOSED` / `CANCELLED`) gains a trailing text affordance
+  **[Edit tickets]** (`emberGold`, `Icons.edit` / `confirmation_num`, size 18).
+  It does **NOT** change the row's primary tap (LIVE → public reader; recoverable
+  → resume §5C). It pushes a new top-level, chrome-less route **`/host/tiers`**
+  (a mode, like `/host`), carrying the `MyGathering` via `extra`. Terminal rows
+  and zero-tier rows show **no** affordance. This stays inside the **ADR-027
+  recovery-surface fence**: fixing your OWN gathering's tiers is recovery, not a
+  dashboard — the same reasoning RF014 F014-2 used to allow pre-live tier
+  creation on this surface.
+
+- **FLOW (tap budget).**
+  ```
+  "Your gatherings" row  →  [Edit tickets] ①  →  /host/tiers (TierManagementScreen)
+    per tier card:  [Edit] ①  → change name / price / capacity → [Save changes] ①
+                    (amend_tier → card re-renders from the returned row)
+                    or [Cancel] → back to VIEW mode (no write)
+  ```
+  Reaching an edit is 2 taps ([Edit tickets] → [Edit]); committing a correction
+  is 1 more ([Save changes]). Well inside the 3–5-tap law for a non-core action.
+
+- **SCREEN — `TierManagementScreen`** (AppBar title **"Edit tickets"**). Loads
+  the organiser's OWN active, non-vendor tiers via a direct **RLS-scoped
+  `gathering_tier` table read** (`id`, `name`, `price`, `capacity`,
+  `tickets_sold`). It renders a list of **AmendTierCard**. States below.
+
+- **COMPONENTS** (reuse the shared **ZukaTextField**, **ZukaButton**,
+  **FormBanner**, **PriceText** — do not redefine).
+  - **AmendTierCard** — the "reopened-context equivalent" of §5E's
+    **CommittedTierCard**, now WITH an edit affordance. Two modes:
+    - **VIEW mode** — name · **PriceText**(price) · a capacity/sold line
+      (*"Unlimited"* or *"N tickets"*, with *"· M sold"* appended when
+      `tickets_sold > 0`) · a trailing **[Edit]** text button.
+    - **EDIT mode** — three **ZukaTextField**s pre-filled with current values:
+      **Ticket name** (≤ 120) · **Price (UGX)** (digits-only IME) · **Capacity**
+      (digits-only IME); a **FormBanner** for the row's mapped RPC/offline error;
+      **[Save changes]** primary + **[Cancel]** text button. **Frozen-while-busy:**
+      the three fields disable and **[Save changes]** spins during the amend call
+      — the same commit/frozen pattern as §5E's `_EditableTierRow`.
+
+- **GUARD COPY (client-side pre-validation — honest, never a raw `23514`).** The
+  client is the FIRST line of defence; the server constraints are the backstop.
+  | Guard (S059) | Rule | Error copy |
+  |---|---|---|
+  | Capacity floor (reject-only, ADR-014) | capacity may NOT drop below `tickets_sold` | *"You've already sold {N} — capacity can't go below that."* |
+  | Make-unlimited-once-finite is IMPOSSIBLE (NULL-sentinel gap) | a finite Capacity field must NOT be clearable to blank/unlimited | *"Capacity can't be cleared back to unlimited."* |
+  | Free↔paid boundary | a price change crossing `price_ugx = 0` in EITHER direction is rejected | *"You can't switch a tier between free and paid."* |
+  - **Capacity direction.** An UNLIMITED tier MAY be GIVEN a finite capacity
+    (allowed). A finite tier may be raised or lowered (but not below sold, and not
+    back to unlimited). Never offer a "make unlimited" path.
+  - **Free↔paid.** Same-side paid→paid changes are allowed; a `0` price always
+    renders **"Free"** (the PriceText law, §5E), never "UGX 0".
+  - **Partial update.** Only edited fields are sent. If nothing changed, the amend
+    RPC is **NEVER fired** — an all-NULL call is a client no-op, and **[Save
+    changes]** on an unchanged form just closes edit. The card re-renders from
+    `amend_tier`'s **returned row** (no re-read).
+  - **Vendor tiers never appear.** The read filters `vendor_category_id IS NULL`;
+    no client path amends a vendor tier. **Deactivate/reactivate (`is_active`) is
+    out of scope.**
+  - **Access.** Non-organiser / anon cannot reach this: `/host` is auth-gated, and
+    both the RLS read and `amend_tier` bind to `auth.uid()`.
+
+- **STATES (every one reachable).**
+  - **loading** — a skeleton while the tier read is in flight (never a bare
+    spinner; matches §5-A2's shaped loading).
+  - **offline / error** — keyed off `ZukaRpcException.isNetwork`, with a **Retry**
+    — reuse the §5-A2 `your_gatherings` `_ErrorState` copy shape (offline "Can't
+    reach Kampala" + Retry vs hard failure).
+  - **empty** — an honest empty state (no amendable tiers), never a blank screen.
+  - **list** — one **AmendTierCard** per active non-vendor tier.
+  - **card VIEW / card EDIT** — per-card modes above.
+  - **card committing** — fields disabled, **[Save changes]** spinning; on success
+    the card returns to VIEW rendered from the returned row; on a mapped failure
+    the row's FormBanner shows the honest line and stays editable.
+
+- **COLOUR LOGIC.**
+  - **NO `liveCoral` anywhere on §5E-A.** Amendment is post-live *recovery*, not
+    the go-live moment — coral stays reserved for `go_live` (§5 §10) and for the
+    `LIVE` status pill on the §5-A2 list row itself.
+  - **`emberGold`** for the actions: **[Edit tickets]** (list affordance),
+    **[Edit]**, **[Save changes]**.
+  - **`error`** red for field- and row-level errors (the FormBanner, invalid
+    fields) — system, not coral.
+  - Neutral **`ink`** ramp for the card body (a settled fact being corrected).
+
+- **UX RULES.**
+  - **Recovery, not a dashboard (ADR-027).** Name/price/capacity of your OWN
+    tiers only. No attendee identities, no revenue totals, no per-claim view —
+    `tickets_sold` shows ONLY as the honest "· M sold" capacity-floor context.
+  - **Reject-only corrections (ADR-014).** The client blocks the illegal move
+    with plain copy BEFORE the RPC; the server constraint is the race backstop,
+    never surfaced raw.
+  - **No-op is silent.** An unchanged Save fires nothing and just closes edit.
+  - **Terminology.** This is a semantic tier surface — copy is **tier** /
+    **ticket** / **claim**, never "user".
+  - **Africa-first.** Text-first cards, native number keyboards, values survive a
+    failed/offline submit, honest offline copy with Retry.
+
+- **OPEN QUESTIONS (backend dependencies).**
+  - **Magic-name "confirm?" guard still open (carried from §5E).** `amend_tier`
+    lets a tier be RE-named into the seven magic names
+    ({standard · group · table · vip · streaming · comp · staff}) — renaming a
+    tier to *"Comp"* / *"Staff"* still derives comp/staff ticket class on future
+    claims. A "this name grants comp/staff tickets — sure?" confirmation is the
+    remaining guard; not built this session.
+  - **Make-unlimited is a backend gap, not a policy.** The "can't clear capacity
+    back to unlimited" copy reflects the S059 NULL-sentinel gap, not a product
+    decision — if a future `amend_tier` gains an explicit unlimited sentinel, the
+    UI can offer the direction and this guard relaxes.
+  - **Delete / deactivate a tier.** Still no RPC and out of scope; a tier can be
+    corrected but not removed post-commit.
+
+- **CHANGELOG.**
+  - *2026-07-19 (F017):* Section created. Formalises the as-implemented
+    `amend_tier` (S059) consumption: `[Edit tickets]` on §5-A2 → `/host/tiers`
+    `TierManagementScreen` → `AmendTierCard` VIEW/EDIT. Retires §5E's "a committed
+    tier is permanent" language (amendment notes added in §5E's scope paragraph,
+    `CommittedTierCard`, the "No edit/delete this session" UX rule, and the
+    "No edit/update tier RPC" open question). Three client guards specced
+    (capacity floor · no-clear-to-unlimited · free↔paid boundary), no coral,
+    partial-update no-op, vendor tiers excluded.
 
 **VISUAL PASS — ENRICHMENT + POSTER TEMPLATES (A-08/A-09 · 2026-07-18 ·
 REVIEWED — founder-approved 2026-07-18: no-coral-on-posters law ratified;
