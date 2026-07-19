@@ -247,6 +247,14 @@ void main() {
         organiserRepositoryProvider.overrideWithValue(repo),
       ]);
       addTearDown(c.dispose);
+      // `tierAmendControllerProvider` is autoDispose: a bare `read` with no live
+      // subscription lets Riverpod dispose it between reads. `_load()` guards
+      // `if (_disposed) return` AFTER its await, so a disposed-mid-load notifier
+      // never clears `loading` — and the poll below then spins until the 30s test
+      // timeout (surfacing as "read from a ProviderContainer that was already
+      // disposed" once tearDown fires). Holding a listener keeps it alive for the
+      // test; the subscription dies with the container in tearDown.
+      c.listen(tierAmendControllerProvider(gid), (_, __) {});
       final ctrl = c.read(tierAmendControllerProvider(gid).notifier);
       while (c.read(tierAmendControllerProvider(gid)).loading) {
         await Future<void>.delayed(Duration.zero);
