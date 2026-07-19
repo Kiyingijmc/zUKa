@@ -4,9 +4,9 @@ session_id:    "F020"
 date:          "2026-07-19"
 slug:          "shelf-account-routing"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+status:        "DONE"
+task_domain:   "flutter_client"
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -171,17 +171,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Route the ⋯ sheet's third door: shelf routes, AccountSheet signed-in skin, DPPA-rights stub
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** A-11/A-12 were founder-approved 2026-07-18 (LIVING_DOC §4.13) with three named build seams left open: ShelfScreen and AccountSheet are fully built but unrouted/partially wired, and the DPPA-rights row has no destination — closing these finishes an already-reviewed spec rather than opening new design work.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- Register `/shelf/saved` and `/shelf/following` in `lib/app/router.dart` as top-level, chrome-less routes (same treatment as `/g/:gatheringId` — fade-through, Back returns to Pulse), passing `ShelfKind.saved`/`.following` to the existing `ShelfScreen` (`lib/features/shelves/shelf_screen.dart`).
+- Update `lib/features/discovery/widgets/overflow_sheet.dart`: Saved/Following rows navigate via the new routes (`context.push`) instead of the imperative `Navigator.push(MaterialPageRoute(...))`; replace the stale RF005 doc comment (lines 17-24, "never deep-link targets") with the corrected A-11/A-12 ruling.
+- Wire the Account row in `overflow_sheet.dart` to `showAccountSheet(context)` (`lib/features/account/account_sheet.dart`) for both signed-in and signed-out callers, replacing today's direct `SignInScreen` push / inline `signOut()`.
+- Add a third, signed-in skin to `AccountSheet` (`_AccountSheetState`): when `organiserSessionProvider` resolves non-null, render the identity row per the A-12 frame 8 mockup (`docs/design/mockups/a-11-shelves-account/shelves-and-account.html` lines 224-236) — display name (from `AuthRepository.readPendingRegistration`'s stashed metadata, with an honest fallback copy if absent), email + "joined \<Month Year\>" (from `AuthRepository.currentUser`), a "Sign out" row (existing `organiserSessionProvider.notifier.signOut()`), and a "Your data (DPPA rights)" row with the mockup's sub-copy.
+- Add a new DPPA-rights stub screen (new file under `lib/features/account/`) stating the DPPA 2019 rights (access/correction/deletion) and a support contact channel, headed as interim/counsel-pending copy; register it as a route (e.g. `/account/rights`) reached from the new row.
+- `flutter analyze` clean and `flutter test` green, including new/updated widget tests for: the two shelf routes resolving, the Account row opening `AccountSheet` in both auth states, the signed-in skin rendering identity+sign-out+rights row, and the rights stub screen rendering.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- No backend RPC or data for Saved/Following contents — `ShelfScreen`'s M0 empty states are unchanged (§4 CHANGELOG scope, LIVING_DOC).
+- No self-serve DPPA access/correction/deletion flow — the new screen is a stub (states rights + support channel only), per the NAMED SEAM scope in A-12.
+- No final legal-reviewed copy — DPPA-rights wording is interim; qualified-counsel review remains the founder's standing action item (CLAUDE.md §8, Vol 23).
+- No avatar/bio/profile surface on the signed-in AccountSheet skin (explicitly excluded by A-12: "identity stays quiet at M0").
+- No changes to `AccountSheet`'s existing create/sign-in skins, `§5D` semantics, or the push-consent/FCM moment (§4.1-4.11 unchanged per the 2026-07-18 CHANGELOG entry).
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-028 (declarative nav, Two Doors); docs/design/ZUKA_DESIGN_LIVING_DOC.md §4.13 (A-11/A-12, founder-approved 2026-07-18); CLAUDE.md §8 (DPPA 2019 — counsel-pending wording)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +272,13 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `/shelf/saved` and `/shelf/following` are registered top-level routes in `router.dart`; the ⋯ sheet's Saved/Following rows use them (no imperative `Navigator.push` to `ShelfScreen` remains).
+- [ ] The stale "never deep-link targets" comment in `overflow_sheet.dart` is corrected to reflect the A-11/A-12 routing decision.
+- [ ] The ⋯ sheet's Account row opens `showAccountSheet(context)` in both signed-in and signed-out states.
+- [ ] `AccountSheet` renders a signed-in skin (identity row + Sign out + DPPA-rights row) matching the A-12 frame 8 mockup when a session is active.
+- [ ] A DPPA-rights stub screen exists, is routed, and is reachable from the signed-in AccountSheet's rights row.
+- [ ] `flutter analyze` is clean and `flutter test` passes, including new coverage for the two routes, the unified Account-row entry point, the signed-in skin, and the stub screen.
+- [ ] LIVING_DOC §4.13's three routing asks (shelf routes, Account-row wiring, DPPA stub) are marked delivered in the changelog/session record.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
