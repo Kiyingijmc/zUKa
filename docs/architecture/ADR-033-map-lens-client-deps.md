@@ -94,9 +94,13 @@ https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}?access_to
 - The cache is **best-effort**: any disk failure falls through to a plain network
   fetch and never blocks a tile. Offline behaviour falls out naturally — a
   previously-viewed area renders from disk with no network.
-- **Cache substrate only in this ADR.** The one-time Kampala core-tile *seed*
+- **Cache substrate only in this ADR.** ~~The one-time Kampala core-tile *seed*
   (z11–z14 pre-warm on first Wi-Fi) is the design's B-stage and ships as a separate
-  fast-follow session (`map-lens-kampala-tile-seed`); it needs no new dependency.
+  fast-follow session (`map-lens-kampala-tile-seed`); it needs no new dependency.~~
+  **UPDATE 2026-07-20 (F025): the seed is CANCELLED, not deferred** — the ToS gate
+  this ADR carried to that session did not clear (see the disposed carry bullet
+  below). The passive LRU cache described here is the final posture for B-stage;
+  there is no fast-follow seed session to schedule.
 
 ### Mapbox ToS / pricing check (resolved here per spec §8)
 
@@ -182,9 +186,26 @@ are **written in-repo**, not pulled as packages.
   `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` manifest entries `geolocator`
   documents. **The manifest permission is declared but never exercised until the
   user taps the chip** — declaration ≠ prompt.
-- **Carried to slice 3 (seed session):** re-verify Mapbox offline-caching terms for
-  the z11–z14 metro pre-seed volume specifically (Decision #3). The passive cache
-  here does not depend on it.
+- **~~Carried to slice 3 (seed session):~~ DISPOSED 2026-07-20 by F025 — NO-GO.**
+  The re-verification of Mapbox offline-caching terms for the z11–z14 metro
+  pre-seed volume was carried out and **the gate did not clear; the seed is not
+  built.** Decisive reason is engineering, not legal: the Raster Tiles API serves
+  `Cache-Control: max-age=43200` (**12h device TTL**) and Product Terms cap device
+  offline use at **30 days**, so a "one-time" pre-seed cannot durably deliver
+  offline Kampala under any reading — it decays and needs re-seeding. Compounding
+  risk: Product Terms prohibit *"scraping or systematically downloading Licensed
+  Map Content"*, and a bbox sweep ahead of use reads as systematic downloading;
+  Mapbox's sanctioned offline path (Maps SDK `OfflineManager`/`TileStore`) is
+  unavailable to us because Decision #1 uses `flutter_map` + raw raster URLs.
+  **The passive per-view LRU cache (Decision #3) stands unchanged and is the
+  clearly-compliant posture** — populated by direct requests during real use,
+  single-user consumption. Full evidence, computed tile volumes (318 tiles/~8MB
+  tight core; 1,392/~34MB wider metro) and sources: `docs/sessions/archive/
+  F025-2026-07-20-map-lens-kampala-tile-seed.md` (SESSION OUTCOME block).
+  Side-effect: `connectivity_plus` is **no longer needed** (it was only required to
+  Wi-Fi-gate the seed) — one fewer item on the `adr-030-client-dependency-pile`.
+  Not counsel (CLAUDE.md §8); the free definitive step, if ever revisited, is to
+  ask Mapbox support directly.
 - **Not in scope:** the Kampala tile seed, venue self-service / pin-drop UI (slice
   3), pin clustering, heat-map, standing venue pins, static-image low-data tier
   (all deferred — design spec §1 / §8).

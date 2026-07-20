@@ -1,16 +1,26 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F022"
-last_status:    "DONE"
-date:           "2026-07-20"
-next_mode:      "awaiting-promote"
-review_owed:    "RF022"
+session_id:    "F025"
+date:          "2026-07-20"
+slug:          "map-lens-kampala-tile-seed"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "flutter_client"
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+needs:         "map-lens-flutter-map-pins"            # advisory cross-track dep (ADR-031)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F022 · 2026-07-20 · "ticket-qr-reveal-t2-settle"
+### Session F025 · 2026-07-20 · "map-lens-kampala-tile-seed"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +76,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F022 -b session/F022
-  cd .claude/worktrees/F022
+  git worktree add .claude/worktrees/F025 -b session/F025
+  cd .claude/worktrees/F025
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,35 +172,27 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Add the `settle` T2 motion token for the QR admission arrival (zero-cost seam only)
+**Task title:** Kampala core-tile seed: ToS-gated one-time z11–z14 pre-warm on first Wi-Fi
 
-**Why it matters / what it unblocks:** Living doc §8.9 (A-02, founder-approved 2026-07-18) specs a ~400ms scale-fade "QR settle" as the admission artifact *arriving*, and tokens doc §5 already lists "ticket/QR reveal" as a T2 surface but has no `settle` token yet. This session adds **only that token** — the zero-cost seam — so the value is named and reduce-motion-gated, ready for the day the reveal is actually built.
-
-> **Scope trimmed by founder direction (2026-07-20), on ADR-027 §2a grounds.** The
-> original draft also built a reusable `SettleReveal` widget. But `QRCard` — its
-> only consumer — **cannot be built** (blocked on `ADR-030`, the undisposed
-> QR-painter dependency; `TicketDetailScreen` is a placeholder "blocked on
-> S028/S029/ADR-030"), so there are **zero** real instances of the need, not the
-> Rule-of-Three's required three. Per ADR-027 §2a step 2, that means *reserve a
-> zero-cost seam only and stop there* — the `settle` token IS that seam. The
-> `SettleReveal` widget is deferred to the session that actually builds `QRCard`,
-> where it will have a real consumer to prove its shape (its requirements may not
-> match what would be guessed today). This ships no dead code — "reality before
-> vision".
+**Why it matters / what it unblocks:** Closes map-lens slice 3a: makes map open instant-from-disk and the whole Kampala metro browsable offline, completing ADR-033's "B-staged" cache posture (Decision #3/design spec §2 Decision #4). ADR-033 explicitly carried the Mapbox offline-pre-seed ToS re-check to *this* session — nothing here may be built before that gate clears.
 
 **Exact scope (what "doing this task" means):**
-- Add `static const settle = Duration(milliseconds: 400);` to `ZukaMotion` in `lib/core/motion.dart`, next to `bloom`, with the same "T2 ONLY" comment convention; it must be consumed only via `ZukaMotion.d()` (the reduce-motion gate) wherever it is eventually used.
-- Mirror the new token into `docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md` §5's Tokens code block (next to `bloom`), so the doc and the code stay in lockstep per that section's own rule.
-- Extend the existing `ZukaMotion.d — the reduce-motion gate` group in `test/motion_test.dart`: assert `d(settle) == settle` with motion on, and `d(settle) == Duration.zero` under `zukaReduceMotion = true` — proving the new token participates in the reduce-motion accessibility gate (the real invariant, not a tautological const check).
-- `flutter analyze` clean; `flutter test` green (existing suite + the extended gate assertions).
+- Re-verify the **current** Mapbox raster-tile ToS/pricing specifically for the offline pre-seed volume (z11–z14 across the full Kampala metro bbox) — the exact carried gate from ADR-033 Decision #3 / design spec §2 Decision #4. Cite the live cached-tile-count/TTL terms against the computed tile volume for this bbox; this is a hard go/no-go, not a formality.
+- Only if the ToS check clears: define the Kampala metro bbox (extend, don't duplicate, the existing `kampalaCentreLat`/`kampalaCentreLng` constants in `lib/features/discovery/discovery_providers.dart`) and compute the exact z11–z14 tile count and byte budget; state both numbers in the archive.
+- Extend `TileDiskCache`/`ZukaTileProvider` (`lib/features/discovery/map/tile_cache.dart`) with a seed routine: a paced, throttled background fetch of the computed tile set into the existing LRU cache. Raise `capBytes` only as far as the computed budget justifies — an explicit, stated constant change, not an unbounded cache.
+- Gate the seed on **Wi-Fi specifically**, not merely "online." No connectivity-type detection exists in this codebase today (`dart:io` cannot distinguish Wi-Fi from cellular) — decide and implement this explicitly. If it requires adding `connectivity_plus`, treat that as a real dependency addition under the ADR-016 dependency bound: propose it as an amendment to ADR-033 and get it ACCEPTED before it lands in `pubspec.yaml`.
+- Make the seed **one-time**: persist a "seeded" marker on disk (in-repo, `dart:io`, no new dependency for this part — consistent with the cache's existing pattern) so it never re-runs on subsequent launches.
+- Seed must be best-effort and non-blocking: never delays app startup or the map's first paint, and pauses/aborts cleanly if Wi-Fi drops or the app backgrounds mid-seed — mirrors the tile cache's existing best-effort posture.
+- If the ToS check does **not** clear for the pre-seed volume: stop before writing any seed code. The passive ~50MB LRU cache (already shipped, ADR-033) stands unchanged. Record the verdict and evidence; this is a valid, honest `DONE` — ADR-033 itself designed this exit ("ship passive-cache-only" / "move to a self-hosted tile source").
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **The `SettleReveal` widget** (`lib/core/widgets/settle_reveal.dart`) — deferred to the `QRCard`/§8-reveal build session per the ADR-027 §2a note above. Do NOT build it ahead of its consumer. Record it in §6 as the follow-on this token unblocks.
-- The `QRCard` widget itself, the §8 ticket state machine, or wiring anything into `TicketDetailScreen` — all blocked on `ADR-030` (QR-painter dependency) and the broader §8 build.
-- Any QR-rendering/generation code or package addition — no dependency changes without an ADR (`ADR-030` is the open, undisposed proposal for exactly this).
-- Any change to `bloom`/`bloomCurve` usage on `LiveConfirmation` or any other existing T2 surface.
+- Pin clustering, heat-map, static-image low-data tier — permanently out per design spec §8, not re-litigated here.
+- Self-hosted tile source migration — only a candidate to *name* if the ToS check fails; do not build it this session.
+- Any change to the passive per-view LRU cache's existing behaviour, the z11–z17 pan-time zoom clamp, or venue pin-drop/self-service UI (slice 3b — already delivered separately by F021).
+- Re-litigating ADR-033 Decisions #1/#2/#5 (rendering, pin data flow, token handling) — settled and out of scope.
+- Seeding beyond z11–z14 or beyond the defined Kampala metro bbox.
 
-**Relevant Bible volume(s) / ADRs:** Vol 25 (Brand & Identity — Motion as Information); tokens doc §5; living doc §8.9 (A-02) and §8.7 (open Q: QR-painter dep → ADR-030, undisposed)
+**Relevant Bible volume(s) / ADRs:** ADR-033 (Decision #3 carry) · design spec docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md §2 Decision #4 · CLAUDE.md §5 Africa-first · ADR-016 dependency bound
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -272,12 +274,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `ZukaMotion.settle = Duration(milliseconds: 400)` added in `lib/core/motion.dart`, documented as T2-only, next to `bloom`.
-- [ ] `docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md` §5 Tokens block updated to include `settle` (code/doc parity, no other §5 semantics touched).
-- [ ] The `ZukaMotion.d — the reduce-motion gate` group in `test/motion_test.dart` extended: `d(settle) == settle` motion-on, and `== Duration.zero` under reduce-motion (test-enforced — proves the token respects the accessibility gate).
-- [ ] `SettleReveal` widget is **NOT** built this session; it is recorded in §6 as the follow-on the token unblocks (deferred to the `QRCard` build per ADR-027 §2a). No `lib/core/widgets/settle_reveal.dart` file exists after this session.
-- [ ] `flutter analyze` clean; full `flutter test` suite green.
-- [ ] No new pubspec dependency; no ADR triggered.
+- [ ] Current Mapbox raster-tile ToS re-verified specifically for the offline pre-seed volume (cached-tile cap/TTL) against the computed z11–z14 metro tile count; verdict + source cited in the archive.
+- [ ] If cleared: Kampala metro bbox defined (built on `kampalaCentreLat`/`kampalaCentreLng`), z11–z14 tile count computed, and any `capBytes` increase stated and justified against that number.
+- [ ] Seed implemented as a paced, best-effort, one-time background job wired into the existing `TileDiskCache`; never blocks app startup or first map paint.
+- [ ] Wi-Fi-only gating implemented; any new dependency (e.g. `connectivity_plus`) is proposed and ACCEPTED via an ADR-033 amendment (ADR-016 dependency bound) before it lands in `pubspec.yaml`.
+- [ ] Seed runs at most once per device (persisted marker); re-launch does not re-trigger it — proven, not asserted.
+- [ ] Mid-seed Wi-Fi loss or app-backgrounding degrades gracefully (pauses/aborts, no crash, no partial/corrupt cache entries).
+- [ ] `flutter analyze` and `flutter test` pass clean on the touched files.
+- [ ] If the ToS check did NOT clear: session stops before writing seed code, records the verdict + evidence, and closes `DONE` with passive-cache-only standing unchanged — not forced/inverted to fake the seed.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -430,14 +434,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F022-2026-07-20-ticket-qr-reveal-t2-settle.md
+   docs/sessions/archive/F025-2026-07-20-map-lens-kampala-tile-seed.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F022 | 2026-07-20 | ticket-qr-reveal-t2-settle | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F025 | 2026-07-20 | map-lens-kampala-tile-seed | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -467,12 +471,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F022 — {{status}}
+SESSION F025 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF022
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF025
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
