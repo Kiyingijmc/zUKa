@@ -17,9 +17,9 @@ bool zukaReduceMotion = false;
 /// Design Foundations). The motion analogue of the colour law: the app is
 /// calm, instant infrastructure by default, and motion is reserved for
 /// liveness. T0 structure is silent; T1 feedback is quick and standard-curved;
-/// T2 life ([bloom] / [bloomCurve]) is the ONLY expressive motion — using
-/// either on a non-life surface is the same violation class as decorative
-/// coral.
+/// T2 life ([bloom] / [bloomCurve], [settle]) is the ONLY expressive motion —
+/// using any of them on a non-life surface is the same violation class as
+/// decorative coral.
 class ZukaMotion {
   ZukaMotion._();
 
