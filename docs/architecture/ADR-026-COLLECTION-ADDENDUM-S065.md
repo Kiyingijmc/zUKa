@@ -153,6 +153,15 @@ backlog guard `settlement-vendor-ticket-exclusion-test-pgtap` (`ADR-026.md:176-1
 The split and its vendor-exclusion are **inseparable**; shipping the split without
 the exclusion is the failure mode.
 
+> **Guard now EXISTS (session S068, 2026-07-20):**
+> `supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` — a Deno
+> source-scan trip-wire that hard-fails if a `subaccounts` key reaches the Flutterwave
+> POST body without a `ticket_type`-vs-`'vendor'` exclusion, and asserts today's
+> zero-`subaccounts` state so the §D sequencing rule cannot be silently broken. It is
+> armed **before** the split exists — the collection-side twin of S067's payout-side
+> pgTAP guard (`supabase/tests/s062_settlement_vendor_ticket_exclusion.sql`). No
+> collection code changed; §D's disposition below is unaltered.
+
 ### D · Pre-scale action items — fix-now vs leave-as-is
 
 **Reviewer-posture disposition: NO code change is required today.** With *no* split
