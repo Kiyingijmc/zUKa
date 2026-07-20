@@ -2,6 +2,13 @@
 
 - **Date:** 2026-07-21
 - **Status:** DRAFT design (design-space). NOT yet ratified into ZukaBibleV4.
+- **Refined by [ADR-035](../../architecture/ADR-035-vendor-template-category-typed.md)
+  (2026-07-21):** the durable "Template" is **not** a new entity — it **extends** the
+  existing S022 `menu_template` (category-type it + plan-cap + category-lock). And
+  **invariant 10 (live-linked edits) is under review as ADR-035 O1** — the built model
+  snapshots per-event (`vendor_event_menu`), so live edits likely become an explicit
+  "push to live event" action rather than silent auto-reflection. Read this spec's §10
+  and §14 through that ADR.
 - **Track:** Flutter client + Supabase seam. Vendor domain.
 - **Authority note:** This is a `docs/concepts`-class proposal, written up under the
   brainstorming workflow. It does **not** amend the Bible. Vendor entities graduate
