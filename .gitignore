@@ -58,3 +58,6 @@ supabase-go
 # Local dart-define env files — never commit keys (even the public anon key)
 /env/*
 !/env/local.example.json
+
+# zuka trap-9 byte-preservation scratch (RS071 LOW-1 — never commit)
+*_trap9/
