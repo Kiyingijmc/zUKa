@@ -120,7 +120,11 @@ file_size_limit = "50MiB"
 public = true
 file_size_limit = "96KiB"
 allowed_mime_types = ["image/jpeg", "image/webp", "image/png"]
-objects_path = "./gathering-poster"
+# NOTE: no `objects_path` — this is a user-upload bucket that starts empty. A
+# `objects_path` seeds the bucket from a local dir on `supabase start`; pointing
+# it at a non-existent `supabase/gathering-poster/` aborted CI's start step
+# before the DB reset (`open supabase/gathering-poster: no such file`). The
+# bucket is still created from the block above. (S057 config leftover, fixed.)
 
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
