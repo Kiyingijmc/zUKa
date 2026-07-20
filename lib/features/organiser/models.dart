@@ -801,6 +801,16 @@ class MyGathering {
   bool get canAddPoster =>
       status != 'ENDED' && status != 'CLOSED' && status != 'CANCELLED';
 
+  /// True when the organiser can set up a scanner gate for this gathering (F027 ·
+  /// §10.2). Offered once there is something to scan — the gathering has ≥1 own
+  /// ticket tier — and it is LIVE (doors now) or upcoming (PUBLISHED/ACTIVE, so
+  /// the organiser can prep the gate before doors). A DRAFT has nothing to scan; a
+  /// terminal gathering's door is done. The gate itself is created server-side on
+  /// the hand-off screen, not here.
+  bool get canSetUpGate =>
+      tierCount > 0 &&
+      (status == 'LIVE' || status == 'PUBLISHED' || status == 'ACTIVE');
+
   /// True when the CURRENT poster can be read back (via `gathering_detail`, the only
   /// client-visible read of `poster_object_path`): a discoverable, non-DRAFT
   /// gathering. A DRAFT returns no row there — the poster surface opens in add mode.

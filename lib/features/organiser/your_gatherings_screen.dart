@@ -59,6 +59,7 @@ class YourGatheringsScreen extends ConsumerWidget {
                   onOpen: (g) => _open(context, ref, g),
                   onManageTiers: (g) => _manageTiers(context, ref, g),
                   onPoster: (g) => _poster(context, g),
+                  onSetUpGate: (g) => _setUpGate(context, g),
                 ),
         ),
       ),
@@ -111,6 +112,14 @@ class YourGatheringsScreen extends ConsumerWidget {
       ),
     );
   }
+
+  /// "Set up gate" (F027 · §10.2) — open the scanner hand-off for this gathering.
+  /// Offered only when [MyGathering.canSetUpGate]; a distinct nested action that
+  /// does NOT change the row's primary tap. Creating/closing a gate touches no
+  /// `list_my_gatherings` field, so no re-resolve on return.
+  void _setUpGate(BuildContext context, MyGathering g) {
+    context.push('/host/gate', extra: g);
+  }
 }
 
 /// The populated list — server-ordered rows, grouped under section headers
@@ -123,12 +132,14 @@ class _GatheringList extends StatelessWidget {
     required this.onOpen,
     required this.onManageTiers,
     required this.onPoster,
+    required this.onSetUpGate,
   });
 
   final List<MyGathering> list;
   final void Function(MyGathering) onOpen;
   final void Function(MyGathering) onManageTiers;
   final void Function(MyGathering) onPoster;
+  final void Function(MyGathering) onSetUpGate;
 
   @override
   Widget build(BuildContext context) {
@@ -158,6 +169,7 @@ class _GatheringList extends StatelessWidget {
                   onManageTiers:
                       g.canManageTiers ? () => onManageTiers(g) : null,
                   onPoster: g.canAddPoster ? () => onPoster(g) : null,
+                  onSetUpGate: g.canSetUpGate ? () => onSetUpGate(g) : null,
                 ),
               ),
           ],
@@ -176,6 +188,7 @@ class _GatheringRow extends StatelessWidget {
     required this.onTap,
     this.onManageTiers,
     this.onPoster,
+    this.onSetUpGate,
   });
 
   final MyGathering gathering;
@@ -188,6 +201,10 @@ class _GatheringRow extends StatelessWidget {
   /// "Poster" (F024 · A-08) — non-null only when [MyGathering.canAddPoster]. A
   /// secondary action inside the card; the card's own tap stays [onTap].
   final VoidCallback? onPoster;
+
+  /// "Set up gate" (F027 · §10.2) — non-null only when [MyGathering.canSetUpGate].
+  /// A secondary action inside the card; the card's own tap stays [onTap].
+  final VoidCallback? onSetUpGate;
 
   @override
   Widget build(BuildContext context) {
@@ -243,6 +260,24 @@ class _GatheringRow extends StatelessWidget {
                           .copyWith(color: ZukaColors.ink3),
                     ),
                   ),
+                  // "Set up gate" — the scanner hand-off entry (F027 · §10.2),
+                  // shown once the gathering has tickets and is live/upcoming. The
+                  // live-door action reads first among the row's secondary taps.
+                  if (onSetUpGate != null)
+                    TextButton.icon(
+                      onPressed: onSetUpGate,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: ZukaSpacing.sm),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.qr_code_scanner,
+                          color: ZukaColors.emberGold, size: 14),
+                      label: Text('Set up gate',
+                          style: ZukaTypography.micro
+                              .copyWith(color: ZukaColors.emberGold)),
+                    ),
                   // "Poster" — quiet enrichment entry (F024 · A-08), shown for any
                   // non-terminal gathering. A distinct nested tap over the card.
                   if (onPoster != null)

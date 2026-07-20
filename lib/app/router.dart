@@ -7,6 +7,9 @@ import '../features/organiser/go_live_screen.dart';
 import '../features/organiser/models.dart';
 import '../features/organiser/poster/poster_editor_screen.dart';
 import '../features/organiser/tier_management_screen.dart';
+import '../features/scanner/gate_handoff_screen.dart';
+import '../features/scanner/scan_entry_screen.dart';
+import '../features/scanner/scanner_links.dart';
 import '../features/shelves/shelf_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
@@ -30,7 +33,13 @@ import 'route_transitions.dart';
 /// gathering's open vendor tiers, registers a credential, and toggles its live
 /// status. It is NOT a person-shell tab and NOT the attendee vendor feed.
 ///
-/// RESERVED routes (§9.5 — `/inbox`, `/gift/:token`, `/scan`) stay deliberately
+/// `/scan` (F027) is now registered — the operator door of the §10 scanner: a
+/// top-level, own-stack, chrome-less route OUTSIDE the person shell (any phone,
+/// no ZUKA account). It reads the `s` query param (the `scanner_session.id` from
+/// the organiser's shared gate link) and takes the operator's PIN. The organiser
+/// door is `/host/gate` (the hand-off), a child of the hosting mode.
+///
+/// Remaining RESERVED routes (§9.5 — `/inbox`, `/gift/:token`) stay deliberately
 /// NOT registered: a registered dead route is dormant surface. They hang off this
 /// same router later with no shell rework — that is the whole point of the
 /// Two-Doors structure.
@@ -150,6 +159,24 @@ GoRouter buildRouter({String initialLocation = '/'}) {
               );
             },
           ),
+          // §10.2 (F027) — the organiser scanner HAND-OFF, reached from a "Your
+          // gatherings" row's [Set up gate]. Chrome-less mode within hosting; the
+          // gathering rides `extra` (an in-app action, never a deep link). A
+          // missing extra degrades to an honest unavailable screen. This is the
+          // ORGANISER door; the OPERATOR door is the top-level `/scan` below.
+          GoRoute(
+            path: 'gate',
+            name: 'host-gate',
+            pageBuilder: (context, state) {
+              final g = state.extra as MyGathering?;
+              return zukaFadeThroughPage(
+                key: state.pageKey,
+                child: g == null
+                    ? const GateHandoffUnavailable()
+                    : GateHandoffScreen(gathering: g),
+              );
+            },
+          ),
         ],
       ),
       // §1 Gathering Detail (F007). Top-level / chrome-less — the reader behind
@@ -217,6 +244,21 @@ GoRouter buildRouter({String initialLocation = '/'}) {
         pageBuilder: (context, state) => zukaFadeThroughPage(
           key: state.pageKey,
           child: const DataRightsScreen(),
+        ),
+      ),
+      // §10 operator door (F027). Top-level / chrome-less, its OWN stack outside
+      // the person shell — any phone, no ZUKA account. `zuka://scan?s=<sessionId>`
+      // (the organiser's shared gate link) lands here; the operator types only the
+      // PIN. A cold entry with no `s` shows the "open the gate link" state.
+      GoRoute(
+        path: '/scan',
+        name: 'scan',
+        // T1 modal slide-up — a mode entry, like /host.
+        pageBuilder: (context, state) => zukaModalSlidePage(
+          key: state.pageKey,
+          child: ScanEntryScreen(
+            sessionId: state.uri.queryParameters[kGateSessionParam],
+          ),
         ),
       ),
     ],
