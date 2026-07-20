@@ -32,6 +32,7 @@ class ZukaMotion {
   static const route = Duration(milliseconds: 280);
   static const routeBack = Duration(milliseconds: 220);
   static const bloom = Duration(milliseconds: 700);
+  static const settle = Duration(milliseconds: 400); // T2 ONLY — ticket/QR reveal arriving
 
   // Curves.
   static const enter = Curves.easeOutCubic;

@@ -75,6 +75,7 @@ void main() {
       zukaReduceMotion = false;
       expect(ZukaMotion.d(ZukaMotion.route), ZukaMotion.route);
       expect(ZukaMotion.d(ZukaMotion.bloom), ZukaMotion.bloom);
+      expect(ZukaMotion.d(ZukaMotion.settle), ZukaMotion.settle);
     });
 
     test('collapses every token to zero under reduce-motion', () {
@@ -82,6 +83,7 @@ void main() {
       expect(ZukaMotion.d(ZukaMotion.route), Duration.zero);
       expect(ZukaMotion.d(ZukaMotion.standard), Duration.zero);
       expect(ZukaMotion.d(ZukaMotion.bloom), Duration.zero);
+      expect(ZukaMotion.d(ZukaMotion.settle), Duration.zero);
     });
   });
 
