@@ -102,19 +102,21 @@ the underpayment hole the brainstorm flagged, and exactly what booth-first bindi
    schema is a **client + `attributes`** concern, revisited only if a category proves it
    needs its own columns.
 
-## OPEN — must be resolved before ACCEPTED
+## OPEN — status
 
-- **O1 · Live-edit vs snapshot (contradicts spec invariant 10).** The brainstorm chose
-  "template edits reflect **live** on the attendee listing." The **built** model does the
-  opposite: `vendor_event_menu` **freezes** a snapshot at import, deliberately (S022), so a
-  vendor's library edits do NOT change a live event's menu. These conflict. Recommended
-  reconciliation: **keep the snapshot as the attendee-facing source of truth** (attendees
-  never see a price change out from under them mid-event) **and add an explicit
-  "push updates to this live event" action** the vendor triggers from the dashboard —
-  re-importing/refreshing `vendor_event_menu` on demand. This preserves "always-editable
-  library" + "vendor can fix a price / mark sold-out live" **without** silent live mutation.
-  It refines invariant 10 from "edits auto-reflect" to "edits reflect on explicit push
-  (availability toggles may be allowed to flow live)." **Founder must confirm** this refinement.
+O1 is **resolved** (below). O2 is a **zuka-backend detailed-design** detail, not a founder
+gate. With O1 settled, this ADR awaits only the founder's formal **ACCEPTED** sign-off plus
+the zuka-backend DDL and zuka-security pass.
+
+- **O1 · Live-edit vs snapshot — RESOLVED 2026-07-21 (founder): explicit push-to-live.**
+  The **built** model freezes a per-event snapshot at import (`vendor_event_menu`, S022);
+  the brainstorm's invariant 10 said edits reflect live. Reconciled as: the durable library
+  template is **always editable**; the attendee-facing listing is the **frozen snapshot**;
+  the vendor triggers an explicit **"push updates to this live event"** action from the
+  dashboard to refresh `vendor_event_menu`. Attendees never see prices shift out from under
+  them mid-event; the vendor stays in control. Invariant 10 is hereby **refined** from
+  "edits auto-reflect" to "edits reflect on explicit push." (This makes the O1 "push to live"
+  action part of the A1 backend + C dashboard scope.)
 
 - **O2 · Is the "booth" the template or the team?** `vendor_team.label` already reads like a
   booth name, and the credential + presence are **per-team**. So a "booth" could be modeled
