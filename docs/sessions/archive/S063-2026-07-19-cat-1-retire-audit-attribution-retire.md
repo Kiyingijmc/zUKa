@@ -4,9 +4,9 @@ session_id:    "S063"
 date:          "2026-07-19"
 slug:          "cat-1-retire-audit-attribution-retire"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+status:        "DONE"
+task_domain:   "infra"
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -171,17 +171,24 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Fix `_row_cited_id` to prefer an explicit `delivered-by:<id>` tag over first-token scan
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** `_retire_cat1` (zuka:1508) attributes retirement credit via `_row_cited_id` (zuka:1478), which greps for the FIRST `(S|F|NDS)###` token anywhere in the desc — a live backlog row already reproduces the failure mode (`_BACKLOG.md:35`: `[S024 F-③] ... delivered-by:S065` would extract `S024`, not the true deliverer `S065`), so misattributed audit lines are actively at risk, not hypothetical.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- In `scripts/zuka/zuka`, change `_row_cited_id()` (line 1478) so it first searches the desc for a `delivered-by:<id>` tag (id = `(S|F|NDS)[0-9]{3}[A-Z]?`, tolerating immediate trailing punctuation like `,`/`)`/space) and returns that id if found.
+- Only when no `delivered-by:` tag is present, fall back to the existing behavior: first bare `(S|F|NDS)[0-9]{3}[A-Z]?` token in the desc (`grep -oE ... | head -1`).
+- Leave `_retire_cat1`'s gate logic (`_row_status "$r" = done` + `_index_status "$cid" = DONE`) untouched — only which id is extracted as `$cid` changes.
+- Add a fixture to `scripts/zuka/test/t_20_cat1.sh` that reproduces the real ambiguity shape: a done row whose desc contains an earlier bare id token (not DONE in `_INDEX`) followed by a `delivered-by:<id>` tag for an id that IS DONE in `_INDEX` — assert the row is retired and the audit line cites the tagged id, not the earlier bare token.
+- Keep the existing `t_20_cat1.sh` cases (bare-token attribution, no-cited-id-kept) passing unchanged — this is a backward-compatible extension, not a behavior replacement.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- No change to `_retire_cat1`'s control flow, row-delete `awk`, or the promoted-log audit-line format itself.
+- No change to whatever code path writes `delivered-by:<id>` tags during finalize/promote (already tracked separately in NEXT.md — this session only makes the reader honor the tag, not the writer).
+- No backfill/rewrite of existing backlog rows that lack a `delivered-by:` tag.
+- No change to `_row_slug`, `_row_status`, `_row_desc`, or other row-accessor functions.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no Bible volume — dev-tooling script, not app/product code
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +270,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `_row_cited_id` returns the `delivered-by:<id>` tag's id when the tag is present in the desc, even if an earlier bare id token exists in the same desc
+- [ ] `_row_cited_id` falls back to first-bare-token behavior when no `delivered-by:` tag is present (existing `t_20_cat1.sh` cases still pass)
+- [ ] New fixture in `t_20_cat1.sh` reproduces the earlier-bare-token-vs-tagged-id ambiguity and asserts the correct id is retired-against
+- [ ] `scripts/zuka/test/run.sh` passes in full (all suites, not just `t_20_cat1.sh`)
+- [ ] `_retire_cat1`'s retirement gate (status=done + `_INDEX` DONE) is unchanged — only attribution changes
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.

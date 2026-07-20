@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S064"
+last_session:   "S063"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RS064"
+review_owed:    "RS063"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S064 · 2026-07-19 · "reset-path-refinement-supabase-db-reset"
+### Session S063 · 2026-07-19 · "cat-1-retire-audit-attribution-retire"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S064 -b session/S064
-  cd .claude/worktrees/S064
+  git worktree add .claude/worktrees/S063 -b session/S063
+  cd .claude/worktrees/S063
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,23 +162,24 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `docker stop supabase_db_zuka` before `supabase db reset` in the ZUKA_TEST_RESET clean-apply path, with a bumped timeout
+**Task title:** Fix `_row_cited_id` to prefer an explicit `delivered-by:<id>` tag over first-token scan
 
-**Why it matters / what it unblocks:** The clean-apply grant-truth oracle (`ZUKA_TEST_RESET=1`) currently lets `supabase db reset` SIGKILL-race the DB container (S039 hazard, `_heal_supabase_db` exists only to mop up after it); a graceful `docker stop` first was proven to avoid that race entirely during the 2026-07-15 90/90 re-baseline, so wiring it into `_run_tests` makes the oracle path reliable instead of degrading to SKIP+heal.
+**Why it matters / what it unblocks:** `_retire_cat1` (zuka:1508) attributes retirement credit via `_row_cited_id` (zuka:1478), which greps for the FIRST `(S|F|NDS)###` token anywhere in the desc — a live backlog row already reproduces the failure mode (`_BACKLOG.md:35`: `[S024 F-③] ... delivered-by:S065` would extract `S024`, not the true deliverer `S065`), so misattributed audit lines are actively at risk, not hypothetical.
 
 **Exact scope (what "doing this task" means):**
-- In `_run_tests()` (`scripts/zuka/zuka`, the `ZUKA_TEST_RESET=1` branch around line 854-864), before invoking `${ZUKA_SUPABASE_CMD:-supabase} db reset`, run `docker stop supabase_db_zuka` (best-effort, log the outcome to `$logf`, do not abort the reset if the stop itself fails/times out or the container is already stopped)
-- Bump the default `ZUKA_TEST_RESET_TIMEOUT` at line 679 from `300` to a value ≥600 (confirm the exact figure against the 2026-07-15 re-baseline timing note before picking it) to accommodate the slow WSL-disk reset
-- Update the comments at lines 800-801 and 855-858 that currently describe the reset as inherently WSL-destructive/SIGKILL-prone, since the new stop-first sequencing changes that characterization
-- Do not touch the container-name discovery in `_heal_supabase_db` (line 808-824) beyond what's needed for it to remain the fallback for the (now rarer) case where reset still leaves the container exited
+- In `scripts/zuka/zuka`, change `_row_cited_id()` (line 1478) so it first searches the desc for a `delivered-by:<id>` tag (id = `(S|F|NDS)[0-9]{3}[A-Z]?`, tolerating immediate trailing punctuation like `,`/`)`/space) and returns that id if found.
+- Only when no `delivered-by:` tag is present, fall back to the existing behavior: first bare `(S|F|NDS)[0-9]{3}[A-Z]?` token in the desc (`grep -oE ... | head -1`).
+- Leave `_retire_cat1`'s gate logic (`_row_status "$r" = done` + `_index_status "$cid" = DONE`) untouched — only which id is extracted as `$cid` changes.
+- Add a fixture to `scripts/zuka/test/t_20_cat1.sh` that reproduces the real ambiguity shape: a done row whose desc contains an earlier bare id token (not DONE in `_INDEX`) followed by a `delivered-by:<id>` tag for an id that IS DONE in `_INDEX` — assert the row is retired and the audit line cites the tagged id, not the earlier bare token.
+- Keep the existing `t_20_cat1.sh` cases (bare-token attribution, no-cited-id-kept) passing unchanged — this is a backward-compatible extension, not a behavior replacement.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No change to the default non-destructive path (`_apply_branch_migrations`, lines 825-878)
-- No attempt to seed `supabase/seed.sql` — the dev-organiser seed gap (`supabase/dev_seed/seed_dev_organiser.sh`) is a separate, already-known concern and stays out of this session
-- No change to `_heal_supabase_db`'s container-name filter or its retry/backoff logic
-- No CI workflow changes — this only affects the local WSL `zuka` orchestrator loop, not GitHub Actions
+- No change to `_retire_cat1`'s control flow, row-delete `awk`, or the promoted-log audit-line format itself.
+- No change to whatever code path writes `delivered-by:<id>` tags during finalize/promote (already tracked separately in NEXT.md — this session only makes the reader honor the tag, not the writer).
+- No backfill/rewrite of existing backlog rows that lack a `delivered-by:` tag.
+- No change to `_row_slug`, `_row_status`, `_row_desc`, or other row-accessor functions.
 
-**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no Bible volume — internal tooling only
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no Bible volume — dev-tooling script, not app/product code
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -260,11 +261,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `_run_tests`'s `ZUKA_TEST_RESET=1` branch calls `docker stop supabase_db_zuka` (or the resolved container name) before `supabase db reset`, with the stop's result logged to the test log
-- [ ] `ZUKA_TEST_RESET_TIMEOUT` default is raised to ≥600 at `scripts/zuka/zuka:679`
-- [ ] Comments describing the reset path as SIGKILL-prone/destructive are updated to reflect the stop-first sequencing
-- [ ] Manually exercised at least once on this WSL box: `ZUKA_TEST_RESET=1` run completes with `test_result=PASS` (or a legitimate FAIL/SKIP unrelated to container-kill) and no `_heal_supabase_db` "left exited" log line
-- [ ] `zuka --help`/inline docs mentioning `ZUKA_TEST_RESET_TIMEOUT` default (line ~1713) updated to match the new default
+- [ ] `_row_cited_id` returns the `delivered-by:<id>` tag's id when the tag is present in the desc, even if an earlier bare id token exists in the same desc
+- [ ] `_row_cited_id` falls back to first-bare-token behavior when no `delivered-by:` tag is present (existing `t_20_cat1.sh` cases still pass)
+- [ ] New fixture in `t_20_cat1.sh` reproduces the earlier-bare-token-vs-tagged-id ambiguity and asserts the correct id is retired-against
+- [ ] `scripts/zuka/test/run.sh` passes in full (all suites, not just `t_20_cat1.sh`)
+- [ ] `_retire_cat1`'s retirement gate (status=done + `_INDEX` DONE) is unchanged — only attribution changes
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -417,14 +418,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S064-2026-07-19-reset-path-refinement-supabase-db-reset.md
+   docs/sessions/archive/S063-2026-07-19-cat-1-retire-audit-attribution-retire.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S064 | 2026-07-19 | reset-path-refinement-supabase-db-reset | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S063 | 2026-07-19 | cat-1-retire-audit-attribution-retire | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -454,12 +455,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S064 — {{status}}
+SESSION S063 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS064
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS063
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
