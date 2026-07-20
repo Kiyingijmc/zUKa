@@ -195,6 +195,10 @@ AttendanceSeedRecord
 Venue aggregate (a venue is where gatherings happen — registered 2026-07-18,
 emitted by 20260717120002/3 create/deactivate-venue RPCs):
 VenueCreated · VenueDeactivated
+
+Gathering poster media (registered 2026-07-20, emitted by 20260718120001
+attach/clear-gathering-poster RPC — the poster is Media, ADR-009):
+GatheringPosterAttached · GatheringPosterCleared
 ```
 
 ---

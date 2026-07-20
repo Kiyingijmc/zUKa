@@ -241,6 +241,10 @@ VendorOrderPlaced · VendorOrderPreparing · VendorOrderReady ·
 VendorOrderCollected · VendorOrderRejected · VendorOrderCancelled ·
 VendorOrderExpired · TicketResurrected · PaidTicketRefundQueued ·
 TicketRefundExecuted
+
+Tier amendment + scanner-session lifecycle (registered 2026-07-20, emitted by
+20260718150000 amend_tier / 20260720120000 deactivate_scanner_session RPCs):
+TierAmended · ScannerSessionDeactivated
 ```
 
 **Emitted-event provenance (registry completeness, S041):**
