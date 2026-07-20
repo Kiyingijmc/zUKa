@@ -4,9 +4,11 @@ session_id:    "F025"
 date:          "2026-07-20"
 slug:          "map-lens-kampala-tile-seed"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # DONE — no-op: the §2 ToS gate did not clear (see SESSION OUTCOME)
 task_domain:   "flutter_client"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"      # approved then resolved at the gate WITHOUT a build (no-op outcome)
+outcome:       "NO-OP — ToS gate did not clear; passive-cache-only stands (ADR-033 Decision #3 carry disposed)"
+resolved_by:   "founder-directed ToS verification, 2026-07-20 (interactive session, no build agent run)"
 needs:         "map-lens-flutter-map-pins"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
@@ -25,6 +27,88 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
 > Lineage: this prompt was written by session **none**.
+
+---
+
+# ⛔ SESSION OUTCOME — **DONE (NO-OP). NO CODE WAS WRITTEN.**
+
+> **Do not run this prompt.** It is retained as the record of what was asked and
+> why the answer was "don't build it". The §2 ToS gate below is a hard go/no-go
+> that the prompt itself designed an exit for — that exit was taken.
+
+**Resolved 2026-07-20, founder-directed, in an interactive session — no build
+agent was run.** §2's first bullet ("re-verify the current Mapbox raster-tile
+ToS/pricing for the offline pre-seed volume... a hard go/no-go, not a formality")
+was answered *before* spending a build cycle, because the entire session was
+gated on it. It did not clear.
+
+## Verdict: **NO-GO as specced.** Passive-cache-only stands (ADR-033's own designed exit).
+
+### The decisive reason is engineering, not legal
+
+Mapbox's Raster Tiles API serves `Cache-Control: max-age=43200` — a **12-hour
+device TTL** — and the Product Terms cap device offline use at **30 days**. So a
+*"one-time"* seed **cannot** deliver durably-browsable offline Kampala under any
+reading of the terms: it decays and needs periodic re-seeding, which multiplies
+both billing and the systematic-download exposure below. **The feature's core
+premise does not hold even in the best case**, which settles it without needing a
+legal ruling at all.
+
+### Terms findings (evidence)
+
+| | Finding |
+|---|---|
+| ✅ permitted | Device-side caching for offline use IS allowed, **up to 30 days**, provided *"each device must populate its cache using direct requests to the Mapping APIs"* and cached content *"may only be consumed by the single end user of the device."* F025's shape fits this. |
+| ✅ not implicated | Redistribution / proxying / bundling tiles into the app is what's forbidden — F025 does none of these. |
+| ⚠️ the crux | Product Terms prohibit *"scraping or **systematically downloading** Licensed Map Content."* A bbox-sweeping pre-fetch of every z11–z14 tile **ahead of use** sits closer to "systematic downloading" than to "cache populated during normal use". Genuine interpretive risk. |
+| ⚠️ TTL conflict | ZUKA's `TileDiskCache` is custom and would retain past the served 12h TTL — precisely where compliance bites. |
+| ⚠️ wrong mechanism | Mapbox's **sanctioned** offline path is the Maps SDK `OfflineManager`/`TileStore` (tile packs, 750-pack cap, MAU billing). ZUKA uses `flutter_map` + raw raster URLs (ADR-033 Decision #1) and **cannot** use it. A sanctioned mechanism existing is evidence that hand-rolling a bulk pre-seed is not the intended route. |
+
+### Tile volume (computed — §2 asked for this number and it was never stated)
+
+| bbox | z11 | z12 | z13 | z14 | total | ~bytes/device @25KB |
+|---|---|---|---|---|---|---|
+| tight core (~25 km) | 9 | 20 | 64 | 225 | **318** | ~7.8 MB |
+| wider metro (~60 km) | 25 | 72 | 272 | 1,023 | **1,392** | ~34.0 MB |
+
+Scale is *modest* — this is not mass scraping — which is why the terms question is
+genuinely arguable rather than obviously fatal. It is the TTL/premise failure, not
+the volume, that decides it.
+
+### What stands instead
+
+The passive per-view LRU disk cache already shipped by F013 (ADR-033 Decision #3)
+is **unambiguously compliant** — populated by direct requests during real use,
+single-user consumption — and already captures most of the benefit: a returning
+user in a previously-viewed area renders from disk at zero requests. No change.
+
+### Consequences
+
+- **ADR-033 Decision #3's carried ToS gate is DISPOSED** — see the ADR's updated
+  carry bullet. Slice 3a is closed, not deferred.
+- **`connectivity_plus` is NOT needed.** §2 flagged Wi-Fi-gating as possibly
+  requiring it under the ADR-016 dependency bound; with no seed, that dependency
+  question dies with it. One fewer item on the `adr-030-client-dependency-pile`.
+- **Not counsel.** This is a commercial-terms interpretation by an engineering
+  session. Per `CLAUDE.md` §8, legal output is an input for qualified counsel,
+  never a ruling. The conservative outcome (build nothing, keep the clearly-
+  compliant cache) is the one that needs no legal cover.
+- **Open, free, definitive next step if ever revisited:** ask Mapbox support
+  directly whether a bounded ~318-tile regional pre-warm over the Raster Tiles
+  API is permitted. Only they can answer it authoritatively. Revisit only if the
+  answer is yes AND a durable-retention path exists (which the 12h TTL currently
+  denies).
+
+**Sources:** [Maps APIs Caching](https://docs.mapbox.com/help/dive-deeper/api-caching/) ·
+[Offline maps](https://docs.mapbox.com/help/dive-deeper/mobile-offline/) ·
+[Terms of Service](https://www.mapbox.com/legal/tos) ·
+[Product Terms (2025-04)](https://cdn.prod.website-files.com/609ed46055e27a02ffc0749b/67fd8d3325f4dfaf2f5145ef_Mapbox%20Product%20Terms%20(2025-04-14).pdf) ·
+[Raster Tiles API](https://docs.mapbox.com/api/maps/raster-tiles/)
+
+---
+
+<details>
+<summary>Original session prompt (retained for the record — NOT to be run)</summary>
 
 ---
 
@@ -487,3 +571,9 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
+
+</details>
+
+> **End of retained prompt.** F025's disposition is the SESSION OUTCOME block at
+> the top of this file: **DONE (no-op)** — the ToS gate did not clear, no code was
+> written, passive-cache-only stands.
