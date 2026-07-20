@@ -1,20 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S071"
-date:          "2026-07-20"
-slug:          "sms-templates-at-wiring"
-parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "payment_rails"
-spec_state:    "approved"
-touches_money: false                # true → extra plan-gate required
-touches_trust_or_identity: true     # S1 sends the holder's ADMISSION CREDENTIAL over SMS (§12.3 boundary law)
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "S-track (backend session chain)"
+last_session:   "S071"
+last_status:    "DONE"
+date:           "2026-07-20"
+next_mode:      "awaiting-promote"
+review_owed:    "RS071"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 

@@ -4,7 +4,7 @@ session_id:    "S071"
 date:          "2026-07-20"
 slug:          "sms-templates-at-wiring"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "payment_rails"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
