@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S067"
+last_session:   "S068"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RS067"
+review_owed:    "RS068"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S067 · 2026-07-20 · "settlement-vendor-ticket-exclusion-test-pgtap"
+### Session S068 · 2026-07-20 · "collection-vendor-fee-exclusion-test-collection"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S067 -b session/S067
-  cd .claude/worktrees/S067
+  git worktree add .claude/worktrees/S068 -b session/S068
+  cd .claude/worktrees/S068
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,27 +162,28 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** pgTAP-style trip-wire guard enforcing ADR-026 §5's ticket_type='vendor' settlement exclusion
+**Task title:** Collection-side vendor-fee exclusion trip-wire (Deno twin of s062/S067, ADR-026-COLLECTION-ADDENDUM-S065 §C)
 
-**Why it matters / what it unblocks:** ADR-026 Decision §5 names this exact guard as a binding invariant and required pre-build gate for any future organiser settlement/payout build (Vol 14 Ch 13); today the invariant is enforced by prose only (S020, codified S042) since no settlement/payout code touching `ticket` exists yet — this session makes it a hard-failing guard that is meaningfully green now and trips the instant future settlement code violates it.
+**Why it matters / what it unblocks:** ADR-026-COLLECTION-ADDENDUM-S065 §C requires the future organiser-subaccount split in `initiate-flutterwave-payment` to exclude `ticket_type='vendor'` charges from ever getting a `subaccounts` key (else ZUKA's own B2B revenue gets routed to a third-party organiser at capture time — NPS Act 2020 aggregator exposure). §D makes this a hard sequencing rule ("MUST land in the SAME changeset as the split — never after") but ships no guard today. This session arms that guard now, the same way S067 armed the payout-side one before real settlement code existed, so the split can never land unguarded.
 
 **Exact scope (what "doing this task" means):**
-- New single-transaction SQL test suite in supabase/tests/ (numbered per README.md's current high-water mark — confirm against docs/sessions/_INDEX.md before naming; follow the repo's real convention: `\set ON_ERROR_STOP on` + `BEGIN…ROLLBACK` + `RAISE EXCEPTION '[FAIL] ...'`, no real pgtap extension in use)
-- Part A — introspective trip-wire (drift-guard-style, precedent: supabase/tests/fn_drift_guard.sh): enumerate every `public` schema function (`pg_proc`, `prokind='f'`) and every view/matview (`pg_views`/`pg_matviews`) whose definition (`pg_get_functiondef` / `pg_get_viewdef`) references `public.ticket`; for any whose name or body matches a settlement/payout/reconciliation shape (name matches `settl|payout|reconcil`, or body aggregates ticket price/amount columns), assert the definition text also contains a vendor exclusion (`ticket_type <> 'vendor'` / `!= 'vendor'` / `NOT IN (...'vendor'...)`); `RAISE EXCEPTION '[FAIL] ...'` naming the offending object if the exclusion is missing
-- Part B — premise assertion: explicitly assert today's matched-candidate count is zero, so the suite documents (not silently assumes) that the trip-wire is armed against real definitions right now rather than vacuously parsing nothing
-- Part C — regression pin: assert `settle_commission_debt`'s current `pg_get_functiondef` output does NOT reference `public.ticket` — locks in the confirmed fact that ZUKA's only real "settlement" function never touches the ticket table, so a future edit that adds a ticket join must also satisfy Part A
-- Teeth proof (repo convention, non-optional): temporarily add a throwaway fake settlement-shaped function/view joining `ticket` without a vendor exclusion, run the suite, confirm `[FAIL]` names it, revert, confirm green again — record the before/after evidence in the session file
-- Register the new suite's row in supabase/tests/README.md's mapping table
-- Quote ADR-026 Decision §5's binding-invariant language and its "REQUIRED PRE-BUILD GATE" checklist line verbatim in the test file's header comment, with file:line citation, so the next engineer who lands Vol 14 Ch 13 settlement code finds the invariant at the guard site
+- Add a new Deno test file alongside the target function: `supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` (no existing test file in that directory — confirmed via `find`).
+- Test reads `index.ts` in the same directory as **source text** (`Deno.readTextFileSync`), mirroring the S067 pgTAP suite's static-introspection approach (that suite's own header explicitly says an Edge Function settlement path "needs its own (Deno) test — consistent with the planned collection-side split", `supabase/tests/s062_settlement_vendor_ticket_exclusion.sql:94-96`) — no network calls, no live Flutterwave/Supabase credentials, matching the existing `verify.test.ts` convention in `flutterwave-webhook/`.
+- Implement the same three-part shape as `s062_settlement_vendor_ticket_exclusion.sql`, adapted to source-scan:
+  - **Part A (trip-wire):** if the source contains a `subaccounts` key literal in the Flutterwave POST body construction, assert it is textually guarded by a `ticket_type` check excluding `'vendor'` (e.g. a regex for `ticket_type\s*(!==|!=|<>)\s*['"]vendor['"]` or an inverted `===`/`in` guard) in the surrounding function body. Fail loudly, citing ADR-026-COLLECTION-ADDENDUM-S065 §C, if `subaccounts` appears unguarded.
+  - **Part B (premise, armed not vacuous):** assert (a) the source file was actually read (non-empty, contains the known `flwRes = await fetch("https://api.flutterwave.com/v3/payments"` anchor) so the detector isn't parsing nothing, and (b) today there is **zero** `subaccounts` key in the file at all — documenting, not assuming, that no split exists yet (verified live at `supabase/functions/initiate-flutterwave-payment/index.ts:120-135`, no `subaccounts` key, no `ticket_type` even selected).
+  - **Teeth:** run the same detector logic (extract it into a small in-file helper function so Part A/B and the teeth share it, per the S067 no-drift pattern) against two in-memory fixture strings — one with an unconditional `subaccounts` key (must be flagged an offender) and one with a `ticket_type <> 'vendor'`-guarded `subaccounts` key (must be cleared) — proving the regex actually bites, not just passes trivially.
+- Cross-reference the guard from `docs/architecture/ADR-026-COLLECTION-ADDENDUM-S065.md` §C: append a short provenance note (file path + one line) recording that the guard now exists, mirroring how `s062`'s header cites S042/RS042/ADR-026 §5 provenance. Do not alter §A/§B/§D's analysis or conclusions.
+- Run `deno test supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` locally and record pass output in the session archive.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Building any real organiser settlement/payout RPC, view, or Flutterwave subaccount-split logic (Vol 14 Ch 13 — gated on counsel + organiser subaccount onboarding, not this session)
-- The collection-side twin `collection-vendor-fee-exclusion-test-collection` (ADR-026-COLLECTION-ADDENDUM-S065, RS065-F1) — separate backlog item guarding the charge-side split
-- Changing `commission_debt_ledger` / `settle_commission_debt` behavior — Part C only reads its definition via introspection, no logic edits
-- Fixing the RS061-F4 `ticket_type` allow-list duplication debt spread across ~8 files — unrelated pre-existing debt, do not fold in
-- Adopting the real `pgtap` Postgres extension — repo's hand-written RAISE EXCEPTION convention stays; no new dependency/ADR needed
+- No change to `initiate-flutterwave-payment/index.ts` itself — ADR-026-COLLECTION-ADDENDUM-S065 §D is explicit that no collection code change is required until the organiser split is actually built.
+- No building of the ADR-026 §1 organiser subaccount split itself (separate future session, gated on counsel + subaccount onboarding per ADR-026 Disposition).
+- No changes to `s062_settlement_vendor_ticket_exclusion.sql` or any payout-side guard (S067's already-shipped scope).
+- No amendment to `ADR-026.md` (founder-locked); only the S065-authored addendum companion doc may get a short provenance note.
+- No live/sandbox Flutterwave API calls, no real payment flow exercised.
 
-**Relevant Bible volume(s) / ADRs:** ADR-026 Decision §5 (binding invariant + pre-build gate); S020 archive (origin, line 406); S042 archive + RS042 review (codification); ADR-026-COLLECTION-ADDENDUM-S065 (charge-side twin, out of scope); Vol 14 Ch 13 (future settlement build, out of scope)
+**Relevant Bible volume(s) / ADRs:** ADR-026 §5 (payout invariant); ADR-026-COLLECTION-ADDENDUM-S065 §C/§D (collection-side companion, this session's subject); twin: `supabase/tests/s062_settlement_vendor_ticket_exclusion.sql` (S067/RS067); Vol 14 Ch 13 (settlement, forward dependency, not this session)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,12 +265,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] New test file in supabase/tests/ (numbered per README's current high-water mark) implementing Parts A/B/C, following the `\set ON_ERROR_STOP on` + `BEGIN…ROLLBACK` convention
-- [ ] Suite passes clean against current schema: zero settlement/payout objects touching `ticket` exist today, and `settle_commission_debt` does not reference `ticket`
-- [ ] Teeth demonstrated: a deliberately-broken fake settlement object (joins `ticket`, no vendor exclusion) makes the suite fail with `[FAIL]` naming that object; reverted and suite re-confirmed green
-- [ ] supabase/tests/README.md mapping table updated with the new suite's row
-- [ ] Test file header quotes ADR-026 Decision §5's binding-invariant language and "REQUIRED PRE-BUILD GATE" line verbatim, with file:line citation
-- [ ] Session record cites ADR-026 Decision §5, S020 (origin, `docs/sessions/archive/S020-2026-07-05-vendor-organiser-setup.md:406`), S042 (codification) + RS042 review, and this session's teeth evidence
+- [ ] `supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` exists, runs via `deno test`, and hard-fails (throws/assert, not console.log) on a regression.
+- [ ] Part A trip-wire logic implemented and correctly a no-op today (0 `subaccounts` occurrences in `index.ts`).
+- [ ] Part B premise assertions pass: detector proven non-vacuous (reads real source) and today's zero-`subaccounts` state is asserted, not assumed.
+- [ ] Teeth: fake unguarded-fixture flagged as offender, fake guarded-fixture cleared — proven with the same shared detector function used by Parts A/B.
+- [ ] `deno test` run locally, output captured (pass) and recorded in the session archive.
+- [ ] `ADR-026-COLLECTION-ADDENDUM-S065.md` §C updated with a one-line provenance pointer to the new test file.
+- [ ] `initiate-flutterwave-payment/index.ts` left byte-identical (no code change).
+- [ ] Session archived, `_INDEX.md` row added, commit SHA on `main` recorded.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -422,14 +425,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S067-2026-07-20-settlement-vendor-ticket-exclusion-test-pgtap.md
+   docs/sessions/archive/S068-2026-07-20-collection-vendor-fee-exclusion-test-collection.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S067 | 2026-07-20 | settlement-vendor-ticket-exclusion-test-pgtap | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S068 | 2026-07-20 | collection-vendor-fee-exclusion-test-collection | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -459,12 +462,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S067 — {{status}}
+SESSION S068 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS067
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS068
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
