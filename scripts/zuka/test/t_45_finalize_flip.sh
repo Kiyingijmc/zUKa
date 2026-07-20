@@ -61,4 +61,33 @@ assert_contains "SESSION S163 — DONE"
 assert_file_contains docs/sessions/_BACKLOG.md "| still-inbox-row | S | inbox |"
 assert_file_not_contains docs/sessions/_BACKLOG.md "flipped still-inbox-row"
 
+# ── E · RS062-F1 provenance gate: a bare --slug that collides with an already
+#        `promoted`, in-flight backlog row of a DIFFERENT session must be REJECTED
+#        at mint time — otherwise this session's finalize flip would silently
+#        claim + (via Cat-1) permanently delete that row on a string match alone.
+setup_fixture
+backlog_row "contested|S|promoted|discovered|||2026-07-16|in-flight, promoted for another session"
+zk session new S --slug contested --domain infra
+assert_rc 1
+assert_contains "already a promoted, in-flight backlog row"
+# the collided row is untouched (still promoted, no spurious mint/promoted-log line)
+assert_file_contains docs/sessions/_BACKLOG.md "| contested | S | promoted |"
+assert_file_not_contains docs/sessions/_BACKLOG.md "→ minted"
+
+# ── F · guard is NARROW: a bare --slug against an `inbox` row (never flippable by
+#        _finalize) is still allowed — only `promoted` collisions are gated. ─────
+setup_fixture
+backlog_row "loose-idea|S|inbox|discovered|||2026-07-16|an unclaimed inbox idea"
+zk session new S --slug loose-idea --domain infra
+assert_rc 0
+assert_contains "minted S001"
+
+# ── G · escape hatch: the explicit --from-backlog claim path IS accepted for the
+#        promoted row (that is the sanctioned way to claim an in-flight item). ───
+setup_fixture
+backlog_row "contested|S|promoted|discovered|||2026-07-16|in-flight, promoted for another session"
+zk session new S --from-backlog contested --domain infra
+assert_rc 0
+assert_contains "minted S001"
+
 phase2_reset_env

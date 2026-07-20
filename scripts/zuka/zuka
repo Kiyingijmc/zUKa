@@ -307,6 +307,17 @@ cmd_session() {
     die "premise gate: '$SLUG' already delivered by $_dlv — no build (retire via: zuka triage). Override with ZUKA_FORCE=1"
   fi
 
+  # provenance gate (RS062-F1): a bare --slug (not --from-backlog) that collides
+  # with an already-`promoted` backlog row would, at finalize time, let this
+  # session's flip block (see _finalize) silently claim + retire another,
+  # still-in-flight session's row on a string match alone. Require --from-backlog
+  # to claim an in-flight backlog item explicitly. --from-backlog rows are legit
+  # (they may already be `promoted` from an earlier mint of the SAME slug).
+  if [ -z "$FROM" ] && [ -z "${ZUKA_FORCE:-}" ]; then
+    local _prow; _prow="$(_backlog_rows | while read -r r; do [ "$(_row_slug "$r")" = "$SLUG" ] && [ "$(_row_status "$r")" = promoted ] && { echo "$r"; break; }; done)"
+    [ -z "$_prow" ] || die "premise gate: '$SLUG' is already a promoted, in-flight backlog row — claim it with --from-backlog $SLUG (not a bare --slug). Override with ZUKA_FORCE=1"
+  fi
+
   [ -f "$TEMPLATE" ] || die "template missing: $TEMPLATE"
 
   local ID DATE; ID="$(id_next "$track")"; DATE="$TODAY"
