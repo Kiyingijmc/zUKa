@@ -537,5 +537,58 @@ Then stop. Do not begin the next task in this session.
 
 ---
 
+## 8 · FINALIZATION RECORD (appended at conclusion — the durable, filled hand-off)
+
+> This session was built headless by the orchestrator, interrupted twice by an
+> account session limit, then verified + reviewed under founder supervision.
+> The template §4/§7 above are the prompt; this section is the actual outcome.
+
+**SESSION S071 — DONE (PASS-WITH-CONCERNS)** · final main sha `92b9935`
+- **Did:** Lit up the S033 refund-SMS `template_key` reuse seam to add two
+  transactional Africa's Talking templates — **S1 `ticket_confirm_code_sms_v1`**
+  (the no-smartphone admission path: the holder's own admission code to their
+  own registered number) and **S2 `payment_expired_sms_v1`** (honest hold-expiry
+  notice). The drain reads `domain_events` downstream (ADR-015); money functions
+  untouched.
+- **Changed:** `supabase/migrations/20260720130000_notification_dispatch_ticket_templates.sql`,
+  `supabase/functions/send-sms/{pipeline,render,render_test}.ts`,
+  `supabase/tests/s071_sms_ticket_templates.sql`.
+- **Build lineage (branch, ff-merged after rebase):** `b49b61c` interrupted-build
+  checkpoint → `9df1d52` verify → `2133497` snapshot → `5434d35` scratch removal
+  → rebased onto main → final `92b9935`.
+
+**Definition of Done — filled:**
+- [x] Forward-only migration; the `template_key` seam carries refund + S1 + S2;
+      trap-9 byte-preservation proven against the LIVE S049 drain body (reviewer-confirmed).
+- [x] S1 enqueues on ticket-confirm (paid + **free-claim**, phone from Person not FLW);
+      S2 on pending-expiry — proven by the s071 pgTAP (12 blocks, ON_ERROR_STOP, ROLLBACK).
+- [x] §12.3 boundary structural (server-resolved via ledger `owner_id`); mutation-A killed the `[6]` test.
+- [x] No credential in logs/Sentry/queue/ledger/event-store (`[14]` + bare `{dispatch_id}` queue).
+- [x] Both bodies GSM-7 single-segment intent, no emoji/PII; refund path unchanged (s028 18/18).
+- [x] **Gates ran (independent, founder-supervised):** zuka-security PASS (0C/0H/1M/2L/1I) ·
+      zuka-legal PASS-WITH-CONCERNS · zuka-reviewer PASS-WITH-CONCERNS · grant oracle PASS
+      (hand `has_function_privilege`) · pgTAP re-run PASS. Full report: `docs/session-reviews/RS071.md`.
+- [x] Committed forward-only; no out-of-scope files (scratch `.s071_trap9` removed, gitignored).
+- [x] No locked-stack drift; no secrets (only a local dev password in the removed scratch).
+
+**Carries / follow-ups opened:**
+- `sms-at-cross-border-dpa-clearance` (?, founder/counsel) — DPPA §19 cross-border to
+  AT-Kenya + DPA + privacy-notice disclosure; **gates DEPLOY of the SMS send path, not the merged code**.
+- `sms-marketing-digest-s3-and-stop` (S, conditional) + `sms-s3-counsel-clearance-marketing-basis`
+  (?, founder) — the deferred S3 marketing digest + STOP/HELP, already parked pre-build.
+
+**Watch-outs for the next session:**
+- **Deno render tests are unexecuted** on this box and in CI (`ci-runs-no-deno-tests-github`) —
+  the GSM-7/single-segment class is asserted only there; DB-enforceable guarantees are in pgTAP.
+- Clean-apply grant oracle was **hand-verified** (shared DB in use by F027), not a full
+  `supabase db reset`. **CI's clean-apply on push is the final oracle** — watch that run.
+- Expired-then-resurrected ticket yields S2 then S1 (reviewer C2, accepted); retro-blast epoch
+  is a hardcoded `2026-07-20T00:00Z` literal (reviewer C3, harmless on future runs).
+
+**Audit:** `_INDEX.md` S071 (build) + RS071 (review) rows registered; backlog row flipped → done.
+Review status: **RS071 DELIVERED** (not owed).
+
+---
+
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
