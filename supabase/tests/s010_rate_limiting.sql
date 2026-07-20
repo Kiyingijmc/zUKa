@@ -312,9 +312,9 @@ DO $$
 DECLARE v_anon BOOLEAN; v_auth BOOLEAN;
 BEGIN
     SELECT has_function_privilege('anon',
-        'public.initiate_ticket_purchase(uuid, uuid)', 'EXECUTE') INTO v_anon;
+        'public.initiate_ticket_purchase(uuid, uuid, uuid)', 'EXECUTE') INTO v_anon;
     SELECT has_function_privilege('authenticated',
-        'public.initiate_ticket_purchase(uuid, uuid)', 'EXECUTE') INTO v_auth;
+        'public.initiate_ticket_purchase(uuid, uuid, uuid)', 'EXECUTE') INTO v_auth;
     IF v_anon = false AND v_auth = true THEN
         RAISE NOTICE '[PASS][5] grants unchanged after CREATE OR REPLACE: anon EXECUTE=false, authenticated EXECUTE=true';
     ELSE

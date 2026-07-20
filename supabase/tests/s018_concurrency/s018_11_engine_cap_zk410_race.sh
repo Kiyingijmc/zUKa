@@ -85,13 +85,13 @@ build_teeth() {
   obs "DO \$build\$
        DECLARE src text;
        BEGIN
-         src := pg_get_functiondef('public._issue_pending_ticket(uuid,uuid)'::regprocedure);
+         src := pg_get_functiondef('public._issue_pending_ticket(uuid,uuid,uuid)'::regprocedure);   -- S074: engine now carries p_idempotency_key
          src := replace(src,'FUNCTION public._issue_pending_ticket(','FUNCTION public._issue_pending_ticket_teeth(');
          src := replace(src,'FOR UPDATE','/* [teeth] FOR UPDATE removed */');
          src := regexp_replace(src,'INSERT INTO public\\.domain_events.*?;','/* [teeth] event stripped */');
          EXECUTE src;
        END \$build\$;
-       REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) FROM anon, authenticated, PUBLIC;" >/dev/null
+       REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid,uuid) FROM anon, authenticated, PUBLIC;" >/dev/null
 }
 
 RC=0

@@ -78,7 +78,7 @@ build_teeth() {
   obs "DO \$outer\$
   DECLARE src text;
   BEGIN
-    src := pg_get_functiondef('public._issue_pending_ticket(uuid,uuid)'::regprocedure);
+    src := pg_get_functiondef('public._issue_pending_ticket(uuid,uuid,uuid)'::regprocedure);   -- S074: engine now carries p_idempotency_key
     src := replace(src,'FUNCTION public._issue_pending_ticket(','FUNCTION public._issue_pending_ticket_teeth(');
     src := regexp_replace(src,'PERFORM pg_advisory_xact_lock\\([^;]*\\);','-- [teeth] advisory lock removed','g');
     EXECUTE src;
@@ -92,8 +92,8 @@ build_teeth() {
   -- marker never prints -> harness timeout). So revoke anon+PUBLIC, then GRANT
   -- authenticated back explicitly. The engine body still guards on auth.uid(), so
   -- anon can't use it regardless.
-  REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) FROM anon, PUBLIC;
-  GRANT  EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid) TO authenticated;" >/dev/null
+  REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid,uuid) FROM anon, PUBLIC;
+  GRANT  EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid,uuid) TO authenticated;" >/dev/null
 }
 
 # Emit the auth+call preamble for a session (as authenticated Person p, calling

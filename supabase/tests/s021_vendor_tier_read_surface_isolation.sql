@@ -323,8 +323,8 @@ RESET ROLE;
 DO $$
 DECLARE v_anon BOOLEAN; v_auth BOOLEAN;
 BEGIN
-    v_anon := has_function_privilege('anon','public._issue_pending_ticket(uuid,uuid)','EXECUTE');
-    v_auth := has_function_privilege('authenticated','public._issue_pending_ticket(uuid,uuid)','EXECUTE');
+    v_anon := has_function_privilege('anon','public._issue_pending_ticket(uuid,uuid,uuid)','EXECUTE');
+    v_auth := has_function_privilege('authenticated','public._issue_pending_ticket(uuid,uuid,uuid)','EXECUTE');
     IF v_anon = false AND v_auth = false THEN
         RAISE NOTICE '[PASS][6] purchase engine is internal-only: neither anon nor authenticated may EXECUTE _issue_pending_ticket (guard un-bypassable)';
     ELSE
@@ -339,8 +339,8 @@ RESET ROLE;
 DO $$
 DECLARE v_anon BOOLEAN; v_auth BOOLEAN;
 BEGIN
-    v_anon := has_function_privilege('anon','public.initiate_ticket_purchase(uuid,uuid)','EXECUTE');
-    v_auth := has_function_privilege('authenticated','public.initiate_ticket_purchase(uuid,uuid)','EXECUTE');
+    v_anon := has_function_privilege('anon','public.initiate_ticket_purchase(uuid,uuid,uuid)','EXECUTE');
+    v_auth := has_function_privilege('authenticated','public.initiate_ticket_purchase(uuid,uuid,uuid)','EXECUTE');
     IF v_anon = false AND v_auth = true THEN
         RAISE NOTICE '[PASS][7] initiate_ticket_purchase ACL intact: anon NO EXECUTE, authenticated EXECUTE';
     ELSE

@@ -36,6 +36,7 @@ PROOFS=(
   "s018_13_create_gathering_idempotency_race.sh|S048 create_gathering idempotency double-tap race"
   "s018_14_create_tier_idempotency_race.sh|S048 create_tier idempotency double-tap race"
   "s018_15_amend_tier_capacity_race.sh|S059 amend_tier capacity-floor race + FOR UPDATE teeth"
+  "s018_16_purchase_idempotency_race.sh|S074 initiate_ticket_purchase idempotency double-tap race"
 )
 
 fails=0; rows=""
