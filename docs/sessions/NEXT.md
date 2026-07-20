@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S069"
+last_session:   "S070"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RS069"
+review_owed:    "RS070"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S069 · 2026-07-20 · "orchestrator-kill-stray-reset-on-timeout"
+### Session S070 · 2026-07-20 · "scanner-session-deactivate-rpc"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S069 -b session/S069
-  cd .claude/worktrees/S069
+  git worktree add .claude/worktrees/S070 -b session/S070
+  cd .claude/worktrees/S070
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,26 +162,41 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Escalate `supabase db reset` to SIGKILL via `timeout --kill-after` in _run_tests
+**Task title:** `deactivate_scanner_session` RPC — close the scanner-session revocation gap
 
-**Why it matters / what it unblocks:** A TERM-ignoring `supabase db reset` currently survives `timeout` and lives on as an orphan that can SIGKILL the DB container mid-later-work (S048, 2026-07-17). Closing this stops corrupted-oracle incidents in the clean-apply test path.
+**Why it matters / what it unblocks:** Closes the NAMED M0 SECURITY DEPENDENCY at LIVING_DOC §10.11: `is_active`/`expires_at` exist on `scanner_session` but nothing toggles them, so a leaked code+PIN cannot be revoked mid-event. Landing this RPC lets §10.3/§10.10 drop the un-revocable-key honesty line and the device-local-only caveat, and (composed with the existing `create_scanner_session`) delivers PIN-rotation for free.
 
 **Exact scope (what "doing this task" means):**
-- In `scripts/zuka/zuka`, `_run_tests()`, change the clean-apply reset invocation at line 888 from
-  `timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset`
-  to add `--kill-after=5s` (e.g. `timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset`), so a TERM-ignoring reset process group is escalated to SIGKILL 5s after the TERM.
-- Leave the existing `_heal_supabase_db` fallback call (line 891, on `if !` failure) untouched — it already runs whenever the guarded command returns non-zero, which now includes the `--kill-after` escalation path (rc=137).
-- Leave the pre-reset `docker stop` block (lines 875-887) untouched — this row is scoped only to the `timeout` invocation guarding `db reset` itself.
-- Add/update the inline comment at the reset call to state the escalation exists and why (TERM-ignoring child would otherwise orphan and later SIGKILL the DB mid-unrelated-work, per S048).
+- New migration adding `deactivate_scanner_session(p_session_id UUID) RETURNS BOOLEAN`, `SECURITY DEFINER`, `SET search_path = public, extensions`, following the `deactivate_venue` pattern (`supabase/migrations/20260717120003_fn_deactivate_venue.sql:28-121`):
+  - Resolve caller via `auth.uid()` → `person` row (never `current_user`, per the repo-wide trap convention).
+  - `SELECT ... FOR UPDATE` the target `scanner_session` row to make the ownership check + update atomic.
+  - Creator-only guard: caller's person id must equal `scanner_session.operator_person_id`; mismatch or missing row → `RAISE insufficient_privilege`.
+  - Idempotent: if `is_active` is already `false`, return `true` as a no-op — no duplicate event.
+  - Otherwise `UPDATE scanner_session SET is_active = false WHERE id = p_session_id`, then emit a `ScannerSessionDeactivated` domain event **after** the durable update, success path only (never before a possible `RAISE`).
+  - Grant posture: `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC, anon; GRANT EXECUTE ... TO authenticated;` — verify with `has_function_privilege`, not just the migration text.
+- pgTAP suite `supabase/tests/s070_scanner_session_deactivate_rpc.sql` (header block + numbered `Assertions:` list, matching `s051_map_lens_geo_venue.sql`'s convention), covering:
+  - Owner (the operator who created the session) can deactivate; `is_active` flips to `false`.
+  - Non-owner person is rejected with `insufficient_privilege`; row unchanged.
+  - Second deactivate call on an already-inactive session is a no-op success — exactly one `ScannerSessionDeactivated` event exists, not two.
+  - After deactivation, `check_in_ticket`, `download_scanner_manifest`, and `sync_offline_scans` against that session's PIN behave exactly like the existing "wrong PIN" case (empty result, no exception).
+  - Rotation composition: deactivate old session, then `create_scanner_session` succeeds for the same gathering with a fresh PIN (proving RS061-F2's active-PIN-uniqueness check does not block rotation once the old session is inactive).
+  - Anon cannot call `deactivate_scanner_session` at all (`REVOKE ... FROM PUBLIC, anon` holds).
+- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md`:
+  - §10.3 "THE HAND-OFF SCREEN": remove/rewrite the "un-revocable key" honesty line now that a real revoke path exists.
+  - §10.10: remove the "[Close this gate] is device-local only" caveat; note it now calls `deactivate_scanner_session`.
+  - §10.11 "OPEN QUESTIONS": mark the M0 security dependency resolved, with the migration/RPC name and date.
+  - Changelog entry recording the RPC landing.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No hand-rolled process-group/setsid/watchdog logic — GNU `timeout` already creates and signals its own process group by default (verified in S069's investigation); do not reintroduce that rejected 37-line alternative.
-- No change to the non-destructive path (lines 894-906) — it has no long-running background process to orphan.
-- No change to `ZUKA_TEST_RESET_TIMEOUT` default or semantics.
-- No change to `_heal_supabase_db()` internals.
-- No new test harness or CI wiring beyond what's needed to exercise this one flag.
+- Flutter client wiring of the "[Close this gate]" button to actually call the new RPC — this session is backend-only; flag as owed (e.g. RF070) if not picked up same-session.
+- A separate `rotate_scanner_session_pin` RPC — rotation is delivered by composing `deactivate_scanner_session` with the existing `create_scanner_session`, not a new RPC.
+- Auto-deactivation on gathering end, or any scheduled/pg_cron-driven deactivation.
+- Notifying the operator (push/SMS) that their session was deactivated.
+- Rate-limiting or abuse-throttling calls to `deactivate_scanner_session` (the ownership guard alone is the control — only the owning organiser can call it, and it is idempotent).
+- Any change to `expires_at` semantics or a distinct "extend expiry" RPC.
+- Reworking `check_in_ticket` / `download_scanner_manifest` / `sync_offline_scans` internals — they already read `is_active` correctly; this session only makes something write it.
 
-**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); prior art: rejected worktree `.claude/worktrees/S069`; related backlog row `reset-path-refinement-supabase-db-reset` (delivered-by S064)
+**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only events — `ScannerSessionDeactivated` emission), ADR-014 (revocation is human), Bible smart-bucket/QR check-in volume; precedent ADR-031 session S051 (`deactivate_venue`).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,11 +278,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `scripts/zuka/zuka` line ~888 invokes `timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ...supabase db reset`.
-- [ ] A manual/scripted repro proves escalation: a TERM-ignoring stand-in process (e.g. `trap '' TERM; sleep 100`) run under `timeout --kill-after=5s 2s <stand-in>` is reaped within ~7s total and the wrapping shell sees rc=137, matching S069's own verified finding.
-- [ ] `bash -n scripts/zuka/zuka` passes (no syntax error introduced).
-- [ ] `_heal_supabase_db` still runs after a SKIP on the escalation path (trace the `if !` branch — no logic change needed, just confirm it's still reachable).
-- [ ] No regression to the existing non-destructive default test path (`ZUKA_TEST_RESET` unset/0) — unaffected by this change but confirm no shared code path was touched.
+- [ ] Migration adds `deactivate_scanner_session(p_session_id UUID) RETURNS BOOLEAN` and applies cleanly on a clean `supabase db reset`.
+- [ ] `REVOKE ... FROM PUBLIC, anon` + `GRANT ... TO authenticated` confirmed via `has_function_privilege` (not just migration-file inspection).
+- [ ] Owner-only ownership check uses `auth.uid()` → `person`, never `current_user`.
+- [ ] Row is locked (`FOR UPDATE`) before the ownership check + update.
+- [ ] `ScannerSessionDeactivated` domain event is emitted only after the durable `UPDATE`, only on the success path, and never duplicated on a repeat call against an already-inactive session.
+- [ ] `supabase/tests/s070_scanner_session_deactivate_rpc.sql` passes, covering: owner success, non-owner `insufficient_privilege`, idempotent no-duplicate-event re-call, post-deactivation `check_in_ticket`/`download_scanner_manifest`/`sync_offline_scans` all behave like "wrong PIN" (empty, no exception), rotation-by-composition with `create_scanner_session`, anon fully denied.
+- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §10.3, §10.10, §10.11 updated to drop the un-revocable-key / device-local-only caveats and mark the M0 dependency resolved, with a changelog entry.
+- [ ] Full local suite still green (`supabase db reset` + existing scanner pgTAP files `s006`, `s012`, `s013`, `s061` unaffected).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -420,14 +438,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S069-2026-07-20-orchestrator-kill-stray-reset-on-timeout.md
+   docs/sessions/archive/S070-2026-07-20-scanner-session-deactivate-rpc.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S069 | 2026-07-20 | orchestrator-kill-stray-reset-on-timeout | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S070 | 2026-07-20 | scanner-session-deactivate-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -457,12 +475,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S069 — {{status}}
+SESSION S070 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS069
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS070
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
