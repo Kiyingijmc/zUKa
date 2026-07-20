@@ -127,27 +127,83 @@ we *build but do not light up* yet.
 
 ---
 
-## 4. Open decisions the founder still owes
+## 4. Post-brainstorm contract checks (resolved 2026-07-21)
 
-1. **Counsel go/no-go to FLIP THE FLAG.** Building is greenlit; shipping live is
-   blocked on Ugandan-counsel sign-off recorded in ADR-026.
-2. **Capacity-slot integrity — soft prerequisite for flag-ON (not for building).**
-   `initiate_ticket_purchase` burns a capacity slot per attempt; the `pg_cron`
-   expiry sweep that reclaims abandoned PENDING slots is **not built**. Until it
-   exists, every abandoned paid checkout permanently eats inventory — worse the
-   moment paid ships. Backend follow-up that should land *before/with* flag-ON.
-3. **Fail-closed pre-check.** Does `gathering_detail` expose organiser-subaccount
-   presence so the client can render an informational disabled state, or does the
-   client only learn on Edge Function failure? Prefer a read so the buyer never
-   taps into a dead end. Needs a backend answer.
-4. **`my_tickets()` content check.** Confirm it returns ticket_id + `tx_ref` +
-   PENDING status so the "resume existing PENDING" branch can function.
+The two owed backend-contract checks were run against the real migrations/Edge
+Function. Both resolved — one favourably, one into a **major finding**.
+
+- **`my_tickets()` content — RESOLVED FAVOURABLY.**
+  `20260711110002_fn_my_tickets.sql` returns `ticket_id`, `status` (its WHERE
+  includes `PAYMENT_PENDING`), `gathering_id`, `gathering_title`, etc. It does
+  **not** return `tx_ref` — but the resume-PENDING branch does **not need it**:
+  resume re-calls `initiate-flutterwave-payment` with the **ticket_id**, and the
+  Edge Function reconstructs the checkout from the `tx_ref` it reads off the ticket
+  server-side (confirmed in `index.ts:107`). So the resume branch is buildable with
+  **no change to `my_tickets()`**. (Caveat: it returns no `amount_ugx` for a PENDING
+  row — that display need is the separate `my-ticket-receipt-rpc` backlog item, not
+  this flow's blocker.)
+
+- **`gathering_detail` fail-closed pre-check — RESOLVED, but blocked upstream.**
+  `20260711110001_fn_gathering_detail.sql` exposes **no** subaccount/settlement
+  field (gathering + venue + attendee tiers only). A pre-tap informational
+  fail-closed state would need a new derived boolean — **but there is nothing to
+  derive it from** (see the major finding). So client v1 can only fail-closed
+  **post-tap** (map the Edge Function's failure to calm copy); a pre-tap state
+  waits on the settlement layer.
+
+### ⚠ Major finding — the ADR-026 subaccount split is NOT built
+
+The kickoff treated the backend as "fully built (S007)" and the *"fail closed if
+the organiser has no Flutterwave subaccount"* rule as an existing contract. Direct
+read of the code says otherwise:
+
+- **No subaccount schema** anywhere (`grep -ril subaccount supabase/migrations` →
+  nothing).
+- **The live Edge Function sends no `subaccounts` split** (`index.ts:126–134`) and
+  has **no fail-closed-on-missing-subaccount guard** — it fails closed only on
+  non-owner / non-PENDING / missing-tx_ref. Its `vendor_exclusion.test.ts` even
+  documents *"there are ZERO `subaccounts` keys today"*.
+
+So the ADR-026 **Alt-A organiser-direct split — the very mechanism that makes ZUKA
+not a payment aggregator — is unbuilt.** In the current backend a paid charge would
+route to **ZUKA's own** Flutterwave account with no split. Consequences:
+
+1. **flag-ON is gated on building a whole settlement layer**, not just on counsel:
+   subaccount schema + onboarding + the split in the Edge Function + the
+   fail-closed guard. This is large backend work, not a small guard.
+2. **The default-OFF flag is load-bearing against a red line:** if it ever flipped
+   ON in today's state, buyer money → ZUKA = the aggregator posture SOUL #4 and
+   ADR-026 forbid. The flag is not merely a compliance courtesy; it is the thing
+   standing between the current code and a red-line breach.
+3. The client fail-closed UX has nothing real to fail-closed against until this
+   lands — reinforcing "client v1 fails closed post-tap only."
+
+This does **not** block building the client dark. It sharpens the reality check:
+the binding constraint on *earning a shilling from paid tickets* is **counsel +
+the unbuilt settlement layer**, not the Flutter client.
+
+## 5. Open decisions / gates the founder still owes
+
+1. **Counsel go/no-go to FLIP THE FLAG** (ADR-026 sign-off recorded).
+2. **Build the ADR-026 organiser-subaccount split + fail-closed guard + onboarding**
+   — the not-an-aggregator mechanism, currently unbuilt (major finding above). A
+   hard flag-ON gate; payment_rails-domain (careful + zuka-security + zuka-legal).
+   *No backlog row exists yet* — recommend filing one; not filed unilaterally
+   because it is a payment-rails architectural sequencing call.
+3. **Capacity-slot expiry sweep** — filed 2026-07-21 as
+   `paid-pending-capacity-expiry-sweep` (flag-ON gate; distinct from S074
+   idempotency).
+4. **Fail-closed pre-check** — deferred: client v1 fails closed post-tap; a pre-tap
+   state waits on gate #2's settlement layer.
 
 ---
 
-## 5. Next steps
+## 6. Next steps
 
-1. **Spec** this shape (turn §3 into an executable spec; resolve owed decisions
-   #3/#4 against the real `my_tickets()`/`gathering_detail` contracts first).
+1. **Spec** this shape (turn §3 into an executable spec — the two contract checks
+   are now resolved in §4: `my_tickets()` needs no change; fail-closed is post-tap
+   for v1).
 2. **F-track build session** off the spec — flag defaults OFF; free path untouched.
-3. Track the **capacity-slot expiry sweep** as a backend follow-up gating flag-ON.
+3. **Founder decision** on the two flag-ON gates in §5: (a) file/sequence the
+   ADR-026 subaccount-split + fail-closed build (unbuilt, red-line-adjacent), and
+   (b) counsel sign-off. The `paid-pending-capacity-expiry-sweep` gate is filed.
