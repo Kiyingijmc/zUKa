@@ -676,7 +676,7 @@ _notify() {  # <event> <id> <msg>
 # ERRORED sailed through build+review+security because none RAN it, and would have
 # gone red in CI). The loop now EXECUTES the suite the way CI does. Degradable.
 ZUKA_TEST_DB_URL="${ZUKA_TEST_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
-ZUKA_TEST_RESET_TIMEOUT="${ZUKA_TEST_RESET_TIMEOUT:-300}"
+ZUKA_TEST_RESET_TIMEOUT="${ZUKA_TEST_RESET_TIMEOUT:-600}"  # clean-apply reset is slow on the WSL disk (2026-07-15 re-baseline: ~600s+)
 
 # Domain strings can be compound ("schema_change / storage", "payment_rails + ticketing");
 # risky if ANY token matches — a whole-string match silently lost the gate exemption
@@ -797,8 +797,11 @@ _run_review() {  # <id> <wt> <track> <slug> [escalated]
 # NONE of them ran it — it would have gone red in CI. Two modes (S039 → non-destructive default):
 #   DEFAULT (non-destructive): apply the branch's NEW migration onto the running DB, then run every
 #     supabase/tests/*.sql (each BEGIN..ROLLBACK). No container kill. NOT a clean-apply grant oracle.
-#   ZUKA_TEST_RESET=1 (opt-in): `supabase db reset` clean-apply = the grant-truth oracle (S014), but
-#     WSL-destructive (SIGKILLs the DB container here → _heal restarts it, ~60s downtime).
+#   ZUKA_TEST_RESET=1 (opt-in): `supabase db reset` clean-apply = the grant-truth oracle (S014). On
+#     this WSL box we `docker stop` the DB container FIRST so reset recreates it cleanly — no SIGKILL
+#     "could not kill container" race (proven in the 2026-07-15 90/90 re-baseline). The reset is slow
+#     on the WSL disk (ZUKA_TEST_RESET_TIMEOUT default 600); _heal remains the fallback for the rare
+#     case a reset still leaves the container exited.
 # Sets state key `test_result` (and `test_mode` = cleanapply|nondestructive, shown at the gate):
 #   PASS — migration applied ok and every suite file green
 #   FAIL — a suite file errored/RAISEd (the change is broken → force CHANGES + HOLD)
@@ -853,9 +856,21 @@ _run_tests() {
   _state_set "$id" phase testing
   if [ "${ZUKA_TEST_RESET:-0}" = 1 ]; then
     # OPT-IN clean-apply = the grant-truth oracle (S014 lesson: the local DB drifts, only a
-    # drop+replay reveals what the migrations actually produce). WSL-destructive: 'db reset' can
-    # SIGKILL the DB container here (S039) — _heal restarts it, but expect ~60s downtime.
+    # drop+replay reveals what the migrations actually produce). On this WSL box a graceful
+    # 'docker stop' of the DB container FIRST lets 'db reset' recreate it cleanly — avoiding the
+    # SIGKILL 'could not kill container' race (S039) that used to wedge the DB and need _heal.
     _state_set "$id" test_mode cleanapply; log "[$id] pgTAP: clean-apply reset (ZUKA_TEST_RESET=1, grant-truth oracle)…"
+    # Best-effort pre-reset stop: if it fails/times out or the container is already down, run reset anyway.
+    if command -v docker >/dev/null 2>&1; then
+      local dbc; dbc="$(docker ps --filter 'name=supabase_db_' --format '{{.Names}}' 2>/dev/null | head -1)"
+      dbc="${dbc:-supabase_db_zuka}"
+      echo "[reset] docker stop $dbc (graceful, pre-reset) …" >>"$logf"
+      if timeout 60 docker stop "$dbc" >>"$logf" 2>&1; then
+        echo "[reset] $dbc stopped cleanly before reset" >>"$logf"
+      else
+        echo "[reset] docker stop $dbc failed/timed out or already stopped — proceeding with reset anyway" >>"$logf"
+      fi
+    fi
     if ! ( cd "$wt" && timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
       _state_set "$id" test_result SKIP
       echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"
@@ -1710,7 +1725,7 @@ zuka — ZUKA session-chain orchestrator
  Env: ZUKA_RUNNER (mock/custom runner) · ZUKA_CLAUDE_CMD (default 'claude') ·
       ZUKA_CLAUDE_FLAGS (default '-p --permission-mode acceptEdits'; advisor/spec default to plan mode) ·
       ZUKA_GATE_SECONDS (default 600) · ZUKA_TMUX_SESSION · PAUSE_ALL sentinel in .claude/state/ ·
-      ZUKA_TEST_DB_URL · ZUKA_TEST_RESET_TIMEOUT (default 300) · ZUKA_SKIP_TESTS=1 (skip→HOLD) · ZUKA_SUPABASE_CMD ·
+      ZUKA_TEST_DB_URL · ZUKA_TEST_RESET_TIMEOUT (default 600) · ZUKA_SKIP_TESTS=1 (skip→HOLD) · ZUKA_SUPABASE_CMD ·
       ZUKA_NOTIFY_CMD (called: <event> <id> <msg> on gate-armed/hold/spec-ready/finalized/failed/blocked)
  Models (role + risk + escalate): ZUKA_MODEL_ADVISOR=haiku · ZUKA_MODEL_SPEC=sonnet · ZUKA_MODEL_BUILD=opus ·
       ZUKA_MODEL_REVIEW=sonnet · ZUKA_MODEL_STRONG=opus (forced for build/review in risky domains;
