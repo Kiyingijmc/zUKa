@@ -6,6 +6,7 @@ import '../../core/platform/secure_window.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
+import 'scan_screen.dart';
 import 'scanner_models.dart';
 import 'scanner_providers.dart';
 
@@ -77,6 +78,12 @@ class _ScanEntryScreenState extends ConsumerState<ScanEntryScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(gateEntryControllerProvider);
+    // Gate open → the scan screen (§10.6) takes over the operator door, carrying
+    // the PIN that opened it (check_in_ticket authenticates on the PIN). Its own
+    // full screen, not nested under the entry chrome.
+    if (_hasSession && state.isOpen) {
+      return ScanScreen(pin: _pin.text, manifest: state.manifest!);
+    }
     return Scaffold(
       backgroundColor: ZukaColors.midnight,
       appBar: AppBar(
@@ -89,13 +96,11 @@ class _ScanEntryScreenState extends ConsumerState<ScanEntryScreen> {
       body: SafeArea(
         child: !_hasSession
             ? const _NeedLink()
-            : state.isOpen
-                ? _GateOpen(manifest: state.manifest!)
-                : _EntryForm(
-                    pin: _pin,
-                    phase: state.phase,
-                    onOpen: _open,
-                  ),
+            : _EntryForm(
+                pin: _pin,
+                phase: state.phase,
+                onOpen: _open,
+              ),
       ),
     );
   }
@@ -250,51 +255,6 @@ class _EntryBanner extends StatelessWidget {
       ),
       child: Text(message,
           style: ZukaTypography.caption.copyWith(color: ZukaColors.ink5)),
-    );
-  }
-}
-
-/// Phase 1 terminus: the gate opened and the list is cached in memory. The camera
-/// scan screen (§10.6) arrives in Phase 2 — this is the honest placeholder.
-class _GateOpen extends StatelessWidget {
-  const _GateOpen({required this.manifest});
-  final GateManifest manifest;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(ZukaSpacing.md),
-      children: [
-        const SizedBox(height: ZukaSpacing.xl),
-        const Icon(Icons.check_circle_outline,
-            size: 44, color: ZukaColors.success),
-        const SizedBox(height: ZukaSpacing.md),
-        Text('Gate open.',
-            textAlign: TextAlign.center,
-            style: ZukaTypography.h2.copyWith(color: ZukaColors.ink5)),
-        const SizedBox(height: ZukaSpacing.xs),
-        Text(
-          'Gate list saved — ${manifest.ticketCount} '
-          '${manifest.ticketCount == 1 ? 'ticket' : 'tickets'}. Works with no signal.',
-          textAlign: TextAlign.center,
-          style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
-        ),
-        const SizedBox(height: ZukaSpacing.lg),
-        Container(
-          padding: const EdgeInsets.all(ZukaSpacing.md),
-          decoration: BoxDecoration(
-            color: ZukaColors.ink1,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: ZukaColors.ink2),
-          ),
-          child: Text(
-            'Scanning arrives with the camera next. The gate and its list are '
-            'ready — this is where the viewfinder opens.',
-            textAlign: TextAlign.center,
-            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
-          ),
-        ),
-      ],
     );
   }
 }

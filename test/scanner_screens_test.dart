@@ -57,6 +57,10 @@ class _FakeRepo implements ScannerRepository {
       );
   @override
   Future<bool> deactivateSession({required String sessionId}) async => true;
+  @override
+  Future<CheckInSuccess> checkInTicket(
+          {required String qrToken, required String operatorPin}) async =>
+      throw UnimplementedError(); // not exercised by the hand-off/entry tests.
 }
 
 MyGathering _gathering({String status = 'LIVE', int tierCount = 2}) =>
