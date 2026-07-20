@@ -21,7 +21,7 @@ mis-scoped session fixable, which D1 relies on).
 Two interlocking slices — **the ticket, from creation to the door**:
 
 - **B — Dynamic ticket units.** A tier gains **how many people one purchase
-  admits** (`admits_count`), plus a flexible **tier-name picker** (presets +
+  admits** (`seats_per_unit`), plus a flexible **tier-name picker** (presets +
   custom). This makes tables (of differing capacities), groups, couples, and
   early-bird tiers first-class instead of name-only conventions.
 - **D — Scanner Pro client.** A universal **Scanner Mode** any Person can toggle
@@ -30,13 +30,13 @@ Two interlocking slices — **the ticket, from creation to the door**:
   dashboard**. The whole backend already exists and is security-hardened (S061
   `authorized_kinds`); this builds the Flutter surface that consumes it.
 
-**The interlock (one column):** B writes `admits_count` onto the purchased
+**The interlock (one column):** B writes `seats_per_unit` onto the purchased
 ticket; D reads it at the door to admit the whole party in one scan. That single
 dependency is why the two are specced together.
 
 ### Grounded state (verified in code 2026-07-20)
 
-- **`admits_count` does not exist.** `gathering_tier` has no per-unit party-size
+- **`seats_per_unit` does not exist.** `gathering_tier` has no per-unit party-size
   column. `ticket_type` ∈ {standard, group, table, vip, streaming, comp, staff,
   vendor} is a real CHECK on `ticket` but is **derived from the tier name by
   convention** (the documented S007 heuristic gap, `fn_create_tier.sql:26`). The
@@ -71,42 +71,58 @@ dependency is why the two are specced together.
 
 ## 2. Slice B — Dynamic ticket units
 
-### B1 — `admits_count` on the tier (backend, build first)
+### B1 — `seats_per_unit` on the tier (backend, build first)
 
-- **Column:** `gathering_tier.admits_count INT NOT NULL DEFAULT 1`,
-  `CHECK (admits_count BETWEEN 1 AND 50)`. `1` = a normal single-admission
+- **Column:** `gathering_tier.seats_per_unit INT NOT NULL DEFAULT 1`,
+  `CHECK (seats_per_unit BETWEEN 1 AND 50)`. `1` = a normal single-admission
   ticket (every existing tier defaults correctly — backward-compatible). `N` =
-  a table/group unit that admits N people per purchased unit.
-- **Semantics (must be stated once, unambiguously):**
-  - `capacity` continues to mean **number of purchasable units** of this tier
-    (tables/tickets available), *not* seats. Total seats = `capacity ×
-    admits_count`; `NULL capacity` = unlimited units (unchanged).
-  - `tickets_sold` continues to count **units sold**, not people. "4 of 6 tables
-    left" reads off units; the door counts people (D0).
+  a table/group unit that seats N people per purchased unit.
+- **Founder vocabulary → schema (this is the source of truth):**
+  - **"Capacity" = seats per table** → the new `seats_per_unit` column. A "Gold
+    Table" with 8 seats per table seats 8 people; a scan admits all 8 (D0). UI
+    label: **"Seats per table."**
+  - **"Units" = number of tables in the tier** → the **existing `capacity`
+    column** (unchanged meaning: how many purchasable units the tier holds). UI
+    label: **"Number of tables."** `tickets_sold` counts **units sold** ("4 of 6
+    tables left"). `NULL` = unlimited units (unchanged).
+  - **Total seats = `capacity` (units) × `seats_per_unit` (seats/unit).**
+  - A single-admission tier is the trivial case: `seats_per_unit = 1`, so units =
+    tickets = people and all three coincide (today's behaviour, unchanged).
+- **Naming decision (deliberate, migration-safety):** the live DB column stays
+  named `capacity` and keeps meaning **units** — it is wired into sold-out math,
+  `tier_is_open`, ZK410, purchase/claim, and discovery (`max_capacity`);
+  repurposing or renaming it is a wide, risky forward migration. So **the schema
+  keeps `capacity` = units while the app shows the founder's words** ("Seats per
+  table" / "Number of tables"). The bare word "capacity" is avoided in the UI to
+  prevent the collision. An optional future rename `capacity → unit_count` is a
+  separate cleanup, **not** this spec.
 - **RPC threading:** `create_tier` and `amend_tier` each gain
-  `p_admits_count INT` (default 1). Signature change ⇒ DROP + recreate,
+  `p_seats_per_unit INT` (default 1). Signature change ⇒ DROP + recreate,
   forward-only; **re-assert grants** after recreate (`REVOKE … FROM PUBLIC`,
   verify via `has_function_privilege` — [[project_supabase_auto_grant]]).
-  `amend_tier` may raise `admits_count`; lowering below already-sold implications
+  `amend_tier` may raise `seats_per_unit`; lowering below already-sold implications
   follows the S059 capacity-floor guard posture (cannot strand sold units).
 - **Ticket carries it at purchase:** the purchase/claim path
   (`initiate_ticket_purchase`, `claim_free_ticket`) copies the tier's
-  `admits_count` onto the issued `ticket` row (new `ticket.admits_count`, same
+  `seats_per_unit` onto the issued `ticket` row (new `ticket.seats_per_unit`, same
   default/backfill = 1) so the scanner reads party size off the **token**, not a
   live tier lookup (offline-manifest safe — the door must work with no network).
 - **Append-only discipline:** no new domain-event *type* is required; the
-  existing `GatheringTierCreated` / tier-amend payloads gain `admits_count`
+  existing `GatheringTierCreated` / tier-amend payloads gain `seats_per_unit`
   (bump `event_version` where the payload shape changes, per the S061 precedent).
 - **Tests (pgTAP):** default-1 backfill; create/amend round-trip; `capacity ×
-  admits_count` seat math; CHECK bounds (0 and 51 rejected); ticket inherits
-  tier `admits_count` at purchase; cross-tier isolation.
+  seats_per_unit` seat math; CHECK bounds (0 and 51 rejected); ticket inherits
+  tier `seats_per_unit` at purchase; cross-tier isolation.
 
-### B2 — TierEditor: Admits field + tier-name combobox (client)
+### B2 — TierEditor: Seats-per-table field + tier-name combobox (client)
 
-- **Admits field:** one optional numeric stepper in `TierEditor`
-  (`lib/features/organiser/widgets/tier_editor.dart`), default 1, labelled for
-  humans (*"People admitted per ticket"* with a table hint). Optional and
-  defaulting ⇒ **the 60s Go-Live proof holds** (zuka-reality-checker re-verifies).
+- **"Seats per table" field:** one optional numeric stepper in `TierEditor`
+  (`lib/features/organiser/widgets/tier_editor.dart`) bound to `seats_per_unit`,
+  default 1, shown with a hint (*"1 for a normal ticket; 8 for a table of 8"*).
+  The existing capacity input is relabelled **"Number of tables"** (units) for a
+  table tier / stays "Tickets available" for a single-admission tier. Both
+  optional and defaulting ⇒ **the 60s Go-Live proof holds** (zuka-reality-checker
+  re-verifies).
 - **Tier-name combobox (pick *or* type):** replace the current name suggestions
   with a proper picker fed by an expanded `my_tier_name_suggestions`, grouped:
   - *Admission:* Ordinary · Advance · VIP · VVIP · Backstage · Student · Couple
@@ -115,17 +131,18 @@ dependency is why the two are specced together.
     Table of 4 / 6 / 8 / 12 · Group of 5
   - *Comp:* Complimentary · Staff (already mint zero-price comp/staff tickets)
   - **+ Custom** — free text, always available. The list guides; it never cages.
-  - Selecting a "Table of N" / "Group of N" preset **pre-fills `admits_count`**
-    with N as a convenience (still editable). Prestige names (Bronze/Gold) leave
-    Admits for the host to set.
-- **Mapping check (all founder examples must express cleanly):** VIP → admits 1;
-  Early Bird VIP → admits 1, small capacity; Table of 5 @ 200k → admits 5;
-  Table of 8 @ 300k → a second tier, admits 8; same-price different-size tables
-  → two tiers. Verified against §1 of the brainstorm.
-- **Render:** Detail + purchase sheet show *"Gold Table · admits 8"* so a buyer
-  knows what a unit is **before** the 3-tap purchase.
-- **Tests:** widget/golden for the picker + Admits field; analyze/test/mutation
-  on the changed draft invariant.
+  - Selecting a "Table of N" / "Group of N" preset **pre-fills "Seats per table"**
+    (`seats_per_unit`) with N as a convenience (still editable). Prestige names
+    (Bronze/Gold) leave seats-per-table for the host to set.
+- **Mapping check (all founder examples must express cleanly):** VIP → 1 seat/unit;
+  Early Bird VIP → 1 seat/unit, few units; Table of 5 @ 200k → 5 seats/table;
+  Table of 8 @ 300k → a second tier, 8 seats/table; same-price different-size
+  tables → two tiers ("Table of 8", "Table of 4"). Verified against §1 of the
+  brainstorm.
+- **Render:** Detail + purchase sheet show *"Gold Table · 8 seats · 6 tables"* so a
+  buyer knows what a unit is **before** the 3-tap purchase.
+- **Tests:** widget/golden for the picker + the seats-per-table / number-of-tables
+  fields; analyze/test/mutation on the changed draft invariant.
 
 ---
 
@@ -133,21 +150,21 @@ dependency is why the two are specced together.
 
 ### D0 — `check_in_ticket` party admission (backend; the B↔D seam)
 
-- One scan of a ticket with `admits_count = N` **admits the whole party**. The
+- One scan of a ticket with `seats_per_unit = N` **admits the whole party**. The
   scanner UI shows *"Gold Table — admits 8 → [Admit all]"*.
 - **Partial admission (people trickle in):** support counting a party in over
   several scans/taps — `admitted_count` accrues on the ticket toward
-  `admits_count` (e.g. "5 of 8 admitted"), the token only fully burns
-  (CHECKED_IN) when `admitted_count = admits_count`. Design so an interrupted
+  `seats_per_unit` (e.g. "5 of 8 admitted"), the token only fully burns
+  (CHECKED_IN) when `admitted_count = seats_per_unit`. Design so an interrupted
   partial is resumable and idempotent under the offline-sync path (a re-synced
   duplicate scan must not double-count — key on scan idempotency, not wall time).
 - **Security (guard gate, zuka-security leads — smart_bucket_qr crown jewel):**
-  preserve every S061 invariant. `admits_count` / `admitted_count` are read off
+  preserve every S061 invariant. `seats_per_unit` / `admitted_count` are read off
   the **server-verified ticket row after** auth resolves on PIN + `authorized_kinds`;
   the one-bit response rule holds (admit-here / not-for-you, never a taxonomy);
   the S013 throttle accounting is **not** polluted by party/partial logic
   (RS061-F1 lesson — out-of-scope ≠ wrong-PIN telemetry). No new pollable oracle.
-- **Manifest:** the offline scanner must know a token's `admits_count` without
+- **Manifest:** the offline scanner must know a token's `seats_per_unit` without
   the network → include it (kind-scoped, per §11 rule 4) in the downloaded
   manifest so party admission works fully offline and reconciles on sync.
 - **Tests (pgTAP + concurrency):** admit-all burns exactly N; partial accrues and
@@ -208,10 +225,10 @@ dependency is why the two are specced together.
 ## 4. Acceptance narrative — a table night at a Kampala lounge
 
 A host runs "Afrobeat Fridays" and sets up:
-- *Ordinary* — admits 1 — 30,000 — 400 available
-- *Early Bird VIP* — admits 1 — 80,000 — 50 available (capped; sells out → gone)
-- *Gold Table* — admits 8 — 1,200,000 — 6 tables
-- *Bronze Table* — admits 4 — 500,000 — 10 tables
+- *Ordinary* — 1 seat/unit — 30,000 — 400 tickets
+- *Early Bird VIP* — 1 seat/unit — 80,000 — 50 tickets (capped; sells out → gone)
+- *Gold Table* — 8 seats/table — 1,200,000 — 6 tables
+- *Bronze Table* — 4 seats/table — 500,000 — 10 tables
 
 On the night the host toggles **Scanner Mode** (owner, no code) and hands a
 friend a **Scan Code + PIN** so two phones work the door. A Gold Table party
@@ -229,8 +246,8 @@ land.
 
 | # | Slice | Track | Domain / gate |
 |---|---|---|---|
-| 1 | **B1** `admits_count` column + `create_tier`/`amend_tier` param + ticket inheritance + pgTAP | S | schema_change · zuka-reviewer + zuka-backend |
-| 2 | **B2** TierEditor Admits field + tier-name combobox (expanded suggestions) | F | flutter gate · zuka-designer · 60s-proof re-verify (zuka-reality-checker) |
+| 1 | **B1** `seats_per_unit` column + `create_tier`/`amend_tier` param + ticket inheritance + pgTAP | S | schema_change · zuka-reviewer + zuka-backend |
+| 2 | **B2** TierEditor "Seats per table" + "Number of tables" fields + tier-name combobox (expanded suggestions) | F | flutter gate · zuka-designer · 60s-proof re-verify (zuka-reality-checker) |
 | 3 | **D0** `check_in_ticket` party + partial admission (offline-idempotent) | S | **guard** · zuka-security (smart_bucket_qr) · concurrency harness |
 | 4 | **D1** Scanner Mode toggle + Scan Code + PIN assign + session lifecycle | F | flutter gate · zuka-security (auth surface) |
 | 5 | **ADR** camera/QR-scan Flutter dependency (permission posture, weight, trust) | — | founder ratifies; zuka-reviewer records |
@@ -244,10 +261,10 @@ last so the one dependency decision is isolated and nothing else waits on it.
 
 ## 6. Constitutional check
 
-- **Three proofs:** Admits defaults to 1 and is optional ⇒ 60s Go-Live intact
+- **Three proofs:** Seats-per-table defaults to 1 and is optional ⇒ 60s Go-Live intact
   (re-verified at B2). Scanner is new surface; zero-login discovery and 3-tap
   ticket untouched.
-- **Three-axis readiness:** `admits_count` is data capture; check-in is an
+- **Three-axis readiness:** `seats_per_unit` is data capture; check-in is an
   operation. No prediction, no trust scoring ⇒ DRL-safe (no DRL gate tripped).
 - **Append-only (ADR-015):** tier/ticket changes append; no event UPDATE/DELETE.
 - **Revocation is human (ADR-014):** session retire (D1) and undo (D2) are
@@ -264,7 +281,7 @@ last so the one dependency decision is isolated and nothing else waits on it.
 - Camera/QR-scan package **ADR** (blocks D2 only).
 - Partial-admission **idempotency key** shape under offline re-sync — pin the
   exact scan-identity key during D0 design (must survive manifest replay).
-- `amend_tier` raising `admits_count` after units are sold — confirm the S059
+- `amend_tier` raising `seats_per_unit` after units are sold — confirm the S059
   capacity-floor interaction during B1 (cannot strand a sold table).
 - Phase 2 (not this spec): time-gated early bird; capability delegation +
   separate staff device (concept §4/§7); visual floor map for named tables;
