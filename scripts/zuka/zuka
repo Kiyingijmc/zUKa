@@ -1233,6 +1233,44 @@ _finalize() {
   # treating the finished session as "next" — S/F (NEXT.md/FLUTTER_NEXT.md, awaiting
   # a promote) as well as NDS (NEXT_DIRECTED.md, awaiting founder direction).
   local dir_ptr; dir_ptr="$(_reset_directed_pointer "$id" "$track")"
+  # Flip THIS session's own promoted backlog row → done so triage's Cat-1
+  # (_retire_cat1) can finally retire it. ROOT FIX (S062): nothing ever set a
+  # row's status to `done`, so every finalized session left a stale `promoted`
+  # row that go/auto kept re-surfacing (11+ hand-retires before this). Guards:
+  #  · no matching row (hand-authored / --slug without --from-backlog) → no-op
+  #  · status ≠ promoted (already done, still inbox) → no-op, no audit line
+  #  · re-run of finalize finds status=done → the `promoted` gate below is false,
+  #    so no double-flip, no duplicate tag, no duplicate promoted-log line.
+  # Reuses the awk within-markers rewrite from _retire_cat1 + the promote step.
+  if [ -f "$BACKLOG" ] && [ -n "$slug" ]; then
+    local brow; brow="$(_backlog_rows | while read -r r; do [ "$(_row_slug "$r")" = "$slug" ] && { echo "$r"; break; }; done)"
+    if [ -n "$brow" ] && [ "$(_row_status "$brow")" = promoted ]; then
+      # tag the deliverer, but only if the desc doesn't already carry an explicit
+      # delivered-by: tag or this id's token (belt-and-suspenders idempotency)
+      local addtag=1; case "$(_row_desc "$brow")" in *delivered-by:*|*"$id"*) addtag=0;; esac
+      local tmp; tmp="$(mktemp)"
+      awk -v slug="$slug" -v id="$id" -v addtag="$addtag" '
+        /ZUKA-BACKLOG-TABLE/ && !/\/ZUKA-BACKLOG-TABLE/ {inb=1}
+        /\/ZUKA-BACKLOG-TABLE/ {inb=0}
+        inb && /^\|/ {
+          n=split($0,a,"|"); s=a[2]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",s);
+          st=a[4]; gsub(/^[[:space:]]+|[[:space:]]+$/,"",st);
+          if (s==slug && st=="promoted") {
+            a[4]=" done ";
+            if (addtag=="1") { sub(/[[:space:]]+$/,"",a[9]); a[9]=a[9] " — delivered-by:" id " "; }
+            line=a[1]; for (i=2;i<=n;i++) line=line "|" a[i];
+            print line; next;
+          }
+        }
+        {print}
+      ' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+      # audit line into the promoted-log (same section _retire_cat1 + promote write)
+      tmp="$(mktemp)"
+      awk -v line="- flipped $slug promoted→done (delivered-by:$id) — zuka finalize $TODAY" \
+        '/\/ZUKA-PROMOTED-LOG/ && !ins {print line; ins=1} {print}' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
+      log "[$id] backlog '$slug' → done (delivered-by:$id)"
+    fi
+  fi
   # explicit-path stage AND explicit-pathspec commit — a bare `git commit` here
   # swept anything the founder had pre-staged in root into the finalize commit.
   local fin_paths=("$INDEX")
