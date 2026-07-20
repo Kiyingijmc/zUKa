@@ -4,9 +4,9 @@ session_id:    "S064"
 date:          "2026-07-19"
 slug:          "reset-path-refinement-supabase-db-reset"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+status:        "DONE"
+task_domain:   "infra"
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -171,17 +171,23 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** `docker stop supabase_db_zuka` before `supabase db reset` in the ZUKA_TEST_RESET clean-apply path, with a bumped timeout
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** The clean-apply grant-truth oracle (`ZUKA_TEST_RESET=1`) currently lets `supabase db reset` SIGKILL-race the DB container (S039 hazard, `_heal_supabase_db` exists only to mop up after it); a graceful `docker stop` first was proven to avoid that race entirely during the 2026-07-15 90/90 re-baseline, so wiring it into `_run_tests` makes the oracle path reliable instead of degrading to SKIP+heal.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- In `_run_tests()` (`scripts/zuka/zuka`, the `ZUKA_TEST_RESET=1` branch around line 854-864), before invoking `${ZUKA_SUPABASE_CMD:-supabase} db reset`, run `docker stop supabase_db_zuka` (best-effort, log the outcome to `$logf`, do not abort the reset if the stop itself fails/times out or the container is already stopped)
+- Bump the default `ZUKA_TEST_RESET_TIMEOUT` at line 679 from `300` to a value ≥600 (confirm the exact figure against the 2026-07-15 re-baseline timing note before picking it) to accommodate the slow WSL-disk reset
+- Update the comments at lines 800-801 and 855-858 that currently describe the reset as inherently WSL-destructive/SIGKILL-prone, since the new stop-first sequencing changes that characterization
+- Do not touch the container-name discovery in `_heal_supabase_db` (line 808-824) beyond what's needed for it to remain the fallback for the (now rarer) case where reset still leaves the container exited
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- No change to the default non-destructive path (`_apply_branch_migrations`, lines 825-878)
+- No attempt to seed `supabase/seed.sql` — the dev-organiser seed gap (`supabase/dev_seed/seed_dev_organiser.sh`) is a separate, already-known concern and stays out of this session
+- No change to `_heal_supabase_db`'s container-name filter or its retry/backoff logic
+- No CI workflow changes — this only affects the local WSL `zuka` orchestrator loop, not GitHub Actions
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no Bible volume — internal tooling only
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +269,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `_run_tests`'s `ZUKA_TEST_RESET=1` branch calls `docker stop supabase_db_zuka` (or the resolved container name) before `supabase db reset`, with the stop's result logged to the test log
+- [ ] `ZUKA_TEST_RESET_TIMEOUT` default is raised to ≥600 at `scripts/zuka/zuka:679`
+- [ ] Comments describing the reset path as SIGKILL-prone/destructive are updated to reflect the stop-first sequencing
+- [ ] Manually exercised at least once on this WSL box: `ZUKA_TEST_RESET=1` run completes with `test_result=PASS` (or a legitimate FAIL/SKIP unrelated to container-kill) and no `_heal_supabase_db` "left exited" log line
+- [ ] `zuka --help`/inline docs mentioning `ZUKA_TEST_RESET_TIMEOUT` default (line ~1713) updated to match the new default
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
