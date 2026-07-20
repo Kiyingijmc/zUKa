@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "S-track (backend session chain)"
-last_session:   "S070"
-last_status:    "DONE"
-date:           "2026-07-20"
-next_mode:      "awaiting-promote"
-review_owed:    "RS070"
+session_id:    "S071"
+date:          "2026-07-20"
+slug:          "sms-templates-at-wiring"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "payment_rails"
+spec_state:    "approved"
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: true     # S1 sends the holder's ADMISSION CREDENTIAL over SMS (§12.3 boundary law)
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S070 · 2026-07-20 · "scanner-session-deactivate-rpc"
+### Session S071 · 2026-07-20 · "sms-templates-at-wiring"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S070 -b session/S070
-  cd .claude/worktrees/S070
+  git worktree add .claude/worktrees/S071 -b session/S071
+  cd .claude/worktrees/S071
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,41 +171,72 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `deactivate_scanner_session` RPC — close the scanner-session revocation gap
+**Task title:** Wire A-15 SMS templates **S1 (ticket-confirm-with-code)** and
+**S2 (expired-mid-payment)** through the existing `send-sms` pipeline.
 
-**Why it matters / what it unblocks:** Closes the NAMED M0 SECURITY DEPENDENCY at LIVING_DOC §10.11: `is_active`/`expires_at` exist on `scanner_session` but nothing toggles them, so a leaked code+PIN cannot be revoked mid-event. Landing this RPC lets §10.3/§10.10 drop the un-revocable-key honesty line and the device-local-only caveat, and (composed with the existing `create_scanner_session`) delivers PIN-rotation for free.
+**Why it matters / what it unblocks:** S1 is the **no-smartphone admission
+path** — it delivers the holder their own admission code by SMS so someone
+without a smartphone can still get through the gate (A-18's printable ticket is
+explicitly the paper complement to this SMS code path). S2 is the honest
+"your payment hold expired" notice (R009-F2 transparency). Both are
+**transactional** basis — no marketing, no STOP.
+
+**Context — what already exists (S033, do NOT rebuild it):** the whole async
+SMS pipe is live and single-purpose for refunds — `notify_sms` pgmq queue,
+`notification_dispatch` state machine (PENDING→SENDING→SENT/NO_PHONE/DEAD), the
+`send-sms` Edge Function (drains queue, resolves phone JIT, sends via Africa's
+Talking), and a **deliberate `template_key` reuse seam**
+(`notification_dispatch.template_key`, default `refund_queued_sms_v1` — the
+consumer is meant to switch on it; today it has one value). This task lights up
+that seam. Africa's Talking delivery itself is already wired.
 
 **Exact scope (what "doing this task" means):**
-- New migration adding `deactivate_scanner_session(p_session_id UUID) RETURNS BOOLEAN`, `SECURITY DEFINER`, `SET search_path = public, extensions`, following the `deactivate_venue` pattern (`supabase/migrations/20260717120003_fn_deactivate_venue.sql:28-121`):
-  - Resolve caller via `auth.uid()` → `person` row (never `current_user`, per the repo-wide trap convention).
-  - `SELECT ... FOR UPDATE` the target `scanner_session` row to make the ownership check + update atomic.
-  - Creator-only guard: caller's person id must equal `scanner_session.operator_person_id`; mismatch or missing row → `RAISE insufficient_privilege`.
-  - Idempotent: if `is_active` is already `false`, return `true` as a no-op — no duplicate event.
-  - Otherwise `UPDATE scanner_session SET is_active = false WHERE id = p_session_id`, then emit a `ScannerSessionDeactivated` domain event **after** the durable update, success path only (never before a possible `RAISE`).
-  - Grant posture: `REVOKE EXECUTE ON FUNCTION ... FROM PUBLIC, anon; GRANT EXECUTE ... TO authenticated;` — verify with `has_function_privilege`, not just the migration text.
-- pgTAP suite `supabase/tests/s070_scanner_session_deactivate_rpc.sql` (header block + numbered `Assertions:` list, matching `s051_map_lens_geo_venue.sql`'s convention), covering:
-  - Owner (the operator who created the session) can deactivate; `is_active` flips to `false`.
-  - Non-owner person is rejected with `insufficient_privilege`; row unchanged.
-  - Second deactivate call on an already-inactive session is a no-op success — exactly one `ScannerSessionDeactivated` event exists, not two.
-  - After deactivation, `check_in_ticket`, `download_scanner_manifest`, and `sync_offline_scans` against that session's PIN behave exactly like the existing "wrong PIN" case (empty result, no exception).
-  - Rotation composition: deactivate old session, then `create_scanner_session` succeeds for the same gathering with a fresh PIN (proving RS061-F2's active-PIN-uniqueness check does not block rotation once the old session is inactive).
-  - Anon cannot call `deactivate_scanner_session` at all (`REVOKE ... FROM PUBLIC, anon` holds).
-- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md`:
-  - §10.3 "THE HAND-OFF SCREEN": remove/rewrite the "un-revocable key" honesty line now that a real revoke path exists.
-  - §10.10: remove the "[Close this gate] is device-local only" caveat; note it now calls `deactivate_scanner_session`.
-  - §10.11 "OPEN QUESTIONS": mark the M0 security dependency resolved, with the migration/RPC name and date.
-  - Changelog entry recording the RPC landing.
+- **Generalise the `template_key` seam** so the claim RPC + `send-sms`
+  consumer switch on `template_key` and render the right body. The dispatch row
+  is today dimensioned for refunds (`total_amount_ugx NOT NULL`, coalesced by
+  gathering, single-value `event_type` allowlist) — carry the new templates
+  without breaking the live refund path (forward-only migration; byte-preserve
+  any replaced function body against the LIVE `pg_get_functiondef`, trap-9).
+- **S1 `ticket_confirm_code_sms_v1`:** enqueue an S1 dispatch when a ticket
+  becomes **confirmed** (paid-confirm and free-claim paths). Render carries the
+  holder's **admission code** + gathering name/time, GSM-7 single segment,
+  **no person name / no PII by design** (mirrors A-18; the scanner judges
+  tokens, not identity). **§12.3 boundary law (HARD):** the code goes to the
+  **holder's own registered number ONLY** — resolve the recipient from the
+  ticket holder's registered contact, never a number supplied by the request.
+- **S2 `payment_expired_sms_v1`:** enqueue an S2 dispatch when a pending ticket
+  is **expired** (the `expire_pending_tickets` path). Honest, no credential, no
+  amount-to-pay, GSM-7 single segment.
+- **Gates (mandatory, name each + verdict):** `zuka-security` on the
+  credential-over-SMS surface (S1 is the crown-jewel-adjacent one — phone
+  resolution boundary, no-PII, no-log-of-code), `zuka-legal` DPPA quick-check
+  on sending a code to a registered number, `zuka-reviewer` on the seam change.
+  **Plan-gate first** (`touches_trust_or_identity: true`): state the plan +
+  affected volumes/ADRs and wait for go-ahead before code.
+- **Tests with teeth:** pgTAP proving (a) an S1 dispatch is enqueued on
+  confirm and an S2 on expiry, (b) the dispatch state machine advances,
+  (c) `anon`/unauthorised cannot enqueue or read another holder's dispatch,
+  (d) the §12.3 recipient-boundary holds. Deno render tests for GSM-7
+  single-segment + no-emoji + no-PII on both bodies — but because Deno tests are
+  **unexecuted on this box and in CI** (see `ci-runs-no-deno-tests-github`), the
+  **enforceable teeth must live in the pgTAP/DB layer**, not only the `.test.ts`.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Flutter client wiring of the "[Close this gate]" button to actually call the new RPC — this session is backend-only; flag as owed (e.g. RF070) if not picked up same-session.
-- A separate `rotate_scanner_session_pin` RPC — rotation is delivered by composing `deactivate_scanner_session` with the existing `create_scanner_session`, not a new RPC.
-- Auto-deactivation on gathering end, or any scheduled/pg_cron-driven deactivation.
-- Notifying the operator (push/SMS) that their session was deactivated.
-- Rate-limiting or abuse-throttling calls to `deactivate_scanner_session` (the ownership guard alone is the control — only the owning organiser can call it, and it is idempotent).
-- Any change to `expires_at` semantics or a distinct "extend expiry" RPC.
-- Reworking `check_in_ticket` / `download_scanner_manifest` / `sync_offline_scans` internals — they already read `is_active` correctly; this session only makes something write it.
+- **S3 marketing "tonight by SMS" digest** — counsel-blocked (needs counsel
+  wording + a marketing-consent gate) and deferred; do not build it.
+- **STOP/HELP inbound-SMS webhook** — only S3 (marketing) needs it;
+  transactional S1/S2 carry no opt-out by design (same posture as the refund
+  SMS). Defer with S3.
+- FCM push templates P1–P4 (separate `fcm-templates-wiring` row), WhatsApp
+  W1–W3 share-prefills, the A-18 printable ticket, and any new
+  marketing-consent infrastructure.
+- Do NOT alter the live `refund_queued_sms_v1` copy or behaviour beyond what the
+  seam-generalisation strictly requires; prove the refund path still works.
 
-**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only events — `ScannerSessionDeactivated` emission), ADR-014 (revocation is human), Bible smart-bucket/QR check-in volume; precedent ADR-031 session S051 (`deactivate_venue`).
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing · ADR-015 (append-only;
+notifications are downstream readers, never mutate the event/ticket) · LIVING_DOC
+§14.1 (A-15 templates) + §12.3 (credential/masking boundary) · CONCEPT §5/§8
+(the refund-SMS pipeline this reuses).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -278,14 +318,22 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Migration adds `deactivate_scanner_session(p_session_id UUID) RETURNS BOOLEAN` and applies cleanly on a clean `supabase db reset`.
-- [ ] `REVOKE ... FROM PUBLIC, anon` + `GRANT ... TO authenticated` confirmed via `has_function_privilege` (not just migration-file inspection).
-- [ ] Owner-only ownership check uses `auth.uid()` → `person`, never `current_user`.
-- [ ] Row is locked (`FOR UPDATE`) before the ownership check + update.
-- [ ] `ScannerSessionDeactivated` domain event is emitted only after the durable `UPDATE`, only on the success path, and never duplicated on a repeat call against an already-inactive session.
-- [ ] `supabase/tests/s070_scanner_session_deactivate_rpc.sql` passes, covering: owner success, non-owner `insufficient_privilege`, idempotent no-duplicate-event re-call, post-deactivation `check_in_ticket`/`download_scanner_manifest`/`sync_offline_scans` all behave like "wrong PIN" (empty, no exception), rotation-by-composition with `create_scanner_session`, anon fully denied.
-- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §10.3, §10.10, §10.11 updated to drop the un-revocable-key / device-local-only caveats and mark the M0 dependency resolved, with a changelog entry.
-- [ ] Full local suite still green (`supabase db reset` + existing scanner pgTAP files `s006`, `s012`, `s013`, `s061` unaffected).
+- [ ] Forward-only migration applies cleanly on a fresh `supabase db reset`; the
+      `template_key` seam now carries `refund_queued_sms_v1` + `ticket_confirm_code_sms_v1`
+      + `payment_expired_sms_v1`, and any replaced function body is byte-preserved
+      against the LIVE `pg_get_functiondef` (trap-9) — only the intended hunks differ.
+- [ ] **S1 enqueues on ticket-confirm** (paid + free-claim) and **S2 enqueues on
+      pending-expiry**, each proven by a pgTAP test that hard-fails (`RAISE EXCEPTION`)
+      if the dispatch is absent or mis-templated.
+- [ ] **§12.3 boundary holds:** the S1 code resolves to the holder's own registered
+      number only — a test proves a request-supplied number cannot redirect it.
+- [ ] **No credential in logs/Sentry:** the admission code, resolved phone, and AT
+      request/response body are never logged/persisted (mirrors S033's C1/C2 posture).
+- [ ] Both new bodies are **GSM-7 single-segment, no emoji, no person-name/PII**;
+      the live `refund_queued_sms_v1` path is unchanged and re-verified.
+- [ ] **Gates ran (name each + verdict):** zuka-security (credential-over-SMS surface),
+      zuka-legal (DPPA send-to-registered-number), zuka-reviewer (seam change). Plan-gate
+      approved before code (`touches_trust_or_identity: true`).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -438,14 +486,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S070-2026-07-20-scanner-session-deactivate-rpc.md
+   docs/sessions/archive/S071-2026-07-20-sms-templates-at-wiring.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S070 | 2026-07-20 | scanner-session-deactivate-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S071 | 2026-07-20 | sms-templates-at-wiring | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -475,12 +523,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S070 — {{status}}
+SESSION S071 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS070
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS071
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
