@@ -35,6 +35,7 @@ the spec of record.
 | Clips — list rows · social snippets · video previews (A-13/14/17) | REVIEWED | 2026-07-18 | §13 |
 | Message templates &amp; screen scaffolds (A-15/16) | REVIEWED | 2026-07-18 | §14 |
 | Documents — printable ticket · vendor statement (A-18/19) | REVIEWED | 2026-07-18 | §15 |
+| Venue self-service — create (pin-drop) &amp; deactivate, in the VenuePicker sheet | DRAFTED (F021) | 2026-07-20 | §16 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -166,9 +167,12 @@ instead of redefining.
 - **DateTimeField** (2026-07-07) — opens the NATIVE platform date+time picker
   (low-memory, no custom calendar widget), renders the chosen local time as text.
   Owns the end-after-start rule client-side (see §5 validation).
-- **VenuePicker** (2026-07-07) — searchable single-select over EXISTING venues
-  (no venue-creation UI in scope). Hidden when `medium = Digital` (venue_id null).
-  Backed by a venue-list source — a backend dependency (see Open Questions).
+- **VenuePicker** (2026-07-07 · *amended F021, 2026-07-20*) — searchable
+  single-select over EXISTING venues. Hidden when `medium = Digital` (venue_id
+  null). Backed by a venue-list source. **Amendment (F021):** the "no
+  venue-creation UI in scope" limit is lifted — the sheet now hosts two in-sheet
+  modes off a pinned footer (**create via pin-drop** and **manage/deactivate own
+  venues**), specced in §16. No new route; the list mode is unchanged.
 - **FieldError** (2026-07-07) — inline `error`-red helper line under a field.
   Present-tense, tells the person what to fix ("End time must be after the start").
 - **FormBanner** (2026-07-07) — top-of-form banner for NON-field failures (RPC error
@@ -2921,6 +2925,277 @@ paper is already lawful when orders exist. Nothing invents money semantics:
 
 ---
 
+### §16 — Venue self-service (create via pin-drop · deactivate — in the VenuePicker sheet · F021)
+
+*Map-lens slice-3b. Plugs the real launch gap the §5B VenuePicker leaves open:
+an organiser at an unseeded venue cannot go live (a physical/hybrid gathering
+needs a venue, and today's picker is seed-only — §5 Open Question "Venue
+source"). Source spec: `docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md`
+§5.1, venue self-service **Variant A** (creator-owned create + deactivate inside
+go-live; **no standing venue pins** — Variant B deferred). Backend is shipped
+(S051): `create_venue(name, address_text, lat, lng) → {venue_id, slug}` and
+`deactivate_venue(venue_id) → bool`. The §5.1 spec explicitly deferred "exact
+placement of the deactivation surface" to this pass — resolved below. This is an
+**in-sheet mode swap inside the existing VenuePicker bottom sheet — NO new
+go_router route** (ADR-028 posture, like §5E's in-flow Tickets pane).*
+
+**1. PURPOSE**
+Two jobs, both off the go-live happy path: (a) let an organiser whose venue
+isn't seeded **create it by dropping a pin**, name it, and have it selected —
+without leaving the create form; (b) let an organiser **deactivate a venue they
+created** (retire a mistake / a closed place), human-confirmed (ADR-014).
+
+**2. ENTRY POINTS**
+Both live in the **VenuePicker** bottom sheet (reached from §5B Create when
+`Medium ∈ {Physical, Hybrid}`), as a **pinned footer** beneath the scrolling
+venue list (so they never scroll away under a long search and never intercept a
+tap meant for a real venue row):
+- **"My venue isn't here"** — always present → starts the create sub-flow (pin-drop).
+- **"Manage your venues"** — shown **only when the organiser has ≥1 of their own
+  *active* venues** (needs a `list_my_venues()` read — see Open Questions); a
+  quiet, secondary affordance below the create entry → opens the deactivate list
+  mode. Hidden entirely when there is nothing to manage (never a dead row).
+
+**3. FLOW (tap budget — this whole branch is OPTIONAL and off the 60s path)**
+```
+CREATE (pin-drop):
+  VenuePicker → footer [My venue isn't here] ①
+    → VenuePinDrop mode (taller, isScrollControlled): Kampala camera (or GPS
+      if already granted), FIXED centre reticle, [Use my location] chip,
+      instruction line
+      → pan map under the reticle · optionally [Use my location]
+      → [Confirm this spot] ②           (captures camera-centre lat/lng)
+    → VenueDetailsMiniForm (still in-sheet): Name (required) · Address (optional)
+      → [Create venue] ③                 (create_venue → {venue_id, slug})
+    → venue is SELECTED in the create form + sheet closes → back in §5B, venue filled
+
+MANAGE (deactivate):
+  VenuePicker → footer [Manage your venues] ①
+    → ManageVenuesList mode: the organiser's own ACTIVE venues (name · address)
+      → a row's [Deactivate] ②
+      → DeactivateVenueDialog (confirm) → [Deactivate] ③   (deactivate_venue → true)
+    → row leaves the list; venue no longer appears in any picker
+```
+Create sub-flow ≈ 3 deliberate taps beyond opening the picker; deactivate ≈ 3.
+**Neither counts against the 60-second Go Live proof** — the proof measures the
+happy path (pick a *seeded* venue, unchanged). UX rule §16.9 protects this.
+
+**4. SCREEN INVENTORY**
+All are **modes of the one VenuePicker modal sheet** — no route, no new screen:
+- **VenuePicker (list mode)** — existing; gains the two-affordance pinned footer.
+- **VenuePinDrop (map mode)** — `isScrollControlled` taller sheet; Mapbox dark
+  placement canvas + reticle + chip + Confirm.
+- **VenueDetailsMiniForm (form mode)** — name + address + Create.
+- **ManageVenuesList (list mode)** — own-active-venue rows with per-row Deactivate.
+- **DeactivateVenueDialog** — a Material `AlertDialog` over the sheet (ADR-014
+  human confirm).
+
+**5. COMPONENTS** (reuse the shared library; do not redefine ZukaTextField,
+ZukaButton, FormBanner, FieldError, PriceText-not-needed-here, or the §2/F013 map
+canvas — `map_lens.dart`'s `flutter_map` + Mapbox raster **dark** tiles + own
+disk tile cache + Kampala default camera. New pieces, all venue-local:)
+- **VenuePinDrop** — the placement map mode. Reuses the F013 map widget but shows
+  **NO gathering pins and NO standing venue pins** (Variant B deferred; decision
+  #5) — it is a clean placement canvas, not a discovery map. A **fixed centre
+  reticle** sits in screen space; the **map moves under it** (chosen over a
+  draggable marker: no tiny drag hit-target to miss on a 2GB touch device, and
+  the aim point is always dead-centre). Elements: the map · the reticle · a
+  **[Use my location]** chip (top-left over the map) · a one-line instruction ·
+  a sticky **[Confirm this spot]** primary. Confirm reads the **camera-centre**
+  lat/lng — so it works even with tiles absent (Mapbox-down, §16.6).
+- **VenueDetailsMiniForm** — appears after Confirm, same sheet: **Name**
+  (ZukaTextField, required, trimmed non-empty, ≤ 120) · **Address**
+  (ZukaTextField, optional free text — **no reverse-geocode at MVP**, the
+  organiser types it, e.g. *"Plot 12, Kira Road, Kamwokya"*; the pin carries the
+  precise geo) · a top **FormBanner** slot for RPC/offline failure · sticky
+  **[Create venue]** primary (spinner + non-tappable while submitting) · a
+  **[Back to map]** secondary that returns to VenuePinDrop **preserving the typed
+  name** and the confirmed spot (edit the pin, keep the name).
+- **ManageVenuesList** — creator-scoped rows of the organiser's own **active**
+  venues: name (h3) · address (caption, `ink3`) · a trailing **[Deactivate]**
+  text action. Needs a `list_my_venues()` read (Open Questions).
+- **DeactivateVenueDialog** — the ADR-014 human-revocation confirm (copy in §16.7).
+
+**6. STATES (every one reachable — §1/§5 rigour)**
+*VenuePinDrop:*
+- **default** — Kampala metro camera (or the person's location if already
+  granted), reticle centred, tiles filling behind.
+- **loading (tiles)** — the calm **map placard** (reuse §2/F013 `_MapSkeleton`
+  language — never a spinner on blank); reticle + Confirm are usable the moment
+  the camera is set, before tiles finish.
+- **out-of-Uganda** — a **client-side bbox mirror** of the backend Uganda box
+  detects the camera centre leaving Uganda → an inline line appears and
+  **[Confirm this spot] disables** (greyed). Copy §16.7. The mirror MUST be a
+  **single shared constant** with the server's box so the pre-check and the
+  server's `23514` never disagree — do not invent a second boundary.
+- **location-permission** — [Use my location] tap → OS prompt at tap time only
+  (never at sheet open — DPPA-clean, mirrors §2). Grant → camera recentres on the
+  `info`-blue location dot. **Deny → nothing changes**, the chip stays available.
+- **tile-server failure** — blank **Midnight** (`ink0`) canvas; reticle, Confirm,
+  and lat/lng capture all still work. **Mapbox down never breaks venue creation**
+  (mirrors §2's "Mapbox down never breaks discovery").
+
+*VenueDetailsMiniForm:*
+- **form** — clean; typed Name/Address persist in local sheet state (survive a
+  failed submit, a backgrounded app, or a [Back to map] round-trip — 3G reality).
+- **submitting** — [Create venue] loading (spinner + label, non-tappable), fields
+  disabled. One in-flight write at a time.
+- **success** — the returned `venue_id` is selected in the §5B form; the whole
+  sheet **closes** back to Create with the venue filled. No coral (pre-live).
+- **validation-error** — Name empty/too long → FieldError under the field; primary
+  stays enabled so the tap surfaces the error; no banner for a field problem.
+- **RPC-error (FormBanner, mapped copy — NEVER raw Postgres text)**:
+  - `23514` Uganda-bbox reject → *"Drop the pin inside Uganda."* (normally
+    pre-empted by the client mirror; this is the backstop.)
+  - `ZK429` rate limit (5 venues/hour/Person) → *"You've added a lot of venues in
+    the last hour. Give it a moment and try again."*
+  - `23505` slug/name collision (rare) → *"There's already a venue with that name.
+    Add a detail to tell it apart — a neighbourhood, say."*
+  - unmapped → generic *"Something went wrong — try again."* + Sentry breadcrumb.
+- **offline** — filling the pin-drop + form works offline (camera-centre capture
+  is local), but **[Create venue] needs the network** (authed RPC): 10s timeout →
+  calm FormBanner *"You're offline — your venue details are safe here. Try again
+  when you reconnect."*, values kept, primary returns to enabled.
+
+*ManageVenuesList:*
+- **loading** — skeleton rows (needs `list_my_venues()`).
+- **default** — the own-active-venue rows.
+- **empty** — reachable only if a race retired the last venue between entry and
+  read: *"Nothing to manage — you haven't added a venue yet."* (The footer entry
+  is normally hidden when the set is empty, §16.2.)
+- **deactivate-blocked (no-orphan, `23514`)** — the row's own inline line, calm and
+  actionable: *"This venue still has a live or upcoming gathering. End or move
+  those first, then you can deactivate it."* The row stays; nothing is destroyed.
+- **deactivate-success** — the row leaves the list (a one-line *"Deactivated."*
+  confirm); no undo (no reactivate RPC — Open Questions).
+- **creator-only (`42501`)** — should never surface (we list only the caller's own
+  venues) → generic + Sentry if it ever does (treated as an app bug).
+- **read-error / offline** — FormBanner + retry; **deactivate is disabled offline**
+  (honest small client — no silent write queue, mirroring §4's offline stance).
+
+**7. CONTENT / COPY** (voice: direct, present-tense, Kampala-real, honest — no hype)
+- Picker footer: **"My venue isn't here"** · **"Manage your venues"**.
+- VenuePinDrop instruction: *"Move the map so the pin sits on your venue."*
+  Chip: **"Use my location"**. Primary: **"Confirm this spot"**.
+  Out-of-Uganda inline: *"That spot's outside Uganda — pan back inside to drop the pin."*
+- VenueDetailsMiniForm: header *"Name your venue."* · Name placeholder *"e.g.
+  The Alchemist, Lugogo"* · Address label *"Address (optional)"* placeholder
+  *"Plot / street / neighbourhood"* · Name FieldError *"Give the venue a name."*
+  / *"Keep the name under 120 characters."* · primary **"Create venue"** ·
+  secondary **"Back to map"**.
+- DeactivateVenueDialog: title **"Deactivate [venue name]?"** · body *"It stops
+  showing when anyone creates a gathering. Gatherings already at this venue aren't
+  affected. You added it, so only you can do this."* · confirm **"Deactivate"** ·
+  cancel **"Keep it"**.
+- Terminology: this is a semantic creation surface → **venue**, **gathering**,
+  **organiser**; never "user", never "event".
+
+**8. COLOUR LOGIC** (colour-as-information is a hard rule — Vol 25 Ch4)
+- **NO `liveCoral` anywhere in §16.** Every surface here is pre-live or
+  administrative — coral stays reserved for the `go_live` bloom (§5 §10). A venue
+  is a *place*, never a live *state*.
+- Primary actions **[Confirm this spot]** and **[Create venue]** = **`emberGold`**
+  (gold = primary action).
+- The **reticle/pin is neutral high-contrast `ink5`** with a dark contrast ring —
+  deliberately **NOT** a state colour: coral/gold/`kampalaForest` are the
+  gathering-state palette and would *misinform* on a placement marker (a pin that
+  wears forest reads "tonight/scheduled", which it is not). Colour-as-information
+  cuts both ways — the reticle carries no information-colour claim.
+- Location dot = system **`info`** blue (`ZukaColors.info`), asked in context —
+  not a brand colour (matches §2/F013).
+- Map base when tiles are absent = **Midnight `ink0`**.
+- Field focus = gold border; FieldError / failed-field = **`error`** red.
+- **DeactivateVenueDialog confirm = `error`-red foreground text** (no fill — gold
+  keeps its action-*fill* monopoly), cancel at neutral **`ink4`**. Rationale
+  follows the F012 Coral-Fence precedent (§5 §10): deactivation is **terminal from
+  the UI's view — there is no reactivate RPC** — so it is danger-weight, and a
+  terminal action must chromatically out-weigh its safe sibling. `error` over
+  `warning` for that irreversibility; never coral (coral means live, not danger).
+
+**9. UX RULES**
+- **The 60s Go Live proof is unregressed.** The two footer affordances are purely
+  additive; the seeded-venue happy path (search → tap a row → selected) is
+  byte-identical. zuka-reality-checker re-verifies the venue-creation branch
+  on-device per the slice-3 gate.
+- **Spacing / type / layout tokens** (`ZukaSpacing` · `ZukaTypography`, ratified
+  8px grid): sheet content padding `md` (16); footer affordances separated from the
+  list by a `ZukaColors.ink2` hairline + `md` above; row vertical rhythm `sm`–`md`;
+  reticle and chip inset from map edges `md`. Row title `h3`, address `caption`
+  (`ink3`), instruction line `bodyStrong`. Reuse the **A-16 S4 SHEET scaffold**
+  (grab handle · title+context · content · ≤2 actions; dismiss preserves the
+  armed values).
+- **All interactive targets ≥ 48×48** (Material min): footer rows, the
+  [Use my location] chip, [Confirm this spot], [Create venue], list [Deactivate],
+  and the dialog buttons.
+- **Sheet dismiss during create keeps nothing half-written server-side** — no
+  venue is created until [Create venue] returns; a mid-flow swipe-down just closes
+  back to the picker (the create form's prior state intact). Dismiss preserves the
+  typed values *within* the sheet session (S4 law).
+- **No standing venue pins** anywhere (decision #5) — the placement map shows no
+  pins at all; duplicates are tolerated at MVP (disputes are human, ADR-014).
+- **Africa-first:** text-first, native components, no imagery required to create a
+  venue, tiles are the only heavy asset and the flow survives without them, 10s
+  timeout → honest offline copy.
+- **DPPA:** precise location is untouched until an explicit [Use my location] tap;
+  a created venue's name/address/geo are venue metadata (not personal data), but
+  `created_by_person_id` links the venue to the organiser — that ownership row
+  rides the F003 data-subject-rights path like any other Person-linked record.
+
+**10. ACCESSIBILITY**
+- The **reticle carries a semantics label**: *"Venue location. Pan the map to
+  position the pin, then confirm."* [Confirm this spot] announces a plain
+  read-back on activation (*"Spot confirmed"*) — screen readers get an event, not
+  a silent geo change.
+- The map itself is largely opaque to screen readers by nature; the **Address
+  text field is the accessible fallback** for specifying *where* — Name + Address
+  are fully screen-reader-complete, and the geo defaults to camera-centre/Kampala.
+  A fully non-visual precise-placement path is a known M0 limitation (logged).
+- The **[Use my location] chip announces that it will request location
+  permission** before firing the OS prompt.
+- **DeactivateVenueDialog** is a real focus-trapped dialog (announced, ESC/back
+  cancels to the safe **[Keep it]**); the destructive **[Deactivate]** is never
+  the default-focused action.
+- All information carried by colour (the `error`-red deactivate, the out-of-Uganda
+  disable) is **also carried by text** — colour is never the sole signal.
+
+**11. OPEN QUESTIONS & BACKEND DEPENDENCIES**
+- **`list_my_venues()` read RPC** — ManageVenuesList needs the organiser's own
+  **active** venues (name · address · id), creator-scoped (RLS/own-rows). S051
+  shipped `create_venue`/`deactivate_venue` but **no own-venue read** — this
+  **blocks the Manage mode build**. (The create mode ships without it.)
+- **No reactivate RPC** — `deactivate_venue` sets `is_active=false` with no inverse;
+  a mis-deactivation cannot be undone in-app. Hence the terminal `error`-red confirm
+  and the explicit dialog. Flag for a founder call on whether reactivation is needed.
+- **DRAFT-orphan question** — does an **unpublished DRAFT** gathering (created in
+  §5B, referencing this venue, not yet published) count toward `deactivate_venue`'s
+  no-orphan `23514` block? If not, an organiser could deactivate a venue their own
+  in-progress draft still points at. Backend to confirm the block's exact predicate
+  (live/upcoming *published* only, vs any referencing gathering incl. DRAFT).
+- **Shared Uganda-bbox constant** — the client out-of-Uganda mirror MUST reference
+  the *same* constant the server's `23514` uses (exported once), so the two never
+  disagree at the boundary. Backend/build to expose it.
+- **Reverse-geocode (deferred nicety, not a dependency)** — prefilling Address from
+  the dropped pin needs a geocoding call; out of scope at MVP (Address is manual
+  free text). Revisit if it earns its cost.
+
+**12. CHANGELOG**
+- *2026-07-20 (F021):* Section created for map-lens slice-3b. Specced venue
+  self-service Variant A as **in-sheet modes of the existing VenuePicker** (no
+  route): a pinned two-affordance footer, VenuePinDrop (fixed-reticle placement on
+  the reused F013 Mapbox map), VenueDetailsMiniForm, ManageVenuesList, and the
+  ADR-014 DeactivateVenueDialog. Mapped all four RPC error paths (23514 bbox,
+  ZK429 rate limit, 23505 collision, deactivate no-orphan 23514) to actionable
+  copy. Logged the `list_my_venues()` read gap, the no-reactivate terminality, the
+  DRAFT-orphan predicate question, and the shared-bbox-constant requirement.
+  Resolved the §5.1 "deactivation surface placement" deferral. **Placement changes
+  from the proposed structure (2, refinements):** (a) both affordances placed in a
+  **pinned sheet footer** rather than as a trailing list *row*, so they never
+  scroll away or get mis-tapped during venue selection; (b) "Manage your venues"
+  gated on **≥1 own *active* venue** (not merely ≥1 *created*) and **hidden**
+  otherwise — surfacing the `list_my_venues()` read as a hard build dependency.
+
+---
+
 ## Bible Deviations Register
 | Date | Bible rule | What we did instead | UX reason | Ying's call |
 |------|-----------|---------------------|-----------|-------------|
@@ -2938,7 +3213,11 @@ paper is already lawful when orders exist. Nothing invents money semantics:
 | 2026-07-04 | Exposure-fairness cards-per-organiser cap (N) | first-screen ranking | backend + design |
 | 2026-07-07 | ~~Person-id resolution after sign-in~~ **RESOLVED (F003)**: the client resolves its own `person.id` via a `person_select_own` lookup on session establish (`AuthRepository._resolvePersonId`), and `register_person` returns it directly at sign-up | §5 Create → Go Live | ~~backend~~ done |
 | 2026-07-07 | ~~Person-record provisioning — 42501 if no `person` row~~ **RESOLVED (F003)**: self-serve `register_person` RPC provisions a linked Person at sign-up (§5D); the F002 dev seed is now a convenience, not a requirement | §5 whole flow | ~~founder + backend~~ done |
-| 2026-07-07 | Venue list source for VenuePicker (no venue-creation UI in scope); behaviour when organiser's venue isn't listed | §5B Create form | backend |
+| 2026-07-07 | Venue list source for VenuePicker; behaviour when organiser's venue isn't listed → **ADDRESSED (F021 §16)**: create-via-pin-drop in-sheet (`create_venue`, S051). Search-list source itself still a dependency | §5B Create form | backend |
+| 2026-07-20 | **`list_my_venues()`** read RPC (own **active** venues: id · name · address, creator-scoped RLS) — S051 shipped create/deactivate but no own-venue read | §16 Manage/deactivate mode build (create mode ships without it) | backend |
+| 2026-07-20 | No **reactivate** RPC — `deactivate_venue` has no inverse; a mis-deactivation is unrecoverable in-app (hence §16's terminal error-red confirm). Founder call on whether reactivation is needed | §16 deactivate reversibility | founder + backend |
+| 2026-07-20 | Does an unpublished **DRAFT** gathering count toward `deactivate_venue`'s no-orphan `23514` block? Confirm the predicate (published live/upcoming only vs any referencing gathering) | §16 deactivate safety | backend |
+| 2026-07-20 | Export the **Uganda-bbox constant** once so §16's client out-of-Uganda mirror and the server `23514` share one boundary (never disagree) | §16 pin-drop pre-check | backend |
 | 2026-07-07 | ~~Idempotency key (or reconcile/"my gatherings" view) for `create_gathering` — closes the submit-ambiguity gap on 3G timeouts~~ **RESOLVED (S048)**: `p_client_key` idempotent converge on `create_gathering` + `create_tier`; the reconcile/"my gatherings" view stays open as `hosting-your-gatherings-rpc` | §5 create safety | ~~backend~~ done |
 | 2026-07-10 | ~~Free path missing → `claim_free_ticket(p_gathering_id, p_tier_id)`~~ **SHIPPED (S028, 2026-07-11)**: RPC live, price-space partition proven both ways, cap race + teeth green | §7 free branch · M0 free-first launch | ~~backend~~ done |
 | 2026-07-10 | `gathering_detail(p_gathering_id)` read RPC — gathering + venue + public tiers in one round-trip (API law 10) | §6 build | backend (S029) |

@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/rpc/zuka_rpc_client.dart';
 import '../../core/rpc/zuka_rpc_exception.dart';
 import 'models.dart';
+import 'venue_self_service.dart';
 
 /// The organiser write surface. Every state change goes through the three real,
 /// unmodified backend RPCs via [ZukaRpcClient] — never a raw `supabase.rpc` in a
@@ -328,5 +329,100 @@ class OrganiserRepository {
       for (final r in (rows as List).cast<Map<String, dynamic>>())
         VenueOption(id: r['id'] as String, name: (r['name'] as String?) ?? '—'),
     ];
+  }
+
+  /// `create_venue(p_name, p_address_text, p_lat, p_lng) → {venue_id, slug}`
+  /// (S051, map-lens venue self-service). Mints a venue from a pin-drop inside
+  /// the go-live flow and returns it as a [VenueOption] ready to fold into the
+  /// draft. SECURITY DEFINER, `authenticated`-only (anon denied), auth-bound;
+  /// sets `created_by_person_id` and emits `VenueCreated` (ADR-015). The slug is
+  /// server-minted and OPAQUE — we only need the `venue_id` to select it.
+  ///
+  /// **NOT idempotent — never auto-retried.** Unlike `create_gathering`/`create_tier`,
+  /// `create_venue` carries no `client_key`, so a blind replay of a network-ambiguous
+  /// failure could mint a DUPLICATE venue. Duplicates are tolerated at MVP (disputes
+  /// are human, ADR-014) and the per-Person rate limit bounds the blast radius, but
+  /// the client must not manufacture them: on a network failure this throws upward and
+  /// the organiser re-taps by hand (same posture as `amend_tier`). So it deliberately
+  /// does NOT use [_withIdempotentRetry].
+  ///
+  /// [addressText] blank → sent `NULL` (stored `NULL`). [lat]/[lng] are the pin,
+  /// validated client-side against the Uganda bbox before this is called; the RPC's
+  /// `23514` is the backstop.
+  Future<VenueOption> createVenue({
+    required String name,
+    required String? addressText,
+    required double lat,
+    required double lng,
+  }) async {
+    final address = addressText?.trim();
+    final raw = await _rpc.call('create_venue', params: {
+      'p_name': name.trim(),
+      'p_address_text': (address == null || address.isEmpty) ? null : address,
+      'p_lat': lat,
+      'p_lng': lng,
+    });
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return VenueOption(id: rows.first['venue_id'] as String, name: name.trim());
+  }
+
+  /// `deactivate_venue(p_venue_id) → boolean` (S051). Retires a venue the caller
+  /// created (removes it from the picker; `is_active=false` only, the row + geo
+  /// are retained). SECURITY DEFINER, `authenticated`-only, creator-only,
+  /// **blocked while any non-terminal gathering still uses it** (`23514` — the
+  /// no-orphan guard), idempotent (already-inactive → `true`, no second event).
+  /// Emits `VenueDeactivated` (ADR-015). No funds move.
+  ///
+  /// Human-only revocation (ADR-014): the CALLER gates this behind a confirm
+  /// dialog — the RPC just executes the confirmed intent. Not auto-retried.
+  Future<void> deactivateVenue(String venueId) async {
+    await _rpc.call('deactivate_venue', params: {'p_venue_id': venueId});
+  }
+
+  /// The organiser's OWN active venues, for the "Manage your venues" surface
+  /// (F021). A DIRECT RLS-scoped table read (like [fetchVenues]/[listMyTiers]) —
+  /// `venue`'s `venue_select_active` policy returns only `is_active=true` rows,
+  /// and the full-column `GRANT SELECT` exposes `created_by_person_id`, so
+  /// filtering on the caller's own [personId] yields exactly their live venues
+  /// (a deactivated one flips `is_active=false` and simply drops out — which is
+  /// the intended "it's gone" outcome). No new RLS/RPC is needed; this session is
+  /// client-only.
+  ///
+  /// Errors are mapped to [ZukaRpcException] so the screen's offline/error state
+  /// keys off `isNetwork` exactly like every RPC path.
+  Future<List<MyVenue>> listMyVenues(String personId) async {
+    try {
+      final rows = await _supabase
+          .from('venue')
+          // No spaces in the column list — PostgREST 400s on a space.
+          .select('id,name,address_text')
+          .eq('created_by_person_id', personId)
+          .eq('is_active', true) // RLS enforces this too; explicit for clarity
+          .order('name')
+          .timeout(ZukaRpcClient.kDefaultRpcTimeout);
+      return [
+        for (final r in (rows as List).cast<Map<String, dynamic>>())
+          MyVenue.fromRow(r),
+      ];
+    } on PostgrestException catch (e, st) {
+      throw ZukaRpcClient.mapPostgrestError('venue.select', e, st);
+    } on SocketException {
+      throw const ZukaRpcException(
+        userMessage: "You're offline — showing what we can.",
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const ZukaRpcException(
+        userMessage: 'The network is slow right now — try again in a moment.',
+        isNetwork: true,
+      );
+    } catch (_) {
+      // Terminal catch-all (matches [listMyTiers]): a direct table read has no
+      // ZukaRpcClient wrapper, so an unexpected type would otherwise escape the
+      // caller's ZukaRpcException catch and hang the surface. Degrade to generic.
+      throw const ZukaRpcException(
+        userMessage: 'Something went wrong — try again.',
+      );
+    }
   }
 }

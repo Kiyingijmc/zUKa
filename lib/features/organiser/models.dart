@@ -22,7 +22,8 @@ String mintClientKey() {
 }
 
 /// A venue the organiser can pick (VenuePicker source — the anon/auth-readable
-/// `venue` table, §5B). No venue-creation UI in scope this session.
+/// `venue` table, §5B). Also the shape a freshly pin-dropped venue folds into
+/// (F021 `create_venue` — `id` = the returned `venue_id`, `name` = as typed).
 @immutable
 class VenueOption {
   const VenueOption({required this.id, required this.name});

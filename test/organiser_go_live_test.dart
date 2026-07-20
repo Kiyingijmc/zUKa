@@ -12,6 +12,7 @@ import 'package:zuka/features/organiser/models.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/organiser/organiser_repository.dart';
 import 'package:zuka/features/organiser/sign_in_screen.dart';
+import 'package:zuka/features/organiser/venue_self_service.dart';
 // MultiChoiceSelector — the 1..6 chip group under test below.
 import 'package:zuka/features/organiser/widgets/form_fields.dart';
 import 'package:zuka/features/organiser/widgets/live_confirmation.dart';
@@ -87,6 +88,42 @@ class FakeOrgRepo extends OrganiserRepository {
   @override
   Future<List<VenueOption>> fetchVenues() async =>
       const [VenueOption(id: 'v1', name: 'Guvnor Kampala')];
+
+  // ── F021 venue self-service fakes ──────────────────────────────────────────
+  final createVenueCalls =
+      <({String name, String? address, double lat, double lng})>[];
+  ZukaRpcException? createVenueError;
+
+  final deactivateCalls = <String>[];
+  ZukaRpcException? deactivateError;
+
+  List<MyVenue> myVenues = const [];
+  ZukaRpcException? listMyVenuesError;
+
+  @override
+  Future<VenueOption> createVenue({
+    required String name,
+    required String? addressText,
+    required double lat,
+    required double lng,
+  }) async {
+    createVenueCalls
+        .add((name: name, address: addressText, lat: lat, lng: lng));
+    if (createVenueError != null) throw createVenueError!;
+    return VenueOption(id: 'venue-new', name: name.trim());
+  }
+
+  @override
+  Future<void> deactivateVenue(String venueId) async {
+    deactivateCalls.add(venueId);
+    if (deactivateError != null) throw deactivateError!;
+  }
+
+  @override
+  Future<List<MyVenue>> listMyVenues(String personId) async {
+    if (listMyVenuesError != null) throw listMyVenuesError!;
+    return myVenues;
+  }
 }
 
 GatheringDraft _validDraft() => GatheringDraft()
@@ -567,6 +604,254 @@ void main() {
 
       expect(find.text('That email and password don’t match.'),
           findsOneWidget);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // F021 — venue self-service (map-lens slice 3b): pin-drop create + deactivate.
+  // The map widget is a thin shell over VenueCreateController.confirmLocation, so
+  // the flow is unit-tested at the controller (no map pumping needed), the way
+  // the go-live flow is tested through GoLiveController.
+  // ───────────────────────────────────────────────────────────────────────────
+
+  // A point inside Kampala (inside the UG bbox) and one well outside it.
+  const kInsideLat = 0.3163, kInsideLng = 32.5822; // Kampala
+  const kOutsideLat = -1.2921, kOutsideLng = 36.8219; // Nairobi, Kenya
+
+  // autoDispose providers: hold a listen subscription so a bare read between
+  // awaits can't dispose the notifier mid-test (the Riverpod autoDispose trap).
+  VenueCreateController venueCreateCtrl(ProviderContainer c) {
+    c.listen(venueCreateControllerProvider, (_, _) {});
+    return c.read(venueCreateControllerProvider.notifier);
+  }
+
+  MyVenuesController myVenuesCtrl(ProviderContainer c) {
+    c.listen(myVenuesControllerProvider, (_, _) {});
+    return c.read(myVenuesControllerProvider.notifier);
+  }
+
+  group('mapCreateVenueError / mapDeactivateVenueError (pure copy maps)', () {
+    test('create: each code maps to its own actionable copy', () {
+      expect(
+          mapCreateVenueError(
+              const ZukaRpcException(userMessage: 'g', rawCode: '23514')),
+          contains('outside Uganda'));
+      expect(
+          mapCreateVenueError(
+              const ZukaRpcException(userMessage: 'g', rawCode: 'ZK429')),
+          contains('lot of venues'));
+      expect(
+          mapCreateVenueError(
+              const ZukaRpcException(userMessage: 'g', rawCode: '23505')),
+          contains('try again'));
+      // A network failure keeps its calm offline copy verbatim.
+      expect(
+          mapCreateVenueError(const ZukaRpcException(
+              userMessage: 'offline copy', isNetwork: true)),
+          'offline copy');
+    });
+
+    test('deactivate: the no-orphan block gets end-or-move copy', () {
+      expect(
+          mapDeactivateVenueError(
+              const ZukaRpcException(userMessage: 'g', rawCode: '23514')),
+          contains('end or move'));
+      expect(
+          mapDeactivateVenueError(const ZukaRpcException(
+              userMessage: 'offline', isNetwork: true)),
+          'offline');
+    });
+
+    test('isInsideUganda gates the bbox client-side', () {
+      expect(isInsideUganda(kInsideLat, kInsideLng), isTrue);
+      expect(isInsideUganda(kOutsideLat, kOutsideLng), isFalse);
+    });
+  });
+
+  group('VenueCreateController (pin-drop → create_venue)', () {
+    test('confirming an in-Uganda pin advances to naming; an out-of-box pin '
+        'is rejected inline and stays on the map', () async {
+      final repo = FakeOrgRepo();
+      final c = await _container(repo);
+      final ctrl = venueCreateCtrl(c);
+
+      ctrl.confirmLocation(kOutsideLat, kOutsideLng);
+      var s = c.read(venueCreateControllerProvider);
+      expect(s.phase, VenueCreatePhase.locating);
+      expect(s.locationError, isNotNull);
+      expect(s.hasLocation, isFalse);
+
+      ctrl.confirmLocation(kInsideLat, kInsideLng);
+      s = c.read(venueCreateControllerProvider);
+      expect(s.phase, VenueCreatePhase.naming);
+      expect(s.locationError, isNull);
+      expect(s.lat, kInsideLat);
+      expect(s.lng, kInsideLng);
+    });
+
+    test('full pin-drop-create-venue: confirm → submit → create_venue with the '
+        'captured coords, and the created venue folds into a VenueOption',
+        () async {
+      final repo = FakeOrgRepo();
+      final c = await _container(repo);
+      final ctrl = venueCreateCtrl(c);
+
+      ctrl.confirmLocation(kInsideLat, kInsideLng);
+      await ctrl.submit(name: '  Sipi Lounge ', addressText: '  Sipi Rd  ');
+
+      expect(repo.createVenueCalls, hasLength(1));
+      final call = repo.createVenueCalls.single;
+      expect(call.name, '  Sipi Lounge '); // repo trims; controller passes raw
+      expect(call.lat, kInsideLat);
+      expect(call.lng, kInsideLng);
+
+      final s = c.read(venueCreateControllerProvider);
+      expect(s.phase, VenueCreatePhase.done);
+      expect(s.created, isNotNull);
+      expect(s.created!.id, 'venue-new');
+      expect(s.created!.name, 'Sipi Lounge'); // trimmed for the option label
+    });
+
+    test('a blank name is rejected client-side — no RPC fires', () async {
+      final repo = FakeOrgRepo();
+      final c = await _container(repo);
+      final ctrl = venueCreateCtrl(c);
+
+      ctrl.confirmLocation(kInsideLat, kInsideLng);
+      await ctrl.submit(name: '   ', addressText: null);
+
+      expect(c.read(venueCreateControllerProvider).nameError, 'Name this venue.');
+      expect(repo.createVenueCalls, isEmpty, reason: 'invalid name fires no RPC');
+    });
+
+    test('server bbox rejection (23514) surfaces the actionable inline message',
+        () async {
+      final repo = FakeOrgRepo()
+        ..createVenueError =
+            const ZukaRpcException(userMessage: 'generic', rawCode: '23514');
+      final c = await _container(repo);
+      final ctrl = venueCreateCtrl(c);
+
+      ctrl.confirmLocation(kInsideLat, kInsideLng);
+      await ctrl.submit(name: 'Edge Venue', addressText: null);
+
+      final s = c.read(venueCreateControllerProvider);
+      expect(s.phase, VenueCreatePhase.naming, reason: 'stays for a fix');
+      expect(s.bannerError, contains('outside Uganda'));
+      expect(s.created, isNull);
+    });
+
+    test('rate-limit (ZK429) and slug-collision (23505) each map to their own '
+        'copy', () async {
+      final repo = FakeOrgRepo()
+        ..createVenueError =
+            const ZukaRpcException(userMessage: 'g', rawCode: 'ZK429');
+      final c = await _container(repo);
+      final ctrl = venueCreateCtrl(c);
+
+      ctrl.confirmLocation(kInsideLat, kInsideLng);
+      await ctrl.submit(name: 'Too Fast', addressText: null);
+      expect(c.read(venueCreateControllerProvider).bannerError,
+          contains('lot of venues'));
+
+      repo.createVenueError =
+          const ZukaRpcException(userMessage: 'g', rawCode: '23505');
+      await ctrl.submit(name: 'Collide', addressText: null);
+      expect(c.read(venueCreateControllerProvider).bannerError,
+          contains('try again'));
+    });
+
+    test('a network failure shows the offline banner and stays on the form',
+        () async {
+      final repo = FakeOrgRepo()
+        ..createVenueError =
+            const ZukaRpcException(userMessage: 'net down', isNetwork: true);
+      final c = await _container(repo);
+      final ctrl = venueCreateCtrl(c);
+
+      ctrl.confirmLocation(kInsideLat, kInsideLng);
+      await ctrl.submit(name: 'Offline Venue', addressText: null);
+
+      final s = c.read(venueCreateControllerProvider);
+      expect(s.phase, VenueCreatePhase.naming);
+      expect(s.bannerOffline, isTrue);
+      expect(s.bannerError, 'net down');
+    });
+  });
+
+  group('MyVenuesController (manage → deactivate_venue)', () {
+    test('loads the caller’s own venues', () async {
+      final repo = FakeOrgRepo()
+        ..myVenues = const [
+          MyVenue(id: 'mv1', name: 'My Rooftop', addressText: 'Kololo'),
+          MyVenue(id: 'mv2', name: 'My Garden'),
+        ];
+      final c = await _container(repo);
+      final ctrl = myVenuesCtrl(c);
+      await ctrl.reload();
+
+      final s = c.read(myVenuesControllerProvider);
+      expect(s.loading, isFalse);
+      expect(s.rows.map((r) => r.venue.id), ['mv1', 'mv2']);
+    });
+
+    test('deactivating a venue drops its row (it is now inactive → gone)',
+        () async {
+      final repo = FakeOrgRepo()
+        ..myVenues = const [
+          MyVenue(id: 'mv1', name: 'My Rooftop'),
+          MyVenue(id: 'mv2', name: 'My Garden'),
+        ];
+      final c = await _container(repo);
+      final ctrl = myVenuesCtrl(c);
+      await ctrl.reload();
+
+      await ctrl.deactivate('mv1');
+
+      expect(repo.deactivateCalls, ['mv1']);
+      final s = c.read(myVenuesControllerProvider);
+      expect(s.rows.map((r) => r.venue.id), ['mv2'],
+          reason: 'the deactivated venue is removed from the list');
+    });
+
+    test('the no-orphan block (23514) keeps the row with actionable copy',
+        () async {
+      final repo = FakeOrgRepo()
+        ..myVenues = const [MyVenue(id: 'mv1', name: 'Busy Venue')]
+        ..deactivateError =
+            const ZukaRpcException(userMessage: 'g', rawCode: '23514');
+      final c = await _container(repo);
+      final ctrl = myVenuesCtrl(c);
+      await ctrl.reload();
+
+      await ctrl.deactivate('mv1');
+
+      final s = c.read(myVenuesControllerProvider);
+      expect(s.rows, hasLength(1), reason: 'blocked → the row stays');
+      expect(s.rows.single.deactivating, isFalse);
+      expect(s.rows.single.error, contains('end or move'));
+    });
+  });
+
+  group('VenuePicker sheet (F021 entries)', () {
+    testWidgets('the picker sheet offers "My venue isn’t here" and "Manage '
+        'your venues"', (tester) async {
+      final repo = FakeOrgRepo();
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(FakeAuth()),
+          organiserRepositoryProvider.overrideWithValue(repo),
+        ],
+        child: const MaterialApp(home: GoLiveScreen()),
+      ));
+      await tester.pump(); // settle the initState reset microtask
+
+      // Open the venue picker sheet from the create form.
+      await tester.tap(find.text('Pick a venue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('My venue isn’t here'), findsOneWidget);
+      expect(find.text('Manage your venues'), findsOneWidget);
     });
   });
 }

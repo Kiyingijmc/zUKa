@@ -6,6 +6,7 @@ import '../../core/rpc/zuka_rpc_exception.dart';
 import 'auth_repository.dart';
 import 'models.dart';
 import 'organiser_repository.dart';
+import 'venue_self_service.dart';
 
 // Hand-written Riverpod (ADR-028 §1 holds; codegen deferred — same
 // deviation-with-cause as discovery_providers.dart, build_runner unusable in
@@ -117,6 +118,21 @@ class OrganiserSession extends AsyncNotifier<String?> {
 final venuesProvider = FutureProvider<List<VenueOption>>(
   (ref) => ref.watch(organiserRepositoryProvider).fetchVenues(),
 );
+
+/// The pin-drop create-venue flow (F021). `autoDispose` is load-bearing: each
+/// time the organiser opens the "My venue isn't here" sub-flow it must start
+/// clean (a stale half-typed venue must never leak across opens). Leaving the
+/// sub-flow disposes it; the next open rebuilds a fresh [VenueCreateState].
+final venueCreateControllerProvider = NotifierProvider.autoDispose<
+    VenueCreateController, VenueCreateState>(VenueCreateController.new);
+
+/// The "Manage your venues" surface (F021) — the organiser's own active venues,
+/// with their per-row deactivate lifecycle. `autoDispose`: a live point-in-time
+/// read, re-resolved on (re)entry and disposed on exit (same discipline as
+/// [myGatheringsProvider]).
+final myVenuesControllerProvider =
+    NotifierProvider.autoDispose<MyVenuesController, MyVenuesState>(
+        MyVenuesController.new);
 
 /// The organiser's OWN gatherings (Hosting A2, F014) — `list_my_gatherings()`.
 /// Drives BOTH the Hosting-entry routing fork (≥1 → the list; 0 → straight to
@@ -731,6 +747,206 @@ class GoLiveController extends Notifier<GoLiveState> {
         bannerError: e.userMessage,
         isOfflineError: e.isNetwork,
       );
+    }
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VENUE SELF-SERVICE CONTROLLERS (F021) — the client of S051's create_venue /
+// deactivate_venue. Pure models + copy maps live in venue_self_service.dart; the
+// controllers here own the async lifecycle (same split as GatheringDraft ↔
+// GoLiveController). Both are `autoDispose`, so an async continuation can outlive
+// the sheet — each guards `_disposed` before touching `state` (the durable
+// GoLiveController never needs this; a keyed/autoDispose one does — the F017
+// TierAmendController lesson).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The pin-drop create-venue flow (F021). `confirmLocation` captures the map's
+/// centre coordinate (the widget reads it off the [MapController]); `submit`
+/// validates the name, fires `create_venue`, and — on success — parks the created
+/// [VenueOption] in state so the sheet pops with it and selects it. Coordinates
+/// are validated against the Uganda bbox on the client first (instant feedback);
+/// the RPC's `23514` is the backstop.
+class VenueCreateController extends AutoDisposeNotifier<VenueCreateState> {
+  bool _disposed = false;
+
+  @override
+  VenueCreateState build() {
+    ref.onDispose(() => _disposed = true);
+    return const VenueCreateState();
+  }
+
+  OrganiserRepository get _repo => ref.read(organiserRepositoryProvider);
+
+  /// The organiser confirmed the pin at ([lat], [lng]). An out-of-Uganda point
+  /// is rejected inline (client-side bbox mirror) and does NOT advance; a valid
+  /// point advances to the name+address form.
+  void confirmLocation(double lat, double lng) {
+    if (!isInsideUganda(lat, lng)) {
+      state = state.copyWith(
+        locationError:
+            'That spot is outside Uganda — move the map so the pin sits inside '
+            'the country.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      phase: VenueCreatePhase.naming,
+      lat: lat,
+      lng: lng,
+      clearLocationError: true,
+    );
+  }
+
+  /// Back to the map to re-pick (drops the naming-step banner, keeps the pin).
+  void backToMap() {
+    state = state.copyWith(
+      phase: VenueCreatePhase.locating,
+      clearBanner: true,
+      clearNameError: true,
+    );
+  }
+
+  /// Clear a stale name error as the organiser types (mirrors the tier editor).
+  void clearNameError() {
+    if (state.nameError != null) state = state.copyWith(clearNameError: true);
+  }
+
+  /// Validate the name, then `create_venue`. On success the state goes [done]
+  /// with the created [VenueOption]; on failure it stays on the naming step with
+  /// an actionable mapped banner and the typed values intact.
+  Future<void> submit({required String name, required String? addressText}) async {
+    if (state.submitting) return; // disable-on-submit
+    final n = name.trim();
+    if (n.isEmpty) {
+      state = state.copyWith(nameError: 'Name this venue.');
+      return;
+    }
+    if (n.length > kMaxVenueNameLength) {
+      state = state.copyWith(
+          nameError: 'Keep the name under $kMaxVenueNameLength characters.');
+      return;
+    }
+    final lat = state.lat, lng = state.lng;
+    if (lat == null || lng == null) {
+      // Defensive: no confirmed pin — send them back to the map.
+      state = state.copyWith(phase: VenueCreatePhase.locating);
+      return;
+    }
+
+    state = state.copyWith(
+      phase: VenueCreatePhase.submitting,
+      clearBanner: true,
+      clearNameError: true,
+    );
+    try {
+      // Pass the RAW name/address — the repo trims both for the RPC (and the
+      // returned option label). `n` was only the validation subject.
+      final venue = await _repo.createVenue(
+        name: name,
+        addressText: addressText,
+        lat: lat,
+        lng: lng,
+      );
+      if (_disposed) return; // sheet dismissed mid-flight
+      state = state.copyWith(phase: VenueCreatePhase.done, created: venue);
+    } on ZukaRpcException catch (e) {
+      if (_disposed) return;
+      state = state.copyWith(
+        phase: VenueCreatePhase.naming,
+        bannerError: mapCreateVenueError(e),
+        bannerOffline: e.isNetwork,
+      );
+    }
+  }
+}
+
+/// The "Manage your venues" controller (F021). Loads the organiser's OWN active
+/// venues (creator-scoped RLS read) and owns the per-row deactivate lifecycle:
+/// confirm (in the widget, ADR-014) → `deactivate_venue` → drop the row (it's
+/// now inactive → gone from the picker too). Hand-written (ADR-028
+/// deviation-with-cause, no codegen in this WSL2 env).
+class MyVenuesController extends AutoDisposeNotifier<MyVenuesState> {
+  bool _disposed = false;
+
+  @override
+  MyVenuesState build() {
+    ref.onDispose(() => _disposed = true);
+    _load();
+    return const MyVenuesState(loading: true);
+  }
+
+  OrganiserRepository get _repo => ref.read(organiserRepositoryProvider);
+
+  Future<void> _load() async {
+    final personId = ref.read(organiserSessionProvider).valueOrNull;
+    if (personId == null) {
+      // Not signed in (shouldn't happen inside /host) — an honest empty list.
+      if (_disposed) return;
+      state = const MyVenuesState(loading: false, rows: []);
+      return;
+    }
+    try {
+      final venues = await _repo.listMyVenues(personId);
+      if (_disposed) return;
+      state = MyVenuesState(
+        loading: false,
+        rows: [for (final v in venues) MyVenueRow(venue: v)],
+      );
+    } on ZukaRpcException catch (e) {
+      if (_disposed) return;
+      state = MyVenuesState(
+        loading: false,
+        loadError: e.isNetwork
+            ? "Can't reach Kampala right now.\nCheck your connection and try again."
+            : e.userMessage,
+        loadErrorOffline: e.isNetwork,
+      );
+    }
+  }
+
+  /// Error-state Retry — re-run the creator-scoped read.
+  Future<void> reload() async {
+    state = const MyVenuesState(loading: true);
+    await _load();
+  }
+
+  MyVenueRow? _row(String venueId) {
+    for (final r in state.rows) {
+      if (r.venue.id == venueId) return r;
+    }
+    return null;
+  }
+
+  void _replace(MyVenueRow row) {
+    state = state.copyWith(rows: [
+      for (final r in state.rows) r.venue.id == row.venue.id ? row : r,
+    ]);
+  }
+
+  /// Deactivate one own venue (the caller has already confirmed — ADR-014). On
+  /// success the row is dropped (the venue is now inactive: gone from the picker
+  /// and this list). On the no-orphan block / any RPC failure the row stays with
+  /// an actionable mapped error.
+  Future<void> deactivate(String venueId) async {
+    final row = _row(venueId);
+    if (row == null || row.deactivating) return;
+    _replace(row.copyWith(deactivating: true, clearError: true));
+    try {
+      await _repo.deactivateVenue(venueId);
+      if (_disposed) return;
+      state = state.copyWith(
+        rows: [for (final r in state.rows) if (r.venue.id != venueId) r],
+      );
+    } on ZukaRpcException catch (e) {
+      if (_disposed) return;
+      final cur = _row(venueId);
+      if (cur == null) return;
+      _replace(cur.copyWith(
+        deactivating: false,
+        error: mapDeactivateVenueError(e),
+        errorOffline: e.isNetwork,
+      ));
     }
   }
 }

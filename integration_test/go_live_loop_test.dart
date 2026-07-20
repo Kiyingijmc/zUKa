@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/app/env.dart';
 import 'package:zuka/core/motion.dart';
 import 'package:zuka/core/rpc/rpc_providers.dart';
+import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/features/discovery/city_pulse_screen.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/organiser/auth_repository.dart';
@@ -251,6 +252,160 @@ void main() {
       // ignore: avoid_print
       print('F002-ARTIFACT skipped (device sandbox, host-only write): $e');
     }
+  });
+
+  // ── F021 · the VENUE-CREATION branch of the 60s proof ─────────────────────
+  // Slice-3b: an organiser at an unseeded venue pin-drops one inline, then goes
+  // live on it. This measures create_venue → create_gathering → tier → publish →
+  // go_live → discoverable through the NEW branch (the seeded-venue path is the
+  // baseline above). The venue create is INSIDE the measured window — that is the
+  // point (the branch must not blow the 60s proof). create_venue is rate-limited
+  // to 5/Person/hour (ZK429); a ZK429 here is the limiter, not a proof failure —
+  // skip on it rather than fail.
+  testWidgets('60-second Go Live via pin-drop venue create → discoverable',
+      (tester) async {
+    if (!Env.isConfigured) {
+      markTestSkipped('needs --dart-define-from-file=env/local.json');
+      return;
+    }
+    zukaReduceMotion = true;
+    try {
+      await _loadFonts();
+    } catch (_) {}
+    await Supabase.initialize(
+      url: Env.supabaseUrl,
+      // ignore: deprecated_member_use
+      anonKey: Env.supabaseAnonKey,
+      authOptions: const FlutterAuthClientOptions(autoRefreshToken: false),
+    );
+    final supabase = Supabase.instance.client;
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final title = 'F021 Venue-Branch Proof $stamp';
+
+    final outcome = await tester.runAsync(() async {
+      final auth = AuthRepository(supabase);
+      String? personId;
+      for (var attempt = 1; attempt <= 4; attempt++) {
+        try {
+          personId = await auth.signIn(_devEmail, _devPassword);
+          break;
+        } on AuthFailure catch (e) {
+          if (!e.isNetwork || attempt == 4) rethrow;
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
+      expect(personId, isNotNull,
+          reason: 'dev organiser must be seeded + linked to a Person');
+
+      final repo =
+          OrganiserRepository(container.read(rpcClientProvider), supabase);
+      final now = DateTime.now();
+
+      // The whole branch is timed, venue-create included.
+      final sw = Stopwatch()..start();
+
+      // 1 · Pin-drop a fresh venue (a Kampala point, inside the UG bbox). A
+      //     unique name per run keeps the created rows distinguishable; the
+      //     server mints a distinct slug regardless (duplicates tolerated).
+      VenueOption? venue;
+      try {
+        venue = await repo.createVenue(
+          name: 'F021 Pinned Venue $stamp',
+          addressText: 'Dropped by the F021 proof',
+          lat: 0.3163, // Kampala metro centre
+          lng: 32.5822,
+        );
+      } on ZukaRpcException catch (e) {
+        if (e.rawCode != 'ZK429') rethrow;
+        // Rate limiter, not a proof failure — return the skip in the same shape.
+        return (
+          skipReason: 'create_venue rate limit (ZK429)',
+          gatheringId: '',
+          venueId: '',
+          feed: const <Map<String, dynamic>>[],
+          venueRows: const <Map<String, dynamic>>[],
+          personId: personId,
+          elapsedMs: 0,
+          afterVenueMs: 0,
+        );
+      }
+      final afterVenueMs = sw.elapsedMilliseconds;
+
+      // 2 · Create the gathering ON the just-minted venue, add the free tier,
+      //     publish, and go live — the same chain as the baseline proof.
+      final gatheringId = await repo.createGathering(
+        organiserPersonId: personId!,
+        venueId: venue.id,
+        title: title,
+        startsAt: now.subtract(const Duration(minutes: 5)),
+        endsAt: now.add(const Duration(hours: 3)),
+        gatheringTypes: const ['music'],
+        gatheringMedium: 'physical',
+        clientKey: mintClientKey(),
+      );
+      await repo.createTier(
+        gatheringId: gatheringId,
+        tierName: 'General entry',
+        priceUgx: 0,
+        capacity: null,
+        clientKey: mintClientKey(),
+      );
+      await repo.publishGathering(gatheringId);
+      await repo.goLive(gatheringId);
+
+      final feedRaw = await supabase.rpc('discovery_feed',
+          params: {'p_limit_n': 50, 'p_offset_n': 0}).timeout(
+          const Duration(seconds: 45));
+      sw.stop();
+      final feed = (feedRaw as List).cast<Map<String, dynamic>>();
+
+      // The venue row is real, owned, active, and carries the dropped geo.
+      final venueRows = (await supabase
+              .from('venue')
+              .select('id,is_active,created_by_person_id')
+              .eq('id', venue.id) as List)
+          .cast<Map<String, dynamic>>();
+
+      return (
+        skipReason: null,
+        gatheringId: gatheringId,
+        venueId: venue.id,
+        feed: feed,
+        venueRows: venueRows,
+        personId: personId,
+        elapsedMs: sw.elapsedMilliseconds,
+        afterVenueMs: afterVenueMs,
+      );
+    });
+
+    if (outcome == null) return; // no async zone (shouldn't happen)
+    if (outcome.skipReason != null) {
+      markTestSkipped(outcome.skipReason!);
+      return;
+    }
+
+    // The created venue is real, active, and owned by the organiser.
+    expect(outcome.venueRows, hasLength(1),
+        reason: 'the pin-drop venue must exist');
+    expect(outcome.venueRows.single['is_active'], true);
+    expect(outcome.venueRows.single['created_by_person_id'], outcome.personId,
+        reason: 'ownership recorded for deactivate authority');
+
+    // The gathering on that venue is discoverable and LIVE.
+    final mine = outcome.feed.where((r) => r['title'] == title).toList();
+    expect(mine, hasLength(1),
+        reason: 'the gathering on the new venue must surface in the feed');
+    expect(mine.single['status'], 'LIVE');
+
+    // ignore: avoid_print
+    print('F021-PROOF gathering=${outcome.gatheringId} venue=${outcome.venueId} '
+        'venue_create_ms=${outcome.afterVenueMs} '
+        'create_to_discoverable_ms=${outcome.elapsedMs}');
+    expect(outcome.elapsedMs, lessThan(60000),
+        reason: 'the venue-creation branch must also land within 60s');
   });
 }
 
