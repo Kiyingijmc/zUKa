@@ -885,7 +885,13 @@ _run_tests() {
         echo "[reset] docker stop $dbc failed/timed out or already stopped — proceeding with reset anyway" >>"$logf"
       fi
     fi
-    if ! ( cd "$wt" && timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
+    # --kill-after: GNU timeout already runs the child in its OWN process group and signals the
+    # whole group, so a plain timeout does reap ordinary grandchildren — what it lacks is TERM→KILL
+    # escalation. A reset that IGNORES the TERM survives the deadline, we mark SKIP and move on, and
+    # the orphan later SIGKILLs the DB container mid-unrelated-work (S048 2026-07-17: stray pid
+    # 542374 killed the DB under a hand migration apply). 5s after the TERM, escalate to SIGKILL
+    # (rc=137) so the deadline is a real deadline; the failure still falls into _heal below.
+    if ! ( cd "$wt" && timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
       _state_set "$id" test_result SKIP
       echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"
       _heal_supabase_db >>"$logf" 2>&1 || true   # never leave the local DB wedged (S039)
