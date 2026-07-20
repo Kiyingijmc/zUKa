@@ -97,6 +97,15 @@ class _DetailView extends StatelessWidget {
         ZukaSpacing.md, 0, ZukaSpacing.md, ZukaSpacing.xxl,
       ),
       children: [
+        // Poster hero (F024/RF024-F1). The write side (S057 + F024) attaches a
+        // poster; THIS is the attendee-facing read that closes the loop — without
+        // it, an uploaded poster renders nowhere a discoverer reaches. NULL path ⇒
+        // no hero at all (the neutral header stands), never a broken image.
+        if (detail.hasPoster) ...[
+          _PosterHero(objectPath: detail.posterObjectPath!),
+          const SizedBox(height: ZukaSpacing.lg),
+        ],
+
         // Status truth first — a returned row is not necessarily on sale.
         if (detail.isCancelled)
           const _StatusBanner(
@@ -182,6 +191,53 @@ class _DetailView extends StatelessWidget {
     ].join(', ');
     if (typeLabel.isEmpty) return medium;
     return '$typeLabel  ·  $medium';
+  }
+}
+
+/// The attendee-facing poster hero (RF024-F1). Renders the gathering's poster
+/// via the documented public/zero-login URL convention — reusing
+/// `OrganiserRepository.posterPublicUrl` rather than re-deriving the bucket URL,
+/// so reader and organiser serve the exact same S057 public-READ object. The 4/5
+/// ratio matches the A-08 aspect the organiser composed and previewed against, so
+/// nothing is cropped away. A load failure degrades to a calm neutral hero — never
+/// a broken image, per the RPC contract's NULL/absent rule.
+class _PosterHero extends ConsumerWidget {
+  const _PosterHero({required this.objectPath});
+  final String objectPath;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final url = ref.read(organiserRepositoryProvider).posterPublicUrl(objectPath);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 4 / 5,
+        child: Image.network(
+          url,
+          fit: BoxFit.cover,
+          // A calm placeholder while the ≤80KB object lands on 3G — never a bare
+          // flash or a spinner.
+          loadingBuilder: (context, child, progress) =>
+              progress == null ? child : const _NeutralHero(),
+          errorBuilder: (_, _, _) => const _NeutralHero(),
+        ),
+      ),
+    );
+  }
+}
+
+/// The neutral poster stand-in — shown while a poster loads and if it ever fails
+/// to. Calm ink, a quiet icon; never a broken-image glyph.
+class _NeutralHero extends StatelessWidget {
+  const _NeutralHero();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: ZukaColors.ink1,
+      alignment: Alignment.center,
+      child: Icon(Icons.image_outlined, color: ZukaColors.ink3, size: 32),
+    );
   }
 }
 

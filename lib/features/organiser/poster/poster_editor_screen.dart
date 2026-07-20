@@ -178,8 +178,11 @@ class _PosterEditorScreenState extends ConsumerState<PosterEditorScreen> {
     // Empty: the add offer.
     return [
       Text(
-        'Make it easier to find. A poster shows on the feed and the gathering '
-        'page — one clear photo does a lot of work.',
+        // Honest scope (RF024-F1): the poster renders on the attendee-facing
+        // gathering page (the Detail hero). Feed cards stay text-only for now, so
+        // the copy must not promise the feed until that render lands.
+        'Make it easier to find. A poster shows on the gathering page — one clear '
+        'photo does a lot of work.',
         style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
       ),
       const SizedBox(height: ZukaSpacing.lg),

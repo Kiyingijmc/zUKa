@@ -30,6 +30,7 @@ class GatheringDetail {
     this.venueAddress,
     this.startsAt,
     this.endsAt,
+    this.posterObjectPath,
   });
 
   final String id;
@@ -59,7 +60,21 @@ class GatheringDetail {
   final DateTime? startsAt;
   final DateTime? endsAt;
 
+  /// The gathering's poster as a Storage object *key* (ADR-009 — a reference,
+  /// never bytes). NULL ⇒ no poster: the UI renders the neutral hero, never a
+  /// broken image. When present, it is served public/zero-login via the
+  /// documented URL convention (RPC contract §5) — see the Detail hero
+  /// (`OrganiserRepository.posterPublicUrl` builds the same URL S057's
+  /// public-READ bucket serves to both the anon reader and the organiser). The
+  /// path is opaque; never parse the `<gathering_id>/<uuid>.<ext>` shape here.
+  final String? posterObjectPath;
+
   bool get isDigital => medium == 'digital';
+
+  /// True only when a real poster reference exists — a NULL/blank path renders
+  /// the neutral hero, never a broken image (RPC contract §5).
+  bool get hasPoster =>
+      posterObjectPath != null && posterObjectPath!.trim().isNotEmpty;
 
   /// A returned row is not necessarily purchasable — these drive the honest
   /// status banner (the reader-sweep says branch on status, never assume "row
@@ -96,6 +111,7 @@ class GatheringDetail {
       venueAddress: r['venue_address'] as String?,
       startsAt: _parse(r['starts_at']),
       endsAt: _parse(r['ends_at']),
+      posterObjectPath: r['poster_object_path'] as String?,
       tiers: [for (final t in rawTiers) DetailTier.fromJson(t)],
     );
   }

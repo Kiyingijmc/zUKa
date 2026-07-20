@@ -8,7 +8,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/app/router.dart';
+import 'package:zuka/core/rpc/rpc_providers.dart';
 import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
@@ -20,6 +22,11 @@ import 'package:zuka/features/organiser/organiser_providers.dart';
 
 const _id = 'ZKA_GATH_1'; // fixed test gathering id
 
+/// A dummy client for the poster-hero test: `posterPublicUrl` is a pure URL
+/// builder (no network), so no `Supabase.instance` init is needed — the same
+/// pattern poster_repo_test uses to exercise the serve-URL convention.
+final _dummySupabase = SupabaseClient('http://localhost', 'k');
+
 GatheringDetail _detail({
   String status = 'PUBLISHED',
   bool isLive = false,
@@ -28,6 +35,7 @@ GatheringDetail _detail({
   String? venueAddress = 'Kampala Road',
   String medium = 'physical',
   List<String> types = const ['concert'],
+  String? posterObjectPath,
   List<DetailTier>? tiers,
 }) =>
     GatheringDetail(
@@ -42,6 +50,7 @@ GatheringDetail _detail({
       venueAddress: venueAddress,
       startsAt: DateTime(2026, 7, 16, 20, 0),
       endsAt: DateTime(2026, 7, 16, 23, 30),
+      posterObjectPath: posterObjectPath,
       tiers: tiers ??
           const [
             DetailTier(id: 't1', name: 'Free entry', priceUgx: 0, isSoldOut: false),
@@ -52,11 +61,15 @@ GatheringDetail _detail({
 /// Pumps the real screen with the family provider overridden to [create].
 Future<void> _pumpScreen(
   WidgetTester tester,
-  FutureOr<GatheringDetail?> Function(Ref ref) create,
-) async {
+  FutureOr<GatheringDetail?> Function(Ref ref) create, {
+  List<Override> extraOverrides = const [],
+}) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [gatheringDetailProvider(_id).overrideWith(create)],
+      overrides: [
+        gatheringDetailProvider(_id).overrideWith(create),
+        ...extraOverrides,
+      ],
       child: MaterialApp(
         theme: ZukaTheme.dark,
         home: const GatheringDetailScreen(gatheringId: _id),
@@ -207,6 +220,28 @@ void main() {
       expect(find.textContaining("aren't listed yet"), findsOneWidget);
     });
 
+    // RF024-F1 — the read side of the poster loop. A gathering WITH a poster
+    // renders the attendee-facing hero (an Image, served via the public-URL
+    // convention). Remove the `if (detail.hasPoster)` hero from _DetailView and
+    // this turns red — proving the loop the write side (F024) opened is closed.
+    testWidgets('poster present → Detail hero renders', (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(posterObjectPath: 'ZKA_GATH_1/abc.webp'),
+        extraOverrides: [
+          supabaseClientProvider.overrideWithValue(_dummySupabase),
+        ],
+      );
+      expect(find.byType(Image), findsOneWidget);
+    });
+
+    // The NULL-poster contract: no reference ⇒ NO hero (the neutral header
+    // stands), never a broken image. This is the default _detail (poster null).
+    testWidgets('no poster → no hero (never a broken image)', (t) async {
+      await _pumpScreen(t, (ref) async => _detail());
+      expect(find.byType(Image), findsNothing);
+    });
+
     // Proof #2 — zero-login. The screen is pumped with a plain ProviderScope
     // (no session/auth override at all) and renders fully. If it read auth, this
     // would throw or hang.
@@ -269,6 +304,28 @@ void main() {
 
     test('fromRows([]) ⇒ null (DRAFT/stale id not-found)', () {
       expect(GatheringDetail.fromRows(const []), isNull);
+    });
+
+    // RF024-F1 — the model MUST read `poster_object_path`. Before the fix this
+    // field was silently dropped at the DTO boundary, so an uploaded poster could
+    // never render. Delete the `posterObjectPath:` line in fromRow and this reds.
+    test('fromRow reads poster_object_path ⇒ posterObjectPath + hasPoster', () {
+      final d = GatheringDetail.fromRow({...row(), 'poster_object_path': 'g1/x.webp'});
+      expect(d.posterObjectPath, 'g1/x.webp');
+      expect(d.hasPoster, isTrue);
+    });
+
+    test('fromRow: NULL/absent/blank poster_object_path ⇒ hasPoster false', () {
+      // row() carries no poster key → absent.
+      expect(GatheringDetail.fromRow(row()).hasPoster, isFalse);
+      expect(
+        GatheringDetail.fromRow({...row(), 'poster_object_path': null}).hasPoster,
+        isFalse,
+      );
+      expect(
+        GatheringDetail.fromRow({...row(), 'poster_object_path': '   '}).hasPoster,
+        isFalse,
+      );
     });
 
     test('ENDED/CLOSED ⇒ isEnded; CANCELLED ⇒ isCancelled', () {

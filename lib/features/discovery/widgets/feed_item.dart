@@ -35,6 +35,14 @@ class FeedItemCard extends StatelessWidget {
   }
 }
 
+// RF024-F1 decision — feed cards stay TEXT-ONLY for now (no poster thumbnail).
+// This is a deliberate call, not an oversight: (1) the two feed RPCs
+// (`discovery_feed`/`discovery_feed_nearby`) do not project `poster_object_path`
+// today, so a thumbnail here needs a backend change first; and (2) density-vs-
+// richness on a 2GB/3G target is a zuka-designer decision, not an engineering
+// default. The poster loop is closed on the attendee-facing Detail hero
+// (`gathering_detail_screen.dart`); the feed thumbnail is a separate, deliberate
+// follow-up when both the RPC projection and a design pass are ready.
 class _EventCard extends StatelessWidget {
   const _EventCard({required this.item, this.onTap});
   final FeedItem item;
