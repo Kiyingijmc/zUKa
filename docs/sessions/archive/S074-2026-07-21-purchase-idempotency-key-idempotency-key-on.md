@@ -4,7 +4,7 @@ session_id:    "S074"
 date:          "2026-07-21"
 slug:          "purchase-idempotency-key-idempotency-key-on"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "payment_rails"
 spec_state:    "approved"
 touches_money: true                 # the purchase path mints a tx_ref / PaymentIntentCreated — double-mint = double-charge exposure
