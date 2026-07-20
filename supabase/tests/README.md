@@ -67,9 +67,15 @@ unreachable DB is a DB problem, not a code regression).
 | `s025_free_ticket_claim.sql` | .sql | **S028** |
 | `s026_purchase_prereqs.sql` | .sql | **S029** |
 | `s027_settlement_webhook_expired_recovery.sql` | .sql | **S030** |
+| *`s028`–`s061`* | .sql | *not yet backfilled into this table — resolve by slug against `_INDEX.md`* |
+| `s062_settlement_vendor_ticket_exclusion.sql` | .sql | **S067** |
 
 `s018_vendor_menu_templates.sql` also carries the RS022-F1 snapshot-cap
 assertions (`[10]–[13]`, migration `20260708100002`).
+
+> **Backfill gap (pre-existing, not S067):** rows `s028`–`s061` exist on disk but
+> were never added to this table. S067 added only its own `s062` row; cataloguing
+> the intervening files is separate debt.
 
 > **The file↔session mapping has fully DECOUPLED — resolve only by this table
 > (RS029-F5).** The offset is no longer monotonic: `s021` = **S026**, but `s023`
@@ -82,8 +88,8 @@ assertions (`[10]–[13]`, migration `20260708100002`).
 
 ## Adding a suite
 
-The next free file number is **`s028`** (`s019`–`s027` are taken). Name it
-`s028_<slug>.sql`, add a header comment naming **your session id** (not just the
+The next free file number is **`s063`** (`s004`–`s062` are taken on disk). Name it
+`s063_<slug>.sql`, add a header comment naming **your session id** (not just the
 file number), keep the `ON_ERROR_STOP` + `BEGIN…ROLLBACK` + enforcing-`[FAIL]`
 convention, add the row above (session resolved by slug against `_INDEX.md`), and
 confirm `run_all_tests.sh` picks it up (the `s0*.sql` glob is automatic).
