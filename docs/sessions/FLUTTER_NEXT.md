@@ -1,114 +1,20 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "F025"
-date:          "2026-07-20"
-slug:          "map-lens-kampala-tile-seed"
-parent_session: "none"
-status:        "DONE"               # DONE — no-op: the §2 ToS gate did not clear (see SESSION OUTCOME)
-task_domain:   "flutter_client"
-spec_state:    "approved"      # approved then resolved at the gate WITHOUT a build (no-op outcome)
-outcome:       "NO-OP — ToS gate did not clear; passive-cache-only stands (ADR-033 Decision #3 carry disposed)"
-resolved_by:   "founder-directed ToS verification, 2026-07-20 (interactive session, no build agent run)"
-needs:         "map-lens-flutter-map-pins"            # advisory cross-track dep (ADR-031)
-touches_money: false                # true → extra plan-gate required
-touches_trust_or_identity: false    # true → extra plan-gate required
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "F-track (Flutter session chain)"
+last_session:   "F024"
+last_status:    "DONE"
+date:           "2026-07-20"
+next_mode:      "awaiting-promote"
+review_owed:    "RF024"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F025 · 2026-07-20 · "map-lens-kampala-tile-seed"
+### Session F024 · 2026-07-20 · "gathering-poster-media-upload"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
 > Lineage: this prompt was written by session **none**.
-
----
-
-# ⛔ SESSION OUTCOME — **DONE (NO-OP). NO CODE WAS WRITTEN.**
-
-> **Do not run this prompt.** It is retained as the record of what was asked and
-> why the answer was "don't build it". The §2 ToS gate below is a hard go/no-go
-> that the prompt itself designed an exit for — that exit was taken.
-
-**Resolved 2026-07-20, founder-directed, in an interactive session — no build
-agent was run.** §2's first bullet ("re-verify the current Mapbox raster-tile
-ToS/pricing for the offline pre-seed volume... a hard go/no-go, not a formality")
-was answered *before* spending a build cycle, because the entire session was
-gated on it. It did not clear.
-
-## Verdict: **NO-GO as specced.** Passive-cache-only stands (ADR-033's own designed exit).
-
-### The decisive reason is engineering, not legal
-
-Mapbox's Raster Tiles API serves `Cache-Control: max-age=43200` — a **12-hour
-device TTL** — and the Product Terms cap device offline use at **30 days**. So a
-*"one-time"* seed **cannot** deliver durably-browsable offline Kampala under any
-reading of the terms: it decays and needs periodic re-seeding, which multiplies
-both billing and the systematic-download exposure below. **The feature's core
-premise does not hold even in the best case**, which settles it without needing a
-legal ruling at all.
-
-### Terms findings (evidence)
-
-| | Finding |
-|---|---|
-| ✅ permitted | Device-side caching for offline use IS allowed, **up to 30 days**, provided *"each device must populate its cache using direct requests to the Mapping APIs"* and cached content *"may only be consumed by the single end user of the device."* F025's shape fits this. |
-| ✅ not implicated | Redistribution / proxying / bundling tiles into the app is what's forbidden — F025 does none of these. |
-| ⚠️ the crux | Product Terms prohibit *"scraping or **systematically downloading** Licensed Map Content."* A bbox-sweeping pre-fetch of every z11–z14 tile **ahead of use** sits closer to "systematic downloading" than to "cache populated during normal use". Genuine interpretive risk. |
-| ⚠️ TTL conflict | ZUKA's `TileDiskCache` is custom and would retain past the served 12h TTL — precisely where compliance bites. |
-| ⚠️ wrong mechanism | Mapbox's **sanctioned** offline path is the Maps SDK `OfflineManager`/`TileStore` (tile packs, 750-pack cap, MAU billing). ZUKA uses `flutter_map` + raw raster URLs (ADR-033 Decision #1) and **cannot** use it. A sanctioned mechanism existing is evidence that hand-rolling a bulk pre-seed is not the intended route. |
-
-### Tile volume (computed — §2 asked for this number and it was never stated)
-
-| bbox | z11 | z12 | z13 | z14 | total | ~bytes/device @25KB |
-|---|---|---|---|---|---|---|
-| tight core (~25 km) | 9 | 20 | 64 | 225 | **318** | ~7.8 MB |
-| wider metro (~60 km) | 25 | 72 | 272 | 1,023 | **1,392** | ~34.0 MB |
-
-Scale is *modest* — this is not mass scraping — which is why the terms question is
-genuinely arguable rather than obviously fatal. It is the TTL/premise failure, not
-the volume, that decides it.
-
-### What stands instead
-
-The passive per-view LRU disk cache already shipped by F013 (ADR-033 Decision #3)
-is **unambiguously compliant** — populated by direct requests during real use,
-single-user consumption — and already captures most of the benefit: a returning
-user in a previously-viewed area renders from disk at zero requests. No change.
-
-### Consequences
-
-- **ADR-033 Decision #3's carried ToS gate is DISPOSED** — see the ADR's updated
-  carry bullet. Slice 3a is closed, not deferred.
-- **`connectivity_plus` is NOT needed.** §2 flagged Wi-Fi-gating as possibly
-  requiring it under the ADR-016 dependency bound; with no seed, that dependency
-  question dies with it. One fewer item on the `adr-030-client-dependency-pile`.
-- **Not counsel.** This is a commercial-terms interpretation by an engineering
-  session. Per `CLAUDE.md` §8, legal output is an input for qualified counsel,
-  never a ruling. The conservative outcome (build nothing, keep the clearly-
-  compliant cache) is the one that needs no legal cover.
-- **Open, free, definitive next step if ever revisited:** ask Mapbox support
-  directly whether a bounded ~318-tile regional pre-warm over the Raster Tiles
-  API is permitted. Only they can answer it authoritatively. Revisit only if the
-  answer is yes AND a durable-retention path exists (which the 12h TTL currently
-  denies).
-
-**Sources:** [Maps APIs Caching](https://docs.mapbox.com/help/dive-deeper/api-caching/) ·
-[Offline maps](https://docs.mapbox.com/help/dive-deeper/mobile-offline/) ·
-[Terms of Service](https://www.mapbox.com/legal/tos) ·
-[Product Terms (2025-04)](https://cdn.prod.website-files.com/609ed46055e27a02ffc0749b/67fd8d3325f4dfaf2f5145ef_Mapbox%20Product%20Terms%20(2025-04-14).pdf) ·
-[Raster Tiles API](https://docs.mapbox.com/api/maps/raster-tiles/)
-
----
-
-<details>
-<summary>Original session prompt (retained for the record — NOT to be run)</summary>
 
 ---
 
@@ -160,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F025 -b session/F025
-  cd .claude/worktrees/F025
+  git worktree add .claude/worktrees/F024 -b session/F024
+  cd .claude/worktrees/F024
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -256,27 +162,32 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Kampala core-tile seed: ToS-gated one-time z11–z14 pre-warm on first Wi-Fi
+**Task title:** Gathering poster upload — client "own photo" flow (pick → compress → attach) behind Go Live
 
-**Why it matters / what it unblocks:** Closes map-lens slice 3a: makes map open instant-from-disk and the whole Kampala metro browsable offline, completing ADR-033's "B-staged" cache posture (Decision #3/design spec §2 Decision #4). ADR-033 explicitly carried the Mapbox offline-pre-seed ToS re-check to *this* session — nothing here may be built before that gate clears.
+**Why it matters / what it unblocks:** S057 (DONE, `d2effc5`) gave the poster a full backend home — bucket, RLS, `attach_gathering_poster`/`clear_gathering_poster`, ≤80 KB budget enforcement, serve path — but zero client code exists (no image_picker/compression dep in `pubspec.yaml`, no `poster`/`attach_gathering_poster` reference anywhere in `lib/`). This session closes the loop end-to-end so an organiser can actually put a poster on a gathering, unblocking the A-08 "own photo" door.
 
 **Exact scope (what "doing this task" means):**
-- Re-verify the **current** Mapbox raster-tile ToS/pricing specifically for the offline pre-seed volume (z11–z14 across the full Kampala metro bbox) — the exact carried gate from ADR-033 Decision #3 / design spec §2 Decision #4. Cite the live cached-tile-count/TTL terms against the computed tile volume for this bbox; this is a hard go/no-go, not a formality.
-- Only if the ToS check clears: define the Kampala metro bbox (extend, don't duplicate, the existing `kampalaCentreLat`/`kampalaCentreLng` constants in `lib/features/discovery/discovery_providers.dart`) and compute the exact z11–z14 tile count and byte budget; state both numbers in the archive.
-- Extend `TileDiskCache`/`ZukaTileProvider` (`lib/features/discovery/map/tile_cache.dart`) with a seed routine: a paced, throttled background fetch of the computed tile set into the existing LRU cache. Raise `capBytes` only as far as the computed budget justifies — an explicit, stated constant change, not an unbounded cache.
-- Gate the seed on **Wi-Fi specifically**, not merely "online." No connectivity-type detection exists in this codebase today (`dart:io` cannot distinguish Wi-Fi from cellular) — decide and implement this explicitly. If it requires adding `connectivity_plus`, treat that as a real dependency addition under the ADR-016 dependency bound: propose it as an amendment to ADR-033 and get it ACCEPTED before it lands in `pubspec.yaml`.
-- Make the seed **one-time**: persist a "seeded" marker on disk (in-repo, `dart:io`, no new dependency for this part — consistent with the cache's existing pattern) so it never re-runs on subsequent launches.
-- Seed must be best-effort and non-blocking: never delays app startup or the map's first paint, and pauses/aborts cleanly if Wi-Fi drops or the app backgrounds mid-seed — mirrors the tile cache's existing best-effort posture.
-- If the ToS check does **not** clear for the pre-seed volume: stop before writing any seed code. The passive ~50MB LRU cache (already shipped, ADR-033) stands unchanged. Record the verdict and evidence; this is a valid, honest `DONE` — ADR-033 itself designed this exit ("ship passive-cache-only" / "move to a self-hosted tile source").
+- ~~Propose the exact new client deps and get explicit founder go-ahead before landing them in `pubspec.yaml`~~ — **GATE ALREADY CLEARED 2026-07-20. Do NOT stop to re-ask, and do NOT re-run `flutter pub add`.** `ADR-034-client-dependency-pile.md` was drafted and the founder **ACCEPTED Tier 1**; `image_picker ^1.2.3`, `flutter_image_compress ^2.5.0` and `url_launcher ^6.3.2` are **already in `pubspec.yaml` with `pubspec.lock` committed**. Your job is to USE them, not to add them. Two of their caveats are **hard DoD lines, not suggestions**: (a) `image_picker` — call `retrieveLostData()` at startup, because on a 2GB Android the system may kill MainActivity mid-pick, and the activity must use `launchMode: singleTask`; (b) `flutter_image_compress` — HEIC only works on API 28+ with a working hardware encoder, so wrap in try/catch and fall back to JPEG. Adding any *further* dependency remains forbidden without a new ADR (Tier 2/3 are NOT approved for this session — in particular no PDF/share-image package).
+- "Add a poster" skippable offer card on the live-confirmation surface (`lib/features/organiser/widgets/live_confirmation.dart`), per A-08's iron rule: zero new required fields/taps on the 60-second create/go-live path, dismissible, never nags twice (dismissal remembered per gathering). Mirror entry point as a row on `lib/features/organiser/your_gatherings_screen.dart`.
+- Pick flow: gallery (and/or camera) picker; a cancelled/denied pick returns cleanly with no partial state.
+- On-device compression targets the ≤80 KB hero budget; UI shows the real before→after size ("2.1 MB → 74 KB — loads 28× faster on 3G" per the living-doc copy pattern). A photo that can't compress under budget fails gracefully (retry a different photo / skip) — it must never silently ship an oversized blob and rely on the backend's `ZK413` as the primary UX.
+- On success: upload to the `gathering-poster` bucket (organiser-authenticated Storage client), then call `attach_gathering_poster(gathering_id, object_path)` through the existing `ZukaRpcClient`/`OrganiserRepository` wrapper pattern; poster renders immediately via the public URL convention already documented in `ZUKA_FLUTTER_RPC_CONTRACT.md`.
+- Map the RPC's known failure modes (`ZK413` over-budget, non-owner denial, missing/mismatched object) onto the app's existing `ZK4xx` banner convention — no new error-mapping mechanism.
+- "Remove poster" control wired to `clear_gathering_poster` (human takedown, ADR-014), reachable from the same surfaces as add. This is the session's stated moderation posture: reactive, human/organiser-only removal — no automated content scanning is built or proposed at MVP (write the posture into the archive record).
+- Data-cost honesty: the real byte cost is shown before any data is committed; no silent background upload. Offline reuses the app's existing offline-banner pattern (hosting-robustness Thread B precedent) rather than a new sync/queue mechanism.
+- State explicitly, with evidence, whether the S057-named "orphan bytes on replace/clear" carry is touched or stays deferred.
+- Carry forward or re-confirm S057's DPPA note (a poster may depict identifiable people) — state the consent/erasure posture for this session's surface (removal lever = `clear_gathering_poster`; no separate consent capture at MVP) for `zuka-legal`.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Pin clustering, heat-map, static-image low-data tier — permanently out per design spec §8, not re-litigated here.
-- Self-hosted tile source migration — only a candidate to *name* if the ToS check fails; do not build it this session.
-- Any change to the passive per-view LRU cache's existing behaviour, the z11–z17 pan-time zoom clamp, or venue pin-drop/self-service UI (slice 3b — already delivered separately by F021).
-- Re-litigating ADR-033 Decisions #1/#2/#5 (rendering, pin data flow, token handling) — settled and out of scope.
-- Seeding beyond z11–z14 or beyond the defined Kampala metro bbox.
+- Any backend change — bucket, Storage RLS, `attach_gathering_poster`/`clear_gathering_poster`, serve path: already DONE by S057; do not re-touch `supabase/migrations/`.
+- A-09 auto-generated poster templates (Midnight Pulse / Ember / Forest Gate) — separate surface, blocked on on-device render deps (ADR-030 pile), not this session.
+- Video/moment media pipeline — separate follow-on session.
+- Orphan-byte garbage collection / janitor for replaced or cleared posters — named S057 carry; only close it here if trivial, otherwise leave explicitly deferred.
+- Automated/ML content moderation — no such system exists or is proposed.
+- `gathering.description` write path — separate backlog row `gathering-description-write-path`, still inbox.
+- Any change to the 60-second Go Live create-flow screens/fields themselves.
 
-**Relevant Bible volume(s) / ADRs:** ADR-033 (Decision #3 carry) · design spec docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md §2 Decision #4 · CLAUDE.md §5 Africa-first · ADR-016 dependency bound
+**Relevant Bible volume(s) / ADRs:** ADR-009 (Media≠Memory), ADR-014 (human revocation), ADR-027 (no premature engine — moderation), ADR-028 (Flutter state/nav), ADR-030 pile (client-dependency gate); Design Living Doc §5 A-08/A-09; `docs/superpowers/specs/2026-07-16-hosting-robustness-design.md` §1/§7; S057 archive (backend contract).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -358,14 +269,17 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Current Mapbox raster-tile ToS re-verified specifically for the offline pre-seed volume (cached-tile cap/TTL) against the computed z11–z14 metro tile count; verdict + source cited in the archive.
-- [ ] If cleared: Kampala metro bbox defined (built on `kampalaCentreLat`/`kampalaCentreLng`), z11–z14 tile count computed, and any `capBytes` increase stated and justified against that number.
-- [ ] Seed implemented as a paced, best-effort, one-time background job wired into the existing `TileDiskCache`; never blocks app startup or first map paint.
-- [ ] Wi-Fi-only gating implemented; any new dependency (e.g. `connectivity_plus`) is proposed and ACCEPTED via an ADR-033 amendment (ADR-016 dependency bound) before it lands in `pubspec.yaml`.
-- [ ] Seed runs at most once per device (persisted marker); re-launch does not re-trigger it — proven, not asserted.
-- [ ] Mid-seed Wi-Fi loss or app-backgrounding degrades gracefully (pauses/aborts, no crash, no partial/corrupt cache entries).
-- [ ] `flutter analyze` and `flutter test` pass clean on the touched files.
-- [ ] If the ToS check did NOT clear: session stops before writing seed code, records the verdict + evidence, and closes `DONE` with passive-cache-only standing unchanged — not forced/inverted to fake the seed.
+- [ ] New client deps (picker + compressor) named with rationale and founder-approved before landing in `pubspec.yaml`; approval evidence recorded in the archive.
+- [ ] "Add a poster" offer card live on `live_confirmation.dart` + a row on `your_gatherings_screen.dart`; dismissal persists per-gathering; zero new required fields/taps added to the create/go-live path.
+- [ ] Pick → compress → upload → `attach_gathering_poster` wired end-to-end through `ZukaRpcClient`/`OrganiserRepository`; poster renders via the documented public-URL convention.
+- [ ] Before→after size copy shown for every successful compression; an over-budget photo fails gracefully (retry/skip), never silently posted.
+- [ ] `ZK413` / non-owner / missing-object errors mapped to the existing `ZK4xx` banner convention (tested, not just observed).
+- [ ] "Remove poster" wired to `clear_gathering_poster`; moderation posture (reactive/human-only) stated in the archive.
+- [ ] Data-cost byte count shown pre-commit; offline path reuses the existing offline-banner pattern.
+- [ ] Orphan-bytes and DPPA posture explicitly addressed (closed-with-evidence or deferred-with-reason) — not silently dropped.
+- [ ] `flutter analyze` clean and `flutter test` green on changed code; mutation-teeth proves the ≤80 KB failure path, not just the happy path.
+- [ ] zuka-designer confirms new pixels against A-08 (no-coral-on-posters law honoured); zuka-reviewer confirms ADR-028 conformance; zuka-security glances the new Storage-upload client path.
+- [ ] 60-second Go Live / zero-login discovery / 3-tap ticket proofs unregressed.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -518,14 +432,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F025-2026-07-20-map-lens-kampala-tile-seed.md
+   docs/sessions/archive/F024-2026-07-20-gathering-poster-media-upload.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F025 | 2026-07-20 | map-lens-kampala-tile-seed | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F024 | 2026-07-20 | gathering-poster-media-upload | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -555,12 +469,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F025 — {{status}}
+SESSION F024 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF025
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF024
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
@@ -571,9 +485,3 @@ Then stop. Do not begin the next task in this session.
 
 *One session, one task. Honest gates. A self-organising, auditable chain.*
 *Subordinate to SOUL.md and ZukaBibleV4. The city just came alive.*
-
-</details>
-
-> **End of retained prompt.** F025's disposition is the SESSION OUTCOME block at
-> the top of this file: **DONE (no-op)** — the ToS gate did not clear, no code was
-> written, passive-cache-only stands.
