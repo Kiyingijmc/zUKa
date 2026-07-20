@@ -29,7 +29,7 @@
 //    income to a third-party organiser at capture time — aggregator routing under
 //    the NPS Act 2020."
 //
-// VERBATIM — §D hard sequencing rule (same file:166-168):
+// VERBATIM — §D hard sequencing rule (same file:193-194):
 //   "The collection-side exclusion (§C) MUST land in the SAME changeset as
 //    ADR-026 §1's organiser split — never after."
 //
@@ -61,7 +61,19 @@
 //       trips ON PURPOSE to force a human to acknowledge it (relax [B], keep [A]).
 //   [teeth] Run the same detector over in-memory fixtures: an UNGUARDED split
 //       (must be flagged an offender), a correctly GUARDED split (must be
-//       cleared), and a WEAK bare-equality reference (must NOT count as a guard).
+//       cleared), a WEAK bare-equality reference (must NOT count as a guard), and
+//       — per RS068 F3 — the ASSIGNMENT (`body.subaccounts = …`) and SHORTHAND
+//       (`{ …, subaccounts }`) shapes, which carry a full split with no colon at all.
+//
+// ---------------------------------------------------------------------
+// NOT WIRED TO A RUNNER (RS068 F1) — read this before trusting a green CI
+// ---------------------------------------------------------------------
+// No CI job executes Deno tests: `.github/workflows/supabase-checks.yml` runs
+// `flutter analyze`/`test`, the ADR-027 checks and `supabase/tests/*.sql` only, and
+// the `zuka` loop globs `*.sql`. This guard is AUTHORED, NOT ARMED until backlog
+// item `ci-runs-no-deno-tests-github` lands. A green CI run says nothing about it.
+// Until then the ADR-026 §1 split build MUST run it by hand (deno lives at
+// `~/.deno/bin/deno`, off PATH) and record the output.
 //
 // COVERAGE BOUNDARY — NECESSARY-BUT-NOT-SUFFICIENT (mirrors the S067 boundary).
 //   This is a static TEXT heuristic. It cannot prove runtime behaviour: a split
@@ -92,8 +104,22 @@ const FLW_POST_ANCHOR = `await fetch("https://api.flutterwave.com/v3/payments"`;
  */
 const GUARD_WINDOW = 2000;
 
-/** An object/JSON key named `subaccounts` — `subaccounts:` or `"subaccounts":`. */
-const SUBACCOUNTS_KEY = /(["'`]?)\bsubaccounts\1\s*:/g;
+/**
+ * A `subaccounts` split reaching the payload, in any of the three shapes plain
+ * TypeScript can carry one (RS068 F3 — a colon-only match let two of them through):
+ *
+ *   1. object/JSON key      `subaccounts:` · `"subaccounts":` · `` `subaccounts`: ``
+ *   2. assignment           `body.subaccounts = [...]`  (the natural conditional-split
+ *                           shape, and `const subaccounts = [...]` with it)
+ *   3. property shorthand   `JSON.stringify({ tx_ref, amount, subaccounts })`
+ *
+ * `=(?!=)` excludes comparisons (`subaccounts === undefined`) so an equality check is
+ * not mistaken for a split. A local `const subaccounts = ...` declaration DOES match
+ * branch 2 — deliberately: it is fail-closed, and a local of that name in this file is
+ * a split by any other name.
+ */
+const SUBACCOUNTS_KEY =
+  /(["'`]?)\bsubaccounts\1\s*(?::|=(?!=))|\bsubaccounts\s*(?=[,}])/g;
 
 /**
  * Accepted EXCLUSION guards — a negated comparison of `ticket_type` against
@@ -262,6 +288,53 @@ const FIXTURE_WEAK_REFERENCE = `
   });
 `;
 
+/**
+ * The SAME violation built by assignment instead of a literal key — the shape a
+ * conditional split reaches for most naturally (RS068 F3).
+ */
+const FIXTURE_UNGUARDED_ASSIGNMENT = `
+  const { data: ticket } = await adminClient.from("ticket")
+    .select("id, status, price_ugx, ticket_type, owner_id").eq("id", ticket_id).maybeSingle();
+
+  const body = { tx_ref, amount: ticket.price_ugx, currency: "UGX" };
+  body.subaccounts = [{ id: organiserSubaccountId, transaction_split_ratio: 95 }];
+
+  const flwRes = await fetch("https://api.flutterwave.com/v3/payments", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+`;
+
+/** The assignment shape, correctly excluding vendor rows — must still be CLEARED. */
+const FIXTURE_GUARDED_ASSIGNMENT = `
+  const { data: ticket } = await adminClient.from("ticket")
+    .select("id, status, price_ugx, ticket_type, owner_id").eq("id", ticket_id).maybeSingle();
+
+  const body = { tx_ref, amount: ticket.price_ugx, currency: "UGX" };
+  // ADR-026-COLLECTION-ADDENDUM-S065 §C — vendor credential fees are ZUKA's own B2B revenue.
+  if (ticket.ticket_type !== "vendor") {
+    body.subaccounts = [{ id: organiserSubaccountId, transaction_split_ratio: 95 }];
+  }
+
+  const flwRes = await fetch("https://api.flutterwave.com/v3/payments", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+`;
+
+/** The same violation carried by property shorthand — no colon anywhere (RS068 F3). */
+const FIXTURE_UNGUARDED_SHORTHAND = `
+  const { data: ticket } = await adminClient.from("ticket")
+    .select("id, status, price_ugx, ticket_type, owner_id").eq("id", ticket_id).maybeSingle();
+
+  const subaccounts = [{ id: organiserSubaccountId, transaction_split_ratio: 95 }];
+
+  const flwRes = await fetch("https://api.flutterwave.com/v3/payments", {
+    method: "POST",
+    body: JSON.stringify({ tx_ref, amount: ticket.price_ugx, currency: "UGX", subaccounts }),
+  });
+`;
+
 Deno.test("[teeth] an UNGUARDED `subaccounts` split is flagged an offender", () => {
   const scan = scanForUnguardedSubaccounts(FIXTURE_UNGUARDED);
   assertEquals(
@@ -303,6 +376,50 @@ Deno.test("[teeth] a bare `ticket_type === 'vendor'` does NOT count as an exclus
     scan.offenders[0].weakReferenceOnly,
     true,
     "[FAIL][teeth] the weak-reference signal did not fire — [A]'s failure message would omit the fix hint",
+  );
+});
+
+Deno.test("[teeth] an UNGUARDED split built by ASSIGNMENT is flagged (no colon present)", () => {
+  const scan = scanForUnguardedSubaccounts(FIXTURE_UNGUARDED_ASSIGNMENT);
+  assertEquals(
+    scan.occurrences.length,
+    1,
+    "[FAIL][teeth] `body.subaccounts = [...]` was invisible to the detector — a colon-only match " +
+      "fails OPEN on the most natural conditional-split shape, and [B]'s zero-keys premise would " +
+      "stay silent too, so BOTH layers would report all-clear on the very change they exist to catch",
+  );
+  assertEquals(
+    scan.offenders.length,
+    1,
+    "[FAIL][teeth] an unconditional assignment split was NOT flagged an offender",
+  );
+});
+
+Deno.test("[teeth] a vendor-EXCLUDED split built by ASSIGNMENT is cleared", () => {
+  const scan = scanForUnguardedSubaccounts(FIXTURE_GUARDED_ASSIGNMENT);
+  assertEquals(scan.occurrences.length, 1, "[FAIL][teeth] the detector did not SEE the guarded assignment");
+  assertEquals(
+    scan.offenders.length,
+    0,
+    "[FAIL][teeth] a correctly vendor-excluded assignment split was mis-flagged — the widened " +
+      "detector must not false-positive on compliant code",
+  );
+});
+
+Deno.test("[teeth] an UNGUARDED split carried by property SHORTHAND is flagged", () => {
+  const scan = scanForUnguardedSubaccounts(FIXTURE_UNGUARDED_SHORTHAND);
+  // Two matches by design: the `const subaccounts = [...]` declaration (assignment
+  // branch) and the `..., subaccounts })` shorthand key itself. Both are unguarded.
+  assertEquals(
+    scan.occurrences.length,
+    2,
+    "[FAIL][teeth] the shorthand split was invisible to the detector — `{ tx_ref, amount, subaccounts }` " +
+      "carries a full organiser split with no colon anywhere",
+  );
+  assertEquals(
+    scan.offenders.length,
+    2,
+    "[FAIL][teeth] a shorthand-carried split was NOT flagged an offender",
   );
 });
 

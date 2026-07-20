@@ -161,6 +161,24 @@ the exclusion is the failure mode.
 > armed **before** the split exists — the collection-side twin of S067's payout-side
 > pgTAP guard (`supabase/tests/s062_settlement_vendor_ticket_exclusion.sql`). No
 > collection code changed; §D's disposition below is unaltered.
+>
+> **AUTHORED, NOT WIRED — this guard executes in NO runner today (RS068 F1).**
+> No CI job runs Deno tests: `.github/workflows/supabase-checks.yml` runs
+> `flutter analyze`/`test`, the ADR-027 checks and `supabase/tests/*.sql` only
+> (`grep -rn "deno" .github/workflows/` → no match), and the `zuka` loop globs
+> `*.sql`. The guard is therefore **dormant until backlog item
+> `ci-runs-no-deno-tests-github` lands** — it will not trip on its own, and a green
+> CI run says NOTHING about it.
+>
+> **Until that item lands, the ADR-026 §1 organiser-split build MUST run it by hand
+> and paste the output into its session record:**
+> ```
+> deno test --allow-read \
+>   supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts
+> ```
+> (deno is installed at `~/.deno/bin/deno`, off PATH.) Treat "the guard exists" as
+> "the guard is written," not "the guard is enforcing." §C's obligation rests on a
+> human running it.
 
 ### D · Pre-scale action items — fix-now vs leave-as-is
 
