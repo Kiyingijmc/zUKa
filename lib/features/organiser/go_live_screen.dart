@@ -11,6 +11,8 @@ import '../../core/widgets/price_text.dart';
 import '../discovery/discovery_providers.dart';
 import 'models.dart';
 import 'organiser_providers.dart';
+import 'poster/poster_editor_screen.dart';
+import 'poster/poster_providers.dart';
 import 'sign_in_screen.dart';
 import 'widgets/form_banner.dart';
 import 'widgets/form_fields.dart';
@@ -236,6 +238,24 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
     context.go('/');
   }
 
+  /// A-08 (F024): open the poster surface for the just-live gathering. A live
+  /// gathering is discoverable, so the editor can read any existing poster. On
+  /// return we mark the offer engaged (dismiss) so it doesn't re-nag and the coral
+  /// moment's auto-route resumes on the next build.
+  Future<void> _openPoster(String gatheringId, String? title) async {
+    _liveTimer?.cancel(); // no timer is scheduled while offering, but be safe
+    await context.push(
+      '/host/poster',
+      extra: PosterEditorArgs(
+        gatheringId: gatheringId,
+        title: title,
+        discoverable: true,
+      ),
+    );
+    if (!mounted) return;
+    ref.read(posterOfferDismissalProvider.notifier).dismiss(gatheringId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(goLiveControllerProvider);
@@ -282,7 +302,27 @@ class _GoLiveScreenState extends ConsumerState<GoLiveScreen> {
     final ticketable = state.hasCommittedTier ||
         (state.resumed && (widget.resume?.tierCount ?? 0) > 0);
     if (state.phase == GoLivePhase.live) {
+      final gid = state.gatheringId;
       if (ticketable) {
+        // A-08 poster offer (F024): while it's live and the offer hasn't been
+        // skipped for this gathering, hold the coral moment (NO auto-route) so the
+        // organiser can add a poster or skip. This does NOT regress the sacred
+        // 60-second Go Live proof — that latency (CREATE→LIVE) is already met; the
+        // offer is post-live enrichment (LIVING_DOC §5 A-08, founder-approved
+        // 2026-07-18). Skipping/engaging resumes the byte-identical pre-F024
+        // coral moment + 1.6s auto-route.
+        // Unconditional watch so a dismissal rebuilds this. The `gid != null`
+        // check inside the `if` promotes it to non-null for the closures below.
+        final dismissed = ref.watch(posterOfferDismissalProvider);
+        if (gid != null && !dismissed.contains(gid)) {
+          return LiveConfirmation(
+            title: state.title,
+            onSeeItLive: _closeLoop,
+            onAddPoster: () => _openPoster(gid, state.title),
+            onDismissOffer: () =>
+                ref.read(posterOfferDismissalProvider.notifier).dismiss(gid),
+          );
+        }
         if (!_liveHandled) {
           _liveHandled = true;
           _liveTimer = Timer(const Duration(milliseconds: 1600), _closeLoop);

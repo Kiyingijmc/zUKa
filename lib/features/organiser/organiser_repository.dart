@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -424,5 +425,157 @@ class OrganiserRepository {
         userMessage: 'Something went wrong — try again.',
       );
     }
+  }
+
+  // ── POSTER MEDIA (F024) ──────────────────────────────────────────────────────
+  // The client of S057's poster pipeline. The two link/takedown RPCs
+  // (attach_gathering_poster / clear_gathering_poster) go through [ZukaRpcClient]
+  // like every other write; the Storage-API legs (upload / remove / public URL)
+  // use [_supabase.storage] directly and map failures to [ZukaRpcException] — the
+  // same "direct client call, mapped error" shape as fetchVenues/listMyTiers, since
+  // a Storage call has no RPC wrapper. No funds move; no event is emitted here (the
+  // RPCs own GatheringPosterAttached/Cleared, ADR-015).
+
+  static const String kPosterBucket = 'gathering-poster';
+
+  /// Storage uploads get a longer ceiling than the 10s RPC timeout: ≤ 96 KiB over a
+  /// weak 3G radio can legitimately take longer than a metadata RPC, and a poster is
+  /// an enrichment (never on the 60s path) so a patient upload is the right trade.
+  static const Duration _kUploadTimeout = Duration(seconds: 30);
+
+  /// Upload compressed poster [bytes] to `<gatheringId>/<uuid>.<ext>` and return the
+  /// object path. The path's FIRST segment MUST be the gathering id — that is what
+  /// binds the object to the gathering (Storage RLS and attach both re-check it, RPC
+  /// contract §6). The `<uuid>` is minted client-side ([mintClientKey]). `upsert:
+  /// false` — every poster is a fresh object (replace = new object + re-attach, never
+  /// overwrite-in-place), so the (astronomically unlikely) uuid collision fails loud
+  /// instead of clobbering another object.
+  Future<String> uploadPosterBytes({
+    required String gatheringId,
+    required Uint8List bytes,
+    required String ext,
+    required String mime,
+  }) async {
+    final objectPath = '$gatheringId/${mintClientKey()}.$ext';
+    try {
+      await _supabase.storage
+          .from(kPosterBucket)
+          .uploadBinary(
+            objectPath,
+            bytes,
+            fileOptions: FileOptions(contentType: mime, upsert: false),
+          )
+          .timeout(_kUploadTimeout);
+      return objectPath;
+    } on StorageException catch (e, st) {
+      throw _mapStorageError(e, st);
+    } on SocketException {
+      throw const ZukaRpcException(
+        userMessage: "You're offline — try again when you're back on.",
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const ZukaRpcException(
+        userMessage: 'The upload is taking too long — try again in a moment.',
+        isNetwork: true,
+      );
+    } catch (_) {
+      throw const ZukaRpcException(
+        userMessage: 'That photo could not be uploaded — try again.',
+      );
+    }
+  }
+
+  /// Link an uploaded object to the gathering via `attach_gathering_poster` and
+  /// return the stored `poster_object_path`. Two-step, ORDERED: the bytes must be
+  /// uploaded first — attach re-validates that the object exists, is ≤ 80 KB
+  /// (`ZK413`), belongs to a gathering the caller organises, and is an allowed image
+  /// mime. **NOT auto-retried:** a blind replay just re-points the same reference (no
+  /// idempotency win), and a lost response is better surfaced for a manual re-tap
+  /// than looped — same posture as amend_tier/create_venue (ADR-021).
+  Future<String> attachGatheringPoster({
+    required String gatheringId,
+    required String objectPath,
+  }) async {
+    final raw = await _rpc.call('attach_gathering_poster', params: {
+      'p_gathering_id': gatheringId,
+      'p_object_path': objectPath,
+    });
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return rows.first['poster_object_path'] as String;
+  }
+
+  /// `clear_gathering_poster(id)` — human takedown (ADR-014). Drops the reference;
+  /// the caller pairs it with [removePosterBytesBestEffort] to delete the bytes.
+  /// Not auto-retried (a takedown is an explicit human intent, not a replay).
+  Future<void> clearGatheringPoster(String gatheringId) async {
+    await _rpc
+        .call('clear_gathering_poster', params: {'p_gathering_id': gatheringId});
+  }
+
+  /// Best-effort deletion of a poster object (owner-only DELETE policy, ADR-014).
+  /// Cleans the client-KNOWN orphan cases: the OLD object after a successful
+  /// replace, the just-uploaded object after an attach fails, and the bytes after a
+  /// clear. Swallows failure — a byte that can't be deleted now is a harmless orphan
+  /// for a future server-side janitor. The orphan this canNOT reach — an app kill
+  /// BETWEEN upload and attach, leaving bytes with no client memory of the path — is
+  /// exactly the case S057 left to that janitor (still deferred, F024).
+  Future<void> removePosterBytesBestEffort(String objectPath) async {
+    try {
+      await _supabase.storage
+          .from(kPosterBucket)
+          .remove([objectPath]).timeout(_kUploadTimeout);
+    } catch (_) {
+      // Orphan tolerated; server-side janitor territory (S057 carry).
+    }
+  }
+
+  /// The public, zero-login serve URL for a poster object
+  /// (`<SUPABASE_URL>/storage/v1/object/public/gathering-poster/<path>` — RPC
+  /// contract §5). The bucket is public-READ (S057), so this same URL renders on the
+  /// anon Detail hero and on the organiser's own poster surface.
+  String posterPublicUrl(String objectPath) =>
+      _supabase.storage.from(kPosterBucket).getPublicUrl(objectPath);
+
+  /// The gathering's CURRENT poster object path (or null), read via the anon
+  /// `gathering_detail` RPC — the ONLY read that exposes `poster_object_path` to a
+  /// client (the `gathering` table's direct SELECT is REVOKED, migration
+  /// 20260713100005). It resolves only for a discoverable, non-DRAFT gathering; a
+  /// DRAFT (or a hidden row) returns no row, so "no row" is read as "no known
+  /// poster" and the surface opens in add mode. Read-only; a failure throws
+  /// [ZukaRpcException] upward for the surface's error state.
+  Future<String?> fetchPosterPath(String gatheringId) async {
+    final raw = await _rpc
+        .call('gathering_detail', params: {'p_gathering_id': gatheringId});
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    if (rows.isEmpty) return null;
+    return rows.first['poster_object_path'] as String?;
+  }
+
+  /// Maps a raw Storage-API failure to the app's error language. The budget and
+  /// ownership INVARIANTS live in attach_gathering_poster (mapped in
+  /// [ZukaRpcClient]); this only covers the upload leg: 413/400 (the bucket's 96 KiB
+  /// backstop — unreachable in practice since we compress ≤ 80 KB first), 403 (RLS —
+  /// not the organiser), else generic. `statusCode` is stringified defensively (it
+  /// has been both String and int across storage_client versions).
+  static ZukaRpcException _mapStorageError(StorageException e, StackTrace st) {
+    final code = e.statusCode?.toString();
+    if (code == '413' || code == '400') {
+      return const ZukaRpcException(
+        userMessage:
+            'That photo is too large even after compressing — pick a lighter one.',
+        rawCode: 'ZK413',
+      );
+    }
+    if (code == '403') {
+      return const ZukaRpcException(
+        userMessage: 'Only the organiser can add this gathering’s poster.',
+        rawCode: '403',
+      );
+    }
+    return ZukaRpcException(
+      userMessage: 'That photo could not be uploaded — try again.',
+      rawCode: code,
+    );
   }
 }

@@ -5,6 +5,7 @@ import '../features/discovery/city_pulse_screen.dart';
 import '../features/discovery/gathering_detail_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/organiser/models.dart';
+import '../features/organiser/poster/poster_editor_screen.dart';
 import '../features/organiser/tier_management_screen.dart';
 import '../features/shelves/shelf_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
@@ -129,6 +130,23 @@ GoRouter buildRouter({String initialLocation = '/'}) {
                 child: g == null
                     ? const TierManagementUnavailable()
                     : TierManagementScreen(gathering: g),
+              );
+            },
+          ),
+          // A-08 (F024) — the poster "own photo" surface, reached from the live
+          // confirmation offer and the "Your gatherings" row. Chrome-less mode
+          // within hosting; the args ride `extra` (an in-app action, never a deep
+          // link). A missing extra degrades to an honest unavailable screen.
+          GoRoute(
+            path: 'poster',
+            name: 'host-poster',
+            pageBuilder: (context, state) {
+              final args = state.extra as PosterEditorArgs?;
+              return zukaFadeThroughPage(
+                key: state.pageKey,
+                child: args == null
+                    ? const PosterEditorUnavailable()
+                    : PosterEditorScreen(args: args),
               );
             },
           ),

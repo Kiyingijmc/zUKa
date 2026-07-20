@@ -40,6 +40,16 @@ void main() {
       expect(map('23505').userMessage, contains('claimed'));
     });
 
+    // F024: the poster over-budget code must be a DISTINCT, actionable line, not
+    // the generic fallback (which would also silently spam the "map is stale"
+    // breadcrumb on every documented ZK413 hit).
+    test('ZK413 → poster over-budget copy, distinct + rawCode preserved', () {
+      final e = map('ZK413');
+      expect(e.userMessage, contains('too large'));
+      expect(e.userMessage, isNot('Something went wrong — try again.'));
+      expect(e.rawCode, 'ZK413');
+    });
+
     test('40001 (serialization_failure) → distinct retriable copy, not generic',
         () {
       final e = map('40001');

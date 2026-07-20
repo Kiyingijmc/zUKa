@@ -25,10 +25,23 @@ class LiveConfirmation extends StatefulWidget {
     super.key,
     required this.title,
     required this.onSeeItLive,
+    this.onAddPoster,
+    this.onDismissOffer,
   });
 
   final String? title;
   final VoidCallback onSeeItLive;
+
+  /// A-08 (F024) — the skippable "Add a poster" offer. When non-null the offer
+  /// renders below [onSeeItLive] (gold/ink — **never coral**, the no-coral-on-
+  /// posters law) and the caller suppresses the auto-route so the organiser can
+  /// choose; null → the confirmation is byte-identical to the pre-F024 coral
+  /// moment, auto-route and all.
+  final VoidCallback? onAddPoster;
+
+  /// Skip the offer ("Not now") — the caller records the per-gathering dismissal
+  /// and lets the normal auto-route resume ("never nags twice", A-08).
+  final VoidCallback? onDismissOffer;
 
   @override
   State<LiveConfirmation> createState() => _LiveConfirmationState();
@@ -145,6 +158,31 @@ class _LiveConfirmationState extends State<LiveConfirmation>
                     style: ZukaTypography.bodyStrong
                         .copyWith(color: ZukaColors.liveCoral)),
               ),
+              // A-08 poster offer — gold/ink, never coral. Skippable; the caller
+              // pauses the auto-route while it's shown so it isn't whisked away.
+              if (widget.onAddPoster != null) ...[
+                const SizedBox(height: ZukaSpacing.lg),
+                Text('Make it easier to find?',
+                    textAlign: TextAlign.center,
+                    style:
+                        ZukaTypography.caption.copyWith(color: ZukaColors.ink4)),
+                const SizedBox(height: ZukaSpacing.xs),
+                TextButton.icon(
+                  onPressed: widget.onAddPoster,
+                  icon: const Icon(Icons.image_outlined,
+                      color: ZukaColors.emberGold, size: 18),
+                  label: Text('Add a poster',
+                      style: ZukaTypography.bodyStrong
+                          .copyWith(color: ZukaColors.emberGold)),
+                ),
+                if (widget.onDismissOffer != null)
+                  TextButton(
+                    onPressed: widget.onDismissOffer,
+                    child: Text('Not now',
+                        style: ZukaTypography.caption
+                            .copyWith(color: ZukaColors.ink3)),
+                  ),
+              ],
             ],
           ),
         ),

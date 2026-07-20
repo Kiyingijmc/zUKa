@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/motion.dart';
 import '../core/theme/zuka_theme.dart';
+import '../features/organiser/poster/poster_service.dart';
 import 'env.dart';
 import 'router.dart';
 
@@ -40,6 +41,11 @@ Future<void> bootstrap() async {
         // ignore: deprecated_member_use
         anonKey: Env.supabaseAnonKey,
       );
+      // A-08 (F024, caveat a): recover a poster pick interrupted by an Android
+      // MainActivity kill mid-pick. Fire-and-forget — best-effort and Android-only;
+      // it must never delay or fail the boot path. Any recovered image is parked
+      // for the poster editor to drain when the organiser reopens it.
+      unawaited(recoverLostPosterPickAtStartup());
       runApp(const ProviderScope(child: ZukaApp()));
     },
   );

@@ -794,6 +794,19 @@ class MyGathering {
       status != 'CLOSED' &&
       status != 'CANCELLED';
 
+  /// True when the organiser can add/replace this gathering's poster (F024 · A-08).
+  /// A poster is enrichment on a gathering that can still be attended, so it is
+  /// offered for any NON-terminal gathering (DRAFT through LIVE) and withheld once
+  /// it's ENDED/CLOSED/CANCELLED (nothing left to advertise).
+  bool get canAddPoster =>
+      status != 'ENDED' && status != 'CLOSED' && status != 'CANCELLED';
+
+  /// True when the CURRENT poster can be read back (via `gathering_detail`, the only
+  /// client-visible read of `poster_object_path`): a discoverable, non-DRAFT
+  /// gathering. A DRAFT returns no row there — the poster surface opens in add mode.
+  bool get isDiscoverable =>
+      status == 'PUBLISHED' || status == 'ACTIVE' || status == 'LIVE';
+
   /// Decode one `list_my_gatherings` row. Tolerant of the two shapes a
   /// timestamp/int can arrive in from PostgREST (string vs already-typed).
   factory MyGathering.fromRow(Map<String, dynamic> r) {

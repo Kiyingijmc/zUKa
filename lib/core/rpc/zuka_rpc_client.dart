@@ -127,6 +127,15 @@ class ZukaRpcClient {
           userMessage: 'That ticket type just sold out.',
           rawCode: e.code,
         );
+      case 'ZK413': // Poster over the ≤80 KB hero budget (S057
+        // attach_gathering_poster). The client compresses UNDER budget before
+        // uploading, so this is a backstop/race — surface honest, actionable copy
+        // (pick a lighter photo) rather than the generic line.
+        return ZukaRpcException(
+          userMessage:
+              'That photo is too large even after compressing — pick a lighter one.',
+          rawCode: e.code,
+        );
       case 'P0001': // Deliberate RAISE EXCEPTION — message is already human.
         return ZukaRpcException(
           userMessage: e.message.isNotEmpty

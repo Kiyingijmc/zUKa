@@ -9,6 +9,7 @@ import '../../core/theme/zuka_typography.dart';
 import '../discovery/widgets/band_header.dart';
 import 'models.dart';
 import 'organiser_providers.dart';
+import 'poster/poster_editor_screen.dart';
 import 'widgets/gathering_status_pill.dart';
 
 /// §5 "Your gatherings" — the organiser recovery surface (Hosting A2, F014).
@@ -57,6 +58,7 @@ class YourGatheringsScreen extends ConsumerWidget {
                   list: list,
                   onOpen: (g) => _open(context, ref, g),
                   onManageTiers: (g) => _manageTiers(context, ref, g),
+                  onPoster: (g) => _poster(context, g),
                 ),
         ),
       ),
@@ -95,6 +97,20 @@ class YourGatheringsScreen extends ConsumerWidget {
       if (context.mounted) ref.invalidate(myGatheringsProvider);
     });
   }
+
+  /// "Poster" (F024 · A-08) — open the own-photo surface for this gathering. A
+  /// quiet, non-nagging entry point (mirrors the live-confirmation offer); poster
+  /// changes don't touch any `list_my_gatherings` field, so no re-resolve on return.
+  void _poster(BuildContext context, MyGathering g) {
+    context.push(
+      '/host/poster',
+      extra: PosterEditorArgs(
+        gatheringId: g.id,
+        title: g.title,
+        discoverable: g.isDiscoverable,
+      ),
+    );
+  }
 }
 
 /// The populated list — server-ordered rows, grouped under section headers
@@ -106,11 +122,13 @@ class _GatheringList extends StatelessWidget {
     required this.list,
     required this.onOpen,
     required this.onManageTiers,
+    required this.onPoster,
   });
 
   final List<MyGathering> list;
   final void Function(MyGathering) onOpen;
   final void Function(MyGathering) onManageTiers;
+  final void Function(MyGathering) onPoster;
 
   @override
   Widget build(BuildContext context) {
@@ -139,6 +157,7 @@ class _GatheringList extends StatelessWidget {
                   onTap: () => onOpen(g),
                   onManageTiers:
                       g.canManageTiers ? () => onManageTiers(g) : null,
+                  onPoster: g.canAddPoster ? () => onPoster(g) : null,
                 ),
               ),
           ],
@@ -156,6 +175,7 @@ class _GatheringRow extends StatelessWidget {
     required this.gathering,
     required this.onTap,
     this.onManageTiers,
+    this.onPoster,
   });
 
   final MyGathering gathering;
@@ -164,6 +184,10 @@ class _GatheringRow extends StatelessWidget {
   /// "Edit tickets" (F017) — non-null only when [MyGathering.canManageTiers].
   /// A secondary action inside the card; the card's own tap stays [onTap].
   final VoidCallback? onManageTiers;
+
+  /// "Poster" (F024 · A-08) — non-null only when [MyGathering.canAddPoster]. A
+  /// secondary action inside the card; the card's own tap stays [onTap].
+  final VoidCallback? onPoster;
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +243,23 @@ class _GatheringRow extends StatelessWidget {
                           .copyWith(color: ZukaColors.ink3),
                     ),
                   ),
+                  // "Poster" — quiet enrichment entry (F024 · A-08), shown for any
+                  // non-terminal gathering. A distinct nested tap over the card.
+                  if (onPoster != null)
+                    TextButton.icon(
+                      onPressed: onPoster,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: ZukaSpacing.sm),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.image_outlined,
+                          color: ZukaColors.emberGold, size: 14),
+                      label: Text('Poster',
+                          style: ZukaTypography.micro
+                              .copyWith(color: ZukaColors.emberGold)),
+                    ),
                   // "Edit tickets" — a distinct nested tap (wins over the card's
                   // InkWell), shown only when the gathering has tiers to amend and
                   // isn't terminal (F017 · canManageTiers).
