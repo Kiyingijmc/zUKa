@@ -148,6 +148,21 @@ dependency is why the two are specced together.
 
 ## 3. Slice D — Scanner Pro client
 
+> **Reconciliation (added 2026-07-20 during backlog intake — read before building
+> D1/D2):** the scanner **client is already designed** in
+> `docs/design/ZUKA_DESIGN_LIVING_DOC.md §10 — Scanner (M0 check-in)`: the
+> hand-off screen (session code + PIN), the operator PIN-entry screen, *"anyone
+> with both can scan tickets,"* screenshot-blocking, and `[Close this gate]` all
+> exist there, and the build is **underway** — S070 shipped the deactivate RPC,
+> RF070 wires its button, and the camera/QR dependency is drafted as **ADR-034**
+> (`adr-030-client-dependency-pile`, T2). So **D1 (Scanner Mode + assign) and D2
+> (dashboard) are NOT greenfield — they are §10.** This spec does **not** re-open
+> that design; treat D1/D2 below as a *cross-reference* to the §10 build, not a
+> new mandate. The genuinely-new client work this spec adds is **D0's client
+> half** — rendering party/table admission ("Gold Table — 8 seats · Admit all ·
+> 5 of 8") in the §10 scanner, tracked as the `scanner-party-admission-render`
+> backlog row. §10's current M0 verdict UI is single-admission only.
+
 ### D0 — `check_in_ticket` party admission (backend; the B↔D seam)
 
 - One scan of a ticket with `seats_per_unit = N` **admits the whole party**. The
