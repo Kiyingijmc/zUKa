@@ -862,7 +862,10 @@ _run_tests() {
     _state_set "$id" test_mode cleanapply; log "[$id] pgTAP: clean-apply reset (ZUKA_TEST_RESET=1, grant-truth oracle)…"
     # Best-effort pre-reset stop: if it fails/times out or the container is already down, run reset anyway.
     if command -v docker >/dev/null 2>&1; then
-      local dbc; dbc="$(docker ps --filter 'name=supabase_db_' --format '{{.Names}}' 2>/dev/null | head -1)"
+      # timeout-wrapped like the 'docker stop' below (RS064-F1): on the same WSL2+Docker-Desktop
+      # flakiness this block exists to work around, an unresponsive daemon could hang this lookup
+      # indefinitely, starving the reset's own timeout budget — degrade to the default name instead.
+      local dbc; dbc="$(timeout 10 docker ps --filter 'name=supabase_db_' --format '{{.Names}}' 2>/dev/null | head -1)"
       dbc="${dbc:-supabase_db_zuka}"
       echo "[reset] docker stop $dbc (graceful, pre-reset) …" >>"$logf"
       if timeout 60 docker stop "$dbc" >>"$logf" 2>&1; then
