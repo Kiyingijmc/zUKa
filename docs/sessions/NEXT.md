@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S068"
+last_session:   "S069"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RS068"
+review_owed:    "RS069"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S068 · 2026-07-20 · "collection-vendor-fee-exclusion-test-collection"
+### Session S069 · 2026-07-20 · "orchestrator-kill-stray-reset-on-timeout"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S068 -b session/S068
-  cd .claude/worktrees/S068
+  git worktree add .claude/worktrees/S069 -b session/S069
+  cd .claude/worktrees/S069
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,28 +162,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Collection-side vendor-fee exclusion trip-wire (Deno twin of s062/S067, ADR-026-COLLECTION-ADDENDUM-S065 §C)
+**Task title:** Escalate `supabase db reset` to SIGKILL via `timeout --kill-after` in _run_tests
 
-**Why it matters / what it unblocks:** ADR-026-COLLECTION-ADDENDUM-S065 §C requires the future organiser-subaccount split in `initiate-flutterwave-payment` to exclude `ticket_type='vendor'` charges from ever getting a `subaccounts` key (else ZUKA's own B2B revenue gets routed to a third-party organiser at capture time — NPS Act 2020 aggregator exposure). §D makes this a hard sequencing rule ("MUST land in the SAME changeset as the split — never after") but ships no guard today. This session arms that guard now, the same way S067 armed the payout-side one before real settlement code existed, so the split can never land unguarded.
+**Why it matters / what it unblocks:** A TERM-ignoring `supabase db reset` currently survives `timeout` and lives on as an orphan that can SIGKILL the DB container mid-later-work (S048, 2026-07-17). Closing this stops corrupted-oracle incidents in the clean-apply test path.
 
 **Exact scope (what "doing this task" means):**
-- Add a new Deno test file alongside the target function: `supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` (no existing test file in that directory — confirmed via `find`).
-- Test reads `index.ts` in the same directory as **source text** (`Deno.readTextFileSync`), mirroring the S067 pgTAP suite's static-introspection approach (that suite's own header explicitly says an Edge Function settlement path "needs its own (Deno) test — consistent with the planned collection-side split", `supabase/tests/s062_settlement_vendor_ticket_exclusion.sql:94-96`) — no network calls, no live Flutterwave/Supabase credentials, matching the existing `verify.test.ts` convention in `flutterwave-webhook/`.
-- Implement the same three-part shape as `s062_settlement_vendor_ticket_exclusion.sql`, adapted to source-scan:
-  - **Part A (trip-wire):** if the source contains a `subaccounts` key literal in the Flutterwave POST body construction, assert it is textually guarded by a `ticket_type` check excluding `'vendor'` (e.g. a regex for `ticket_type\s*(!==|!=|<>)\s*['"]vendor['"]` or an inverted `===`/`in` guard) in the surrounding function body. Fail loudly, citing ADR-026-COLLECTION-ADDENDUM-S065 §C, if `subaccounts` appears unguarded.
-  - **Part B (premise, armed not vacuous):** assert (a) the source file was actually read (non-empty, contains the known `flwRes = await fetch("https://api.flutterwave.com/v3/payments"` anchor) so the detector isn't parsing nothing, and (b) today there is **zero** `subaccounts` key in the file at all — documenting, not assuming, that no split exists yet (verified live at `supabase/functions/initiate-flutterwave-payment/index.ts:120-135`, no `subaccounts` key, no `ticket_type` even selected).
-  - **Teeth:** run the same detector logic (extract it into a small in-file helper function so Part A/B and the teeth share it, per the S067 no-drift pattern) against two in-memory fixture strings — one with an unconditional `subaccounts` key (must be flagged an offender) and one with a `ticket_type <> 'vendor'`-guarded `subaccounts` key (must be cleared) — proving the regex actually bites, not just passes trivially.
-- Cross-reference the guard from `docs/architecture/ADR-026-COLLECTION-ADDENDUM-S065.md` §C: append a short provenance note (file path + one line) recording that the guard now exists, mirroring how `s062`'s header cites S042/RS042/ADR-026 §5 provenance. Do not alter §A/§B/§D's analysis or conclusions.
-- Run `deno test supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` locally and record pass output in the session archive.
+- In `scripts/zuka/zuka`, `_run_tests()`, change the clean-apply reset invocation at line 888 from
+  `timeout "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset`
+  to add `--kill-after=5s` (e.g. `timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset`), so a TERM-ignoring reset process group is escalated to SIGKILL 5s after the TERM.
+- Leave the existing `_heal_supabase_db` fallback call (line 891, on `if !` failure) untouched — it already runs whenever the guarded command returns non-zero, which now includes the `--kill-after` escalation path (rc=137).
+- Leave the pre-reset `docker stop` block (lines 875-887) untouched — this row is scoped only to the `timeout` invocation guarding `db reset` itself.
+- Add/update the inline comment at the reset call to state the escalation exists and why (TERM-ignoring child would otherwise orphan and later SIGKILL the DB mid-unrelated-work, per S048).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No change to `initiate-flutterwave-payment/index.ts` itself — ADR-026-COLLECTION-ADDENDUM-S065 §D is explicit that no collection code change is required until the organiser split is actually built.
-- No building of the ADR-026 §1 organiser subaccount split itself (separate future session, gated on counsel + subaccount onboarding per ADR-026 Disposition).
-- No changes to `s062_settlement_vendor_ticket_exclusion.sql` or any payout-side guard (S067's already-shipped scope).
-- No amendment to `ADR-026.md` (founder-locked); only the S065-authored addendum companion doc may get a short provenance note.
-- No live/sandbox Flutterwave API calls, no real payment flow exercised.
+- No hand-rolled process-group/setsid/watchdog logic — GNU `timeout` already creates and signals its own process group by default (verified in S069's investigation); do not reintroduce that rejected 37-line alternative.
+- No change to the non-destructive path (lines 894-906) — it has no long-running background process to orphan.
+- No change to `ZUKA_TEST_RESET_TIMEOUT` default or semantics.
+- No change to `_heal_supabase_db()` internals.
+- No new test harness or CI wiring beyond what's needed to exercise this one flag.
 
-**Relevant Bible volume(s) / ADRs:** ADR-026 §5 (payout invariant); ADR-026-COLLECTION-ADDENDUM-S065 §C/§D (collection-side companion, this session's subject); twin: `supabase/tests/s062_settlement_vendor_ticket_exclusion.sql` (S067/RS067); Vol 14 Ch 13 (settlement, forward dependency, not this session)
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); prior art: rejected worktree `.claude/worktrees/S069`; related backlog row `reset-path-refinement-supabase-db-reset` (delivered-by S064)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -265,14 +263,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `supabase/functions/initiate-flutterwave-payment/vendor_exclusion.test.ts` exists, runs via `deno test`, and hard-fails (throws/assert, not console.log) on a regression.
-- [ ] Part A trip-wire logic implemented and correctly a no-op today (0 `subaccounts` occurrences in `index.ts`).
-- [ ] Part B premise assertions pass: detector proven non-vacuous (reads real source) and today's zero-`subaccounts` state is asserted, not assumed.
-- [ ] Teeth: fake unguarded-fixture flagged as offender, fake guarded-fixture cleared — proven with the same shared detector function used by Parts A/B.
-- [ ] `deno test` run locally, output captured (pass) and recorded in the session archive.
-- [ ] `ADR-026-COLLECTION-ADDENDUM-S065.md` §C updated with a one-line provenance pointer to the new test file.
-- [ ] `initiate-flutterwave-payment/index.ts` left byte-identical (no code change).
-- [ ] Session archived, `_INDEX.md` row added, commit SHA on `main` recorded.
+- [ ] `scripts/zuka/zuka` line ~888 invokes `timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ...supabase db reset`.
+- [ ] A manual/scripted repro proves escalation: a TERM-ignoring stand-in process (e.g. `trap '' TERM; sleep 100`) run under `timeout --kill-after=5s 2s <stand-in>` is reaped within ~7s total and the wrapping shell sees rc=137, matching S069's own verified finding.
+- [ ] `bash -n scripts/zuka/zuka` passes (no syntax error introduced).
+- [ ] `_heal_supabase_db` still runs after a SKIP on the escalation path (trace the `if !` branch — no logic change needed, just confirm it's still reachable).
+- [ ] No regression to the existing non-destructive default test path (`ZUKA_TEST_RESET` unset/0) — unaffected by this change but confirm no shared code path was touched.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -425,14 +420,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S068-2026-07-20-collection-vendor-fee-exclusion-test-collection.md
+   docs/sessions/archive/S069-2026-07-20-orchestrator-kill-stray-reset-on-timeout.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S068 | 2026-07-20 | collection-vendor-fee-exclusion-test-collection | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S069 | 2026-07-20 | orchestrator-kill-stray-reset-on-timeout | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -462,12 +457,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S068 — {{status}}
+SESSION S069 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS068
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS069
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
