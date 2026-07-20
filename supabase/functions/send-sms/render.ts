@@ -89,3 +89,75 @@ export function renderRefundSms(input: RenderInput): string {
   }
   return chosen;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// S071 — A-15 templates S1 (ticket confirm WITH CODE) and S2 (expired mid-payment)
+// ─────────────────────────────────────────────────────────────────────────────
+// Same HARD copy rules as the refund body above (GSM-7, one segment, no emoji,
+// no curly quotes, no en/em dash — "-" only), plus two specific to these two:
+//
+//   * NO PERSON NAME, NO PII in either body — deliberate, mirroring A-18's
+//     printable ticket: the scanner judges TOKENS, not identity, so a name adds
+//     DPPA surface with zero admission value.
+//   * S1 carries the holder's ADMISSION CODE. The code is therefore the ONE
+//     element that may never be dropped to make a variant fit: the fallbacks
+//     shed the gathering name, then the time, and never the code. A holder
+//     without a smartphone has nothing else to show at the gate.
+//   * S2 carries NO credential and NO amount-to-pay. It states what happened and
+//     points at the MoMo SMS for reconciliation (R009-F2 honesty — the same
+//     promise the EXPIRED ticket state already makes in-app, LIVING_DOC §7).
+//   * Both are TRANSACTIONAL basis — they service a ticket/payment the person
+//     holds. No marketing, so no STOP line (S3, the marketing digest, is
+//     counsel-blocked and out of scope).
+
+export interface TicketConfirmInput {
+  gatheringName: string | null;
+  gatheringWhen: string | null; // server-rendered, Africa/Kampala (see claim RPC)
+  admissionCode: string;        // ticket_ref — the typed/spoken gate fallback
+}
+
+// S1 — ticket_confirm_code_sms_v1. Picks the richest variant that fits one
+// GSM-7 segment, degrading name+time → time → name → bare code.
+export function renderTicketConfirmSms(input: TicketConfirmInput): string {
+  const code = input.admissionCode.trim();
+  const name = (input.gatheringName ?? "").trim();
+  const when = (input.gatheringWhen ?? "").trim();
+
+  const tail = `Your code: ${code}. Show it at the gate.`;
+
+  const variants = [
+    name && when ? `ZUKA: You are in. ${name}, ${when}. ${tail}` : null,
+    when ? `ZUKA: You are in. ${when}. ${tail}` : null,
+    name ? `ZUKA: You are in. ${name}. ${tail}` : null,
+  ];
+
+  for (const v of variants) {
+    if (v && isGsm7(v) && gsm7Length(v) <= GSM7_SINGLE_SEGMENT) return v;
+  }
+
+  // Last resort: the bare code. Returned UNCONDITIONALLY — never length-checked
+  // away, never truncated. A clipped code strands the holder at the gate, which
+  // is strictly worse than paying for a second segment.
+  return `ZUKA: You are in. ${tail}`;
+}
+
+export interface PaymentExpiredInput {
+  gatheringName: string | null;
+}
+
+// S2 — payment_expired_sms_v1. No credential, no amount, no "pay now" hook.
+export function renderPaymentExpiredSms(input: PaymentExpiredInput): string {
+  const name = (input.gatheringName ?? "").trim();
+  const tail = `If money left your account, keep the MoMo SMS - it reconciles.`;
+
+  const withName = name.length > 0
+    ? `ZUKA: Your payment hold for ${name} expired, so the ticket was released. ${tail}`
+    : null;
+  const generic =
+    `ZUKA: Your payment hold expired, so the ticket was released. ${tail}`;
+
+  if (withName && isGsm7(withName) && gsm7Length(withName) <= GSM7_SINGLE_SEGMENT) {
+    return withName;
+  }
+  return generic;
+}

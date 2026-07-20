@@ -8,7 +8,9 @@ import {
   gsm7Length,
   isGsm7,
   REFUND_WINDOW_N,
+  renderPaymentExpiredSms,
   renderRefundSms,
+  renderTicketConfirmSms,
 } from "./render.ts";
 
 // ── amount ÷100 vs a KNOWN minor-unit value ─────────────────────────────────
@@ -74,4 +76,86 @@ Deno.test("emoji/curly-quote gathering name does not force UCS-2 (drops to gener
   });
   assert(isGsm7(sms), "must stay GSM-7 even with a non-GSM-7 name");
   assert(gsm7Length(sms) <= GSM7_SINGLE_SEGMENT);
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// S071 — S1 (ticket confirm with code) and S2 (expired mid-payment)
+// ═══════════════════════════════════════════════════════════════════════════
+// NOTE (honest): Deno is not installed on the build machine and CI runs no Deno
+// tests, so these assertions are currently UNEXECUTED. The invariants that must
+// hold regardless — recipient boundary, code source, grain, epoch — are pinned
+// in supabase/tests/s071_sms_ticket_templates.sql instead. What lives HERE is
+// the render-only property (GSM-7 / one segment / no PII) that has no DB analogue.
+
+const CODE = "TKT-9F3A2B71";
+
+Deno.test("S1: carries the code, names the gathering, one GSM-7 segment", () => {
+  const sms = renderTicketConfirmSms({
+    gatheringName: "Blankets And Wine",
+    gatheringWhen: "Sat 15 Aug 20:00",
+    admissionCode: CODE,
+  });
+  assertStringIncludes(sms, CODE);
+  assertStringIncludes(sms, "Blankets And Wine");
+  assertStringIncludes(sms, "Sat 15 Aug 20:00");
+  assert(isGsm7(sms), "S1 must be GSM-7");
+  assert(gsm7Length(sms) <= GSM7_SINGLE_SEGMENT, `S1 too long: ${gsm7Length(sms)}`);
+});
+
+Deno.test("S1: the CODE survives every fallback — name and time are shed first", () => {
+  // A name long enough to blow the segment must degrade the NAME, never the code.
+  const longName = "The Very Long Kampala Gathering Name That Will Not Fit At All Ever";
+  const sms = renderTicketConfirmSms({
+    gatheringName: longName,
+    gatheringWhen: "Sat 15 Aug 20:00",
+    admissionCode: CODE,
+  });
+  assertStringIncludes(sms, CODE);
+  assert(gsm7Length(sms) <= GSM7_SINGLE_SEGMENT);
+
+  // Nothing at all but the code still renders a sendable body.
+  const bare = renderTicketConfirmSms({
+    gatheringName: null,
+    gatheringWhen: null,
+    admissionCode: CODE,
+  });
+  assertStringIncludes(bare, CODE);
+  assert(isGsm7(bare));
+});
+
+Deno.test("S1: a non-GSM-7 gathering name is dropped, never smuggled through", () => {
+  const sms = renderTicketConfirmSms({
+    gatheringName: "Café — Naïve 🎉",
+    gatheringWhen: "Sat 15 Aug 20:00",
+    admissionCode: CODE,
+  });
+  assert(isGsm7(sms), "a non-GSM-7 name must not force UCS-2");
+  assertStringIncludes(sms, CODE);
+});
+
+Deno.test("S2: honest, no credential, no amount, one GSM-7 segment", () => {
+  const sms = renderPaymentExpiredSms({ gatheringName: "Blankets And Wine" });
+  assertStringIncludes(sms, "expired");
+  assert(!sms.includes(CODE), "S2 must carry NO admission code");
+  assert(!/UGX/.test(sms), "S2 must state no amount-to-pay");
+  assert(isGsm7(sms), "S2 must be GSM-7");
+  assert(gsm7Length(sms) <= GSM7_SINGLE_SEGMENT, `S2 too long: ${gsm7Length(sms)}`);
+});
+
+Deno.test("S2: long name degrades to the generic body, still one segment", () => {
+  const sms = renderPaymentExpiredSms({
+    gatheringName: "The Very Long Kampala Gathering Name That Will Not Fit At All Ever",
+  });
+  assert(isGsm7(sms));
+  assert(gsm7Length(sms) <= GSM7_SINGLE_SEGMENT);
+});
+
+Deno.test("S1/S2 carry no STOP line — transactional basis, not marketing", () => {
+  const s1 = renderTicketConfirmSms({
+    gatheringName: "X", gatheringWhen: "Sat 15 Aug 20:00", admissionCode: CODE,
+  });
+  const s2 = renderPaymentExpiredSms({ gatheringName: "X" });
+  for (const body of [s1, s2]) {
+    assert(!/\bSTOP\b/.test(body), "a transactional SMS must not carry an opt-out");
+  }
 });

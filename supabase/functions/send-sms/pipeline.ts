@@ -5,7 +5,11 @@
 // can be tested against STUBBED AT + STUBBED FLW verify with zero network and no
 // side-effect of starting an HTTP server (the webhook precedent: test the module,
 // not index.ts). index.ts wires the real deps and calls processQueue.
-import { renderRefundSms } from "./render.ts";
+import {
+  renderPaymentExpiredSms,
+  renderRefundSms,
+  renderTicketConfirmSms,
+} from "./render.ts";
 
 // Shape returned by sms_dispatch_claim (the trust boundary RPC).
 export interface ClaimResult {
@@ -18,6 +22,14 @@ export interface ClaimResult {
   owner_id: string;
   gathering_id: string;
   event_type: string;
+  // S071 — the template seam's new fields. recipient_phone is the §12.3
+  // boundary made structural: for the ticket templates the SERVER chooses the
+  // number (person.phone_e164 via the ledger's owner_id) and this consumer has
+  // no code path that can substitute another one. NULL on the refund template,
+  // which resolves its number from the PSP instead.
+  recipient_phone: string | null;
+  admission_code: string | null;
+  gathering_when: string | null;
 }
 
 export interface QueueMessage {
@@ -81,9 +93,17 @@ export async function processQueue(
       continue;
     }
 
-    // Resolve phone BY REFERENCE from the re-derived (trusted) tx id.
+    // ── Recipient resolution (S071) ──────────────────────────────────────────
+    // §12.3 BOUNDARY: for the ticket templates the recipient is decided ENTIRELY
+    // server-side and arrives on the claim result. This branch is the whole of
+    // the recipient logic — there is deliberately no other assignment to `phone`
+    // and no input on this path that a caller could influence: the queue message
+    // is a bare {dispatch_id}, and claim() takes only that id. The refund
+    // template keeps its JIT PSP resolution (no phone_e164 involved).
     let phone: string | null = null;
-    if (claim.flw_transaction_id) {
+    if (claim.recipient_phone) {
+      phone = claim.recipient_phone;
+    } else if (claim.flw_transaction_id) {
       phone = await deps.resolvePhone(claim.flw_transaction_id);
     }
     if (!phone) {
@@ -95,13 +115,53 @@ export async function processQueue(
       continue;
     }
 
-    const body = renderRefundSms({
-      gatheringName: claim.gathering_name,
-      totalAmountUgx: claim.total_amount_ugx,
-      ticketCount: claim.ticket_count,
-    });
+    // ── Template seam (S071) ─────────────────────────────────────────────────
+    // The consumer switches on template_key, exactly as CONCEPT §8 designed the
+    // seam. An UNKNOWN key sends NOTHING: it is not a reason to fall through to
+    // the refund copy, which would tell a person their money is coming back when
+    // it is not. Unknown → ack + skip, and the ledger row stays PENDING for a
+    // human to see.
+    // An UNSENDABLE dispatch (unknown key, or a confirm whose code no longer
+    // resolves) must NOT be acked-and-forgotten: claim() has already flipped the
+    // row to SENDING, so dropping it here would strand the row in SENDING
+    // forever, invisible to both retry and ops. It goes through the SAME
+    // mark_failed path as a provider failure — which self-terminates at the
+    // attempt cap and leaves an honest DEAD row behind.
+    let body: string | null;
+    switch (claim.template_key) {
+      case "refund_queued_sms_v1":
+        body = renderRefundSms({
+          gatheringName: claim.gathering_name,
+          totalAmountUgx: claim.total_amount_ugx,
+          ticketCount: claim.ticket_count,
+        });
+        break;
+      case "ticket_confirm_code_sms_v1":
+        // No live code for this holder (ticket revoked/refunded between drain
+        // and send, or ownership moved). "You are in" with no code is useless
+        // and misleading — send nothing.
+        body = claim.admission_code
+          ? renderTicketConfirmSms({
+            gatheringName: claim.gathering_name,
+            gatheringWhen: claim.gathering_when,
+            admissionCode: claim.admission_code,
+          })
+          : null;
+        break;
+      case "payment_expired_sms_v1":
+        body = renderPaymentExpiredSms({ gatheringName: claim.gathering_name });
+        break;
+      default:
+        // Never fall through to the refund copy: telling someone their money is
+        // coming back when it is not is far worse than sending nothing.
+        body = null;
+        break;
+    }
 
-    const result = await deps.sendSms(phone, body);
+    // status 0 = "unsendable by us", distinct from any real AT/HTTP status.
+    const result = body === null
+      ? { ok: false as const, status: 0 }
+      : await deps.sendSms(phone, body);
     if (result.ok && result.messageId) {
       await deps.markSent(dispatchId, result.messageId);
       await deps.deleteMsg(m.msg_id);
