@@ -1524,15 +1524,33 @@ _leverage() {  # count backlog rows whose needs == $1
   echo "$c"
 }
 
-_ready() {  # rc0 if inbox + needs satisfied (needed slug not still inbox) + trigger met
-  local r="$1" ne ns
+# rc0 if the row's `needs` dep is satisfied; rc1 (blocked) otherwise. A dep is
+# satisfied when every backlog row carrying that slug has left inbox, OR — when no
+# row carries it at all — when the Cat-2 premise gate attests it delivered
+# (`_slug_delivered`: archived session file WHOSE ID IS DONE in _INDEX). Absence
+# alone is not satisfaction: Cat-1 auto-retire deletes a delivered row, so "no row"
+# is ambiguous between delivered-and-retired and never-existed.
+# The old form collected the dep statuses into one string and tested `= inbox`. Both
+# halves leaked: an ABSENT dep collected "" (dangling deps silently passed — the
+# statuspill-becomes-live row rode a `needs` slug that exists nowhere on the board,
+# founder ruling 2026-07-20), and two rows sharing a slug collected "done\ninbox"
+# (a still-inbox dep passed because the concatenation wasn't literally "inbox").
+_dep_satisfied() {
+  local ne="$1" sts
+  sts="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"
+  [ -z "$sts" ] && { _slug_delivered "$ne" >/dev/null; return; }
+  printf '%s\n' "$sts" | grep -qx inbox && return 1
+  return 0
+}
+
+_ready() {  # rc0 if inbox + needs satisfied + trigger met
+  local r="$1" ne
   [ "$(_row_status "$r")" = inbox ] || return 1
   # conditional row whose trigger is not yet marked met is NOT ready — keep it out of
   # the pool cmd_go / _ranked_ready promote from (S066)
   [ -n "$(_infer_conditional "$(_row_desc "$r")")" ] && return 1
   ne="$(_row_needs "$r")"; [ -z "$ne" ] && return 0
-  ns="$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && _row_status "$x"; done)"
-  [ "$ns" = inbox ] && return 1 || return 0
+  _dep_satisfied "$ne"
 }
 
 _score_row() {  # int composite: leverage ≫ source ≫ age
@@ -1637,6 +1655,17 @@ cmd_triage() {
       printf '%d\t%s\t%s\n' "$(_score_row "$r")" "$sl" "$lock"
     done | sort -rn | while IFS=$'\t' read -r sc sl lock; do
       printf '    • %s%-34s (score %s)  → zuka go %s\n' "$lock" "$sl" "$sc" "$track"
+    done
+    # a dep-blocked row must SAY so — it used to just fall out of RANKED READY with
+    # no trace, which is how a dangling `needs` went unnoticed for days
+    echo "[$track] BLOCKED (unmet \`needs\` — dep still inbox, or dangling: no row and no delivery):"
+    _backlog_rows | while read -r r; do
+      [ "$(_row_track "$r")" = "$track" ] && [ "$(_row_status "$r")" = inbox ] || continue
+      local ne; ne="$(_row_needs "$r")"; [ -n "$ne" ] || continue
+      _dep_satisfied "$ne" && continue
+      local mark="dep not done"
+      [ -z "$(_backlog_rows | while read -r x; do [ "$(_row_slug "$x")" = "$ne" ] && echo y; done)" ] && mark="DANGLING — no such backlog row, no archived/DONE session"
+      printf '    ⛔ %-34s needs %s (%s)\n' "$(_row_slug "$r")" "$ne" "$mark"
     done
     echo "[$track] CAT-3 STALE (>${STALE_DAYS}d, still relevant?):"
     _backlog_rows | while read -r r; do
