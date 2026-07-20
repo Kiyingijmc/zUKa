@@ -4,9 +4,9 @@ session_id:    "S062"
 date:          "2026-07-19"
 slug:          "zuka-finalize-must-flip-the-delivered"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+status:        "DONE"
+task_domain:   "infra"
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -171,17 +171,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** `zuka finalize` must flip its own backlog row promoted→done (root-fix `_retire_cat1` starvation)
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** Closes the gap that has forced 11+ hand-retires (S041–S043, b59d588, and 6 more logged rows) of backlog rows `zuka triage`'s Cat-1 auto-retire can never reach because no code path ever sets a row's status to `done`; without this every future finalize keeps leaking a stale `promoted` row back into `zuka go`/`zuka auto`'s ready pool.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- In `scripts/zuka/zuka`, inside `_finalize()` (zuka:1158-1237), after the session is confirmed DONE and before the final `git add`/`commit` block (before zuka:1220-1228), add a step that:
+  - Finds the backlog row (between the `ZUKA-BACKLOG-TABLE` markers in `$BACKLOG`) whose `slug` column equals `$slug` (the session's own slug, already available via `_state_get "$id" slug`).
+  - If a matching row exists and its `status` cell is `promoted`: flip that cell to `done`, and append `delivered-by:$id` to the row's `desc` cell (only if the desc does not already contain a `delivered-by:` tag or an `(S|F|NDS)###` token for this `$id`, so a re-run of finalize is a no-op).
+  - Append one audit line to the `ZUKA-PROMOTED-LOG` section (same section `_retire_cat1` and `zuka session new` already write to), in the established phrasing, e.g. `- flipped $slug promoted→done (delivered-by:$id) — zuka finalize $TODAY`.
+  - If no backlog row matches `$slug`, or the matched row's status is anything other than `promoted` (already `done`, still `inbox`, etc.), do nothing and do not error — many sessions (hand-authored, NDS-track, `--slug` without `--from-backlog`) have no corresponding backlog row at all.
+- Reuse the existing `awk`-based row-rewrite pattern already used by `_retire_cat1` (zuka:1518-1523) and by the promote step (zuka:324-331) for consistency and to stay inside the same markers/column format.
+- No change to `fin_paths` construction is needed — `$BACKLOG` is already conditionally staged/committed by the existing block when the file exists and was touched.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- Fixing `_row_cited_id`'s first-match attribution bug (tracked separately as the still-open `cat-1-retire-audit-attribution-retire` backlog row) — S062 only needs the `delivered-by:<id>` tag to be present, not the matcher to be smarter.
+- Retroactively flipping the currently-stuck `promoted` rows already in `_BACKLOG.md` (e.g. `cat-1-retire-audit-attribution-retire`, `reset-path-refinement-supabase-db-reset`, `teach-triage-rank-to-down-rank`, `shelf-account-routing`, `inbox-route-notification-list`) — those stay a manual/triage cleanup, not part of this session's diff.
+- Any change to `_retire_cat1`, `zuka triage`, `zuka go`, or `_ranked_ready` themselves — this session only makes `_finalize` produce the `done` status + cited id those already require.
+- Any change to the backlog table's documented column legend/status vocabulary in `_BACKLOG.md`'s header prose (it already implies `done` is a valid terminal status via `_retire_cat1`'s existing check).
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no ZukaBibleV4 product volume — this is orchestration tooling (scripts/zuka/zuka), not application code.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +272,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `_finalize()` flips a matching `promoted` backlog row to `done` and appends `delivered-by:$id` to its `desc`, committed atomically in the existing finalize commit.
+- [ ] Re-running finalize (or any idempotency check) on an already-flipped row does not double-append `delivered-by:` tags or duplicate promoted-log lines.
+- [ ] A session finalized with no corresponding backlog row (no `--from-backlog` at promotion) finalizes cleanly with no error and no spurious backlog edit.
+- [ ] A session finalized whose backlog row is somehow not in `promoted` status (e.g. already `done`) is left untouched — no duplicate audit line.
+- [ ] End-to-end proof: promote a throwaway backlog row via `zuka session new <track> --from-backlog <slug>`, drive it to finalize, then run `zuka triage` and confirm `_retire_cat1` deletes the row on that very run (closing the loop this session exists to fix) — do this in a disposable/test fixture, not against a real in-flight backlog row.
+- [ ] `zuka status`/`zuka triage`/`zuka go` output is unchanged for all rows untouched by this finalize (no regression to unrelated promoted rows).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.

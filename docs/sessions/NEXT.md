@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S063"
+last_session:   "S062"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RS063"
+review_owed:    "RS062"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S063 · 2026-07-19 · "cat-1-retire-audit-attribution-retire"
+### Session S062 · 2026-07-19 · "zuka-finalize-must-flip-the-delivered"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S063 -b session/S063
-  cd .claude/worktrees/S063
+  git worktree add .claude/worktrees/S062 -b session/S062
+  cd .claude/worktrees/S062
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,24 +162,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Fix `_row_cited_id` to prefer an explicit `delivered-by:<id>` tag over first-token scan
+**Task title:** `zuka finalize` must flip its own backlog row promoted→done (root-fix `_retire_cat1` starvation)
 
-**Why it matters / what it unblocks:** `_retire_cat1` (zuka:1508) attributes retirement credit via `_row_cited_id` (zuka:1478), which greps for the FIRST `(S|F|NDS)###` token anywhere in the desc — a live backlog row already reproduces the failure mode (`_BACKLOG.md:35`: `[S024 F-③] ... delivered-by:S065` would extract `S024`, not the true deliverer `S065`), so misattributed audit lines are actively at risk, not hypothetical.
+**Why it matters / what it unblocks:** Closes the gap that has forced 11+ hand-retires (S041–S043, b59d588, and 6 more logged rows) of backlog rows `zuka triage`'s Cat-1 auto-retire can never reach because no code path ever sets a row's status to `done`; without this every future finalize keeps leaking a stale `promoted` row back into `zuka go`/`zuka auto`'s ready pool.
 
 **Exact scope (what "doing this task" means):**
-- In `scripts/zuka/zuka`, change `_row_cited_id()` (line 1478) so it first searches the desc for a `delivered-by:<id>` tag (id = `(S|F|NDS)[0-9]{3}[A-Z]?`, tolerating immediate trailing punctuation like `,`/`)`/space) and returns that id if found.
-- Only when no `delivered-by:` tag is present, fall back to the existing behavior: first bare `(S|F|NDS)[0-9]{3}[A-Z]?` token in the desc (`grep -oE ... | head -1`).
-- Leave `_retire_cat1`'s gate logic (`_row_status "$r" = done` + `_index_status "$cid" = DONE`) untouched — only which id is extracted as `$cid` changes.
-- Add a fixture to `scripts/zuka/test/t_20_cat1.sh` that reproduces the real ambiguity shape: a done row whose desc contains an earlier bare id token (not DONE in `_INDEX`) followed by a `delivered-by:<id>` tag for an id that IS DONE in `_INDEX` — assert the row is retired and the audit line cites the tagged id, not the earlier bare token.
-- Keep the existing `t_20_cat1.sh` cases (bare-token attribution, no-cited-id-kept) passing unchanged — this is a backward-compatible extension, not a behavior replacement.
+- In `scripts/zuka/zuka`, inside `_finalize()` (zuka:1158-1237), after the session is confirmed DONE and before the final `git add`/`commit` block (before zuka:1220-1228), add a step that:
+  - Finds the backlog row (between the `ZUKA-BACKLOG-TABLE` markers in `$BACKLOG`) whose `slug` column equals `$slug` (the session's own slug, already available via `_state_get "$id" slug`).
+  - If a matching row exists and its `status` cell is `promoted`: flip that cell to `done`, and append `delivered-by:$id` to the row's `desc` cell (only if the desc does not already contain a `delivered-by:` tag or an `(S|F|NDS)###` token for this `$id`, so a re-run of finalize is a no-op).
+  - Append one audit line to the `ZUKA-PROMOTED-LOG` section (same section `_retire_cat1` and `zuka session new` already write to), in the established phrasing, e.g. `- flipped $slug promoted→done (delivered-by:$id) — zuka finalize $TODAY`.
+  - If no backlog row matches `$slug`, or the matched row's status is anything other than `promoted` (already `done`, still `inbox`, etc.), do nothing and do not error — many sessions (hand-authored, NDS-track, `--slug` without `--from-backlog`) have no corresponding backlog row at all.
+- Reuse the existing `awk`-based row-rewrite pattern already used by `_retire_cat1` (zuka:1518-1523) and by the promote step (zuka:324-331) for consistency and to stay inside the same markers/column format.
+- No change to `fin_paths` construction is needed — `$BACKLOG` is already conditionally staged/committed by the existing block when the file exists and was touched.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No change to `_retire_cat1`'s control flow, row-delete `awk`, or the promoted-log audit-line format itself.
-- No change to whatever code path writes `delivered-by:<id>` tags during finalize/promote (already tracked separately in NEXT.md — this session only makes the reader honor the tag, not the writer).
-- No backfill/rewrite of existing backlog rows that lack a `delivered-by:` tag.
-- No change to `_row_slug`, `_row_status`, `_row_desc`, or other row-accessor functions.
+- Fixing `_row_cited_id`'s first-match attribution bug (tracked separately as the still-open `cat-1-retire-audit-attribution-retire` backlog row) — S062 only needs the `delivered-by:<id>` tag to be present, not the matcher to be smarter.
+- Retroactively flipping the currently-stuck `promoted` rows already in `_BACKLOG.md` (e.g. `cat-1-retire-audit-attribution-retire`, `reset-path-refinement-supabase-db-reset`, `teach-triage-rank-to-down-rank`, `shelf-account-routing`, `inbox-route-notification-list`) — those stay a manual/triage cleanup, not part of this session's diff.
+- Any change to `_retire_cat1`, `zuka triage`, `zuka go`, or `_ranked_ready` themselves — this session only makes `_finalize` produce the `done` status + cited id those already require.
+- Any change to the backlog table's documented column legend/status vocabulary in `_BACKLOG.md`'s header prose (it already implies `done` is a valid terminal status via `_retire_cat1`'s existing check).
 
-**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no Bible volume — dev-tooling script, not app/product code
+**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no ZukaBibleV4 product volume — this is orchestration tooling (scripts/zuka/zuka), not application code.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -261,11 +263,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `_row_cited_id` returns the `delivered-by:<id>` tag's id when the tag is present in the desc, even if an earlier bare id token exists in the same desc
-- [ ] `_row_cited_id` falls back to first-bare-token behavior when no `delivered-by:` tag is present (existing `t_20_cat1.sh` cases still pass)
-- [ ] New fixture in `t_20_cat1.sh` reproduces the earlier-bare-token-vs-tagged-id ambiguity and asserts the correct id is retired-against
-- [ ] `scripts/zuka/test/run.sh` passes in full (all suites, not just `t_20_cat1.sh`)
-- [ ] `_retire_cat1`'s retirement gate (status=done + `_INDEX` DONE) is unchanged — only attribution changes
+- [ ] `_finalize()` flips a matching `promoted` backlog row to `done` and appends `delivered-by:$id` to its `desc`, committed atomically in the existing finalize commit.
+- [ ] Re-running finalize (or any idempotency check) on an already-flipped row does not double-append `delivered-by:` tags or duplicate promoted-log lines.
+- [ ] A session finalized with no corresponding backlog row (no `--from-backlog` at promotion) finalizes cleanly with no error and no spurious backlog edit.
+- [ ] A session finalized whose backlog row is somehow not in `promoted` status (e.g. already `done`) is left untouched — no duplicate audit line.
+- [ ] End-to-end proof: promote a throwaway backlog row via `zuka session new <track> --from-backlog <slug>`, drive it to finalize, then run `zuka triage` and confirm `_retire_cat1` deletes the row on that very run (closing the loop this session exists to fix) — do this in a disposable/test fixture, not against a real in-flight backlog row.
+- [ ] `zuka status`/`zuka triage`/`zuka go` output is unchanged for all rows untouched by this finalize (no regression to unrelated promoted rows).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -418,14 +421,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S063-2026-07-19-cat-1-retire-audit-attribution-retire.md
+   docs/sessions/archive/S062-2026-07-19-zuka-finalize-must-flip-the-delivered.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S063 | 2026-07-19 | cat-1-retire-audit-attribution-retire | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S062 | 2026-07-19 | zuka-finalize-must-flip-the-delivered | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -455,12 +458,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S063 — {{status}}
+SESSION S062 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS063
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS062
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
