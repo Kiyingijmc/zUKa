@@ -25,7 +25,17 @@ const _id = 'ZKA_GATH_1'; // fixed test gathering id
 /// A dummy client for the poster-hero test: `posterPublicUrl` is a pure URL
 /// builder (no network), so no `Supabase.instance` init is needed — the same
 /// pattern poster_repo_test uses to exercise the serve-URL convention.
-final _dummySupabase = SupabaseClient('http://localhost', 'k');
+///
+/// `autoRefreshToken: false` is REQUIRED, not cosmetic: constructing a
+/// SupabaseClient otherwise starts GoTrue's periodic token-refresh Timer, which
+/// stays pending past widget disposal and trips the test framework's
+/// `!timersPending` assertion ("A Timer is still pending…"). The pure URL build
+/// needs no auth, so the refresher is pure leak here.
+final _dummySupabase = SupabaseClient(
+  'http://localhost',
+  'k',
+  authOptions: const AuthClientOptions(autoRefreshToken: false),
+);
 
 GatheringDetail _detail({
   String status = 'PUBLISHED',
@@ -80,6 +90,7 @@ Future<void> _pumpScreen(
 }
 
 void main() {
+
   group('gathering-detail screen states', () {
     testWidgets('loaded → title · venue · when · description · tiers', (t) async {
       await _pumpScreen(t, (ref) async => _detail());
