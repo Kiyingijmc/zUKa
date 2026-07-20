@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F021"
+last_session:   "F022"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RF021"
+review_owed:    "RF022"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F021 · 2026-07-20 · "venue-create-pin-drop-golive"
+### Session F022 · 2026-07-20 · "ticket-qr-reveal-t2-settle"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F021 -b session/F021
-  cd .claude/worktrees/F021
+  git worktree add .claude/worktrees/F022 -b session/F022
+  cd .claude/worktrees/F022
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,31 +162,35 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Pin-drop venue creation inline in go-live + creator deactivation surface (map-lens slice 3b)
+**Task title:** Add the `settle` T2 motion token for the QR admission arrival (zero-cost seam only)
 
-**Why it matters / what it unblocks:** Closes the exact gap `venue_picker.dart` flags in its own doc comment ("No venue-creation UI in scope — if an organiser's venue isn't listed, that is a flagged dependency") and that F013 explicitly deferred to "slice 3, needs both slice 1 and slice 2 complete" — both prerequisites (S051's `create_venue`/`deactivate_venue` RPCs, F013's `flutter_map` lens) are now DONE but have zero client caller; this session is the first to wire them up so an organiser whose venue isn't seeded isn't stuck outside go-live.
+**Why it matters / what it unblocks:** Living doc §8.9 (A-02, founder-approved 2026-07-18) specs a ~400ms scale-fade "QR settle" as the admission artifact *arriving*, and tokens doc §5 already lists "ticket/QR reveal" as a T2 surface but has no `settle` token yet. This session adds **only that token** — the zero-cost seam — so the value is named and reduce-motion-gated, ready for the day the reveal is actually built.
+
+> **Scope trimmed by founder direction (2026-07-20), on ADR-027 §2a grounds.** The
+> original draft also built a reusable `SettleReveal` widget. But `QRCard` — its
+> only consumer — **cannot be built** (blocked on `ADR-030`, the undisposed
+> QR-painter dependency; `TicketDetailScreen` is a placeholder "blocked on
+> S028/S029/ADR-030"), so there are **zero** real instances of the need, not the
+> Rule-of-Three's required three. Per ADR-027 §2a step 2, that means *reserve a
+> zero-cost seam only and stop there* — the `settle` token IS that seam. The
+> `SettleReveal` widget is deferred to the session that actually builds `QRCard`,
+> where it will have a real consumer to prove its shape (its requirements may not
+> match what would be guessed today). This ships no dead code — "reality before
+> vision".
 
 **Exact scope (what "doing this task" means):**
-- Add a "My venue isn't here" entry point inside `VenuePicker`'s `_VenueSheet` (`lib/features/organiser/widgets/venue_picker.dart`), alongside the existing venue list.
-- Build a pin-drop coordinate-capture UI reusing `flutter_map` + the Mapbox tile layer/cache (`lib/features/discovery/map/tile_cache.dart`) + Kampala-default camera + `LocationService` posture from `map_lens.dart` — `MapLensCanvas` itself has no tap-to-select-coordinate today, so this is new UI (crosshair/pin + "Confirm location"), not a config flag on the existing widget.
-- On confirm, show an inline name + address mini-form (still inside the sheet — no new `go_router` route, matching F013's in-flow discipline) that calls `create_venue(p_name, p_address_text, p_lat, p_lng)`.
-- On RPC success, fold the returned `{venue_id, slug}` into a `VenueOption(id, name)`, set it as `draft.venue`, close the sheet, and return control to `_CreateForm` with zero navigation away from `GoLiveScreen`.
-- Handle `create_venue`'s known failure modes with actionable inline messages (not raw Postgres error text): Uganda bounding-box rejection, per-Person rate limit (5/hour), slug/name collision.
-- Build a creator-scoped "My venues" list (filtered by `venue.created_by_person_id = auth.uid()`) with a deactivate action calling `deactivate_venue(p_venue_id)`, gated behind a confirm dialog (ADR-014: revocation is human), surfacing the "blocked — non-terminal gathering references this venue" case clearly.
-- zuka-designer pass (spec §5.1/§8) for: pin-drop map visuals, inline create-venue form layout, and placement of the My-venues/deactivation surface — this placement decision was explicitly deferred to this session's design pass, not pre-decided.
-- Extend `test/organiser_go_live_test.dart` with a fake-backed pin-drop-create-venue scenario (analogous to existing `FakeOrgRepo` fakes).
-- Extend or add a sibling scenario to `integration_test/go_live_loop_test.dart` that exercises the venue-creation branch and logs elapsed create→publish→go_live→discoverable time under the 60s budget.
-- zuka-reality-checker confirms the 60-second Go Live proof has not regressed before finalize.
+- Add `static const settle = Duration(milliseconds: 400);` to `ZukaMotion` in `lib/core/motion.dart`, next to `bloom`, with the same "T2 ONLY" comment convention; it must be consumed only via `ZukaMotion.d()` (the reduce-motion gate) wherever it is eventually used.
+- Mirror the new token into `docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md` §5's Tokens code block (next to `bloom`), so the doc and the code stay in lockstep per that section's own rule.
+- Extend the existing `ZukaMotion.d — the reduce-motion gate` group in `test/motion_test.dart`: assert `d(settle) == settle` with motion on, and `d(settle) == Duration.zero` under `zukaReduceMotion = true` — proving the new token participates in the reduce-motion accessibility gate (the real invariant, not a tautological const check).
+- `flutter analyze` clean; `flutter test` green (existing suite + the extended gate assertions).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Slice 3a (`map-lens-kampala-tile-seed`, backlog line 68, still inbox) — separate session, not bundled here.
-- Any change to `create_venue`/`deactivate_venue` signatures, RLS, rate-limit, or bbox validation — that backend is locked and shipped (S051); this session is client-only.
-- Digital/hybrid gatherings that don't require a venue — the existing `draft.medium.requiresVenue` gate is unchanged.
-- Venue edit/re-activation/ownership-transfer UI — no RPC exists for these; don't build UI for capabilities the backend doesn't expose.
-- A new `go_router` route for the map — must stay an in-flow sheet/lens swap.
-- Standing venue pins on the discovery map or discovery-side venue browsing — that's F013/discovery-lens territory, not this session.
+- **The `SettleReveal` widget** (`lib/core/widgets/settle_reveal.dart`) — deferred to the `QRCard`/§8-reveal build session per the ADR-027 §2a note above. Do NOT build it ahead of its consumer. Record it in §6 as the follow-on this token unblocks.
+- The `QRCard` widget itself, the §8 ticket state machine, or wiring anything into `TicketDetailScreen` — all blocked on `ADR-030` (QR-painter dependency) and the broader §8 build.
+- Any QR-rendering/generation code or package addition — no dependency changes without an ADR (`ADR-030` is the open, undisposed proposal for exactly this).
+- Any change to `bloom`/`bloomCurve` usage on `LiveConfirmation` or any other existing T2 surface.
 
-**Relevant Bible volume(s) / ADRs:** ADR-033 (Mapbox/map decisions), ADR-014 (human-only revocation), ADR-031 (session orchestration); docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md §5.1/§5.2/§6 (source spec); prerequisites S051 (RS051, DONE) and F013 (RF013, DONE)
+**Relevant Bible volume(s) / ADRs:** Vol 25 (Brand & Identity — Motion as Information); tokens doc §5; living doc §8.9 (A-02) and §8.7 (open Q: QR-painter dep → ADR-030, undisposed)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -268,16 +272,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] "My venue isn't here" entry point added to `VenuePicker`'s sheet in the go-live create-form path
-- [ ] Pin-drop map UI lets an organiser drop/confirm a coordinate, reusing `flutter_map` + Mapbox tile layer/cache + Kampala default camera (no new Mapbox integration work)
-- [ ] Inline name+address mini-form calls `create_venue`; success folds the returned `venue_id`/`slug` into `draft.venue` and returns to `_CreateForm` with zero navigation away from `GoLiveScreen`
-- [ ] Bbox-rejection, rate-limit-exceeded, and slug-collision error paths each render an actionable inline message
-- [ ] Creator-scoped "My venues" list + deactivate action wired to `deactivate_venue`, gated behind a confirm dialog, with the non-terminal-gathering-block case surfaced clearly
-- [ ] zuka-designer pass completed and appended to `docs/ZUKA_DESIGN_LIVING_DOC.md` covering pin-drop visuals, inline create-venue form, and My-venues/deactivation placement
-- [ ] `test/organiser_go_live_test.dart` extended with a fake-backed pin-drop-create-venue scenario, passing
-- [ ] `integration_test/go_live_loop_test.dart` (or an added sibling scenario) measures and logs create→publish→go_live→discoverable elapsed time through the new venue-creation branch, under 60s
-- [ ] zuka-reality-checker confirms the 60-second Go Live proof has not regressed
-- [ ] `flutter analyze` + `flutter test` clean on touched files
+- [ ] `ZukaMotion.settle = Duration(milliseconds: 400)` added in `lib/core/motion.dart`, documented as T2-only, next to `bloom`.
+- [ ] `docs/flutter/ZUKA_FLUTTER_DESIGN_TOKENS.md` §5 Tokens block updated to include `settle` (code/doc parity, no other §5 semantics touched).
+- [ ] The `ZukaMotion.d — the reduce-motion gate` group in `test/motion_test.dart` extended: `d(settle) == settle` motion-on, and `== Duration.zero` under reduce-motion (test-enforced — proves the token respects the accessibility gate).
+- [ ] `SettleReveal` widget is **NOT** built this session; it is recorded in §6 as the follow-on the token unblocks (deferred to the `QRCard` build per ADR-027 §2a). No `lib/core/widgets/settle_reveal.dart` file exists after this session.
+- [ ] `flutter analyze` clean; full `flutter test` suite green.
+- [ ] No new pubspec dependency; no ADR triggered.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -430,14 +430,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F021-2026-07-20-venue-create-pin-drop-golive.md
+   docs/sessions/archive/F022-2026-07-20-ticket-qr-reveal-t2-settle.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F021 | 2026-07-20 | venue-create-pin-drop-golive | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F022 | 2026-07-20 | ticket-qr-reveal-t2-settle | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -467,12 +467,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F021 — {{status}}
+SESSION F022 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF021
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF022
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
