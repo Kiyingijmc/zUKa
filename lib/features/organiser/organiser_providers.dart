@@ -879,10 +879,17 @@ class MyVenuesController extends AutoDisposeNotifier<MyVenuesState> {
   OrganiserRepository get _repo => ref.read(organiserRepositoryProvider);
 
   Future<void> _load() async {
-    final personId = ref.read(organiserSessionProvider).valueOrNull;
+    // AWAIT the session rather than reading `.valueOrNull` synchronously.
+    // F021-R1 follow-on: `organiserSessionProvider` is an AsyncNotifier, so on a
+    // cold open this controller can build BEFORE the person id resolves — the
+    // old sync read then saw null, committed an empty list, and never retried.
+    // That was survivable while the list only loaded inside Manage mode, but the
+    // "Manage your venues" entry row is now gated on `rows`, so losing the race
+    // would wrongly HIDE the row for an organiser who does own venues.
+    final personId = await ref.read(organiserSessionProvider.future);
+    if (_disposed) return;
     if (personId == null) {
-      // Not signed in (shouldn't happen inside /host) — an honest empty list.
-      if (_disposed) return;
+      // Genuinely not signed in (shouldn't happen inside /host) — honest empty.
       state = const MyVenuesState(loading: false, rows: []);
       return;
     }

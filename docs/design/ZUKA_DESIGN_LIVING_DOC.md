@@ -3159,10 +3159,16 @@ disk tile cache + Kampala default camera. New pieces, all venue-local:)
   disable) is **also carried by text** — colour is never the sole signal.
 
 **11. OPEN QUESTIONS & BACKEND DEPENDENCIES**
-- **`list_my_venues()` read RPC** — ManageVenuesList needs the organiser's own
-  **active** venues (name · address · id), creator-scoped (RLS/own-rows). S051
-  shipped `create_venue`/`deactivate_venue` but **no own-venue read** — this
-  **blocks the Manage mode build**. (The create mode ships without it.)
+- **`list_my_venues()` read RPC — CLOSED client-side (F021), no RPC needed.**
+  ManageVenuesList needs the organiser's own **active** venues (name · address ·
+  id), creator-scoped. S051 shipped `create_venue`/`deactivate_venue` but **no
+  own-venue read** — so F021 closed the gap **without** a new RPC, via a direct
+  RLS-scoped table read filtered on `created_by_person_id`
+  (`organiser_repository.dart` `listMyVenues`); the pre-existing
+  `venue_select_active` policy already restricts rows to `is_active = true`.
+  The Manage mode therefore **shipped** in F021 — it is not blocked. A dedicated
+  `list_my_venues()` RPC remains a possible future tidy-up (it would move the
+  own-rows filter server-side), not a dependency.
 - **No reactivate RPC** — `deactivate_venue` sets `is_active=false` with no inverse;
   a mis-deactivation cannot be undone in-app. Hence the terminal `error`-red confirm
   and the explicit dialog. Flag for a founder call on whether reactivation is needed.

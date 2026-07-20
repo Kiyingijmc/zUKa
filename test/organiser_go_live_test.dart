@@ -834,9 +834,8 @@ void main() {
   });
 
   group('VenuePicker sheet (F021 entries)', () {
-    testWidgets('the picker sheet offers "My venue isn’t here" and "Manage '
-        'your venues"', (tester) async {
-      final repo = FakeOrgRepo();
+    /// Opens the venue picker sheet on a [GoLiveScreen] backed by [repo].
+    Future<void> openPicker(WidgetTester tester, FakeOrgRepo repo) async {
       await tester.pumpWidget(ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(FakeAuth()),
@@ -845,12 +844,37 @@ void main() {
         child: const MaterialApp(home: GoLiveScreen()),
       ));
       await tester.pump(); // settle the initState reset microtask
-
-      // Open the venue picker sheet from the create form.
       await tester.tap(find.text('Pick a venue'));
       await tester.pumpAndSettle();
+    }
+
+    testWidgets('"My venue isn’t here" is always offered', (tester) async {
+      await openPicker(tester, FakeOrgRepo());
+      expect(find.text('My venue isn’t here'), findsOneWidget);
+    });
+
+    // F021-R1 — design doc §16.2/§16.12: "Manage your venues" is shown ONLY
+    // when the organiser owns ≥1 of their own active venues, and hidden
+    // entirely otherwise ("never a dead row"). These two cases are the teeth on
+    // that rule — the previous single test seeded an EMPTY myVenues yet
+    // asserted the row was present, locking in the very defect the spec forbids.
+    testWidgets('"Manage your venues" is HIDDEN when the organiser owns no '
+        'venues', (tester) async {
+      final repo = FakeOrgRepo()..myVenues = const [];
+      await openPicker(tester, repo);
 
       expect(find.text('My venue isn’t here'), findsOneWidget);
+      expect(find.text('Manage your venues'), findsNothing);
+    });
+
+    testWidgets('"Manage your venues" is SHOWN once the organiser owns an '
+        'active venue', (tester) async {
+      final repo = FakeOrgRepo()
+        ..myVenues = const [
+          MyVenue(id: 'mv1', name: 'My Rooftop', addressText: 'Kololo'),
+        ];
+      await openPicker(tester, repo);
+
       expect(find.text('Manage your venues'), findsOneWidget);
     });
   });

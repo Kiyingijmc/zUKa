@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
@@ -156,6 +157,12 @@ class _PickView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(venuesProvider);
+    // F021-R1 — "Manage your venues" is gated on the organiser actually owning
+    // ≥1 of their own ACTIVE venues (design doc §16.2/§16.12: hidden entirely
+    // when there is nothing to manage — "never a dead row"). `rows` is empty
+    // while the creator-scoped read is still in flight, so a brand-new
+    // organiser never sees the row flash in and then vanish.
+    final hasOwnVenues = ref.watch(myVenuesControllerProvider).rows.isNotEmpty;
     final maxH = MediaQuery.of(context).size.height * 0.6;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -230,11 +237,12 @@ class _PickView extends ConsumerWidget {
           label: "My venue isn’t here",
           onTap: onCreate,
         ),
-        _SheetEntry(
-          icon: Icons.edit_location_alt_outlined,
-          label: 'Manage your venues',
-          onTap: onManage,
-        ),
+        if (hasOwnVenues)
+          _SheetEntry(
+            icon: Icons.edit_location_alt_outlined,
+            label: 'Manage your venues',
+            onTap: onManage,
+          ),
       ],
     );
   }
@@ -349,6 +357,11 @@ class _VenuePinMapState extends ConsumerState<_VenuePinMap> {
     ref
         .read(venueCreateControllerProvider.notifier)
         .confirmLocation(centre.latitude, centre.longitude);
+    // F021-R2 — design doc §16.10: a screen reader gets an EVENT on confirm,
+    // not a silent geo change it has no way to observe. (`announce` is
+    // deprecated on this Flutter; `sendAnnouncement` is the view-scoped form.)
+    SemanticsService.sendAnnouncement(
+        View.of(context), 'Spot confirmed', TextDirection.ltr);
   }
 
   @override
@@ -438,7 +451,9 @@ class _CentrePin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Venue location pin',
+      // F021-R2 — the full instructional label the design doc §16.10 specs; the
+      // reticle is the one control a non-visual user cannot infer from shape.
+      label: 'Venue location. Pan the map to position the pin, then confirm.',
       child: Transform.translate(
         // Lift so the pointed tip lands on the exact centre pixel.
         offset: const Offset(0, -18),
