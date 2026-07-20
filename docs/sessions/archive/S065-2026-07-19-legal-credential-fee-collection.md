@@ -4,7 +4,7 @@ session_id:    "S065"
 date:          "2026-07-19"
 slug:          "legal-credential-fee-collection"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "legal_compliance"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
