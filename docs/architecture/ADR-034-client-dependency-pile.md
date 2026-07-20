@@ -1,7 +1,11 @@
 # ADR-034 — The client dependency pile (supersedes ADR-030)
 
 ```
-Status:   PROPOSED  (the founder disposes — nothing enters pubspec until ACCEPTED)
+Status:   ACCEPTED (Tier 1) — founder disposed 2026-07-20: "accept T1 and run F024".
+          Tier 1 is ACCEPTED and lands in pubspec under this ADR.
+          Tier 2 remains APPROVED-IN-PRINCIPLE (not in pubspec; the QR-painter
+                 choice is still an open founder pick — see Tier 2).
+          Tier 3 remains REFUSED until a session needs it.
 Date:     2026-07-20
 Session:  drafted at founder request after F022/F024/F025 all stalled on this gate
 Deciders: Kiyingi James (founder)
@@ -154,6 +158,19 @@ new ADR.
 
 ## Status note
 
-**PROPOSED.** The founder disposes. The recommended disposal is: **accept Tier 1
-now** (unblocks queued work), **accept Tier 2 in principle** with the QR-painter
-option chosen, and **leave Tier 3 refused** until a session needs it.
+**DISPOSED 2026-07-20 — founder accepted Tier 1** ("accept T1 and run F024").
+
+- **Tier 1 ACCEPTED and landed**: `image_picker`, `flutter_image_compress`,
+  `url_launcher` entered `pubspec.yaml` under this ADR, with `pubspec.lock`
+  committed (supply-chain discipline). ADR-030 is now formally **SUPERSEDED**.
+- **Tier 2 unchanged — APPROVED IN PRINCIPLE, nothing in pubspec.** The
+  QR-painter choice (`pretty_qr_code` / `qr_flutter` / in-repo painter) was NOT
+  made at this disposal and remains open; the session that needs it makes the
+  pick under this ADR without requiring a new one. `mobile_scanner` likewise
+  stands pre-approved **in its unbundled-MLKit form only**.
+- **Tier 3 unchanged — REFUSED.** PDF/receipt/share-image are not approved. A
+  future session wanting them argues the toolchain-floor cost then.
+
+Consequence: **F024 (`gathering-poster-media-upload`) is unblocked** — its §2
+dependency gate is satisfied by this acceptance and was amended to cite it, so
+the build does not stop to re-ask.

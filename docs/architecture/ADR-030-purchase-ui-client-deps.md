@@ -1,15 +1,15 @@
 # ADR-030 — Purchase-UI client dependencies (url_launcher + a pure-Dart QR painter)
 
 ```
-Status:   PROPOSED — but SUPERSEDED-IN-DRAFT by ADR-034 (2026-07-20).
-                     Do not dispose this ADR; dispose ADR-034 instead, which
-                     absorbs both candidates below and re-evaluates them with
-                     current data. NOTE: this ADR's `qr_flutter` recommendation
-                     has AGED OUT — that package has not been published in ~3
-                     years; ADR-034 revises the QR choice on maintenance grounds.
-                     `url_launcher` survives unchanged. (Original status line:
-                     PROPOSED, drafted by S029; the founder disposes — no
-                     dependency is added to pubspec until ACCEPTED.)
+Status:   SUPERSEDED by ADR-034 (2026-07-20, founder-disposed). This ADR was
+                     never itself disposed; ADR-034 absorbed both candidates and
+                     re-evaluated them with current data. Outcomes:
+                       · `url_launcher` — survived unchanged, ACCEPTED (ADR-034 T1).
+                       · `qr_flutter`  — recommendation AGED OUT (no publish in
+                         ~3 years). ADR-034 reopened the QR choice on maintenance
+                         grounds; it is Tier 2 and still undecided.
+                     Retained for history. Do not dispose or cite this ADR for
+                     new work — cite ADR-034.
 Date:     2026-07-11
 Session:  S029 (purchase-ui-backend-prereqs) · deliverable 4
 Deciders: Kiyingi James (founder)

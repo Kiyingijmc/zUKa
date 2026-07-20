@@ -50,6 +50,22 @@ dependencies:
   latlong2: ^0.9.1 # LatLng coordinate type (flutter_map's own)
   path_provider: ^2.1.4 # app cache dir for the own LRU tile cache
   geolocator: ^13.0.1 # opt-in "Use my location" — permission + one position
+  # ── Client dependency pile, TIER 1 (ADR-034, ACCEPTED 2026-07-20) ──
+  # ADR-034 supersedes the never-disposed ADR-030. Tier 1 only: these three are
+  # the ones with queued consumers. Tier 2 (QR render/decode) is approved in
+  # principle but NOT here; Tier 3 (PDF/share-image) is refused. Do not add to
+  # this block without an ADR — pubspec is constitutionally bounded (SOUL red
+  # line 7 / CLAUDE §3). All three are licence-checked non-copyleft.
+  #
+  # Android caveats that are DoD lines for the consuming sessions, not optional:
+  #   · image_picker — the system may kill MainActivity under memory pressure on
+  #     a 2GB target, so `retrieveLostData()` at startup is MANDATORY; and the
+  #     activity must use launchMode singleTask (singleInstance always cancels).
+  #   · flutter_image_compress — HEIC needs Android API 28+ with a working
+  #     hardware encoder; wrap in try/catch and fall back to JPEG.
+  image_picker: ^1.2.3 # A-08 poster pick (flutter.dev first-party)
+  flutter_image_compress: ^2.5.0 # A-08 on-device compress to the ≤80KB budget (MIT, native)
+  url_launcher: ^6.3.2 # §7.2 external-browser checkout — anti-phishing posture
 
 dev_dependencies:
   flutter_test:
