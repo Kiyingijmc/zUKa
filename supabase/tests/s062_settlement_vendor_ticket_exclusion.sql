@@ -67,15 +67,34 @@
 -- ---------------------------------------------------------------------
 -- A temp view `_s067_settlement_ticket_objects` is the single detector, so Parts
 -- A/B and the teeth all exercise the SAME logic (no drift between them). It
--- enumerates every public function (pg_proc, prokind='f') and every view/matview
--- whose definition references the `ticket` table, and computes two flags:
---   · is_settlement_shaped — name matches `settl|payout|reconcil`, OR the body
+-- enumerates every public function AND procedure (pg_proc, prokind IN ('f','p') —
+-- RS067-F2) and every view/matview whose definition references the `ticket` table
+-- (matched `\m(public\.)?ticket\M`, so a search_path-relying `FROM ticket` is caught
+-- symmetrically with the view branch — RS067-F3), and computes three flags:
+--   · is_settlement_shaped — name matches the payout vocabulary
+--     `settl|payout|reconcil|disburse|remit|split|revenue` (RS067-F1 broadened the
+--     original `settl|payout|reconcil` with organiser-payout synonyms), OR the body
 --     aggregates the ticket money column (an aggregate over a WORD-BOUNDED
 --     `price_ugx` — ticket's only money column; the `\mprice_ugx\M` boundary is
 --     deliberate so `unit_price_ugx` in place_vendor_order's menu-line SUM is NOT
 --     a false positive, confirmed at build time).
+--   · references_ticket_money — a SOFT signal: the body reads bare `price_ugx` at
+--     all (not only under an aggregate). NOT a hard offender; it drives Part B's
+--     residual-coverage disclosure so a row-wise/oddly-named future payout that
+--     escapes both hard signals is still surfaced for hand-verification (RS067-F1).
 --   · has_vendor_exclusion — body contains `ticket_type <> 'vendor'` /
 --     `!= 'vendor'` / `ticket_type NOT IN (… 'vendor' …)`.
+--
+-- COVERAGE BOUNDARY — this guard is NECESSARY-BUT-NOT-SUFFICIENT (RS067-F1/F2). It
+-- is a static heuristic over IN-DB SQL functions/procedures/views only. It does NOT
+-- claim to catch every settlement shape: (a) a payout that is BOTH row-wise (no
+-- price_ugx aggregate) AND named outside the vocabulary above escapes the hard
+-- signals — Part B's [INFO] pool exists to surface that residual risk; (b) a
+-- settlement path implemented as a Deno/TypeScript EDGE FUNCTION querying `ticket`
+-- via the client is entirely outside any in-DB guard and needs its own (Deno) test —
+-- consistent with the planned collection-side split (RS065-F1). Therefore the Vol 14
+-- Ch 13 settlement build MUST hand-verify the `ticket_type <> 'vendor'` exclusion on
+-- every payout path regardless of a green suite — do not treat this as a complete gate.
 --
 --   [1] Part A — TRIP-WIRE: assert NO settlement-shaped object touching `ticket`
 --       lacks the vendor exclusion. This is the guard that trips on future code.
@@ -108,7 +127,18 @@ SET search_path = public, extensions;
 -- ---------------------------------------------------------------------
 CREATE TEMP VIEW _s067_settlement_ticket_objects AS
 WITH objs AS (
-    -- public functions whose definition references the ticket table
+    -- public functions AND procedures whose definition references the ticket table.
+    -- RS067-F2: prokind IN ('f','p') — a settlement batch shipped as a PROCEDURE
+    --   (invoked via CALL — a plausible periodic-payout shape) is now enumerated too;
+    --   pg_get_functiondef exposes a procedure body just as it does a function's.
+    --   (Aggregate/window kinds 'a'/'w' are deliberately excluded — pg_get_functiondef
+    --   errors on them, and neither is a settlement shape.)
+    -- RS067-F3: match `\m(public\.)?ticket\M`, not the schema-qualified form only.
+    --   pg_get_functiondef returns a SQL function body VERBATIM (unlike pg_get_viewdef,
+    --   which Postgres always schema-qualifies), so a settlement fn written `FROM ticket`
+    --   on a relying search_path would have escaped the qualified-only match while the
+    --   view branch (below) caught the equivalent unqualified reference. There is no bare
+    --   `ticket` COLUMN, so accepting the unqualified table form risks no spurious match.
     SELECT 'function'::text AS objtype,
            p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS objname,
            p.proname AS rawname,
@@ -116,8 +146,8 @@ WITH objs AS (
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace
      WHERE n.nspname = 'public'
-       AND p.prokind = 'f'
-       AND pg_get_functiondef(p.oid) ~* '\mpublic\.ticket\M'
+       AND p.prokind IN ('f','p')
+       AND pg_get_functiondef(p.oid) ~* '\m(public\.)?ticket\M'
     UNION ALL
     -- public views referencing the ticket table
     SELECT 'view', v.viewname, v.viewname,
@@ -136,9 +166,24 @@ WITH objs AS (
 SELECT objtype,
        objname,
        objdef,
-       ( rawname ~* '(settl|payout|reconcil)'
+       -- RS067-F1: broaden the NAME signal beyond settl|payout|reconcil to the
+       --   organiser-payout synonyms disburse|remit|split|revenue, so an oddly-named
+       --   settlement fn (e.g. disburse_gathering_revenue, split_ticket_proceeds) is
+       --   caught by name even when it computes leg amounts ROW-WISE with no aggregate
+       --   over price_ugx. (`settled` is already covered by `settl`.) Verified at build
+       --   time: the only existing name match is settle_commission_debt, which does NOT
+       --   reference public.ticket (Part C), so it never enters this pool — the broaden
+       --   adds zero settlement-shaped objects today and keeps Part B's premise green.
+       ( rawname ~* '(settl|payout|reconcil|disburse|remit|split|revenue)'
          OR objdef ~* '(sum|count|total|avg)\s*\(\s*(distinct\s+)?[a-z0-9_."() ]*\mprice_ugx\M'
        ) AS is_settlement_shaped,
+       -- RS067-F1 SOFT "needs-review" signal: any object that reads the ticket money
+       --   column at all — bare `price_ugx`, not only under an aggregate. This is NOT a
+       --   hard offender (making it one would flag ~18 legitimate purchase/issue/claim
+       --   paths and falsely trip Part B's "0 settlement-shaped today" premise). Its job
+       --   is to let Part B SURFACE the residual-coverage pool where a row-wise AND
+       --   oddly-named future payout could still hide from the two hard signals above.
+       ( objdef ~* '\mprice_ugx\M' ) AS references_ticket_money,
        ( objdef ~* 'ticket_type\s*(<>|!=)\s*''vendor'''
          OR objdef ~* 'ticket_type\s+not\s+in\s*\([^)]*''vendor''' ) AS has_vendor_exclusion
   FROM objs;
@@ -188,7 +233,7 @@ END $$;
 --     keep [1] enforcing).
 -- =========================================================================
 DO $$
-DECLARE v_pool INT; v_shaped INT;
+DECLARE v_pool INT; v_shaped INT; v_needs_review INT;
 BEGIN
     SELECT count(*) INTO v_pool   FROM _s067_settlement_ticket_objects;
     SELECT count(*) INTO v_shaped FROM _s067_settlement_ticket_objects WHERE is_settlement_shaped;
@@ -200,6 +245,18 @@ BEGIN
     IF v_shaped <> 0 THEN
         RAISE EXCEPTION '[FAIL][2] % settlement/payout-shaped object(s) already touch public.ticket — the "no settlement code exists yet" premise (ADR-026 §2) is now STALE. A settlement build has landed: [1] now enforces the vendor exclusion on it (that is correct and MUST stay). RELAX this [2] premise assert to reflect that settlement code now exists.', v_shaped;
     END IF;
+
+    -- RS067-F1 residual-coverage disclosure (non-fatal). The two hard signals in [1]
+    -- (settlement NAME or an AGGREGATE over price_ugx) cannot classify a future payout
+    -- that is BOTH row-wise AND oddly-named. Surface the pool where such code would hide
+    -- so a green suite is never mistaken for a complete gate. This is a loud prompt, not
+    -- an assertion — the objects below are today's legitimate purchase/issue/discovery
+    -- paths, not settlement.
+    SELECT count(*) INTO v_needs_review
+      FROM _s067_settlement_ticket_objects
+     WHERE references_ticket_money AND NOT is_settlement_shaped AND NOT has_vendor_exclusion;
+
+    RAISE NOTICE '[INFO][2] residual-coverage pool: % object(s) read ticket.price_ugx but are NOT settlement-shaped and carry NO vendor exclusion — today all are purchase/issue/discovery paths, NOT settlement. This guard is NECESSARY-BUT-NOT-SUFFICIENT: a future organiser payout that is BOTH row-wise (no price_ugx aggregate) AND oddly-named (outside settl|payout|reconcil|disburse|remit|split|revenue) would hide in exactly this pool undetected. The Vol 14 Ch 13 settlement build MUST hand-verify the ticket_type <> ''vendor'' exclusion on every payout path regardless of a green suite (RS067-F1).', v_needs_review;
 
     RAISE NOTICE '[PASS][2] premise armed & non-vacuous: % object(s) reference public.ticket, 0 are settlement/payout-shaped (no settlement code exists yet — ADR-026 §2 gate holds)', v_pool;
 END $$;

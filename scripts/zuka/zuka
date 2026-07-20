@@ -915,7 +915,13 @@ _run_tests() {
   #  - clean-apply: the whole suite set (true CI-faithful non-regression).
   local suites
   if [ "$(_state_get "$id" test_mode)" = nondestructive ]; then
-    suites="$(git -C "$wt" diff --name-only --diff-filter=ACMR main...HEAD -- supabase/tests 2>/dev/null | sed "s#^#$wt/#")"
+    # Only *.sql changed files are psql-runnable suites. A changed README.md / *.sh
+    # (e.g. the test catalogue, or an s018_concurrency/ helper) is NOT valid SQL — feeding
+    # it to `psql -f` aborts the sweep on a syntax/meta-command error and reads as a false
+    # FAIL (the S067 ground-truth: its README.md edit made `psql -f README.md` choke on the
+    # backtick `\set …` text). Match the clean-apply glob (line below) and run_all_tests.sh,
+    # which both run *.sql only. The concurrency bash suite is driven by its own run_all.sh.
+    suites="$(git -C "$wt" diff --name-only --diff-filter=ACMR main...HEAD -- supabase/tests 2>/dev/null | grep -E '\.sql$' | sed "s#^#$wt/#")"
     [ -z "$suites" ] && echo "note: non-destructive — branch changed no suite file; migration unverified by a session suite (run ZUKA_TEST_RESET=1 or add a test)" >>"$logf"
   else
     suites="$(ls "$wt"/supabase/tests/*.sql 2>/dev/null)"
