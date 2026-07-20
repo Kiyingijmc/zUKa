@@ -2342,16 +2342,20 @@ and tell the operator the truth about every scan in one glance.
 session code (share affordance) and the PIN **once, on explicit reveal**
 ([Show PIN] hold-to-reveal; auto-hides). Copy: *"Give this code and PIN to
 whoever runs your gate. Anyone with both can scan tickets for this gathering
-— share them like keys."* **Revocation honesty (security gate, 2026-07-10):
-at M0 a shared code+PIN CANNOT be revoked mid-event** — no deactivate/
-PIN-rotate RPC exists — so the hand-off is an un-revocable key for the
-gathering's life; the spec says so to the organiser in one plain line
-(*"You can't change these once shared — hand them only to your gate
-person."*). The deactivate/rotate RPC is a **named M0 security dependency**
-(Open Questions), not a nicety — it is the leak-response control. The
+— share them like keys."* **Revocation (security gate, 2026-07-10; RPC
+landed S070 2026-07-20):** a shared code+PIN CAN now be revoked mid-event —
+`deactivate_scanner_session(p_session_id)` (operator-only, auth.uid()-bound,
+`20260720120000`) flips the session inactive, after which its PIN admits
+nothing on any path (`check_in_ticket` / `download_scanner_manifest` /
+`sync_offline_scans` all resolve only on `is_active = true`). PIN rotation is
+deactivate-then-recreate with a fresh PIN — no separate rotate RPC (the
+active-PIN-uniqueness check ignores the retired session). So the hand-off is
+no longer an un-revocable key; the plain line to the organiser becomes
+(*"Share these like keys — and if they leak, close the gate to cut them
+off."*). This RPC is the leak-response control the security gate named. The
 hand-off screen and the operator PIN-entry screen are screenshot-blocked
-(`FLAG_SECURE`) — for the PIN, the controls are the throttle + (future)
-revocation, NOT token rotation (rotation protects ticket QRs, not PINs).
+(`FLAG_SECURE`) — for the PIN, the controls are the throttle + revocation
+(now real), NOT token rotation (rotation protects ticket QRs, not PINs).
 PIN delivery is manual at M0 — the SMS-PIN delivery of Vol 14 Ch 8 is a
 backend seam, not built (Open Questions).
 
@@ -2451,18 +2455,33 @@ from the anon-facing return entirely).
 Session exit = [Close this gate] → confirms, clears the local manifest +
 queue only after a successful final sync (or an explicit *"discard 4
 unsynced admissions"* double-confirm — never silent loss). **[Close this
-gate] is device-local** — the server session stays downloadable until
-`expires_at` (revocation gap above; the deactivate RPC closes this).
+gate] is specified to call `deactivate_scanner_session`** (S070,
+`20260720120000`) — closing the gate revokes the session server-side, not
+just on this device, so the code+PIN stop working on every ONLINE path at
+once (previously it was device-local only and the server session stayed
+downloadable until `expires_at`). *Honesty note (security gate MED):* a
+leaked device that already cached an offline manifest can still show local
+VALID at the gate until it reconnects — but `sync_offline_scans` then rejects
+those scans (it resolves on `is_active`, test [4c]), so the ledger is never
+corrupted; the physical door is only closed instantly for online scanners.
+Bounding a cached manifest's offline lifetime (short `expires_at` / heartbeat)
+is a manifest-layer follow-up, not this RPC. *Build note: wiring the button
+to the RPC is the remaining client-side task — owed RF070.*
 
 **11. OPEN QUESTIONS (backend/build dependencies)**
 - **Camera + QR-decode package** — new dependency → fold into the ADR-030
   candidate (`url_launcher` + QR painter, §7.7/§8.7). **Blocks §10 build.**
-- **Session deactivate/PIN-rotate RPC — NAMED M0 SECURITY DEPENDENCY
-  (security gate, MED):** `is_active` + `expires_at` exist
-  (`20260630170000:41-43`) but no RPC toggles them — a leaked code+PIN
-  cannot be revoked mid-event. This is the leak-response control, not a
-  nicety. Until it lands, §10.3 carries the un-revocable-key honesty line
-  and [Close this gate] is device-local only.
+- **Session deactivate/PIN-rotate RPC — RESOLVED (S070, 2026-07-20):**
+  `deactivate_scanner_session(p_session_id)`
+  (`20260720120000_fn_deactivate_scanner_session.sql` — operator-only,
+  auth.uid()-bound, `FOR UPDATE`, idempotent, emits `ScannerSessionDeactivated`
+  after the durable UPDATE) flips `is_active = false`, so a leaked code+PIN can
+  now be revoked mid-event — the NAMED M0 security dependency is closed. PIN
+  rotation is delivered by composing deactivate + `create_scanner_session` (no
+  separate rotate RPC — the RS061-F2 active-PIN-uniqueness check ignores the
+  retired session). §10.3's revocation copy and §10.10's [Close this gate]
+  updated accordingly. **Remaining build-side task:** wire the [Close this gate]
+  button to call the RPC (owed: RF070).
 - **Drop `person_id` from `check_in_ticket`'s anon-facing return** (backend
   follow-up; security gate, Identity-Graph MED) — the spec-side discard
   rule (§10.10) holds the line meanwhile.
@@ -2486,8 +2505,9 @@ frames (organiser hand-off · operator entry incl. neutral-mismatch + ZK423
 lockout · manifest lifecycle downloading/ready/ageing/expired · scan screen
 with green/amber verdicts + sync chip · red/stale verdicts + typed
 ticket_ref fallback · sync reconcile + close-gate double-confirm), 360px,
-per the A-00 foundation. Design-ahead: build stays blocked on the
-camera/QR-decode dep (ADR-030 candidate) and the deactivate RPC (§10.11).
+per the A-00 foundation. Design-ahead: the deactivate RPC dependency is now
+resolved (S070, §10.11); build stays blocked only on the camera/QR-decode dep
+(ADR-030 candidate).
 - **Night-gate type decision:** verdict words render at display size (32px
   Space Grotesk — GO AHEAD · ALREADY IN · NOT ON THIS LIST) so the verdict
   reads at arm's length in the dark; one verdict at a time per §10.10.
@@ -2531,6 +2551,17 @@ online `redeemed_token_fp` lookup logged as the backend restore) ·
 `check_violation` given its online home in the STALE/NO-LONGER-VALID row ·
 clock-clamp re-cited to the in-force sync body · amber copy drops the
 timestamp the backend never returns.
+*2026-07-20 (S070, `scanner-session-deactivate-rpc`):* the NAMED M0 security
+dependency is CLOSED — `deactivate_scanner_session(p_session_id)`
+(`20260720120000`, operator-only, auth.uid()-bound, `FOR UPDATE`, idempotent,
+emits `ScannerSessionDeactivated`) lands, so a leaked code+PIN can be revoked
+mid-event and its PIN then admits nothing on any path (`check_in_ticket` /
+`download_scanner_manifest` / `sync_offline_scans` all resolve on `is_active`).
+§10.3 drops the un-revocable-key honesty line; §10.10 [Close this gate] now
+revokes server-side (was device-local); §10.11 marks the dependency resolved.
+PIN rotation is deactivate-then-recreate (no rotate RPC). Client wiring of
+[Close this gate] to the RPC is owed as RF070. Suite:
+`supabase/tests/s070_scanner_session_deactivate_rpc.sql` (16 assertions).
 
 ---
 
