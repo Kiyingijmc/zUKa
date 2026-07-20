@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S062"
+last_session:   "S067"
 last_status:    "DONE"
 date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RS062"
+review_owed:    "RS067"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S062 · 2026-07-19 · "zuka-finalize-must-flip-the-delivered"
+### Session S067 · 2026-07-20 · "settlement-vendor-ticket-exclusion-test-pgtap"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S062 -b session/S062
-  cd .claude/worktrees/S062
+  git worktree add .claude/worktrees/S067 -b session/S067
+  cd .claude/worktrees/S067
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,26 +162,27 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** `zuka finalize` must flip its own backlog row promoted→done (root-fix `_retire_cat1` starvation)
+**Task title:** pgTAP-style trip-wire guard enforcing ADR-026 §5's ticket_type='vendor' settlement exclusion
 
-**Why it matters / what it unblocks:** Closes the gap that has forced 11+ hand-retires (S041–S043, b59d588, and 6 more logged rows) of backlog rows `zuka triage`'s Cat-1 auto-retire can never reach because no code path ever sets a row's status to `done`; without this every future finalize keeps leaking a stale `promoted` row back into `zuka go`/`zuka auto`'s ready pool.
+**Why it matters / what it unblocks:** ADR-026 Decision §5 names this exact guard as a binding invariant and required pre-build gate for any future organiser settlement/payout build (Vol 14 Ch 13); today the invariant is enforced by prose only (S020, codified S042) since no settlement/payout code touching `ticket` exists yet — this session makes it a hard-failing guard that is meaningfully green now and trips the instant future settlement code violates it.
 
 **Exact scope (what "doing this task" means):**
-- In `scripts/zuka/zuka`, inside `_finalize()` (zuka:1158-1237), after the session is confirmed DONE and before the final `git add`/`commit` block (before zuka:1220-1228), add a step that:
-  - Finds the backlog row (between the `ZUKA-BACKLOG-TABLE` markers in `$BACKLOG`) whose `slug` column equals `$slug` (the session's own slug, already available via `_state_get "$id" slug`).
-  - If a matching row exists and its `status` cell is `promoted`: flip that cell to `done`, and append `delivered-by:$id` to the row's `desc` cell (only if the desc does not already contain a `delivered-by:` tag or an `(S|F|NDS)###` token for this `$id`, so a re-run of finalize is a no-op).
-  - Append one audit line to the `ZUKA-PROMOTED-LOG` section (same section `_retire_cat1` and `zuka session new` already write to), in the established phrasing, e.g. `- flipped $slug promoted→done (delivered-by:$id) — zuka finalize $TODAY`.
-  - If no backlog row matches `$slug`, or the matched row's status is anything other than `promoted` (already `done`, still `inbox`, etc.), do nothing and do not error — many sessions (hand-authored, NDS-track, `--slug` without `--from-backlog`) have no corresponding backlog row at all.
-- Reuse the existing `awk`-based row-rewrite pattern already used by `_retire_cat1` (zuka:1518-1523) and by the promote step (zuka:324-331) for consistency and to stay inside the same markers/column format.
-- No change to `fin_paths` construction is needed — `$BACKLOG` is already conditionally staged/committed by the existing block when the file exists and was touched.
+- New single-transaction SQL test suite in supabase/tests/ (numbered per README.md's current high-water mark — confirm against docs/sessions/_INDEX.md before naming; follow the repo's real convention: `\set ON_ERROR_STOP on` + `BEGIN…ROLLBACK` + `RAISE EXCEPTION '[FAIL] ...'`, no real pgtap extension in use)
+- Part A — introspective trip-wire (drift-guard-style, precedent: supabase/tests/fn_drift_guard.sh): enumerate every `public` schema function (`pg_proc`, `prokind='f'`) and every view/matview (`pg_views`/`pg_matviews`) whose definition (`pg_get_functiondef` / `pg_get_viewdef`) references `public.ticket`; for any whose name or body matches a settlement/payout/reconciliation shape (name matches `settl|payout|reconcil`, or body aggregates ticket price/amount columns), assert the definition text also contains a vendor exclusion (`ticket_type <> 'vendor'` / `!= 'vendor'` / `NOT IN (...'vendor'...)`); `RAISE EXCEPTION '[FAIL] ...'` naming the offending object if the exclusion is missing
+- Part B — premise assertion: explicitly assert today's matched-candidate count is zero, so the suite documents (not silently assumes) that the trip-wire is armed against real definitions right now rather than vacuously parsing nothing
+- Part C — regression pin: assert `settle_commission_debt`'s current `pg_get_functiondef` output does NOT reference `public.ticket` — locks in the confirmed fact that ZUKA's only real "settlement" function never touches the ticket table, so a future edit that adds a ticket join must also satisfy Part A
+- Teeth proof (repo convention, non-optional): temporarily add a throwaway fake settlement-shaped function/view joining `ticket` without a vendor exclusion, run the suite, confirm `[FAIL]` names it, revert, confirm green again — record the before/after evidence in the session file
+- Register the new suite's row in supabase/tests/README.md's mapping table
+- Quote ADR-026 Decision §5's binding-invariant language and its "REQUIRED PRE-BUILD GATE" checklist line verbatim in the test file's header comment, with file:line citation, so the next engineer who lands Vol 14 Ch 13 settlement code finds the invariant at the guard site
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Fixing `_row_cited_id`'s first-match attribution bug (tracked separately as the still-open `cat-1-retire-audit-attribution-retire` backlog row) — S062 only needs the `delivered-by:<id>` tag to be present, not the matcher to be smarter.
-- Retroactively flipping the currently-stuck `promoted` rows already in `_BACKLOG.md` (e.g. `cat-1-retire-audit-attribution-retire`, `reset-path-refinement-supabase-db-reset`, `teach-triage-rank-to-down-rank`, `shelf-account-routing`, `inbox-route-notification-list`) — those stay a manual/triage cleanup, not part of this session's diff.
-- Any change to `_retire_cat1`, `zuka triage`, `zuka go`, or `_ranked_ready` themselves — this session only makes `_finalize` produce the `done` status + cited id those already require.
-- Any change to the backlog table's documented column legend/status vocabulary in `_BACKLOG.md`'s header prose (it already implies `done` is a valid terminal status via `_retire_cat1`'s existing check).
+- Building any real organiser settlement/payout RPC, view, or Flutterwave subaccount-split logic (Vol 14 Ch 13 — gated on counsel + organiser subaccount onboarding, not this session)
+- The collection-side twin `collection-vendor-fee-exclusion-test-collection` (ADR-026-COLLECTION-ADDENDUM-S065, RS065-F1) — separate backlog item guarding the charge-side split
+- Changing `commission_debt_ledger` / `settle_commission_debt` behavior — Part C only reads its definition via introspection, no logic edits
+- Fixing the RS061-F4 `ticket_type` allow-list duplication debt spread across ~8 files — unrelated pre-existing debt, do not fold in
+- Adopting the real `pgtap` Postgres extension — repo's hand-written RAISE EXCEPTION convention stays; no new dependency/ADR needed
 
-**Relevant Bible volume(s) / ADRs:** ADR-031 (zuka orchestrator); no ZukaBibleV4 product volume — this is orchestration tooling (scripts/zuka/zuka), not application code.
+**Relevant Bible volume(s) / ADRs:** ADR-026 Decision §5 (binding invariant + pre-build gate); S020 archive (origin, line 406); S042 archive + RS042 review (codification); ADR-026-COLLECTION-ADDENDUM-S065 (charge-side twin, out of scope); Vol 14 Ch 13 (future settlement build, out of scope)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,12 +264,12 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `_finalize()` flips a matching `promoted` backlog row to `done` and appends `delivered-by:$id` to its `desc`, committed atomically in the existing finalize commit.
-- [ ] Re-running finalize (or any idempotency check) on an already-flipped row does not double-append `delivered-by:` tags or duplicate promoted-log lines.
-- [ ] A session finalized with no corresponding backlog row (no `--from-backlog` at promotion) finalizes cleanly with no error and no spurious backlog edit.
-- [ ] A session finalized whose backlog row is somehow not in `promoted` status (e.g. already `done`) is left untouched — no duplicate audit line.
-- [ ] End-to-end proof: promote a throwaway backlog row via `zuka session new <track> --from-backlog <slug>`, drive it to finalize, then run `zuka triage` and confirm `_retire_cat1` deletes the row on that very run (closing the loop this session exists to fix) — do this in a disposable/test fixture, not against a real in-flight backlog row.
-- [ ] `zuka status`/`zuka triage`/`zuka go` output is unchanged for all rows untouched by this finalize (no regression to unrelated promoted rows).
+- [ ] New test file in supabase/tests/ (numbered per README's current high-water mark) implementing Parts A/B/C, following the `\set ON_ERROR_STOP on` + `BEGIN…ROLLBACK` convention
+- [ ] Suite passes clean against current schema: zero settlement/payout objects touching `ticket` exist today, and `settle_commission_debt` does not reference `ticket`
+- [ ] Teeth demonstrated: a deliberately-broken fake settlement object (joins `ticket`, no vendor exclusion) makes the suite fail with `[FAIL]` naming that object; reverted and suite re-confirmed green
+- [ ] supabase/tests/README.md mapping table updated with the new suite's row
+- [ ] Test file header quotes ADR-026 Decision §5's binding-invariant language and "REQUIRED PRE-BUILD GATE" line verbatim, with file:line citation
+- [ ] Session record cites ADR-026 Decision §5, S020 (origin, `docs/sessions/archive/S020-2026-07-05-vendor-organiser-setup.md:406`), S042 (codification) + RS042 review, and this session's teeth evidence
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -421,14 +422,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S062-2026-07-19-zuka-finalize-must-flip-the-delivered.md
+   docs/sessions/archive/S067-2026-07-20-settlement-vendor-ticket-exclusion-test-pgtap.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S062 | 2026-07-19 | zuka-finalize-must-flip-the-delivered | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S067 | 2026-07-20 | settlement-vendor-ticket-exclusion-test-pgtap | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -442,12 +443,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -458,12 +459,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S062 — {{status}}
+SESSION S067 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS062
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS067
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
