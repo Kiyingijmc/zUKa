@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F020"
+last_session:   "F021"
 last_status:    "DONE"
-date:           "2026-07-19"
+date:           "2026-07-20"
 next_mode:      "awaiting-promote"
-review_owed:    "RF020"
+review_owed:    "RF021"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F020 · 2026-07-19 · "shelf-account-routing"
+### Session F021 · 2026-07-20 · "venue-create-pin-drop-golive"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F020 -b session/F020
-  cd .claude/worktrees/F020
+  git worktree add .claude/worktrees/F021 -b session/F021
+  cd .claude/worktrees/F021
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,26 +162,31 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Route the ⋯ sheet's third door: shelf routes, AccountSheet signed-in skin, DPPA-rights stub
+**Task title:** Pin-drop venue creation inline in go-live + creator deactivation surface (map-lens slice 3b)
 
-**Why it matters / what it unblocks:** A-11/A-12 were founder-approved 2026-07-18 (LIVING_DOC §4.13) with three named build seams left open: ShelfScreen and AccountSheet are fully built but unrouted/partially wired, and the DPPA-rights row has no destination — closing these finishes an already-reviewed spec rather than opening new design work.
+**Why it matters / what it unblocks:** Closes the exact gap `venue_picker.dart` flags in its own doc comment ("No venue-creation UI in scope — if an organiser's venue isn't listed, that is a flagged dependency") and that F013 explicitly deferred to "slice 3, needs both slice 1 and slice 2 complete" — both prerequisites (S051's `create_venue`/`deactivate_venue` RPCs, F013's `flutter_map` lens) are now DONE but have zero client caller; this session is the first to wire them up so an organiser whose venue isn't seeded isn't stuck outside go-live.
 
 **Exact scope (what "doing this task" means):**
-- Register `/shelf/saved` and `/shelf/following` in `lib/app/router.dart` as top-level, chrome-less routes (same treatment as `/g/:gatheringId` — fade-through, Back returns to Pulse), passing `ShelfKind.saved`/`.following` to the existing `ShelfScreen` (`lib/features/shelves/shelf_screen.dart`).
-- Update `lib/features/discovery/widgets/overflow_sheet.dart`: Saved/Following rows navigate via the new routes (`context.push`) instead of the imperative `Navigator.push(MaterialPageRoute(...))`; replace the stale RF005 doc comment (lines 17-24, "never deep-link targets") with the corrected A-11/A-12 ruling.
-- Wire the Account row in `overflow_sheet.dart` to `showAccountSheet(context)` (`lib/features/account/account_sheet.dart`) for both signed-in and signed-out callers, replacing today's direct `SignInScreen` push / inline `signOut()`.
-- Add a third, signed-in skin to `AccountSheet` (`_AccountSheetState`): when `organiserSessionProvider` resolves non-null, render the identity row per the A-12 frame 8 mockup (`docs/design/mockups/a-11-shelves-account/shelves-and-account.html` lines 224-236) — display name (from `AuthRepository.readPendingRegistration`'s stashed metadata, with an honest fallback copy if absent), email + "joined \<Month Year\>" (from `AuthRepository.currentUser`), a "Sign out" row (existing `organiserSessionProvider.notifier.signOut()`), and a "Your data (DPPA rights)" row with the mockup's sub-copy.
-- Add a new DPPA-rights stub screen (new file under `lib/features/account/`) stating the DPPA 2019 rights (access/correction/deletion) and a support contact channel, headed as interim/counsel-pending copy; register it as a route (e.g. `/account/rights`) reached from the new row.
-- `flutter analyze` clean and `flutter test` green, including new/updated widget tests for: the two shelf routes resolving, the Account row opening `AccountSheet` in both auth states, the signed-in skin rendering identity+sign-out+rights row, and the rights stub screen rendering.
+- Add a "My venue isn't here" entry point inside `VenuePicker`'s `_VenueSheet` (`lib/features/organiser/widgets/venue_picker.dart`), alongside the existing venue list.
+- Build a pin-drop coordinate-capture UI reusing `flutter_map` + the Mapbox tile layer/cache (`lib/features/discovery/map/tile_cache.dart`) + Kampala-default camera + `LocationService` posture from `map_lens.dart` — `MapLensCanvas` itself has no tap-to-select-coordinate today, so this is new UI (crosshair/pin + "Confirm location"), not a config flag on the existing widget.
+- On confirm, show an inline name + address mini-form (still inside the sheet — no new `go_router` route, matching F013's in-flow discipline) that calls `create_venue(p_name, p_address_text, p_lat, p_lng)`.
+- On RPC success, fold the returned `{venue_id, slug}` into a `VenueOption(id, name)`, set it as `draft.venue`, close the sheet, and return control to `_CreateForm` with zero navigation away from `GoLiveScreen`.
+- Handle `create_venue`'s known failure modes with actionable inline messages (not raw Postgres error text): Uganda bounding-box rejection, per-Person rate limit (5/hour), slug/name collision.
+- Build a creator-scoped "My venues" list (filtered by `venue.created_by_person_id = auth.uid()`) with a deactivate action calling `deactivate_venue(p_venue_id)`, gated behind a confirm dialog (ADR-014: revocation is human), surfacing the "blocked — non-terminal gathering references this venue" case clearly.
+- zuka-designer pass (spec §5.1/§8) for: pin-drop map visuals, inline create-venue form layout, and placement of the My-venues/deactivation surface — this placement decision was explicitly deferred to this session's design pass, not pre-decided.
+- Extend `test/organiser_go_live_test.dart` with a fake-backed pin-drop-create-venue scenario (analogous to existing `FakeOrgRepo` fakes).
+- Extend or add a sibling scenario to `integration_test/go_live_loop_test.dart` that exercises the venue-creation branch and logs elapsed create→publish→go_live→discoverable time under the 60s budget.
+- zuka-reality-checker confirms the 60-second Go Live proof has not regressed before finalize.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No backend RPC or data for Saved/Following contents — `ShelfScreen`'s M0 empty states are unchanged (§4 CHANGELOG scope, LIVING_DOC).
-- No self-serve DPPA access/correction/deletion flow — the new screen is a stub (states rights + support channel only), per the NAMED SEAM scope in A-12.
-- No final legal-reviewed copy — DPPA-rights wording is interim; qualified-counsel review remains the founder's standing action item (CLAUDE.md §8, Vol 23).
-- No avatar/bio/profile surface on the signed-in AccountSheet skin (explicitly excluded by A-12: "identity stays quiet at M0").
-- No changes to `AccountSheet`'s existing create/sign-in skins, `§5D` semantics, or the push-consent/FCM moment (§4.1-4.11 unchanged per the 2026-07-18 CHANGELOG entry).
+- Slice 3a (`map-lens-kampala-tile-seed`, backlog line 68, still inbox) — separate session, not bundled here.
+- Any change to `create_venue`/`deactivate_venue` signatures, RLS, rate-limit, or bbox validation — that backend is locked and shipped (S051); this session is client-only.
+- Digital/hybrid gatherings that don't require a venue — the existing `draft.medium.requiresVenue` gate is unchanged.
+- Venue edit/re-activation/ownership-transfer UI — no RPC exists for these; don't build UI for capabilities the backend doesn't expose.
+- A new `go_router` route for the map — must stay an in-flow sheet/lens swap.
+- Standing venue pins on the discovery map or discovery-side venue browsing — that's F013/discovery-lens territory, not this session.
 
-**Relevant Bible volume(s) / ADRs:** ADR-028 (declarative nav, Two Doors); docs/design/ZUKA_DESIGN_LIVING_DOC.md §4.13 (A-11/A-12, founder-approved 2026-07-18); CLAUDE.md §8 (DPPA 2019 — counsel-pending wording)
+**Relevant Bible volume(s) / ADRs:** ADR-033 (Mapbox/map decisions), ADR-014 (human-only revocation), ADR-031 (session orchestration); docs/superpowers/specs/2026-07-16-mvp-map-lens-design.md §5.1/§5.2/§6 (source spec); prerequisites S051 (RS051, DONE) and F013 (RF013, DONE)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,13 +268,16 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `/shelf/saved` and `/shelf/following` are registered top-level routes in `router.dart`; the ⋯ sheet's Saved/Following rows use them (no imperative `Navigator.push` to `ShelfScreen` remains).
-- [ ] The stale "never deep-link targets" comment in `overflow_sheet.dart` is corrected to reflect the A-11/A-12 routing decision.
-- [ ] The ⋯ sheet's Account row opens `showAccountSheet(context)` in both signed-in and signed-out states.
-- [ ] `AccountSheet` renders a signed-in skin (identity row + Sign out + DPPA-rights row) matching the A-12 frame 8 mockup when a session is active.
-- [ ] A DPPA-rights stub screen exists, is routed, and is reachable from the signed-in AccountSheet's rights row.
-- [ ] `flutter analyze` is clean and `flutter test` passes, including new coverage for the two routes, the unified Account-row entry point, the signed-in skin, and the stub screen.
-- [ ] LIVING_DOC §4.13's three routing asks (shelf routes, Account-row wiring, DPPA stub) are marked delivered in the changelog/session record.
+- [ ] "My venue isn't here" entry point added to `VenuePicker`'s sheet in the go-live create-form path
+- [ ] Pin-drop map UI lets an organiser drop/confirm a coordinate, reusing `flutter_map` + Mapbox tile layer/cache + Kampala default camera (no new Mapbox integration work)
+- [ ] Inline name+address mini-form calls `create_venue`; success folds the returned `venue_id`/`slug` into `draft.venue` and returns to `_CreateForm` with zero navigation away from `GoLiveScreen`
+- [ ] Bbox-rejection, rate-limit-exceeded, and slug-collision error paths each render an actionable inline message
+- [ ] Creator-scoped "My venues" list + deactivate action wired to `deactivate_venue`, gated behind a confirm dialog, with the non-terminal-gathering-block case surfaced clearly
+- [ ] zuka-designer pass completed and appended to `docs/ZUKA_DESIGN_LIVING_DOC.md` covering pin-drop visuals, inline create-venue form, and My-venues/deactivation placement
+- [ ] `test/organiser_go_live_test.dart` extended with a fake-backed pin-drop-create-venue scenario, passing
+- [ ] `integration_test/go_live_loop_test.dart` (or an added sibling scenario) measures and logs create→publish→go_live→discoverable elapsed time through the new venue-creation branch, under 60s
+- [ ] zuka-reality-checker confirms the 60-second Go Live proof has not regressed
+- [ ] `flutter analyze` + `flutter test` clean on touched files
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -422,14 +430,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F020-2026-07-19-shelf-account-routing.md
+   docs/sessions/archive/F021-2026-07-20-venue-create-pin-drop-golive.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F020 | 2026-07-19 | shelf-account-routing | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F021 | 2026-07-20 | venue-create-pin-drop-golive | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -443,12 +451,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -459,12 +467,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F020 — {{status}}
+SESSION F021 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF020
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF021
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
