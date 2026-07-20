@@ -5,8 +5,8 @@ date:          "2026-07-19"
 slug:          "legal-credential-fee-collection"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+task_domain:   "legal_compliance"
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
@@ -171,17 +171,26 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** zuka-legal review: credential-fee COLLECTION path vs NPS Act 2020 aggregator posture
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** Closes S024 F-③, a standing-owed legal-review trap: today vendor B2B credential-fee money and organiser ticket money collect through the identical unsplit Flutterwave account, and no one has checked that against the "ZUKA is not an aggregator" red line.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- zuka-legal reads the live collection path: `register_vendor_credential()` (`supabase/migrations/20260709120000_fn_vendor_tier_read_surface_isolation.sql:304-462`), `supabase/functions/initiate-flutterwave-payment/index.ts`, `supabase/functions/flutterwave-webhook/`, and `confirm_ticket_payment()`.
+- Confirm/refute, as a reviewer posture: does collecting vendor `ticket_type='vendor'` credential-fee money into the same undifferentiated ZUKA Flutterwave merchant account as organiser ticket money (no subaccount split, no routing branch) create NPS Act 2020 money-transmission/aggregator exposure at the collection step — independent of ADR-026's settlement-side exclusion invariant, which only governs payout, not collection.
+- Cross-reference ADR-026's Alt A subaccount-split posture and S020's hard finding to state explicitly whether the *same* mitigation (subaccount split) applies to vendor credential-fee collection, or whether a different structural fix (e.g. ZUKA-direct settlement is fine because it is ZUKA's own revenue) is the correct reading — and say why.
+- Identify what, if anything, must change in code/config before scale (e.g. before `seed-vendor-credential-fees` goes live) versus what is acceptable to leave as-is pending counsel.
+- Write the review as a dated addendum/section referencing ADR-026 and S020 by file:line — do not restate ADR-026's settlement analysis, extend it to cover collection.
+- Explicitly label every conclusion "reviewer posture, pending qualified Ugandan counsel sign-off per CLAUDE.md §8" — never phrase anything as a legal ruling.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- No code changes to the collection path, Edge Functions, or migrations — review only.
+- No re-litigation of ADR-026's settlement/payout subaccount-split decision (already founder-locked; out of scope here).
+- No re-derivation of S020's B2B-revenue classification (already a hard finding; cite it, don't redo it).
+- No engagement of actual outside counsel — that remains the founder's standing action item (Vol 23).
+- No action on the unrelated sibling backlog row `seed-vendor-credential-fees`.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-026 (Ticket-Payment Settlement & NPS-Act Aggregator Posture); CLAUDE.md §5 & §8; bible-v4 Vol 23 (Legal Compliance & Monetization) Ch6; S020, S024, S042 archive records
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +272,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] Written zuka-legal review artifact exists, filed against S065 (either as the session's archive doc body or a linked doc), reviewing the actual collection code (files named above) rather than the settlement side ADR-026 already covers.
+- [ ] Review states a clear reviewer-posture conclusion on aggregator exposure at the collection step, with explicit "not a legal ruling / pending counsel" framing per CLAUDE.md §8.
+- [ ] Review cross-references ADR-026 and the S020 hard finding by file:line and states whether ADR-026's subaccount-split mitigation extends to vendor credential-fee collection or not, with reasoning.
+- [ ] Review lists concrete pre-scale action items (or explicitly states none are needed) distinguishing "must fix before `seed-vendor-credential-fees` ships" from "acceptable pending counsel."
+- [ ] S024 F-③ and the corresponding `_BACKLOG.md` row are closed/updated to point at this review as the resolution.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
