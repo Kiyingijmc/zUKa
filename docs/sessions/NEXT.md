@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "S-track (backend session chain)"
-last_session:   "S071"
-last_status:    "DONE"
-date:           "2026-07-20"
-next_mode:      "awaiting-promote"
-review_owed:    "RS071"
+session_id:    "S074"
+date:          "2026-07-21"
+slug:          "purchase-idempotency-key-idempotency-key-on"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "payment_rails"
+spec_state:    "approved"
+touches_money: true                 # the purchase path mints a tx_ref / PaymentIntentCreated — double-mint = double-charge exposure
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S071 · 2026-07-20 · "sms-templates-at-wiring"
+### Session S074 · 2026-07-21 · "purchase-idempotency-key-idempotency-key-on"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S071 -b session/S071
-  cd .claude/worktrees/S071
+  git worktree add .claude/worktrees/S074 -b session/S074
+  cd .claude/worktrees/S074
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,72 +171,65 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Wire A-15 SMS templates **S1 (ticket-confirm-with-code)** and
-**S2 (expired-mid-payment)** through the existing `send-sms` pipeline.
+**Task title:** Add a client-supplied idempotency key to the paid ticket-purchase
+path so a double-tapped / retried 3-tap purchase returns the existing pending
+ticket instead of minting a second.
 
-**Why it matters / what it unblocks:** S1 is the **no-smartphone admission
-path** — it delivers the holder their own admission code by SMS so someone
-without a smartphone can still get through the gate (A-18's printable ticket is
-explicitly the paper complement to this SMS code path). S2 is the honest
-"your payment hold expired" notice (R009-F2 transparency). Both are
-**transactional** basis — no marketing, no STOP.
+**Why it matters / what it unblocks:** Protects the **3-tap ticket proof**. Today
+`initiate_ticket_purchase` → `_issue_pending_ticket` takes only
+`(gathering_id, tier_id)` — no idempotency key. The per-Person
+`pg_advisory_xact_lock` serializes concurrent same-Person calls (it exists to fix
+the rate-limit COUNT TOCTOU) but does **not dedupe intents**: a double-tap runs as
+two serialized calls, each minting a separate PAYMENT_PENDING ticket + a separate
+`tickets_sold += 1` capacity reservation + a fresh `tx_ref`/`PaymentIntentCreated`
+→ **double-mint and double-charge exposure**, well under the 5-per-10-min rate cap.
 
-**Context — what already exists (S033, do NOT rebuild it):** the whole async
-SMS pipe is live and single-purpose for refunds — `notify_sms` pgmq queue,
-`notification_dispatch` state machine (PENDING→SENDING→SENT/NO_PHONE/DEAD), the
-`send-sms` Edge Function (drains queue, resolves phone JIT, sends via Africa's
-Talking), and a **deliberate `template_key` reuse seam**
-(`notification_dispatch.template_key`, default `refund_queued_sms_v1` — the
-consumer is meant to switch on it; today it has one value). This task lights up
-that seam. Africa's Talking delivery itself is already wired.
+**Premise (verified live before this spec):**
+`_issue_pending_ticket(UUID,UUID)` exists (latest `20260716120000_fn_tier_is_open_predicate.sql:177`);
+`initiate_ticket_purchase(UUID,UUID)` (`20260702110001…:80-82`) is the public
+entrypoint with the advisory lock (`:143`) + rate limit (`:148-155`) + capacity
+reserve (`_issue_pending_ticket`). Neither carries a client idempotency key.
+**Re-confirm at build time (§2 premise check) before editing.**
 
 **Exact scope (what "doing this task" means):**
-- **Generalise the `template_key` seam** so the claim RPC + `send-sms`
-  consumer switch on `template_key` and render the right body. The dispatch row
-  is today dimensioned for refunds (`total_amount_ugx NOT NULL`, coalesced by
-  gathering, single-value `event_type` allowlist) — carry the new templates
-  without breaking the live refund path (forward-only migration; byte-preserve
-  any replaced function body against the LIVE `pg_get_functiondef`, trap-9).
-- **S1 `ticket_confirm_code_sms_v1`:** enqueue an S1 dispatch when a ticket
-  becomes **confirmed** (paid-confirm and free-claim paths). Render carries the
-  holder's **admission code** + gathering name/time, GSM-7 single segment,
-  **no person name / no PII by design** (mirrors A-18; the scanner judges
-  tokens, not identity). **§12.3 boundary law (HARD):** the code goes to the
-  **holder's own registered number ONLY** — resolve the recipient from the
-  ticket holder's registered contact, never a number supplied by the request.
-- **S2 `payment_expired_sms_v1`:** enqueue an S2 dispatch when a pending ticket
-  is **expired** (the `expire_pending_tickets` path). Honest, no credential, no
-  amount-to-pay, GSM-7 single segment.
-- **Gates (mandatory, name each + verdict):** `zuka-security` on the
-  credential-over-SMS surface (S1 is the crown-jewel-adjacent one — phone
-  resolution boundary, no-PII, no-log-of-code), `zuka-legal` DPPA quick-check
-  on sending a code to a registered number, `zuka-reviewer` on the seam change.
-  **Plan-gate first** (`touches_trust_or_identity: true`): state the plan +
-  affected volumes/ADRs and wait for go-ahead before code.
-- **Tests with teeth:** pgTAP proving (a) an S1 dispatch is enqueued on
-  confirm and an S2 on expiry, (b) the dispatch state machine advances,
-  (c) `anon`/unauthorised cannot enqueue or read another holder's dispatch,
-  (d) the §12.3 recipient-boundary holds. Deno render tests for GSM-7
-  single-segment + no-emoji + no-PII on both bodies — but because Deno tests are
-  **unexecuted on this box and in CI** (see `ci-runs-no-deno-tests-github`), the
-  **enforceable teeth must live in the pgTAP/DB layer**, not only the `.test.ts`.
+- **Add `p_idempotency_key UUID`** (client-generated, stable across the double-tap /
+  retry) to the purchase path — `initiate_ticket_purchase` and, as needed,
+  `_issue_pending_ticket`. It is a `RETURNS TABLE` function: **drop+recreate +
+  re-GRANT and re-`REVOKE … FROM PUBLIC`** (the auto-EXECUTE trap; the existing
+  `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authenticated` posture must be preserved).
+- **Idempotent replay:** a repeat call with the same `(owner_id, idempotency_key)`
+  returns the **existing** PAYMENT_PENDING ticket + its `tx_ref` — **no** second
+  ticket, **no** second `tickets_sold` increment, **no** new `tx_ref`, **no** second
+  `PaymentIntentCreated` event (ADR-015: the replay emits nothing).
+- **Durable, race-safe dedup:** a **partial `UNIQUE` index** on the key
+  (`WHERE idempotency_key IS NOT NULL`) — likely a nullable `idempotency_key`
+  column on `ticket`, backend decides the shape — so the guarantee survives even
+  if the advisory lock's `hashtext` collides or is bypassed. The check-and-return
+  runs **inside** the advisory lock, **before** the capacity reserve.
+- **Tests with teeth (pgTAP + the S021 two-psql concurrency harness):** same
+  `(person,key)` twice → exactly **one** ticket / one reservation / one `tx_ref` /
+  one `PaymentIntentCreated`; two **simultaneous** same-key calls → exactly one
+  ticket (constraint + lock hold); different keys and different persons →
+  independent tickets (no false dedup). Hard-fail (`RAISE EXCEPTION`) on regression.
+- **Gates:** zuka-security (double-charge/double-mint on the money path),
+  zuka-backend (schema + fn), zuka-tester. **Plan-gate first** (`touches_money: true`):
+  state the plan, the idempotency-key storage shape, and the migration
+  (drop+recreate/re-grant) and wait for go-ahead before code.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **S3 marketing "tonight by SMS" digest** — counsel-blocked (needs counsel
-  wording + a marketing-consent gate) and deferred; do not build it.
-- **STOP/HELP inbound-SMS webhook** — only S3 (marketing) needs it;
-  transactional S1/S2 carry no opt-out by design (same posture as the refund
-  SMS). Defer with S3.
-- FCM push templates P1–P4 (separate `fcm-templates-wiring` row), WhatsApp
-  W1–W3 share-prefills, the A-18 printable ticket, and any new
-  marketing-consent infrastructure.
-- Do NOT alter the live `refund_queued_sms_v1` copy or behaviour beyond what the
-  seam-generalisation strictly requires; prove the refund path still works.
+- **The Flutter client half.** The backend param is inert until the client mints +
+  persists a stable per-attempt UUID and sends it (and re-sends the same one on the
+  double-tap). Ship the backend seam here; the client wiring is a **follow-up F-item**
+  (record it in §6). Note honestly: this alone protects no one until the client sends it.
+- **The free-claim path** (`claim_free_ticket`) — it may have the same double-tap
+  double-mint risk, but scope this session to the **paid purchase** path; log free-claim
+  as a candidate follow-up (verify the gap first — RS032-F5 evidence rule).
+- The `tx_ref`↔Flutterwave idempotency layer, the rate limit, and the advisory lock
+  itself (keep all three; build on them). No refund/expiry changes.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing · ADR-015 (append-only;
-notifications are downstream readers, never mutate the event/ticket) · LIVING_DOC
-§14.1 (A-15 templates) + §12.3 (credential/masking boundary) · CONCEPT §5/§8
-(the refund-SMS pipeline this reuses).
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing & Commerce · ADR-015
+(append-only — replay emits no event) · the three MVP proofs (3-tap ticket) ·
+concurrency harness at `supabase/tests/s018_concurrency/` (S021).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -309,22 +311,25 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Forward-only migration applies cleanly on a fresh `supabase db reset`; the
-      `template_key` seam now carries `refund_queued_sms_v1` + `ticket_confirm_code_sms_v1`
-      + `payment_expired_sms_v1`, and any replaced function body is byte-preserved
-      against the LIVE `pg_get_functiondef` (trap-9) — only the intended hunks differ.
-- [ ] **S1 enqueues on ticket-confirm** (paid + free-claim) and **S2 enqueues on
-      pending-expiry**, each proven by a pgTAP test that hard-fails (`RAISE EXCEPTION`)
-      if the dispatch is absent or mis-templated.
-- [ ] **§12.3 boundary holds:** the S1 code resolves to the holder's own registered
-      number only — a test proves a request-supplied number cannot redirect it.
-- [ ] **No credential in logs/Sentry:** the admission code, resolved phone, and AT
-      request/response body are never logged/persisted (mirrors S033's C1/C2 posture).
-- [ ] Both new bodies are **GSM-7 single-segment, no emoji, no person-name/PII**;
-      the live `refund_queued_sms_v1` path is unchanged and re-verified.
-- [ ] **Gates ran (name each + verdict):** zuka-security (credential-over-SMS surface),
-      zuka-legal (DPPA send-to-registered-number), zuka-reviewer (seam change). Plan-gate
-      approved before code (`touches_trust_or_identity: true`).
+- [ ] Forward-only migration applies cleanly on a fresh `supabase db reset`;
+      `initiate_ticket_purchase` (and `_issue_pending_ticket` as needed) carry
+      `p_idempotency_key`; drop+recreate preserved the `REVOKE … FROM PUBLIC, anon`
+      + `GRANT … TO authenticated` ACL (verified via `has_function_privilege`).
+- [ ] **Idempotent replay proven:** a pgTAP test calls the purchase twice with the
+      same `(person, idempotency_key)` and asserts **exactly one** ticket, one
+      `tickets_sold` increment, one `tx_ref`, one `PaymentIntentCreated` — hard-fails
+      on a second of any.
+- [ ] **Concurrency proven:** the S021 two-psql harness fires two simultaneous
+      same-key calls and asserts exactly one ticket wins (partial UNIQUE + advisory
+      lock); the loser replays the winner's ticket, never errors the buyer.
+- [ ] **No false dedup:** different keys (same person) and different persons (same
+      tier) each mint independent tickets.
+- [ ] The 3-tap ticket proof still passes end-to-end; rate limit + advisory lock
+      unchanged; refund/expiry paths untouched.
+- [ ] **Gates ran (name each + verdict):** zuka-security · zuka-backend · zuka-tester;
+      plan-gate approved before code (`touches_money: true`).
+- [ ] Client-half follow-up recorded in §6 (backend seam is inert until the client
+      sends a stable key); free-claim double-tap logged as a candidate (gap verified first).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -477,14 +482,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S071-2026-07-20-sms-templates-at-wiring.md
+   docs/sessions/archive/S074-2026-07-21-purchase-idempotency-key-idempotency-key-on.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S071 | 2026-07-20 | sms-templates-at-wiring | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S074 | 2026-07-21 | purchase-idempotency-key-idempotency-key-on | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -498,12 +503,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-21-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-21-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -514,12 +519,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S071 — {{status}}
+SESSION S074 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS071
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS074
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
