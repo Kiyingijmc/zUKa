@@ -189,3 +189,70 @@ class GateEntryState {
         manifest: manifest ?? this.manifest,
       );
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCAN SCREEN — check_in_ticket verdicts (§10.6, Phase 2)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The safe result of a successful `check_in_ticket` — deliberately **without
+/// `person_id`** (§10.10 hygiene: a gate phone must never accumulate a
+/// scan→Person map). The repository discards `person_id` (and the raw ticket
+/// uuid) before this is built; only the check-in time and an optional
+/// non-PII vendor-lock message survive.
+@immutable
+class CheckInSuccess {
+  const CheckInSuccess({required this.checkedInAt, this.vendorLockMessage});
+  final DateTime checkedInAt;
+
+  /// Present only when a *vendor-credential* ticket was scanned at the entry gate
+  /// (the check_in vendor branch) — a non-PII operator message. Null for a normal
+  /// attendee ticket.
+  final String? vendorLockMessage;
+}
+
+/// The gate operator's verdict for one scan (§10.6). Phase 2 is **online-only**;
+/// the OFFLINE-ACCEPTED state (§10.7) arrives with the manifest matching in
+/// Phase 3. Coral never appears on a verdict (Vol 25 Ch4).
+enum ScanVerdict {
+  /// VALID — admit (success green). `check_in_ticket` succeeded; the token burned.
+  valid,
+
+  /// ALREADY CHECKED IN (amber). Online this is a same-moment race only — a used
+  /// token's `qr_token` is NULLed, so a re-scan reads as [notInList]; the `23505`
+  /// guard fires only when two scans race the same live token.
+  alreadyIn,
+
+  /// NOT IN THIS GATE'S LIST (red). `no_data_found` — an unknown token OR an
+  /// already-used one (indistinguishable online today). Never accuses.
+  notInList,
+
+  /// STALE LIST / STALE TICKET (amber). `check_violation` — the ticket's state
+  /// changed since issue (non-ISSUED / expired token).
+  stale,
+
+  /// COULDN'T CHECK (neutral). The call never reached the backend. Online-only
+  /// Phase 2 makes no admission decision offline — the operator retries. Phase 3
+  /// replaces this with the OFFLINE-ACCEPTED manifest path.
+  unreachable,
+}
+
+/// Where the scan screen is. One result at a time (§10.10 — no scan-while-
+/// showing): the camera feeds tokens only while [idle]; a [checking] or [result]
+/// state ignores new frames until the operator dismisses the card.
+enum ScanPhase { idle, checking, result }
+
+@immutable
+class ScanState {
+  const ScanState({this.phase = ScanPhase.idle, this.verdict, this.checkedInAt});
+
+  final ScanPhase phase;
+
+  /// Set only on [ScanPhase.result].
+  final ScanVerdict? verdict;
+
+  /// The check-in time on a [ScanVerdict.valid] result (never a person id).
+  final DateTime? checkedInAt;
+
+  bool get isBusy => phase == ScanPhase.checking;
+  bool get showingResult => phase == ScanPhase.result;
+}

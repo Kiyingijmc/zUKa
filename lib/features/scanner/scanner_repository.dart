@@ -84,6 +84,43 @@ class ScannerRepository {
     });
     return raw as bool; // RETURNS boolean.
   }
+
+  /// `check_in_ticket(qr_token, pin)` — the NO-CACHE admission authority (already
+  /// in `kNoCacheRpcs`, ADR-021). On success returns [CheckInSuccess]; on every
+  /// failure the RPC RAISES, so the caller maps the five verdicts (§10.6) from
+  /// success vs the mapped SQLSTATE (`23505`→already-in · `no_data_found`→
+  /// not-in-list · `check_violation`→stale · network→couldn't-check).
+  ///
+  /// **`person_id` hygiene (§10.10, security MED):** the RPC returns `person_id`,
+  /// but this layer reads only `checked_in_at` + `vendor_lock_message` and
+  /// **never touches `person_id`** — it is not returned to the controller/UI, not
+  /// logged, not queued. [CheckInSuccess] structurally has no field for it. A gate
+  /// phone must not build a scan→Person presence map.
+  Future<CheckInSuccess> checkInTicket({
+    required String qrToken,
+    required String operatorPin,
+  }) async {
+    final raw = await _rpc.call('check_in_ticket', params: {
+      'p_qr_token': qrToken,
+      'p_operator_pin': operatorPin,
+    });
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    if (rows.isEmpty) {
+      // check_in_ticket RAISES on every failure path rather than returning empty,
+      // so a success is always exactly one row. An empty result is a contract
+      // violation — surface generic rather than pretend a silent admission.
+      throw const ZukaRpcException(
+        userMessage: 'Something went wrong — try again.',
+      );
+    }
+    final r = rows.first;
+    // Read only the safe fields. person_id and the raw ticket uuid are ignored.
+    return CheckInSuccess(
+      checkedInAt: DateTime.tryParse(r['checked_in_at']?.toString() ?? '') ??
+          DateTime.now(),
+      vendorLockMessage: r['vendor_lock_message'] as String?,
+    );
+  }
 }
 
 /// True when a mapped RPC failure is the PIN-throttle lockout (§10.4, ZK423).

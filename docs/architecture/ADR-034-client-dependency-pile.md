@@ -168,6 +168,12 @@ new ADR.
   made at this disposal and remains open; the session that needs it makes the
   pick under this ADR without requiring a new one. `mobile_scanner` likewise
   stands pre-approved **in its unbundled-MLKit form only**.
+  - **`mobile_scanner ^7.4.0` PINNED 2026-07-21 at the F028 (scanner Phase 2)
+    gate — founder-ratified, unbundled-MLKit form, `pubspec.lock` committed.** It
+    is the §10 gate scanner's camera + QR decode. The unbundled-MLKit build config
+    and the runtime camera permission are DoD lines verified at the device gate
+    (the headless box can't build the APK). The QR-*render* painter choice stays
+    open — no consumer yet.
 - **Tier 3 unchanged — REFUSED.** PDF/receipt/share-image are not approved. A
   future session wanting them argues the toolchain-floor cost then.
 

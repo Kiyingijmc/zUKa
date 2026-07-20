@@ -174,3 +174,64 @@ class GateEntryController extends AutoDisposeNotifier<GateEntryState> {
   /// edits the PIN — the screen clears the failure as they type).
   void reset() => state = const GateEntryState();
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SCAN SCREEN — check_in_ticket verdicts (§10.6, Phase 2)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The scan controller (`autoDispose` — freed on leaving the scan screen).
+/// Turns each scanned `qr_token` into one verdict via `check_in_ticket`, holding
+/// the **one-result-at-a-time** invariant (§10.10): tokens are accepted only
+/// while [ScanPhase.idle]; a [checking]/[result] state ignores new camera frames
+/// until the operator dismisses the card ([next]). That guard is also the
+/// commit-once tooth — a burst of identical frames fires exactly one check-in.
+final scanControllerProvider =
+    NotifierProvider.autoDispose<ScanController, ScanState>(ScanController.new);
+
+class ScanController extends AutoDisposeNotifier<ScanState> {
+  @override
+  ScanState build() => const ScanState();
+
+  /// Handle one decoded QR token. No-op unless [ScanPhase.idle] (one result at a
+  /// time). The operator PIN authenticates the check-in (the gate was opened with
+  /// it); it is passed per call, never stored as provider state/key.
+  Future<void> onDetect({required String qrToken, required String pin}) async {
+    if (state.phase != ScanPhase.idle) return;
+
+    state = const ScanState(phase: ScanPhase.checking);
+    try {
+      final ok = await ref
+          .read(scannerRepositoryProvider)
+          .checkInTicket(qrToken: qrToken, operatorPin: pin);
+      state = ScanState(
+        phase: ScanPhase.result,
+        verdict: ScanVerdict.valid,
+        checkedInAt: ok.checkedInAt,
+      );
+    } on ZukaRpcException catch (e) {
+      state = ScanState(phase: ScanPhase.result, verdict: verdictFor(e));
+    }
+  }
+
+  /// Dismiss the current verdict card and resume scanning.
+  void next() => state = const ScanState();
+
+  /// Map a `check_in_ticket` failure to its verdict (§10.6). `static`/exported so
+  /// it is unit-testable directly with a constructed [ZukaRpcException].
+  static ScanVerdict verdictFor(ZukaRpcException e) {
+    switch (e.rawCode) {
+      case '23505': // already CHECKED_IN — same-moment race online.
+        return ScanVerdict.alreadyIn;
+      case 'P0002': // no_data_found (PL/pgSQL) …
+      case '02000': // … and its SQL-standard sibling — unknown or used token.
+        return ScanVerdict.notInList;
+      case '23514': // check_violation — non-ISSUED / expired (stale).
+        return ScanVerdict.stale;
+      default:
+        if (e.isNetwork) return ScanVerdict.unreachable;
+        // Any other mapped error is unexpected (already Sentry-logged by the
+        // wrapper). Fail closed to the reject verdict — never admit on the unknown.
+        return ScanVerdict.notInList;
+    }
+  }
+}

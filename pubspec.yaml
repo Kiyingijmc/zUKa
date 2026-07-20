@@ -66,6 +66,15 @@ dependencies:
   image_picker: ^1.2.3 # A-08 poster pick (flutter.dev first-party)
   flutter_image_compress: ^2.5.0 # A-08 on-device compress to the ≤80KB budget (MIT, native)
   url_launcher: ^6.3.2 # §7.2 external-browser checkout — anti-phishing posture
+  # ── Client dependency pile, TIER 2 (ADR-034, pinned F028 2026-07-21) ──
+  # mobile_scanner is the §10 gate scanner's camera + QR decode. ADR-034 Tier 2
+  # pre-approved it IN PRINCIPLE in its UNBUNDLED-MLKit form only; the founder
+  # ratified the pin at the F028 (scanner Phase 2) gate. BSD-3, verified publisher.
+  # DoD lines (build-time — verified at the DEVICE gate, not on the headless box):
+  #   · UNBUNDLED MLKit variant (~600KB via Play Services), NOT bundled (+3–10MB) —
+  #     Africa-first; degrades on no-Play-Services devices (organiser device, OK).
+  #   · CAMERA permission declared (AndroidManifest); runtime prompt on first scan.
+  mobile_scanner: ^7.4.0 # §10 gate scanner — camera + QR decode (unbundled MLKit)
 
 dev_dependencies:
   flutter_test:

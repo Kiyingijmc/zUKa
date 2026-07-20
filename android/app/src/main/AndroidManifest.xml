@@ -8,6 +8,9 @@
          defers geolocator, drop these two lines. -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- §10 gate scanner camera (F028, mobile_scanner / ADR-034 Tier 2). DECLARED;
+         the runtime prompt fires on first scan, not at launch. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
     <application
         android:label="zuka"
         android:name="${applicationName}"
