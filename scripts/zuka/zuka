@@ -1493,7 +1493,16 @@ _ranked_ready() {  # track → "score<TAB>slug" lines, ranked desc (shared by go
   done | sort -rn
 }
 
-_row_cited_id() { echo "$1" | grep -oE '(S|F|NDS)[0-9]{3}[A-Z]?' | head -1; }
+_row_cited_id() {  # id credited for a done row. An explicit `delivered-by:<id>` tag
+  # WINS over an incidental earlier `(S|F|NDS)###` token in the desc — a bare token
+  # may be a *referenced* session, not the deliverer (e.g. "[S024 F-③] … delivered-by:S065"
+  # must credit S065, not S024). Trailing punctuation (`,`/`)`/space) is tolerated
+  # because `[A-Z]?` stops at the id boundary. Fall back to first bare token when untagged.
+  local d="$1" tag
+  tag="$(echo "$d" | grep -oE 'delivered-by:[[:space:]]*(S|F|NDS)[0-9]{3}[A-Z]?' | head -1)"
+  [ -n "$tag" ] && { echo "$tag" | grep -oE '(S|F|NDS)[0-9]{3}[A-Z]?'; return; }
+  echo "$d" | grep -oE '(S|F|NDS)[0-9]{3}[A-Z]?' | head -1
+}
 
 STALE_DAYS="${ZUKA_STALE_DAYS:-21}"
 _infer_risky() {  # desc → risk domain tag or empty
