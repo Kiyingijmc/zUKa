@@ -106,9 +106,14 @@ class ScannerRepository {
     });
     final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
     if (rows.isEmpty) {
-      // check_in_ticket RAISES on every failure path rather than returning empty,
-      // so a success is always exactly one row. An empty result is a contract
-      // violation — surface generic rather than pretend a silent admission.
+      // An EMPTY result is NOT an error and NOT a contract violation: the S061
+      // check_in_ticket RETURNs zero rows for a wrong PIN OR an out-of-scope
+      // ticket kind (`authorized_kinds`). Both must read as NOT-IN-LIST so the
+      // gate stays **contextually blind** — a valid GA ticket at a VIP gate must
+      // be indistinguishable from an unknown one; never surface a distinct
+      // verdict. Throwing a bare [ZukaRpcException] (no rawCode) routes through
+      // ScanController.verdictFor's default → notInList, fail-closed. DO NOT
+      // special-case this into its own verdict — that leaks the one-bit boundary.
       throw const ZukaRpcException(
         userMessage: 'Something went wrong — try again.',
       );

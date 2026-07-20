@@ -63,6 +63,10 @@ ProviderContainer _container(ScannerRepository repo) {
 ZukaRpcException _err(String? code, {bool network = false}) =>
     ZukaRpcException(userMessage: 'x', rawCode: code, isNetwork: network);
 
+// Valid ticket qr_tokens are UUIDs (the client pre-validates shape, RS-F028 LOW-2).
+const _tok = '11111111-1111-4111-8111-111111111111';
+const _tok2 = '22222222-2222-4222-8222-222222222222';
+
 void main() {
   group('ScanController.verdictFor (the §10.6 mapping)', () {
     test('23505 → alreadyIn (same-moment race)', () {
@@ -93,14 +97,14 @@ void main() {
 
       await c
           .read(scanControllerProvider.notifier)
-          .onDetect(qrToken: 'tok-1', pin: '123456');
+          .onDetect(qrToken: _tok, pin: '123456');
 
       final s = c.read(scanControllerProvider);
       expect(s.phase, ScanPhase.result);
       expect(s.verdict, ScanVerdict.valid);
       expect(s.checkedInAt, DateTime(2026, 7, 21, 21));
       expect(repo.checkInCalls, 1);
-      expect(repo.lastToken, 'tok-1');
+      expect(repo.lastToken, _tok);
       expect(repo.lastPin, '123456');
     });
 
@@ -115,7 +119,7 @@ void main() {
         final c = _container(repo);
         await c
             .read(scanControllerProvider.notifier)
-            .onDetect(qrToken: 't', pin: 'p');
+            .onDetect(qrToken: _tok, pin: 'p');
         expect(c.read(scanControllerProvider).verdict, want,
             reason: 'code=$code network=$network');
       }
@@ -129,9 +133,9 @@ void main() {
       final ctrl = c.read(scanControllerProvider.notifier);
 
       // ignore: unawaited_futures
-      ctrl.onDetect(qrToken: 't', pin: 'p');
+      ctrl.onDetect(qrToken: _tok, pin: 'p');
       // ignore: unawaited_futures
-      ctrl.onDetect(qrToken: 't', pin: 'p');
+      ctrl.onDetect(qrToken: _tok, pin: 'p');
       await Future<void>.delayed(Duration.zero);
 
       expect(repo.checkInCalls, 1);
@@ -143,15 +147,30 @@ void main() {
       final c = _container(repo);
       final ctrl = c.read(scanControllerProvider.notifier);
 
-      await ctrl.onDetect(qrToken: 't', pin: 'p');
+      await ctrl.onDetect(qrToken: _tok, pin: 'p');
       expect(c.read(scanControllerProvider).phase, ScanPhase.result);
 
       ctrl.next();
       expect(c.read(scanControllerProvider).phase, ScanPhase.idle);
 
       // A new scan is accepted again after dismiss.
-      await ctrl.onDetect(qrToken: 't2', pin: 'p');
+      await ctrl.onDetect(qrToken: _tok2, pin: 'p');
       expect(repo.checkInCalls, 2);
+    });
+
+    // RS-F028 LOW-2 — a stray non-ticket QR (a flyer, a product code) is rejected
+    // client-side, fail-closed, with NO backend round-trip. Mutation-tooth: drop
+    // the UUID guard and checkInCalls becomes 1 (a wasted 3G call + Sentry noise).
+    test('a non-UUID QR is rejected client-side, no backend call', () async {
+      final repo = FakeScanRepo();
+      final c = _container(repo);
+
+      await c
+          .read(scanControllerProvider.notifier)
+          .onDetect(qrToken: 'https://a-flyer.example/promo', pin: 'p');
+
+      expect(c.read(scanControllerProvider).verdict, ScanVerdict.notInList);
+      expect(repo.checkInCalls, 0);
     });
   });
 

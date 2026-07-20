@@ -192,17 +192,33 @@ class ScanController extends AutoDisposeNotifier<ScanState> {
   @override
   ScanState build() => const ScanState();
 
+  /// A ticket `qr_token` is a UUID. A stray non-ticket QR (a flyer, a product
+  /// code) is rejected instantly client-side (RS-F028 LOW-2) — no 3G round-trip
+  /// and no false "unmapped SQLSTATE" Sentry alarm (the server would reject a
+  /// non-uuid with `22P02`). Fail-closed: an unparseable code is NOT-IN-LIST,
+  /// never an admit.
+  static final _uuidRe = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
   /// Handle one decoded QR token. No-op unless [ScanPhase.idle] (one result at a
   /// time). The operator PIN authenticates the check-in (the gate was opened with
   /// it); it is passed per call, never stored as provider state/key.
   Future<void> onDetect({required String qrToken, required String pin}) async {
     if (state.phase != ScanPhase.idle) return;
 
+    final token = qrToken.trim();
+    if (!_uuidRe.hasMatch(token)) {
+      // Not a ticket token — reject client-side, no backend hit.
+      state = const ScanState(
+          phase: ScanPhase.result, verdict: ScanVerdict.notInList);
+      return;
+    }
+
     state = const ScanState(phase: ScanPhase.checking);
     try {
       final ok = await ref
           .read(scannerRepositoryProvider)
-          .checkInTicket(qrToken: qrToken, operatorPin: pin);
+          .checkInTicket(qrToken: token, operatorPin: pin);
       state = ScanState(
         phase: ScanPhase.result,
         verdict: ScanVerdict.valid,
