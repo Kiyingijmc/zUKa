@@ -5,7 +5,7 @@ date:          "2026-07-20"
 slug:          "tier-admits-count"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
+task_domain:   "schema_change"
 spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
 unblocks:      "tier-editor-seats-and-tables-fields, scanner-party-admission-render-gate-scanner"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
@@ -172,17 +172,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** `seats_per_unit` on `gathering_tier` — dynamic party size on the tier authoring surface (Slice B1, **tier half only**)
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** Today every tier's purchase unit seats exactly one person, so a "Table of 8" can only be sold as 8 separate tickets by name convention + gate-staff judgement. Giving the tier a real party size lets Couple/Family/Table tiers mean what they say. This session ships the **tier authoring surface only** and directly unblocks the F-track `tier-editor-seats-and-tables-fields` (B2). Ticket inheritance and scanner party-admission are **later slices** (see OUT).
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- **Migration — add the column (forward-only).** `gathering_tier.seats_per_unit INT NOT NULL DEFAULT 1 CHECK (seats_per_unit BETWEEN 1 AND 50)`. Existing rows backfill to `1` via the DEFAULT → today's single-admission behaviour is byte-identical. **Column comment must fix the vocab** so a future reader never conflates the two counts: `seats_per_unit` = **"Capacity" = seats per unit/table (NEW)**; the existing `capacity` column = **"Units" = number-of-tables (NOT renamed, NOT touched)**.
+- **`create_tier` — thread `p_seats_per_unit INT DEFAULT 1` (trailing).** `create_tier(uuid,text,bigint,int)` has no defaults, so a trailing param changes the signature → this is a **`DROP FUNCTION public.create_tier(uuid,text,bigint,int)` + `CREATE FUNCTION`** (forward-only), **NOT** `CREATE OR REPLACE`. Validate `1 <= p_seats_per_unit <= 50` (RAISE, matching the existing price/capacity guards); insert into the new column; add `seats_per_unit` to the `GatheringTierCreated` event payload as an **additive field only** (ADR-015 — do not restructure the existing payload). Derive the new body from the LIVE `pg_get_functiondef()`, not from the historical migration file (byte-preservation corollary, §4a trap-9).
+- **`amend_tier` — thread `p_seats_per_unit INT DEFAULT NULL` (trailing, sentinel).** Same **DROP+CREATE** (signature change). Under the fn's existing NULL-sentinel convention: NULL = unchanged; when non-NULL, range-validate `1..50`, participate in the "at least one field provided" guard, append before/after to the `TierAmended` `changes` payload, and return it in the `RETURNS TABLE`.
+- **Blast-radius reconciliation — a clean `supabase db reset` MUST stay fully green.** Because both functions are DROP+CREATEd (the S074 purchase-RPC lesson):
+  - Re-`GRANT EXECUTE` to exactly the role(s) the originals held **and** `REVOKE … FROM PUBLIC` on both (a recreated `SECURITY DEFINER` fn re-acquires the PUBLIC default — the auto-grant trap).
+  - Reconcile **every exact-signature reference**: `has_function_privilege('…create_tier(uuid,text,bigint,int)…')` / `amend_tier(...)` grant checks and any drift-guard teeth pinning the old arg list. Known readers to sweep: `s008`, `s010`, `s020`, `s021`, `s059`, the `s018_concurrency/*` harnesses (incl. `s018_14` create_tier + `s018_15` amend_tier races), and the `20260717100002_fn_create_tier_idempotency` variant — thread `seats_per_unit` through it (or default it) if it wraps/re-declares `create_tier`.
+  - Update caller test .sql: positional 4-arg/defaulted calls survive, but signature/arg-list assertions must add the param.
+  - **Register any NEW concurrency harness in the EXPLICIT `supabase/tests/s018_concurrency/run_all.sh` array** — it does NOT auto-glob; an unregistered harness silently never runs.
+- **RPC contract.** Add `p_seats_per_unit` to `create_tier`/`amend_tier` in `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`, and surface `seats_per_unit` on the tier read shape the client consumes (so B2 designs around it).
+- **New pgTAP `s072_tier_seats_per_unit.sql`** (hard-fail `RAISE EXCEPTION`, green on a clean `supabase db reset`): column exists NOT NULL DEFAULT 1 + CHECK 1..50; `create_tier` inserts a valid value, rejects 0 and 51, and defaults to 1 when omitted; `amend_tier` treats NULL as unchanged, persists + returns a valid change, rejects out-of-range; `GatheringTierCreated` payload carries `seats_per_unit`; both functions are still `REVOKE`d FROM PUBLIC and granted to the same role as before (verify via `has_function_privilege`).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- **Ticket inheritance** — do NOT add `ticket.seats_per_unit` or touch `_issue_pending_ticket` / `claim_free_ticket` / `initiate_ticket_purchase`. That is a later slice paired with scanner **D0** (the only consumer). Stay entirely on the tier authoring surface — this keeps the session out of the money-critical ticket-issue paths.
+- **check_in party admission** ("5 of 8" trickle / [Admit all]) — the D0 slice, not this session.
+- **Any Flutter** — `tier-editor-seats-and-tables-fields` (B2) consumes this on the F-track; separate session.
+- **Renaming `capacity`** — the existing `capacity` column ("Units" = number-of-tables) stays exactly as-is. Only ADD `seats_per_unit`.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing / tiers); ADR-015 (append-only event store — additive payload field); forward-only-migration rule; DROP+CREATE grant-hygiene + the Supabase auto-EXECUTE-grant trap (`REVOKE … FROM PUBLIC`); the S074 purchase-RPC signature-blast-radius lesson.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,8 +276,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] Forward-only migration applies cleanly on a fresh `supabase db reset`; `gathering_tier.seats_per_unit` is `NOT NULL DEFAULT 1 CHECK (1..50)`, pre-existing rows read `1`, and the existing `capacity` column is byte-untouched.
+- [ ] `create_tier` + `amend_tier` DROP+CREATE'd with `p_seats_per_unit` threaded (create `DEFAULT 1`, amend `DEFAULT NULL` sentinel), both re-`GRANT`ed to the original role + `REVOKE`d FROM PUBLIC, every `has_function_privilege`/drift-guard/idempotency-variant reference reconciled, and the FULL suite (all `s0NN` files + the `s018_concurrency/run_all.sh` array) stays green on a clean reset — with the new `s072` pgTAP hard-failing (`RAISE EXCEPTION`) on any regression of the column, the range guard, the event payload, or the grants.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
