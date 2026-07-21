@@ -200,9 +200,9 @@ the unbuilt settlement layer**, not the Flutter client.
 
 ## 6. Next steps
 
-1. **Spec** this shape (turn §3 into an executable spec — the two contract checks
-   are now resolved in §4: `my_tickets()` needs no change; fail-closed is post-tap
-   for v1).
+1. **Spec** — DONE: `docs/superpowers/specs/2026-07-21-paid-ticket-purchase-client-design.md`
+   (P0 flag → P1 write path → P2 controller → P3 `my_tickets`/PendingMeter → P4
+   seam; both contract checks resolved; two flag-ON gates encoded in its §6).
 2. **F-track build session** off the spec — flag defaults OFF; free path untouched.
 3. **Founder decision** on the two flag-ON gates in §5: (a) file/sequence the
    ADR-026 subaccount-split + fail-closed build (unbuilt, red-line-adjacent), and
