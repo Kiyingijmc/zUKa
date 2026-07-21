@@ -1,26 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "F029"
-date:          "2026-07-21"
-slug:          "paid-purchase-client-v1"
-parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "flutter_client"
-spec_state:    "approved"
-needs:         "purchase-idempotency-key-idempotency-key-on"            # advisory cross-track dep (ADR-031)
-touches_money: false                # true → extra plan-gate required
-touches_trust_or_identity: false    # true → extra plan-gate required
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "F-track (Flutter session chain)"
+last_session:   "F029"
+last_status:    "DONE"
+date:           "2026-07-21"
+next_mode:      "awaiting-promote"
+review_owed:    "RF029"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F029 · 2026-07-21 · "paid-purchase-client-v1"
+### Session F030 · 2026-07-21 · "paid-ticket-client-build"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -76,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F029 -b session/F029
-  cd .claude/worktrees/F029
+  git worktree add .claude/worktrees/F030 -b session/F030
+  cd .claude/worktrees/F030
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -172,36 +162,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Paid-ticket purchase client v1 — build-dark, flag-OFF, with the S074 idempotency key
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** The backend paid path is fully built (S007+) and S074 (`639e810`) just added a client idempotency key to `initiate_ticket_purchase`, but **no client calls it** — `gathering_detail_screen.dart:496–514` still renders a disabled *"Paid tickets open soon"* stub. This wires the thin, untrusted client half so a real buyer can start a paid purchase, behind a **default-OFF flag** (ship-live stays gated on counsel + the unbuilt ADR-026 settlement layer — see brainstorm §5). Design is already converged in `docs/sessions/2026-07-20-paid-ticket-purchase-client-brainstorm-WRITEUP.md` (§3); this session executes it.
-
-> **Read the WRITEUP first** — it is the design of record. This spec turns its §3 into a testable scope, updated for one fact the writeup predates: **S074 shipped**, so the idempotency posture upgrades from "client-only guard + resume" to "client guard + resume + server key" (strictly stronger). Where this spec and the writeup ever disagree, the writeup's *posture* wins and you flag the conflict at the gate.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- **Feature flag (counsel gate), default OFF.** A single compile-/config-time boolean `paidTicketingEnabled` (default `false`). When OFF, the detail seam keeps rendering today's disabled *"Paid tickets open soon — free entry works now"* stub — the free/RSVP path (`price_ugx = 0`) is **never** touched by the flag. All the surfaces below are built and unit-tested but dark until it flips. Flipping it ON is explicitly NOT this session (brainstorm §5.1 — counsel + ADR-026 subaccount split).
-- **`paid_purchase_repository.dart`** (mirror `ticket_claim_repository.dart` — RPC via `ZukaRpcClient`, never raw `supabase.rpc`): 
-  - `initiate_ticket_purchase(p_gathering_id, p_tier_id, p_idempotency_key)` → `(ticket_id, ticket_ref, amount_ugx, tx_ref)`. **Pass the S074 key** (see idempotency below).
-  - call the `initiate-flutterwave-payment` Edge Function with `ticket_id` → hosted checkout link; then `launchUrl(..., LaunchMode.externalApplication)` — **never a webview** (anti-phishing, ADR-034 T1 / §7.2; cite **ADR-034**, not the superseded ADR-030).
-  - **First `my_tickets()` client wiring** (repository + provider) — this flow is its first consumer; used for return-side resolution and resume detection. `my_tickets()` needs **no backend change** (brainstorm §4).
-- **`paid_purchase_providers.dart`** — hand-written Riverpod per ADR-028 §1 (mirror `ClaimState`): phase machine `idle → initiating → handedOff (browser open, ticket PENDING) → active (server-discovered) | failed | abandoned`, plus a **network-ambiguous** branch (offline mid-initiate → "check Tickets", **no auto-retry**, ADR-021). Immutable state + a **commit-once guard** (mirror the free-claim guard).
-- **S074 idempotency key (RS074 F-1 contract).** The controller **mints one fresh UUID (v4) when the user taps "Get ticket"** (attempt start), holds it in the phase state, and **reuses the same key** if the user re-taps after a timeout within that same attempt → server converges to the existing PENDING ticket (no double-mint/charge). The key is **not** persisted across app-kill and **never** across the ~90-min expiry window (a resumed purchase uses the resume branch, keyed off the existing `ticket_id`, not a fresh mint). Follow the existing organiser `client_key` mint precedent (`lib/features/organiser/models.dart:5`).
-- **Async-gap resolution ("notify, don't spin", brainstorm §3.4).** On foreground/return the ticket is still `PAYMENT_PENDING`; say so honestly (calm *"Payment processing — we'll let you know the moment your ticket's ready"*), re-query `my_tickets()`, and run a **bounded** poll (a few tries over a short window, then rest on the notify posture — never an infinite spinner, never a "confirming…" claim). `ACTIVE` flips the UI. **No deep link, no `app_links`, no Realtime/FCM, no new ADR for v1.**
-- **Resume-PENDING (brainstorm §3.5).** On return, if `my_tickets()` shows an existing `PAYMENT_PENDING` ticket for this gathering/tier, **resume** it — re-call `initiate-flutterwave-payment` with the **existing `ticket_id`** (the Edge Function reconstructs checkout from the ticket's stored `tx_ref`, `index.ts:107`) — do **not** mint a new purchase. Surface it as "Resume checkout", not "Get ticket".
-- **Fail-closed UX, post-tap only (brainstorm §4).** `gathering_detail` exposes no settlement field, so v1 cannot pre-check; map the Edge Function's failure to **calm explanatory copy** ("This organiser isn't set up to take payments yet — free entry still works"), **never a red error**. A pre-tap informational state waits on the settlement layer (brainstorm §5.2) — out of scope here.
-- **Seam:** replace the disabled stub at `gathering_detail_screen.dart:496–514` (flag-gated) with the tier-select → "Get ticket" (browser handoff) surface, within the 3-tap proof spirit.
-- **Gates + verification:** the `flutter_client` chain — `flutter analyze` + `flutter test` clean, plus a **mutation-teeth** test on the commit-once/idempotency-key invariant. Because this touches the payment path, **run `zuka-security`** (session binding, no secret in client, external-browser posture) and **`zuka-reviewer`** (ADR-028/ADR-034 conformance); **`zuka-designer`** for the new states (processing / resume / fail-closed). The `zuka-reality-checker` confirms the 3-tap proof is not regressed.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **Flipping the flag ON / shipping live.** Blocked on counsel sign-off (ADR-026) AND the unbuilt organiser-subaccount settlement split (brainstorm §5.1–5.2). Do not build the split here.
-- **The ADR-026 subaccount/settlement layer, onboarding, or the split in the Edge Function** — payment_rails backend work, a separate money-domain session. Not this Flutter session.
-- **The capacity-slot expiry sweep** — already filed as `paid-pending-capacity-expiry-sweep` (S-track, flag-ON gate). Not this session.
-- **`my_tickets()` schema/receipt fields** (`amount_ugx`/`paid_at` for a PENDING/paid row) — that display need is the separate `my-ticket-receipt-rpc` backlog item; do not amend the RPC.
-- **Deep links / `app_links` / Universal Links, Realtime, FCM** — explicitly rejected for v1 (brainstorm §2). No new dependency, no new ADR.
-- **The free-claim path** (`claim_free_ticket`, F008) and any `price_ugx = 0` flow — untouched.
-- **Backend migrations of any kind.** This is a client-only session; the RPCs/Edge Functions it consumes are already built.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing & Commerce); ADR-028 (Flutter state/nav/structure); **ADR-034** (external-browser payment posture — supersedes ADR-030); ADR-021 (no blanket auto-retry); ADR-026 (paid-ticketing compliance gate — the flag guards this); S074/RS074 F-1 (idempotency-key client contract); SOUL #4 + CLAUDE.md §8 (not-an-aggregator; the OFF flag is load-bearing against the red line). Design of record: `docs/sessions/2026-07-20-paid-ticket-purchase-client-brainstorm-WRITEUP.md`.
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -283,13 +254,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] **Flag OFF = today's behaviour, proven.** With `paidTicketingEnabled = false`, `gathering_detail_screen` renders the existing disabled *"Paid tickets open soon"* stub; the free/RSVP (`price_ugx = 0`) path is byte-unchanged. A widget/unit test asserts the OFF branch shows the stub and never reaches `initiate_ticket_purchase`.
-- [ ] **`paid_purchase_repository.dart` wires the real RPCs** via `ZukaRpcClient` (no raw `supabase.rpc`): `initiate_ticket_purchase(gathering, tier, idempotency_key)` and the `initiate-flutterwave-payment` Edge Function → `launchUrl(externalApplication)`. Cites ADR-034, not ADR-030. A test asserts the 3-arg call passes the key.
-- [ ] **First `my_tickets()` client binding** exists (repository + provider) and is the return-side source of truth; no backend change to `my_tickets()`.
-- [ ] **Idempotency key (RS074 F-1) honoured under test:** one fresh UUID minted per attempt, **reused on a same-attempt re-tap** (mutation-teeth test: flip the key to fresh-per-tap and the test fails), and **not** persisted across app-kill/expiry. Commit-once guard mirrors the free-claim guard and is proven to block a double in-flight submit.
-- [ ] **Async gap is honest, not spinning:** a still-PENDING return shows calm "processing" copy + a **bounded** poll (assert it stops after the bound and never claims success); `ACTIVE` flips the UI. Resume-PENDING re-calls the Edge Function with the **existing `ticket_id`** (test asserts no second `initiate_ticket_purchase`).
-- [ ] **Fail-closed is calm, post-tap:** an Edge-Function payment-unavailable failure maps to explanatory copy ("free entry still works"), never a red error; test covers the branch.
-- [ ] **3-tap proof not regressed** (`zuka-reality-checker` confirms) and **`flutter analyze` + `flutter test` clean**; **`zuka-security`** (payment-path adjacency), **`zuka-reviewer`** (ADR-028/034), **`zuka-designer`** (new states) gates ran with named verdicts.
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -442,14 +408,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F029-2026-07-21-paid-purchase-client-v1.md
+   docs/sessions/archive/F030-2026-07-21-paid-ticket-client-build.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F029 | 2026-07-21 | paid-purchase-client-v1 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F030 | 2026-07-21 | paid-ticket-client-build | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -479,12 +445,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F029 — {{status}}
+SESSION F030 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF029
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF030
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

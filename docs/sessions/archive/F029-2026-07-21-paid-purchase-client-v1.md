@@ -4,7 +4,7 @@ session_id:    "F029"
 date:          "2026-07-21"
 slug:          "paid-purchase-client-v1"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "flutter_client"
 spec_state:    "approved"
 needs:         "purchase-idempotency-key-idempotency-key-on"            # advisory cross-track dep (ADR-031)
