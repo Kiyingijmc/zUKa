@@ -13,6 +13,8 @@ import 'package:zuka/core/theme/zuka_theme.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
+import 'package:zuka/features/tickets/my_tickets_providers.dart';
+import 'package:zuka/features/tickets/my_tickets_repository.dart';
 
 /// Feed with enough rows to scroll (for the state-preservation test).
 CityPulseSnapshot _feed() => CityPulseSnapshot(
@@ -60,6 +62,11 @@ Widget _app({String initialLocation = '/', String? personId}) {
     overrides: [
       cityPulseControllerProvider.overrideWith(() => _FakeController(_feed())),
       organiserSessionProvider.overrideWith(() => _FakeSession(personId)),
+      // Since F031 the Tickets tab renders a real `my_tickets()` read. These are
+      // shell/route tests (chrome, branches, back-stack) — the list's own auth
+      // branching is owned by my_tickets_list_test — so pin it to "no tickets"
+      // and keep Supabase out of the shell graph.
+      myTicketsListProvider.overrideWith((ref) async => const <HeldTicket>[]),
     ],
     child: MaterialApp.router(
       theme: ZukaTheme.dark,

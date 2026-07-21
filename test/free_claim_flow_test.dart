@@ -18,6 +18,8 @@ import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/organiser/organiser_repository.dart';
+import 'package:zuka/features/tickets/my_tickets_providers.dart';
+import 'package:zuka/features/tickets/my_tickets_repository.dart';
 import 'package:zuka/features/tickets/ticket_claim_providers.dart';
 import 'package:zuka/features/tickets/ticket_claim_repository.dart';
 
@@ -68,6 +70,35 @@ class _FakeClaimRepo extends TicketClaimRepository {
     calls++;
     if (error != null) throw error!;
     return result;
+  }
+}
+
+/// The Tickets-tab read. Since F031 wired `tickets_screen` to `my_tickets()`,
+/// any test that routes to `/tickets` builds the REAL repository over
+/// `Supabase.instance` unless this is overridden — which asserts-throws in a
+/// widget test and lands the tab in its error state. Overriding it also lets the
+/// [See my ticket] hop assert what a claimer must actually see: their ticket.
+class _FakeMyTickets extends MyTicketsRepository {
+  _FakeMyTickets() : super(ZukaRpcClient(_dummy));
+  int listCalls = 0;
+  List<HeldTicket> tickets = [
+    HeldTicket(
+      ticketId: 'tk-1',
+      ticketRef: 'ZKA-TCK-0077',
+      status: 'ISSUED',
+      gatheringId: _id,
+      gatheringTitle: 'Nyege Warmup Set',
+      venueName: 'Guvnor Kampala',
+      startsAt: DateTime(2026, 7, 16, 20, 0),
+      endsAt: DateTime(2026, 7, 16, 23, 30),
+      gatheringStatus: 'PUBLISHED',
+      isLive: false,
+    ),
+  ];
+  @override
+  Future<List<HeldTicket>> list() async {
+    listCalls++;
+    return tickets;
   }
 }
 
@@ -187,19 +218,25 @@ void main() {
   });
 
   group('signed-in claim (1 tap)', () {
-    List<Override> overrides(_FakeClaimRepo repo) => [
+    List<Override> overrides(_FakeClaimRepo repo, [_FakeMyTickets? tix]) => [
           _detailOverride(),
           ticketClaimRepositoryProvider.overrideWithValue(repo),
           organiserSessionProvider.overrideWith(() => _FakeSession('p-1')),
           // Guards the [See my ticket] → /tickets hop: if the shell ever builds
           // its Pulse branch, it must not reach Supabase.
           cityPulseControllerProvider.overrideWith(() => _FakeFeed()),
+          // Same guard for the Tickets branch: since F031 that tab performs a
+          // real `my_tickets()` read, so the hop would otherwise construct the
+          // live repository over an uninitialised Supabase.
+          myTicketsRepositoryProvider
+              .overrideWithValue(tix ?? _FakeMyTickets()),
         ];
 
     testWidgets('tap → claim once → confirmation + ref + [See my ticket] → /tickets',
         (t) async {
       final repo = _FakeClaimRepo();
-      await _pump(t, overrides(repo));
+      final tix = _FakeMyTickets();
+      await _pump(t, overrides(repo, tix));
 
       await t.tap(find.text('Count me in — Free'));
       await t.pumpAndSettle();
@@ -211,8 +248,14 @@ void main() {
 
       await t.tap(find.text('See my ticket'));
       await t.pumpAndSettle();
-      // Landed on the Tickets tab (§9.4 empty state).
-      expect(find.textContaining('No tickets yet'), findsOneWidget);
+
+      // REGRESSION (RF031 HIGH-3). Landing on Tickets after a claim must show
+      // the ticket. This previously asserted the EMPTY state — pinning the very
+      // "I claimed it and Tickets says I have nothing" misreading as expected
+      // behaviour. The claim now invalidates the list, so it reads truthfully.
+      expect(find.textContaining('No tickets yet'), findsNothing);
+      expect(find.text('Ticket ready'), findsOneWidget);
+      expect(tix.listCalls, greaterThan(0));
     });
 
     // MUTATION-TOOTH — a double-tap fires claim EXACTLY once (commit-once). Remove

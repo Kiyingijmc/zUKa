@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/core/rpc/zuka_rpc_client.dart';
 import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
+import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_repository.dart';
@@ -53,6 +54,25 @@ class _FakeSession extends OrganiserSession {
   Future<String?> build() async => _pid;
 }
 
+/// Controls whether an auth session exists, independently of whether a Person
+/// resolved. That gap is the whole point: `resolveCurrentPersonId()` degrades a
+/// timeout/offline/RLS failure to null (RF002-F1), so "no person id" alone must
+/// NOT be read as "signed out" — see the false-empty test below.
+class _FakeAuth extends AuthRepository {
+  _FakeAuth({required this.signedIn}) : super(_dummy);
+  final bool signedIn;
+  @override
+  User? get currentUser => signedIn
+      ? User.fromJson(<String, dynamic>{
+          'id': 'u1',
+          'app_metadata': <String, dynamic>{},
+          'user_metadata': <String, dynamic>{},
+          'aud': 'authenticated',
+          'created_at': '2026-07-08T00:00:00Z',
+        })!
+      : null;
+}
+
 Map<String, dynamic> _row({
   String status = 'ISSUED',
   bool isLive = false,
@@ -75,11 +95,14 @@ Map<String, dynamic> _row({
 ProviderContainer _container({
   required String? personId,
   required MyTicketsRepository repo,
+  bool hasAuthSession = false,
 }) {
   final c = ProviderContainer(
     overrides: [
       organiserSessionProvider.overrideWith(() => _FakeSession(personId)),
       myTicketsRepositoryProvider.overrideWithValue(repo),
+      authRepositoryProvider
+          .overrideWithValue(_FakeAuth(signedIn: hasAuthSession)),
     ],
   );
   addTearDown(c.dispose);
@@ -123,7 +146,13 @@ void main() {
           HeldTicketStatus.issued);
       expect(HeldTicket.fromRow(_row(status: 'CHECKED_IN')).kind,
           HeldTicketStatus.checkedIn);
-      expect(HeldTicket.fromRow(_row(status: 'REFUNDED')).kind,
+      // REFUND_QUEUED is RETURNED by my_tickets() (S030) — real buyer money the
+      // owner must be able to see is owed. It must never fall to `unknown`.
+      expect(HeldTicket.fromRow(_row(status: 'REFUND_QUEUED')).kind,
+          HeldTicketStatus.refundQueued);
+      // The forward-guard needs a status the RPC genuinely never returns.
+      // ('REFUNDED' is a poor probe: the row disappears once refunded.)
+      expect(HeldTicket.fromRow(_row(status: 'SOME_FUTURE_STATE')).kind,
           HeldTicketStatus.unknown);
     });
   });
@@ -150,6 +179,31 @@ void main() {
       expect(tickets.single.gatheringTitle, 'Kampala Comedy Night');
       expect(repo.listCalls, 1);
     });
+
+    // REGRESSION (RF031 HIGH-2). A Person IS signed in, but resolving their
+    // person.id failed — a 3G timeout / RLS blip. `resolveCurrentPersonId()`
+    // degrades that to null BY DESIGN (RF002-F1, so the host gate cannot hang),
+    // so a naive `personId == null → []` renders "No tickets yet" to somebody
+    // holding a ticket: the exact false-claim misreading this tab exists to
+    // kill, entering through the session door instead of the RPC door. It must
+    // surface as an error the tab can offer Retry on — never a silent empty.
+    test('auth session present but person unresolved → error, NEVER a false empty',
+        () async {
+      final repo = _FakeRepo([HeldTicket.fromRow(_row())]);
+      final c = _container(personId: null, repo: repo, hasAuthSession: true);
+      // Retain the autoDispose provider across the read (known repo trap: a bare
+      // read disposes it between reads).
+      final sub = c.listen(myTicketsListProvider, (_, _) {});
+      addTearDown(sub.close);
+
+      await expectLater(
+        c.read(myTicketsListProvider.future),
+        throwsA(isA<ZukaRpcException>()),
+      );
+      // The anon gate still holds: no person id → the authenticated-only RPC is
+      // never called, error path or not.
+      expect(repo.listCalls, 0);
+    });
   });
 
   group('TicketsScreen render states', () {
@@ -168,6 +222,29 @@ void main() {
       // The claim-looks-failed bug is gone: no empty-state copy over a held row.
       expect(find.text('No tickets yet — find something for tonight.'),
           findsNothing);
+    });
+
+    // REGRESSION (RF031 HIGH-1). REFUND_QUEUED is real buyer money: the payment
+    // was verified, the ticket could not be delivered, a human owes a refund.
+    // S030 made it visible to its owner on purpose; rendering it as a grey "—"
+    // shows money owed as a dash.
+    testWidgets('a REFUND_QUEUED ticket reads as a refund owed, never a dash',
+        (tester) async {
+      final c = _container(
+        personId: 'p-1',
+        repo: _FakeRepo([HeldTicket.fromRow(_row(status: 'REFUND_QUEUED'))]),
+        hasAuthSession: true,
+      );
+      await tester.pumpWidget(_app(c));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Refund pending'), findsOneWidget);
+      expect(find.text('—'), findsNothing);
+      // Legal condition (RPC contract): the copy says *refund* — never credit,
+      // balance, or wallet (the ZUKA wallet is frozen).
+      expect(find.textContaining('credit'), findsNothing);
+      expect(find.textContaining('balance'), findsNothing);
+      expect(find.textContaining('wallet'), findsNothing);
     });
 
     testWidgets('signed-out shows the §9.4 empty state, not a sign-in wall',

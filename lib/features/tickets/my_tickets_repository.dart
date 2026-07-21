@@ -1,10 +1,18 @@
 import '../../core/rpc/zuka_rpc_client.dart';
 
 /// The status a held ticket is in, projected from the raw `ticket.status` the
-/// backend returns. `my_tickets()` (S029) only ever returns the held/active set
-/// — PAYMENT_PENDING, ISSUED, CHECKED_IN — so [unknown] is a forward-guard for a
-/// status this client version has not been taught, never an expected value.
-enum HeldTicketStatus { pending, issued, checkedIn, unknown }
+/// backend returns. `my_tickets()` returns the held/active set — PAYMENT_PENDING,
+/// ISSUED, CHECKED_IN — **plus REFUND_QUEUED since S030**
+/// (`20260713100004_fn_my_tickets_refund_queued_visible.sql:83`): real buyer
+/// money, verified paid, ticket undeliverable, refund owed. S030 made that state
+/// visible to its owner precisely so "the person owed the money must be able to
+/// see it is owed" — so it MUST have its own branch here, never [unknown].
+/// REFUNDED is deliberately NOT returned (the row disappears once the human
+/// executes the refund).
+///
+/// [unknown] is a forward-guard for a status this client version has not been
+/// taught — never an expected value for any status the RPC returns today.
+enum HeldTicketStatus { pending, issued, checkedIn, refundQueued, unknown }
 
 /// One row of the Tickets tab (§8) — a ticket this Person holds, joined to its
 /// gathering, render-ready. Parsed from a `my_tickets()` row.
@@ -53,6 +61,7 @@ class HeldTicket {
         'PAYMENT_PENDING' => HeldTicketStatus.pending,
         'ISSUED' => HeldTicketStatus.issued,
         'CHECKED_IN' => HeldTicketStatus.checkedIn,
+        'REFUND_QUEUED' => HeldTicketStatus.refundQueued,
         _ => HeldTicketStatus.unknown,
       };
 

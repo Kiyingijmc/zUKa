@@ -244,11 +244,20 @@ class _TicketStatusPill extends StatelessWidget {
       HeldTicketStatus.pending => ('Payment processing', ZukaColors.warning),
       HeldTicketStatus.issued => ('Ticket ready', ZukaColors.success),
       HeldTicketStatus.checkedIn => ('Checked in', ZukaColors.success),
+      // S030 REFUND_QUEUED — the buyer paid, the ticket could not be delivered,
+      // a human is processing the refund. It MUST read as an owed refund, never
+      // a dash: the RPC contract makes this a legal condition, and the copy says
+      // *refund* — never credit, balance, or wallet (the wallet is frozen).
+      HeldTicketStatus.refundQueued => ('Refund pending', ZukaColors.warning),
       HeldTicketStatus.unknown => ('—', ZukaColors.ink3),
     };
     // The gathering being LIVE right now is a separate fact from the ticket's
-    // status; the coral dot marks it (FDES-02), never recolouring the pill.
-    final showLive = ticket.isLive && ticket.kind != HeldTicketStatus.pending;
+    // status; the coral dot marks it (FDES-02), never recolouring the pill. Only
+    // a ticket that actually admits wears it — a PAYMENT_PENDING or refund-owed
+    // ticket must never imply entry.
+    final showLive = ticket.isLive &&
+        (ticket.kind == HeldTicketStatus.issued ||
+            ticket.kind == HeldTicketStatus.checkedIn);
 
     return Container(
       padding: const EdgeInsets.symmetric(

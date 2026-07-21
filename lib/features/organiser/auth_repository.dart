@@ -34,6 +34,15 @@ class AuthRepository {
   /// The signed-in auth user, or null.
   User? get currentUser => _supabase.auth.currentUser;
 
+  /// Whether an auth session exists at all — the honest "signed out" signal.
+  ///
+  /// Deliberately distinct from *having a resolved Person*: [resolveCurrentPersonId]
+  /// degrades to null on a timeout/offline/RLS failure (RF002-F1, so the host
+  /// gate cannot hang), which means a null `person.id` alone can NOT tell
+  /// "signed out" from "we failed to look you up". Any surface whose empty state
+  /// would be a lie must branch on this instead of on the null person id.
+  bool get hasAuthSession => currentUser != null;
+
   /// Sign in with email + password. On success, resolves and returns the
   /// caller's `person.id`, or **null** when the credentials are valid but no
   /// linked Person exists yet (the hosted confirm-then-provision posture — the

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/rpc/rpc_providers.dart';
 import '../../core/rpc/zuka_rpc_exception.dart';
+import 'my_tickets_providers.dart';
 import 'ticket_claim_repository.dart';
 
 // Hand-written Riverpod (ADR-028 §1 deviation-with-cause, same as
@@ -136,11 +137,20 @@ class TicketClaimController
         ticketRef: ticket.ticketRef,
         alreadyHeld: false,
       );
+      // The Tickets tab must show what was just claimed. The shell's
+      // `indexedStack` keeps TicketsScreen mounted for the app's lifetime, so
+      // the list provider's `autoDispose` never fires on a tab revisit and the
+      // list would stay stale — the same "I claimed it but Tickets is empty"
+      // misreading, one door over. Invalidate so the next read is fresh.
+      _refreshMyTickets();
     } on ZukaRpcException catch (e) {
       if (e.rawCode == 'ZK409') {
         // Already claimed — a SUCCESS-shaped state (§7.2b). Land them on/through
         // to their ticket, never a red banner. No ref (the server returns none).
         state = state.copyWith(phase: ClaimPhase.claimed, alreadyHeld: true);
+        // They already hold one — the tab must show it (this is exactly the
+        // returning-person path that most needs a truthful list).
+        _refreshMyTickets();
         return;
       }
       // Network-ambiguous: the claim MAY have landed. Honest copy, no auto-retry
@@ -153,6 +163,16 @@ class TicketClaimController
         error: message,
         errorIsNetwork: e.isNetwork,
       );
+      if (e.isNetwork) {
+        // We just told them to "check Tickets" for a claim that may well have
+        // landed — so that list must not be a stale cache when they look.
+        _refreshMyTickets();
+      }
     }
   }
+
+  /// Drop the Tickets-tab list cache so its next read reflects a claim that just
+  /// landed. Safe to call for a claim that may NOT have landed: this only
+  /// invalidates, it never asserts a ticket exists — the RPC remains the truth.
+  void _refreshMyTickets() => ref.invalidate(myTicketsListProvider);
 }
