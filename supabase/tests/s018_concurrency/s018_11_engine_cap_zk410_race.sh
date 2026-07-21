@@ -39,6 +39,15 @@ GATH='d0000000-0f28-ca92-000b-0000000ca92b'
 PTIER='e2000000-0f28-ca92-000b-0000000ca92b'    # paid tier, capacity 1
 RAW_T='f0000000-0f28-ca92-000b-0000000ca92b'    # [11b] winner's raw seat (no event)
 
+# Derive the engine's declared input-arg signature ONCE from the LIVE function, so
+# every twin reference below tracks a future signature change instead of rotting.
+# (S074 added p_idempotency_key -> the engine became 3-arg; this harness half-broke:
+#  build_teeth was updated but the sibling refs still hard-coded (uuid,uuid), so the
+#  [11c] regprocedure cast errored out and the teeth silently stopped biting. Found +
+#  fixed at the S072 gate, 2026-07-22 — now derived, so it can't rot on the next change.)
+ENGINE_ARGS="$(obs "SELECT pg_catalog.oidvectortypes(proargtypes) FROM pg_proc WHERE proname = '_issue_pending_ticket' AND pronamespace = 'public'::regnamespace" | tr -d '\n' | sed 's/^ *//;s/ *$//')"
+[ -n "$ENGINE_ARGS" ] || { echo "[11] FATAL: could not derive public._issue_pending_ticket arg types — is the engine present?"; exit 1; }
+
 purge() {
   obs "DELETE FROM public.ticket WHERE gathering_id='$GATH';
        DELETE FROM public.gathering_tier WHERE gathering_id='$GATH';
@@ -48,7 +57,7 @@ purge() {
          AND id NOT IN (SELECT recorded_by FROM public.domain_events WHERE recorded_by IS NOT NULL);
        DELETE FROM auth.users WHERE id IN ('$AUTH_O','$AUTH_A','$AUTH_B')
          AND id NOT IN (SELECT auth_user_id FROM public.person WHERE auth_user_id IS NOT NULL);" >/dev/null 2>&1 || true
-  obs "DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(uuid,uuid);" >/dev/null 2>&1 || true
+  obs "DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(${ENGINE_ARGS});" >/dev/null 2>&1 || true
 }
 
 # Seed by DIRECT INSERT — no RPC, so ZERO domain_events are committed. PTIER is a
@@ -85,13 +94,15 @@ build_teeth() {
   obs "DO \$build\$
        DECLARE src text;
        BEGIN
-         src := pg_get_functiondef('public._issue_pending_ticket(uuid,uuid,uuid)'::regprocedure);   -- S074: engine now carries p_idempotency_key
+         -- Derive the live engine body by OID (name is unique) — no hard-coded arg
+         -- list, so this cannot rot when the engine's signature changes.
+         src := pg_get_functiondef((SELECT p.oid FROM pg_proc p WHERE p.proname = '_issue_pending_ticket' AND p.pronamespace = 'public'::regnamespace));
          src := replace(src,'FUNCTION public._issue_pending_ticket(','FUNCTION public._issue_pending_ticket_teeth(');
          src := replace(src,'FOR UPDATE','/* [teeth] FOR UPDATE removed */');
          src := regexp_replace(src,'INSERT INTO public\\.domain_events.*?;','/* [teeth] event stripped */');
          EXECUTE src;
        END \$build\$;
-       REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(uuid,uuid,uuid) FROM anon, authenticated, PUBLIC;" >/dev/null
+       REVOKE EXECUTE ON FUNCTION public._issue_pending_ticket_teeth(${ENGINE_ARGS}) FROM anon, authenticated, PUBLIC;" >/dev/null
 }
 
 RC=0
@@ -123,7 +134,7 @@ else fail "[11a] S2 initiate did not block on the raw seat lock"; RC=1; s1_rollb
 # --- [11c] TEETH: strip FOR UPDATE from the live engine -> the oversell reappears.
 reset_tier
 build_teeth
-teeth_emits=$(obs "SELECT position('INSERT INTO public.domain_events' in pg_get_functiondef('public._issue_pending_ticket_teeth(uuid,uuid)'::regprocedure))")
+teeth_emits=$(obs "SELECT position('INSERT INTO public.domain_events' in pg_get_functiondef('public._issue_pending_ticket_teeth(${ENGINE_ARGS})'::regprocedure))")
 s1 "BEGIN;"; s1 "$(teeth_line "$AUTH_A")"          # A reads tickets_sold=0 (no lock), inserts (uncommitted, holds the +1 row-write lock)
 s2 "BEGIN;"; s2_async "$(teeth_line "$AUTH_B")"    # B's gate already passed at 0; blocks on the +1 UPDATE's row-write lock
 if wait_blocked_by 2 1; then
@@ -134,7 +145,7 @@ else RC=1; s1_rollback; s2_rollback; fi
 n_teeth=$(obs "SELECT count(*) FROM public.ticket WHERE (attributes->>'tier_id')='$PTIER'")
 sold_teeth=$(obs "SELECT tickets_sold FROM public.gathering_tier WHERE id='$PTIER'")
 reset_tier
-obs "DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(uuid,uuid);" >/dev/null
+obs "DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(${ENGINE_ARGS});" >/dev/null
 if [[ "$n_teeth" == "2" && "$sold_teeth" == "2" && "$teeth_emits" == "0" ]]; then
   pass "[11c] TEETH: with FOR UPDATE stripped, both initiates read 0 and BOTH issued -> 2 PAYMENT_PENDING past capacity=1 (tickets_sold=2). The engine tier-row lock is load-bearing. (twin emits no event: source INSERT pos=$teeth_emits)"
 else fail "[11c] teeth inconclusive (tickets=$n_teeth sold=$sold_teeth twin_emit_pos=$teeth_emits; want 2,2,0)"; RC=1; fi
