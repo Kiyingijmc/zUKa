@@ -227,9 +227,9 @@ DO $$
 DECLARE v_anon BOOLEAN; v_auth BOOLEAN;
 BEGIN
     SELECT has_function_privilege('anon',
-        'public.create_tier(uuid,text,bigint,int,uuid)', 'EXECUTE') INTO v_anon;
+        'public.create_tier(uuid,text,bigint,int,uuid,int)', 'EXECUTE') INTO v_anon;
     SELECT has_function_privilege('authenticated',
-        'public.create_tier(uuid,text,bigint,int,uuid)', 'EXECUTE') INTO v_auth;
+        'public.create_tier(uuid,text,bigint,int,uuid,int)', 'EXECUTE') INTO v_auth;
     IF v_anon = false AND v_auth = true THEN
         RAISE NOTICE '[PASS][4] anon EXECUTE=false, authenticated EXECUTE=true (grants correct)';
     ELSE

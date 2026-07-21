@@ -247,9 +247,9 @@ BEGIN
     ELSE RAISE EXCEPTION '[FAIL][12.1] create_gathering ACL anon=% auth=% (expected f,t)', v_anon, v_auth; END IF;
 
     SELECT has_function_privilege('anon',
-        'public.create_tier(uuid,text,bigint,integer,uuid)', 'EXECUTE'),
+        'public.create_tier(uuid,text,bigint,integer,uuid,integer)', 'EXECUTE'),
            has_function_privilege('authenticated',
-        'public.create_tier(uuid,text,bigint,integer,uuid)', 'EXECUTE')
+        'public.create_tier(uuid,text,bigint,integer,uuid,integer)', 'EXECUTE')
       INTO v_anon, v_auth;
     IF v_anon = false AND v_auth = true THEN RAISE NOTICE '[PASS][12.2] create_tier ACL: anon=f, authenticated=t';
     ELSE RAISE EXCEPTION '[FAIL][12.2] create_tier ACL anon=% auth=% (expected f,t)', v_anon, v_auth; END IF;

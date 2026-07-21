@@ -53,7 +53,7 @@ purge() {
          AND id NOT IN (SELECT recorded_by FROM public.domain_events WHERE recorded_by IS NOT NULL);
        DELETE FROM auth.users WHERE id IN ('$AUTH_O','$AUTH_A')
          AND id NOT IN (SELECT auth_user_id FROM public.person WHERE auth_user_id IS NOT NULL);" >/dev/null 2>&1 || true
-  obs "DROP FUNCTION IF EXISTS public.amend_tier_teeth(uuid,text,bigint,integer);" >/dev/null 2>&1 || true
+  obs "DROP FUNCTION IF EXISTS public.amend_tier_teeth(uuid,text,bigint,integer,integer);" >/dev/null 2>&1 || true
 }
 
 # Seed by DIRECT INSERT — no RPC, so ZERO domain_events are committed. PT is a
@@ -85,7 +85,7 @@ build_teeth() {
   obs "DO \$build\$
        DECLARE src text;
        BEGIN
-         src := pg_get_functiondef('public.amend_tier(uuid,text,bigint,integer)'::regprocedure);
+         src := pg_get_functiondef('public.amend_tier(uuid,text,bigint,integer,integer)'::regprocedure);
          src := replace(src,'FUNCTION public.amend_tier(','FUNCTION public.amend_tier_teeth(');
          src := replace(src,'FOR UPDATE','/* [teeth] FOR UPDATE removed */');
          -- strip the event emit. No flag: Postgres default lets '.' match
@@ -94,7 +94,7 @@ build_teeth() {
          src := regexp_replace(src,'INSERT INTO public\\.domain_events.*?;','/* [teeth] event stripped */');
          EXECUTE src;
        END \$build\$;
-       REVOKE EXECUTE ON FUNCTION public.amend_tier_teeth(uuid,text,bigint,integer) FROM anon, authenticated, PUBLIC;" >/dev/null
+       REVOKE EXECUTE ON FUNCTION public.amend_tier_teeth(uuid,text,bigint,integer,integer) FROM anon, authenticated, PUBLIC;" >/dev/null
 }
 
 RC=0
@@ -136,9 +136,9 @@ if wait_blocked_by 2 1; then
 else RC=1; s1_rollback; s2_rollback; fi
 cap_t=$(obs "SELECT capacity FROM public.gathering_tier WHERE id='$PT'")
 sold_t=$(obs "SELECT tickets_sold FROM public.gathering_tier WHERE id='$PT'")
-teeth_emits=$(obs "SELECT position('INSERT INTO public.domain_events' in pg_get_functiondef('public.amend_tier_teeth(uuid,text,bigint,integer)'::regprocedure))")
+teeth_emits=$(obs "SELECT position('INSERT INTO public.domain_events' in pg_get_functiondef('public.amend_tier_teeth(uuid,text,bigint,integer,integer)'::regprocedure))")
 reset_tier
-obs "DROP FUNCTION IF EXISTS public.amend_tier_teeth(uuid,text,bigint,integer);" >/dev/null
+obs "DROP FUNCTION IF EXISTS public.amend_tier_teeth(uuid,text,bigint,integer,integer);" >/dev/null
 if [[ "$cap_t" == "1" && "$sold_t" == "2" && "$teeth_emits" == "0" ]]; then
   pass "[15b] TEETH: with FOR UPDATE stripped, amend read the stale committed sold=1, passed the floor, and committed capacity=1 while tickets_sold raced to 2 -> capacity 1 < sold 2 (oversold). The FOR UPDATE read-lock is load-bearing. (twin emits no event: source INSERT pos=$teeth_emits)"
 else fail "[15b] teeth inconclusive (capacity=$cap_t sold=$sold_t twin_emit_pos=$teeth_emits; want 1,2,0)"; RC=1; fi

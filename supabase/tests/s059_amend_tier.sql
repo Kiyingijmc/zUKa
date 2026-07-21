@@ -496,9 +496,9 @@ RESET ROLE;
 DO $$
 DECLARE v_anon BOOLEAN; v_auth BOOLEAN; v_svc BOOLEAN;
 BEGIN
-    v_anon := has_function_privilege('anon',          'public.amend_tier(uuid,text,bigint,integer)','EXECUTE');
-    v_auth := has_function_privilege('authenticated', 'public.amend_tier(uuid,text,bigint,integer)','EXECUTE');
-    v_svc  := has_function_privilege('service_role',  'public.amend_tier(uuid,text,bigint,integer)','EXECUTE');
+    v_anon := has_function_privilege('anon',          'public.amend_tier(uuid,text,bigint,integer,integer)','EXECUTE');
+    v_auth := has_function_privilege('authenticated', 'public.amend_tier(uuid,text,bigint,integer,integer)','EXECUTE');
+    v_svc  := has_function_privilege('service_role',  'public.amend_tier(uuid,text,bigint,integer,integer)','EXECUTE');
     IF v_anon = false AND v_auth = true AND v_svc = false THEN
         RAISE NOTICE '[PASS][15] effective ACL: anon=f, authenticated=t, service_role=f (4-role lock verified, not inferred)';
     ELSE
