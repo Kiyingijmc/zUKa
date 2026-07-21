@@ -181,10 +181,16 @@ class PaidPurchaseController
   Future<void> startPurchase({required String tierId}) async {
     if (_isCommitted) return;
 
-    // Mint once per attempt; reuse across a same-attempt (post-timeout) re-tap so
-    // the server converges to the existing PENDING ticket (S074). Fresh-per-tap
-    // here would double-mint — the mutation-tooth pins exactly this.
-    final key = state.idempotencyKey ?? mintClientKey();
+    // Mint once per (attempt, tier); reuse across a same-attempt, SAME-TIER
+    // (post-timeout) re-tap so the server converges to the existing PENDING ticket
+    // (S074). Fresh-per-tap would double-mint. But the key is scoped to the tier it
+    // was minted for: switching tiers between taps must RE-MINT — the S074 server
+    // converge matches on (owner_id, idempotency_key) ONLY and ignores p_tier_id, so
+    // reusing the key across a tier change would hand the buyer the ORIGINAL tier at
+    // the ORIGINAL price (RF029-F1). `selectedTierId` records the held key's tier.
+    final key = (state.idempotencyKey != null && state.selectedTierId == tierId)
+        ? state.idempotencyKey!
+        : mintClientKey();
 
     state = state.copyWith(
       selectedTierId: tierId,

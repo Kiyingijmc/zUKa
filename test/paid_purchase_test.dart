@@ -198,6 +198,29 @@ void main() {
           reason: 'same attempt ⇒ same key so the server converges');
     });
 
+    // MUTATION-TOOTH (RF029-F1) — a re-tap AFTER SWITCHING TIERS must RE-MINT the
+    // key, never reuse it. The server converge matches on (owner_id, key) only and
+    // ignores p_tier_id, so a reused key would buy the ORIGINAL tier at the ORIGINAL
+    // price. Revert the key line to `state.idempotencyKey ?? mintClientKey()` and the
+    // two keys become equal → red (wrong-tier, wrong-amount purchase).
+    test('re-tap after a tier switch re-mints the key (no wrong-tier converge)',
+        () async {
+      final repo = FakePaidRepo()
+        ..initError = const ZukaRpcException(
+            userMessage: 'slow', isNetwork: true);
+      final c = _container(repo);
+
+      await _controller(c).startPurchase(tierId: 't-A');
+      expect(_state(c).phase, PurchasePhase.networkAmbiguous);
+
+      await _controller(c).startPurchase(tierId: 't-B'); // switched tier, re-tap
+
+      expect(repo.initiateCalls, 2);
+      expect(repo.keys[0], isNot(repo.keys[1]),
+          reason: 'tier switch ⇒ fresh key so the server mints the tier-B ticket');
+      expect(_state(c).selectedTierId, 't-B');
+    });
+
     test('a purchase after a live handoff is never re-initiated', () async {
       final repo = FakePaidRepo();
       final c = _container(repo);
