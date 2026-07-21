@@ -1,11 +1,14 @@
 # ADR-035 — Vendor Template: category-typed, multi-template, plan-capped (extend S022 `menu_template`, do not duplicate)
 
 ```
-Status:   DRAFT  (drafted 2026-07-21 by the founder + assistant from the vendor UI
-                  brainstorm. NOT yet accepted. Acceptance requires: founder sign-off
-                  on the two OPEN points below, a zuka-backend detailed schema design,
-                  and a zuka-security pass — this touches the money-adjacent credential
-                  path, ADR-026.)
+Status:   ACCEPTED  (by the founder, 2026-07-21. O1 resolved = explicit push-to-live.
+                  Acceptance authorizes the direction below: extend S022 menu_template,
+                  category-typing, plan-cap seam, category-lock, issue-time category-match
+                  guard, vendor-status grant. A build session still requires the
+                  zuka-backend detailed DDL and a zuka-security pass (this touches the
+                  money-adjacent credential path, ADR-026); O2 — booth = template vs
+                  vendor_team — is settled inside that detailed design. ACCEPTED alone
+                  does not open a build session.)
 Date:     2026-07-21 (drafted)
 Deciders: Kiyingi James (founder)
 Context:  docs/superpowers/specs/2026-07-21-vendor-onboarding-multi-template-account-design.md
@@ -159,8 +162,9 @@ the zuka-backend DDL and zuka-security pass.
 
 ## Status note
 
-**DRAFT.** Not a build authorization. Blocks on: (1) founder confirmation of **O1** (and
-awareness of **O2**), (2) a **zuka-backend** detailed schema design that turns §2–§6 into
-forward-only migration DDL grounded in the S022 tables, and (3) a **zuka-security** pass on
-the issue-time guard and the fee/settlement invariants. The `vendor-template-schema-backend`
-backlog row stays BLOCKED on this ADR reaching ACCEPTED.
+**ACCEPTED** (founder, 2026-07-21; O1 resolved). Not yet a build authorization — a build
+session still requires: (1) a **zuka-backend** detailed schema design that turns §2–§6 into
+forward-only migration DDL grounded in the S022 tables (and settles O2), and (2) a
+**zuka-security** pass on the issue-time guard and the fee/settlement invariants. The
+`vendor-template-schema-backend` backlog row is now UNBLOCKED (its ADR gate is met); those
+two remain as the build session's own gates.
