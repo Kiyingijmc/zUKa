@@ -4,9 +4,9 @@ session_id:    "S072"
 date:          "2026-07-20"
 slug:          "tier-admits-count"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 unblocks:      "tier-editor-seats-and-tables-fields, scanner-party-admission-render-gate-scanner"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required

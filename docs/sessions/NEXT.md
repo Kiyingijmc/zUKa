@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S074"
+last_session:   "S072"
 last_status:    "DONE"
-date:           "2026-07-21"
+date:           "2026-07-22"
 next_mode:      "awaiting-promote"
-review_owed:    "RS074"
+review_owed:    "RS072"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S074 · 2026-07-21 · "purchase-idempotency-key-idempotency-key-on"
+### Session S072 · 2026-07-20 · "tier-admits-count"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S074 -b session/S074
-  cd .claude/worktrees/S074
+  git worktree add .claude/worktrees/S072 -b session/S072
+  cd .claude/worktrees/S072
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,65 +162,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Add a client-supplied idempotency key to the paid ticket-purchase
-path so a double-tapped / retried 3-tap purchase returns the existing pending
-ticket instead of minting a second.
+**Task title:** `seats_per_unit` on `gathering_tier` — dynamic party size on the tier authoring surface (Slice B1, **tier half only**)
 
-**Why it matters / what it unblocks:** Protects the **3-tap ticket proof**. Today
-`initiate_ticket_purchase` → `_issue_pending_ticket` takes only
-`(gathering_id, tier_id)` — no idempotency key. The per-Person
-`pg_advisory_xact_lock` serializes concurrent same-Person calls (it exists to fix
-the rate-limit COUNT TOCTOU) but does **not dedupe intents**: a double-tap runs as
-two serialized calls, each minting a separate PAYMENT_PENDING ticket + a separate
-`tickets_sold += 1` capacity reservation + a fresh `tx_ref`/`PaymentIntentCreated`
-→ **double-mint and double-charge exposure**, well under the 5-per-10-min rate cap.
-
-**Premise (verified live before this spec):**
-`_issue_pending_ticket(UUID,UUID)` exists (latest `20260716120000_fn_tier_is_open_predicate.sql:177`);
-`initiate_ticket_purchase(UUID,UUID)` (`20260702110001…:80-82`) is the public
-entrypoint with the advisory lock (`:143`) + rate limit (`:148-155`) + capacity
-reserve (`_issue_pending_ticket`). Neither carries a client idempotency key.
-**Re-confirm at build time (§2 premise check) before editing.**
+**Why it matters / what it unblocks:** Today every tier's purchase unit seats exactly one person, so a "Table of 8" can only be sold as 8 separate tickets by name convention + gate-staff judgement. Giving the tier a real party size lets Couple/Family/Table tiers mean what they say. This session ships the **tier authoring surface only** and directly unblocks the F-track `tier-editor-seats-and-tables-fields` (B2). Ticket inheritance and scanner party-admission are **later slices** (see OUT).
 
 **Exact scope (what "doing this task" means):**
-- **Add `p_idempotency_key UUID`** (client-generated, stable across the double-tap /
-  retry) to the purchase path — `initiate_ticket_purchase` and, as needed,
-  `_issue_pending_ticket`. It is a `RETURNS TABLE` function: **drop+recreate +
-  re-GRANT and re-`REVOKE … FROM PUBLIC`** (the auto-EXECUTE trap; the existing
-  `REVOKE … FROM PUBLIC, anon` + `GRANT … TO authenticated` posture must be preserved).
-- **Idempotent replay:** a repeat call with the same `(owner_id, idempotency_key)`
-  returns the **existing** PAYMENT_PENDING ticket + its `tx_ref` — **no** second
-  ticket, **no** second `tickets_sold` increment, **no** new `tx_ref`, **no** second
-  `PaymentIntentCreated` event (ADR-015: the replay emits nothing).
-- **Durable, race-safe dedup:** a **partial `UNIQUE` index** on the key
-  (`WHERE idempotency_key IS NOT NULL`) — likely a nullable `idempotency_key`
-  column on `ticket`, backend decides the shape — so the guarantee survives even
-  if the advisory lock's `hashtext` collides or is bypassed. The check-and-return
-  runs **inside** the advisory lock, **before** the capacity reserve.
-- **Tests with teeth (pgTAP + the S021 two-psql concurrency harness):** same
-  `(person,key)` twice → exactly **one** ticket / one reservation / one `tx_ref` /
-  one `PaymentIntentCreated`; two **simultaneous** same-key calls → exactly one
-  ticket (constraint + lock hold); different keys and different persons →
-  independent tickets (no false dedup). Hard-fail (`RAISE EXCEPTION`) on regression.
-- **Gates:** zuka-security (double-charge/double-mint on the money path),
-  zuka-backend (schema + fn), zuka-tester. **Plan-gate first** (`touches_money: true`):
-  state the plan, the idempotency-key storage shape, and the migration
-  (drop+recreate/re-grant) and wait for go-ahead before code.
+- **Migration — add the column (forward-only).** `gathering_tier.seats_per_unit INT NOT NULL DEFAULT 1 CHECK (seats_per_unit BETWEEN 1 AND 50)`. Existing rows backfill to `1` via the DEFAULT → today's single-admission behaviour is byte-identical. **Column comment must fix the vocab** so a future reader never conflates the two counts: `seats_per_unit` = **"Capacity" = seats per unit/table (NEW)**; the existing `capacity` column = **"Units" = number-of-tables (NOT renamed, NOT touched)**.
+- **`create_tier` — thread `p_seats_per_unit INT DEFAULT 1` (trailing).** `create_tier(uuid,text,bigint,int)` has no defaults, so a trailing param changes the signature → this is a **`DROP FUNCTION public.create_tier(uuid,text,bigint,int)` + `CREATE FUNCTION`** (forward-only), **NOT** `CREATE OR REPLACE`. Validate `1 <= p_seats_per_unit <= 50` (RAISE, matching the existing price/capacity guards); insert into the new column; add `seats_per_unit` to the `GatheringTierCreated` event payload as an **additive field only** (ADR-015 — do not restructure the existing payload). Derive the new body from the LIVE `pg_get_functiondef()`, not from the historical migration file (byte-preservation corollary, §4a trap-9).
+- **`amend_tier` — thread `p_seats_per_unit INT DEFAULT NULL` (trailing, sentinel).** Same **DROP+CREATE** (signature change). Under the fn's existing NULL-sentinel convention: NULL = unchanged; when non-NULL, range-validate `1..50`, participate in the "at least one field provided" guard, append before/after to the `TierAmended` `changes` payload, and return it in the `RETURNS TABLE`.
+- **Blast-radius reconciliation — a clean `supabase db reset` MUST stay fully green.** Because both functions are DROP+CREATEd (the S074 purchase-RPC lesson):
+  - Re-`GRANT EXECUTE` to exactly the role(s) the originals held **and** `REVOKE … FROM PUBLIC` on both (a recreated `SECURITY DEFINER` fn re-acquires the PUBLIC default — the auto-grant trap).
+  - Reconcile **every exact-signature reference**: `has_function_privilege('…create_tier(uuid,text,bigint,int)…')` / `amend_tier(...)` grant checks and any drift-guard teeth pinning the old arg list. Known readers to sweep: `s008`, `s010`, `s020`, `s021`, `s059`, the `s018_concurrency/*` harnesses (incl. `s018_14` create_tier + `s018_15` amend_tier races), and the `20260717100002_fn_create_tier_idempotency` variant — thread `seats_per_unit` through it (or default it) if it wraps/re-declares `create_tier`.
+  - Update caller test .sql: positional 4-arg/defaulted calls survive, but signature/arg-list assertions must add the param.
+  - **Register any NEW concurrency harness in the EXPLICIT `supabase/tests/s018_concurrency/run_all.sh` array** — it does NOT auto-glob; an unregistered harness silently never runs.
+- **RPC contract.** Add `p_seats_per_unit` to `create_tier`/`amend_tier` in `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md`, and surface `seats_per_unit` on the tier read shape the client consumes (so B2 designs around it).
+- **New pgTAP `s072_tier_seats_per_unit.sql`** (hard-fail `RAISE EXCEPTION`, green on a clean `supabase db reset`): column exists NOT NULL DEFAULT 1 + CHECK 1..50; `create_tier` inserts a valid value, rejects 0 and 51, and defaults to 1 when omitted; `amend_tier` treats NULL as unchanged, persists + returns a valid change, rejects out-of-range; `GatheringTierCreated` payload carries `seats_per_unit`; both functions are still `REVOKE`d FROM PUBLIC and granted to the same role as before (verify via `has_function_privilege`).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **The Flutter client half.** The backend param is inert until the client mints +
-  persists a stable per-attempt UUID and sends it (and re-sends the same one on the
-  double-tap). Ship the backend seam here; the client wiring is a **follow-up F-item**
-  (record it in §6). Note honestly: this alone protects no one until the client sends it.
-- **The free-claim path** (`claim_free_ticket`) — it may have the same double-tap
-  double-mint risk, but scope this session to the **paid purchase** path; log free-claim
-  as a candidate follow-up (verify the gap first — RS032-F5 evidence rule).
-- The `tx_ref`↔Flutterwave idempotency layer, the rate limit, and the advisory lock
-  itself (keep all three; build on them). No refund/expiry changes.
+- **Ticket inheritance** — do NOT add `ticket.seats_per_unit` or touch `_issue_pending_ticket` / `claim_free_ticket` / `initiate_ticket_purchase`. That is a later slice paired with scanner **D0** (the only consumer). Stay entirely on the tier authoring surface — this keeps the session out of the money-critical ticket-issue paths.
+- **check_in party admission** ("5 of 8" trickle / [Admit all]) — the D0 slice, not this session.
+- **Any Flutter** — `tier-editor-seats-and-tables-fields` (B2) consumes this on the F-track; separate session.
+- **Renaming `capacity`** — the existing `capacity` column ("Units" = number-of-tables) stays exactly as-is. Only ADD `seats_per_unit`.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing & Commerce · ADR-015
-(append-only — replay emits no event) · the three MVP proofs (3-tap ticket) ·
-concurrency harness at `supabase/tests/s018_concurrency/` (S021).
+**Relevant Bible volume(s) / ADRs:** Vol 14 (Ticketing / tiers); ADR-015 (append-only event store — additive payload field); forward-only-migration rule; DROP+CREATE grant-hygiene + the Supabase auto-EXECUTE-grant trap (`REVOKE … FROM PUBLIC`); the S074 purchase-RPC signature-blast-radius lesson.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -302,25 +266,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Forward-only migration applies cleanly on a fresh `supabase db reset`;
-      `initiate_ticket_purchase` (and `_issue_pending_ticket` as needed) carry
-      `p_idempotency_key`; drop+recreate preserved the `REVOKE … FROM PUBLIC, anon`
-      + `GRANT … TO authenticated` ACL (verified via `has_function_privilege`).
-- [ ] **Idempotent replay proven:** a pgTAP test calls the purchase twice with the
-      same `(person, idempotency_key)` and asserts **exactly one** ticket, one
-      `tickets_sold` increment, one `tx_ref`, one `PaymentIntentCreated` — hard-fails
-      on a second of any.
-- [ ] **Concurrency proven:** the S021 two-psql harness fires two simultaneous
-      same-key calls and asserts exactly one ticket wins (partial UNIQUE + advisory
-      lock); the loser replays the winner's ticket, never errors the buyer.
-- [ ] **No false dedup:** different keys (same person) and different persons (same
-      tier) each mint independent tickets.
-- [ ] The 3-tap ticket proof still passes end-to-end; rate limit + advisory lock
-      unchanged; refund/expiry paths untouched.
-- [ ] **Gates ran (name each + verdict):** zuka-security · zuka-backend · zuka-tester;
-      plan-gate approved before code (`touches_money: true`).
-- [ ] Client-half follow-up recorded in §6 (backend seam is inert until the client
-      sends a stable key); free-claim double-tap logged as a candidate (gap verified first).
+- [ ] Forward-only migration applies cleanly on a fresh `supabase db reset`; `gathering_tier.seats_per_unit` is `NOT NULL DEFAULT 1 CHECK (1..50)`, pre-existing rows read `1`, and the existing `capacity` column is byte-untouched.
+- [ ] `create_tier` + `amend_tier` DROP+CREATE'd with `p_seats_per_unit` threaded (create `DEFAULT 1`, amend `DEFAULT NULL` sentinel), both re-`GRANT`ed to the original role + `REVOKE`d FROM PUBLIC, every `has_function_privilege`/drift-guard/idempotency-variant reference reconciled, and the FULL suite (all `s0NN` files + the `s018_concurrency/run_all.sh` array) stays green on a clean reset — with the new `s072` pgTAP hard-failing (`RAISE EXCEPTION`) on any regression of the column, the range guard, the event payload, or the grants.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -473,14 +420,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S074-2026-07-21-purchase-idempotency-key-idempotency-key-on.md
+   docs/sessions/archive/S072-2026-07-20-tier-admits-count.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S074 | 2026-07-21 | purchase-idempotency-key-idempotency-key-on | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S072 | 2026-07-20 | tier-admits-count | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -494,12 +441,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-21-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-21-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-20-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -510,12 +457,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S074 — {{status}}
+SESSION S072 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS074
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS072
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
