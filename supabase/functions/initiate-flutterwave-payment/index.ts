@@ -5,7 +5,9 @@
 // ticket_id already created by the initiate_ticket_purchase RPC (PAYMENT_PENDING
 // status, server-derived price, tx_ref stored on the ticket) and calls
 // Flutterwave's v3 Standard Checkout API to get a hosted payment link, which the
-// Flutter client opens in a WebView.
+// Flutter client opens in the device's external browser (ADR-034 §7.2 — never
+// an embedded WebView; entering MoMo PINs inside our own app chrome is exactly
+// the phishing surface we must not normalise).
 //
 // Why this is a separate Edge Function from the RPC (see S007 session record /
 // 20260630180001_fn_initiate_ticket_purchase.sql header): plain Postgres cannot
