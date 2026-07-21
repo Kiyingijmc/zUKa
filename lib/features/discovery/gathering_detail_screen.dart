@@ -11,6 +11,7 @@ import '../account/account_sheet.dart';
 import '../organiser/organiser_providers.dart';
 import '../organiser/widgets/form_banner.dart';
 import '../organiser/widgets/zuka_button.dart';
+import '../tickets/paid_purchase_providers.dart';
 import '../tickets/ticket_claim_providers.dart';
 import 'discovery_providers.dart';
 import 'gathering_detail.dart';
@@ -494,24 +495,14 @@ class _ClaimFooter extends ConsumerWidget {
       return const ZukaButton(label: 'Sold out', onPressed: null);
     }
     if (tier.priceUgx > 0) {
-      // Paid-gated (§6.7 / §7.6): the true price shows, the primary is disabled,
-      // one honest line — never a hidden price (hiding trains distrust). The paid
-      // MoMo/Flutterwave path is a separate, money-gated session.
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ZukaButton(
-            label: 'Get ticket — UGX ${groupThousands(tier.priceUgx)}',
-            onPressed: null,
-          ),
-          const SizedBox(height: ZukaSpacing.sm),
-          Text(
-            'Paid tickets open soon — free entry works now.',
-            textAlign: TextAlign.center,
-            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
-          ),
-        ],
-      );
+      // Paid tier. The counsel gate (default OFF) decides which face renders — the
+      // true price always shows either way (never a hidden price; hiding trains
+      // distrust, §6.7/§7.6). OFF → today's honest disabled stub. ON (post-counsel
+      // + ADR-026 settlement split, F029 build-dark) → the browser-handoff purchase
+      // surface. The free path below is untouched by the flag.
+      return ref.watch(paidTicketingEnabledProvider)
+          ? _PaidPurchasePrimary(gatheringId: gatheringId, tier: tier)
+          : _PaidStub(priceUgx: tier.priceUgx);
     }
     // Free (price_ugx == 0) → the armed claim CTA. PriceText law: "Free", never
     // "UGX 0". Gold, not coral — buying/claiming is an action, not a live state.
@@ -583,6 +574,293 @@ class _Confirmation extends StatelessWidget {
         ZukaButton(
           label: 'See my ticket',
           onPressed: () => context.go('/tickets'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The paid-tier stub shown while the counsel gate is OFF (the default, today).
+/// The true price shows — never hidden — above one honest line; the primary is
+/// disabled. Byte-for-byte the pre-F029 behaviour, now factored so the flag-ON
+/// surface can sit beside it. The free path is unaffected.
+class _PaidStub extends StatelessWidget {
+  const _PaidStub({required this.priceUgx});
+  final int priceUgx;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ZukaButton(
+          label: 'Get ticket — UGX ${groupThousands(priceUgx)}',
+          onPressed: null,
+        ),
+        const SizedBox(height: ZukaSpacing.sm),
+        Text(
+          'Paid tickets open soon — free entry works now.',
+          textAlign: TextAlign.center,
+          style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+        ),
+      ],
+    );
+  }
+}
+
+/// The paid purchase surface (F029, dark behind [paidTicketingEnabledProvider]).
+/// Renders the phase machine of [PaidPurchaseController]: the armed
+/// "Get ticket — UGX …" CTA, the browser handoff, the honest "processing" gap
+/// state, resume-of-a-PENDING, the CALM fail-closed state, and the offline
+/// network-ambiguous branch. It NEVER claims payment succeeded on its own — only
+/// a server-discovered ACTIVE (via `resolveOnReturn`) flips it to "you're in".
+///
+/// Stateful only to run [PaidPurchaseController.resolveOnReturn] on cold-open and
+/// on app-resume (the return trip from the external browser), per brainstorm §3.4
+/// — no deep link, no `app_links`, no Realtime/FCM in v1.
+class _PaidPurchasePrimary extends ConsumerStatefulWidget {
+  const _PaidPurchasePrimary({required this.gatheringId, required this.tier});
+  final String gatheringId;
+  final DetailTier tier;
+
+  @override
+  ConsumerState<_PaidPurchasePrimary> createState() =>
+      _PaidPurchasePrimaryState();
+}
+
+class _PaidPurchasePrimaryState extends ConsumerState<_PaidPurchasePrimary>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Cold-open return detection: if an ACTIVE/PENDING ticket already exists for
+    // this gathering, resolve to "you're in" / resume rather than a fresh mint.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(paidPurchaseControllerProvider(widget.gatheringId).notifier)
+          .resolveOnReturn();
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Returning from the external checkout browser: re-query server truth.
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref
+          .read(paidPurchaseControllerProvider(widget.gatheringId).notifier)
+          .resolveOnReturn();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final purchase =
+        ref.watch(paidPurchaseControllerProvider(widget.gatheringId));
+    final notifier =
+        ref.read(paidPurchaseControllerProvider(widget.gatheringId).notifier);
+
+    switch (purchase.phase) {
+      case PurchasePhase.active:
+        return const _PaidActive();
+
+      case PurchasePhase.handedOff:
+      case PurchasePhase.processing:
+        // Honest gap state — payment is out of our hands; we notify, never claim
+        // it's confirming. While actively polling (handedOff) a live spinner is
+        // truthful; once the bounded poll rests (processing/pollExhausted) we
+        // switch to a STATIC indicator — an animating spinner there would quietly
+        // say "stay and watch", contradicting "we'll let you know" (designer §1).
+        return _PaidProcessing(resting: purchase.pollExhausted);
+
+      case PurchasePhase.unavailable:
+        // Fail-closed, CALM: never a red error. Free entry still works.
+        return _PaidUnavailable(message: purchase.error);
+
+      case PurchasePhase.resumeReady:
+        // A short honest line so a cold return doesn't re-tap on a wrong
+        // assumption — a purchase is already pending (designer §2).
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: ZukaSpacing.sm),
+              child: Text(
+                'You started a purchase — pick up where you left off.',
+                textAlign: TextAlign.center,
+                style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+              ),
+            ),
+            ZukaButton(
+              label: 'Resume checkout',
+              onPressed: () => notifier.resume(),
+            ),
+          ],
+        );
+
+      case PurchasePhase.initiating:
+        return ZukaButton(
+          label: 'Get ticket — UGX ${groupThousands(widget.tier.priceUgx)}',
+          loading: true,
+          onPressed: null,
+        );
+
+      case PurchasePhase.idle:
+      case PurchasePhase.failed:
+      case PurchasePhase.networkAmbiguous:
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (purchase.error != null) ...[
+              FormBanner(
+                message: purchase.error!,
+                offline: purchase.errorIsNetwork,
+              ),
+              if (purchase.errorIsNetwork)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: ZukaSpacing.sm),
+                  child: TextButton(
+                    onPressed: () => context.go('/tickets'),
+                    child: Text(
+                      'Check my tickets',
+                      style: ZukaTypography.caption
+                          .copyWith(color: ZukaColors.ink4),
+                    ),
+                  ),
+                ),
+            ],
+            ZukaButton(
+              label: 'Get ticket — UGX ${groupThousands(widget.tier.priceUgx)}',
+              onPressed: () => _onGetTicket(context),
+            ),
+          ],
+        );
+    }
+  }
+
+  /// The one write moment. Identity enters HERE and only here (zero-login parity
+  /// with the free claim): a signed-in Person starts in 1 tap; a signed-out
+  /// person meets the lazy AccountSheet, and the purchase fires on its success
+  /// with NO re-tap. A dismiss leaves the primary armed — the tap is never lost.
+  Future<void> _onGetTicket(BuildContext context) async {
+    final personId = await ref.read(organiserSessionProvider.future);
+    if (personId == null) {
+      if (!context.mounted) return;
+      final provisioned = await showAccountSheet(context);
+      if (provisioned != true) return; // dismissed → still armed, tap not lost
+    }
+    if (!mounted) return;
+    await ref
+        .read(paidPurchaseControllerProvider(widget.gatheringId).notifier)
+        .startPurchase(tierId: widget.tier.id);
+  }
+}
+
+/// The honest async-gap state (§3.4): payment is processing out of our hands. We
+/// say so plainly and offer a path to Tickets — never a spinner that implies we
+/// are confirming, never a success we cannot know.
+class _PaidProcessing extends StatelessWidget {
+  const _PaidProcessing({required this.resting});
+
+  /// True once the bounded poll has given up and we're passively awaiting the
+  /// webhook — a STATIC indicator (we've stopped watching); false while still
+  /// polling on return — a live spinner (we're actively checking).
+  final bool resting;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: resting
+                  ? const Icon(Icons.schedule,
+                      size: 18, color: ZukaColors.ink4)
+                  : const CircularProgressIndicator(
+                      strokeWidth: 2, color: ZukaColors.ink4),
+            ),
+            const SizedBox(width: ZukaSpacing.sm),
+            Expanded(
+              child: Text(
+                "Payment processing — we'll let you know the moment your ticket's ready.",
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: ZukaSpacing.md),
+        ZukaButton(
+          label: 'Check my tickets',
+          onPressed: () => context.go('/tickets'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The server-discovered success (§7.5): payment landed, the ticket is real.
+/// Green, never coral (a ticket is not a live state); routes to Tickets.
+class _PaidActive extends StatelessWidget {
+  const _PaidActive();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.check_circle_rounded,
+                color: ZukaColors.success, size: 22),
+            const SizedBox(width: ZukaSpacing.sm),
+            Expanded(
+              child: Text(
+                "You're in — your ticket's ready.",
+                style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: ZukaSpacing.md),
+        ZukaButton(
+          label: 'See my ticket',
+          onPressed: () => context.go('/tickets'),
+        ),
+      ],
+    );
+  }
+}
+
+/// The fail-closed state (§4), post-tap only in v1: the organiser can't take
+/// payments yet. CALM and explanatory — never a red error — because free entry
+/// still works. The primary is disabled; the honest line carries the truth.
+class _PaidUnavailable extends StatelessWidget {
+  const _PaidUnavailable({required this.message});
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          message ??
+              "This organiser isn't set up to take payments yet — free entry still works.",
+          textAlign: TextAlign.center,
+          style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
         ),
       ],
     );

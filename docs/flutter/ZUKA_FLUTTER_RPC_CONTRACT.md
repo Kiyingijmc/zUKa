@@ -96,6 +96,40 @@ new mechanism — stated explicitly here because a duplicate-tap race is
 exactly the kind of thing that's invisible in a demo and real at a real
 event with a real crowd and real 3G latency.
 
+### The S074 client idempotency key (`p_idempotency_key`) — the paid client contract (F029)
+
+`initiate_ticket_purchase(p_gathering_id, p_tier_id, p_idempotency_key uuid
+DEFAULT NULL)` (S074, `20260721100002…`). The trailing key is what makes a
+same-attempt retry SAFE beyond the button-disable hygiene above: when a key is
+supplied, a repeat call converges on the existing PENDING ticket instead of
+minting a second one + a second `tx_ref`. The client rule (`PaidPurchaseController`):
+
+- **Mint ONE key per purchase attempt**, when the person taps "Get ticket"
+  (`mintClientKey()`, the same v4-UUID mint as the organiser `client_key`), hold
+  it in the phase state, and **reuse the SAME key** on a same-attempt re-tap
+  after a timeout → the server converges (no double-mint, no double-charge).
+- The key lives **only in in-memory state** — an autoDispose rebuild (leave
+  Detail) or an app-kill drops it. It is **never persisted across app-kill** and
+  **never** reused across the ~90-min PENDING expiry. A *resumed* purchase keys
+  off the existing `ticket_id` (below), not a fresh key.
+- **Commit-once stays load-bearing** (mirrors the free-claim guard): an in-flight
+  or already-handed-off purchase is never re-initiated. The key is belt; the
+  guard is braces.
+
+**Client half is the untrusted half (build-dark behind `FeatureFlags.paidTicketingEnabled`,
+default OFF).** The client starts a purchase, calls the `initiate-flutterwave-payment`
+Edge Function with the `ticket_id` → hosted checkout link, and opens it in the
+**external system browser** (`url_launcher` `LaunchMode.externalApplication`,
+**never a WebView** — ADR-034 anti-phishing, supersedes ADR-030). It **never
+claims payment succeeded**: on foreground/return it re-queries `my_tickets()` and
+discovers the ISSUED transition from the server, with a *bounded* poll then a
+calm "processing — we'll notify you" rest state (no infinite spinner, no deep
+link / Realtime / FCM in v1). A still-PENDING ticket on return is **resumed** —
+re-call the Edge Function with the existing `ticket_id` (it rebuilds checkout from
+the ticket's stored `tx_ref`), **not** a fresh `initiate_ticket_purchase`. An
+Edge-Function payment-unavailable failure maps to **calm** fail-closed copy
+("free entry still works"), never a red error.
+
 ## 4. What this wrapper is not
 
 It does not retry silently on failure (Part IV's "Robust RPC Integration"
