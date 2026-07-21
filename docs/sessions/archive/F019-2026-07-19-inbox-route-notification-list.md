@@ -5,7 +5,7 @@ date:          "2026-07-19"
 slug:          "inbox-route-notification-list"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
+task_domain:   "flutter_client"
 spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
@@ -171,17 +171,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Assemble the /inbox screen from the A-13 row grammar — render-only, zero new dependencies
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** `/inbox` is a §9.5 RESERVED route that is still unregistered (`lib/app/router.dart:42` names it as exactly that) while A-13's canonical row grammar is REVIEWED and founder-approved (LIVING_DOC §13, 2026-07-18) with no screen to wear it. Building the surface now — behind a seedable provider seam — means the notification transport lands into a finished screen later, instead of shipping a screen and a whole push subsystem in one unreviewable session.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- Register `GoRoute` path `/inbox` (name `inbox`) in `lib/app/router.dart`. §9.5 permits this without shell rework — `/inbox` is a route, **not** a third tab; do NOT touch the two-branch shell.
+- New `lib/features/inbox/` — `inbox_models.dart`, `inbox_providers.dart`, `inbox_screen.dart` (ADR-028 feature-first; hand-written Riverpod, the standing §1 deviation-with-cause used by every other feature here).
+- `InboxItem` model: `{id, title, contextLine, stateChip?, targetRoute, targetParams, receivedAt, isRead}`. Pure Dart — no transport concerns in the model.
+- An `inboxItemsProvider` **seam**: returns an empty list in production today, overridable/seedable in tests. This is the exact join point the later FCM session plugs into — **define the seam, do not fill it**.
+- Render rows in the **A-13 canonical grammar** (LIVING_DOC §13; mockup `docs/design/mockups/a-13-clips/clips.html`): line 1 = title only; line 2 = context line + at most ONE state chip; unread = the quiet gold dot, never a count.
+- Row tap → navigate to that item's own target route, then mark it read.
+- Honest empty state, matching the repo's existing empty-state convention.
+- A minimal nav entry point so `/inbox` is genuinely reachable (e.g. an icon in the City Pulse app bar).
+- Widget/provider tests over seeded items: row grammar, unread dot, tap → route + mark-read, empty state.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- **ANY new dependency.** `firebase_core`, `firebase_messaging` and `shared_preferences` are all absent from `pubspec.yaml` and **none is covered by an ADR**; `shared_preferences` additionally has an OPEN founder/ADR gate (backlog `shared-preferences-draft-adr`). CLAUDE.md is explicit that a new dependency requires a formal ADR first — propose, never silently add. `git diff pubspec.yaml` must come back empty.
+- Push/FCM receipt of any kind: FlutterFire init, Android 13+ `POST_NOTIFICATIONS`, `register_device_token`, `onMessage` / `onMessageOpenedApp` / `getInitialMessage`. That is the separate backlog row `fcm-templates-wiring`, behind its own ADRs — and it cannot be verified here anyway (no Firebase project or `google-services.json` exists yet; provisioning one is a founder action).
+- Persisting items across app restarts (blocked on the `shared_preferences` ruling).
+- Any backend RPC, migration, or change to `notification_dispatch` RLS/grants.
+- Backfill of notifications sent before this ships; cross-device read-state sync; iOS (no `ios/` directory exists).
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** LIVING_DOC §9.5 (reserved routes) + §13 / A-13 (canonical row grammar, REVIEWED 2026-07-18); ADR-028 (state management, navigation, project structure); Vol 16 (direction, never a lure — no counts)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -263,8 +275,16 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] `/inbox` route registered in `lib/app/router.dart` (§9.5 reserved route), reachable from a real nav entry point
+- [ ] `lib/features/inbox/{inbox_screen.dart,inbox_providers.dart,inbox_models.dart}` added, ADR-028 feature-first
+- [ ] Row rendering matches the A-13 canonical grammar, checked against `docs/design/mockups/a-13-clips/clips.html`: line 1 = title only, line 2 = context line + at most ONE state chip
+- [ ] Unread marker is the quiet gold dot — never a count, never a badge number (Vol 16: direction, not lure)
+- [ ] Row tap navigates to that item's own target route and flips the item to read
+- [ ] Honest empty state when there are no items
+- [ ] Items come from a provider seam a test can seed — NO persistence, NO platform channel, NO network
+- [ ] **`git diff pubspec.yaml` is EMPTY — zero new dependencies. This is the hard gate for this session.**
+- [ ] `flutter analyze` clean; the **full** `flutter test` suite green (not merely the new file — F031 shipped a red `main` by checking only its own suite)
+- [ ] No changes under `supabase/migrations/` and none to `notification_dispatch` grants
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
