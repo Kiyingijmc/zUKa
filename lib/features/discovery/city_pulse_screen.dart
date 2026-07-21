@@ -155,6 +155,10 @@ class _TopBar extends ConsumerWidget {
           // move it.
           const _HostingAffordance(),
           const SizedBox(width: ZukaSpacing.sm),
+          // §9.5 inbox affordance (F019) — a quiet notification-list entry, NOT a
+          // competing nav tab. No badge, no count (Vol 16: direction, not lure).
+          const _InboxButton(),
+          const SizedBox(width: ZukaSpacing.sm),
           // §9.2 ⋯ overflow → Saved · Following · Account. Pulse-only chrome
           // (the Tickets branch has no ⋯); opens for everyone (§9.4).
           const _OverflowButton(),
@@ -176,6 +180,22 @@ class _OverflowButton extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       icon: Icon(Icons.more_horiz, color: ZukaColors.ink5),
       tooltip: 'More',
+    );
+  }
+}
+
+/// The §9.5 inbox entry — a quiet glyph, neutral ink, no badge and no count
+/// (Vol 16). Opens `/inbox`, the A-13 notification list; Back returns to Pulse.
+class _InboxButton extends StatelessWidget {
+  const _InboxButton();
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: () => context.push('/inbox'),
+      visualDensity: VisualDensity.compact,
+      icon: Icon(Icons.notifications_none_rounded, color: ZukaColors.ink5),
+      tooltip: 'Inbox',
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../features/account/data_rights_screen.dart';
 import '../features/discovery/city_pulse_screen.dart';
 import '../features/discovery/gathering_detail_screen.dart';
+import '../features/inbox/inbox_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/organiser/models.dart';
 import '../features/organiser/poster/poster_editor_screen.dart';
@@ -39,10 +40,17 @@ import 'route_transitions.dart';
 /// the organiser's shared gate link) and takes the operator's PIN. The organiser
 /// door is `/host/gate` (the hand-off), a child of the hosting mode.
 ///
-/// Remaining RESERVED routes (§9.5 — `/inbox`, `/gift/:token`) stay deliberately
-/// NOT registered: a registered dead route is dormant surface. They hang off this
-/// same router later with no shell rework — that is the whole point of the
-/// Two-Doors structure.
+/// `/inbox` (F019) is now registered — the §9.5 notification list, assembled from
+/// the A-13 canonical row grammar (LIVING_DOC §13). Top-level / chrome-less (like
+/// the shelves): reached from a quiet Pulse app-bar affordance, Back returns to
+/// Pulse. It is a route, NOT a third tab — the Two-Doors shell is untouched. The
+/// screen is render-only over the `inboxItemsProvider` seam (empty in production);
+/// the FCM transport plugs into that seam later with no router change.
+///
+/// The remaining RESERVED route (§9.5 — `/gift/:token`) stays deliberately NOT
+/// registered: a registered dead route is dormant surface. It hangs off this same
+/// router later with no shell rework — that is the whole point of the Two-Doors
+/// structure.
 ///
 /// [initialLocation] is injectable for the §9.6 back-stack tests (cold deep
 /// link seeding); production always starts at `/`.
@@ -244,6 +252,19 @@ GoRouter buildRouter({String initialLocation = '/'}) {
         pageBuilder: (context, state) => zukaFadeThroughPage(
           key: state.pageKey,
           child: const DataRightsScreen(),
+        ),
+      ),
+      // §9.5 inbox (A-13, F019). Top-level / chrome-less — the notification list,
+      // reached from a quiet Pulse app-bar affordance; a T1 fade-through, and Back
+      // returns to Pulse. A route, NOT a third tab (the two-branch shell is
+      // untouched). `zuka://inbox` deep-links land here later unaffected by the
+      // shell. Render-only over the `inboxItemsProvider` seam (empty in prod).
+      GoRoute(
+        path: '/inbox',
+        name: 'inbox',
+        pageBuilder: (context, state) => zukaFadeThroughPage(
+          key: state.pageKey,
+          child: const InboxScreen(),
         ),
       ),
       // §10 operator door (F027). Top-level / chrome-less, its OWN stack outside
