@@ -2861,6 +2861,13 @@ future artifact, needs its own catalogue row when the pipeline is real).
 
 **5. CHANGELOG** *2026-07-18 (A-13/14/17):* created — clip class designed as
 one system; live-share coral exception + timestamp-honesty rule proposed.
+*2026-07-22 (RF019-F2):* **the codified prose is authoritative — line 1 shows
+"nothing in inbox".** The `docs/design/mockups/a-13-clips/clips.html` inbox rows
+still paint a right-aligned `.r-meta` timestamp (`20:00`/`17:02`/`19:48`) beside
+the title, which **contradicts** the "nothing in inbox" rule above and is
+**stale/superseded** — do not read those timestamps as spec. F019's `/inbox`
+build correctly follows the prose (title alone on line 1); flagged here so the
+next reader of `clips.html` isn't misled.
 
 ---
 
