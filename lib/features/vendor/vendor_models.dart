@@ -253,3 +253,185 @@ class VendorConsoleContext {
         currentStatus: r['current_status'] as String?,
       );
 }
+
+// ===========================================================================
+// Vendor Orders tab (C3) — the live fulfilment queue. Read via
+// `my_team_vendor_orders` (S076); transitions via the S025 write RPCs
+// (accept / ready / reject / collect). Money-blind throughout (SOUL red line 4):
+// `listedValueUgx` is the in-app LISTED value, NEVER a paid/received amount, and
+// the status set has no PAID state.
+// ===========================================================================
+
+/// The seven `vendor_order.status` domain values (the `vendor_order_status_chk`
+/// set). `isActive` marks the three LIVE-queue states — the server orders these
+/// before every terminal state (`my_team_vendor_orders` live-first). Never a
+/// PAID/received state exists (SOUL red line 4).
+enum VendorOrderStatus {
+  placed('PLACED', true),
+  preparing('PREPARING', true),
+  ready('READY', true),
+  collected('COLLECTED', false),
+  rejected('REJECTED', false),
+  cancelled('CANCELLED', false),
+  expired('EXPIRED', false);
+
+  const VendorOrderStatus(this.wire, this.isActive);
+
+  /// The exact `status` string the RPC returns.
+  final String wire;
+
+  /// True for the three live-queue states (`PLACED`/`PREPARING`/`READY`) — the
+  /// vendor still has work to do; false for every terminal state.
+  final bool isActive;
+
+  /// One `status` string → its enum. The contract guarantees the value is one of
+  /// the seven (`my_team_vendor_orders` returns only domain values); an unknown
+  /// string is a contract violation and throws loudly rather than silently.
+  static VendorOrderStatus fromWire(String w) =>
+      values.firstWhere((s) => s.wire == w,
+          orElse: () =>
+              throw FormatException('Unknown vendor_order status: $w'));
+}
+
+/// The vendor-side transitions offered per row. Each maps 1:1 to an S025 write
+/// RPC (`accept_vendor_order` / `ready_vendor_order` / `reject_vendor_order`).
+/// Collection is NOT here — it is bound by the buyer's pickup TOKEN, not the
+/// order id, so it lives in the separate manual-token control (anti-fraud).
+enum VendorOrderAction { accept, ready, reject }
+
+/// The four backend-legal reject reason codes — the EXACT bounded vocabulary
+/// `reject_vendor_order`'s `p_reason` check accepts (`sold_out`/`closing`/
+/// `cannot_fulfil`/`other`, fn_vendor_order.sql). This enum IS the picker: no
+/// free-text path exists, so no raw text (hence no PII) can ever reach the
+/// append-only VendorOrderRejected payload (ADR-015 ⋂ DPPA erasure).
+enum VendorRejectReason {
+  soldOut('sold_out', 'Sold out'),
+  closing('closing', 'Closing up'),
+  cannotFulfil('cannot_fulfil', "Can't fulfil it"),
+  other('other', 'Other');
+
+  const VendorRejectReason(this.code, this.label);
+
+  /// The exact `p_reason` string the RPC's check accepts.
+  final String code;
+
+  /// The reason as shown to the vendor in the picker.
+  final String label;
+}
+
+/// One frozen line item on a placed order — the snapshot the buyer ordered
+/// against (`items` jsonb: `{name, unit_price_ugx, quantity, line_value_ugx}`).
+/// Product data, not PII — render the ticket, never re-price it.
+@immutable
+class VendorOrderLine {
+  const VendorOrderLine({
+    required this.name,
+    required this.unitPriceUgx,
+    required this.quantity,
+    required this.lineValueUgx,
+  });
+
+  final String name;
+  final int unitPriceUgx;
+  final int quantity;
+  final int lineValueUgx;
+
+  factory VendorOrderLine.fromJson(Map<String, dynamic> j) => VendorOrderLine(
+        name: j['name'] as String,
+        unitPriceUgx: (j['unit_price_ugx'] as num).toInt(),
+        quantity: (j['quantity'] as num).toInt(),
+        lineValueUgx: (j['line_value_ugx'] as num).toInt(),
+      );
+}
+
+/// One order in the caller team's live queue — a row from
+/// `my_team_vendor_orders(p_gathering_id)` (S076), mirrored 1:1. The server
+/// orders these live-first (active states before terminal, oldest `placed_at`
+/// first within each) — render in server order; do NOT re-sort the queue.
+@immutable
+class VendorOrder {
+  const VendorOrder({
+    required this.id,
+    required this.buyerDisplay,
+    required this.status,
+    required this.items,
+    required this.listedValueUgx,
+    required this.orderQrToken,
+    required this.placedAt,
+    this.readyAt,
+    this.collectedAt,
+    this.terminalAt,
+  });
+
+  final String id;
+
+  /// The buyer's `person.display_name` — the ONLY buyer PII in the row (never a
+  /// phone / email / raw id). `null` when the person has no display name; render
+  /// a neutral fallback, never a fabricated handle.
+  final String? buyerDisplay;
+
+  final VendorOrderStatus status;
+
+  /// The frozen line-item snapshot at placement.
+  final List<VendorOrderLine> items;
+
+  /// The in-app LISTED order value (whole shillings UGX). **Money-blind**: this
+  /// is what the buyer will pay the vendor DIRECTLY at pickup — never a
+  /// paid/received/confirmed amount (SOUL red line 4 · NPS Act). Render only as a
+  /// listed / collect-at-pickup figure.
+  final int listedValueUgx;
+
+  /// The buyer's pickup token — the key `collect_vendor_order` binds identity by.
+  final String orderQrToken;
+
+  final DateTime placedAt;
+  final DateTime? readyAt;
+  final DateTime? collectedAt;
+  final DateTime? terminalAt;
+
+  bool get isActive => status.isActive;
+
+  /// The legal next transitions for a given status — the SAME state guards
+  /// `fn_vendor_order.sql` enforces (accept: PLACED→PREPARING · ready:
+  /// PREPARING→READY · reject: PLACED|PREPARING→REJECTED). The UI offers ONLY
+  /// these, so a button can never be one the server would reject with `23514`.
+  /// READY has no per-row action — collection is the token-bound control.
+  static List<VendorOrderAction> legalActionsFor(VendorOrderStatus status) {
+    switch (status) {
+      case VendorOrderStatus.placed:
+        return const [VendorOrderAction.accept, VendorOrderAction.reject];
+      case VendorOrderStatus.preparing:
+        return const [VendorOrderAction.ready, VendorOrderAction.reject];
+      case VendorOrderStatus.ready:
+      case VendorOrderStatus.collected:
+      case VendorOrderStatus.rejected:
+      case VendorOrderStatus.cancelled:
+      case VendorOrderStatus.expired:
+        return const [];
+    }
+  }
+
+  /// The legal transitions for THIS row's current status.
+  List<VendorOrderAction> get legalActions => legalActionsFor(status);
+
+  /// One `my_team_vendor_orders` row → a [VendorOrder]. Timestamps are
+  /// TIMESTAMPTZ (nullable except `placed_at`).
+  factory VendorOrder.fromRow(Map<String, dynamic> r) => VendorOrder(
+        id: r['id'] as String,
+        buyerDisplay: r['buyer_display'] as String?,
+        status: VendorOrderStatus.fromWire(r['status'] as String),
+        items: ((r['items'] as List<dynamic>?) ?? const <dynamic>[])
+            .cast<Map<String, dynamic>>()
+            .map(VendorOrderLine.fromJson)
+            .toList(growable: false),
+        listedValueUgx: (r['listed_value_ugx'] as num).toInt(),
+        orderQrToken: r['order_qr_token'] as String,
+        placedAt: DateTime.parse(r['placed_at'] as String),
+        readyAt: _parseNullableTs(r['ready_at']),
+        collectedAt: _parseNullableTs(r['collected_at']),
+        terminalAt: _parseNullableTs(r['terminal_at']),
+      );
+}
+
+DateTime? _parseNullableTs(Object? v) =>
+    v == null ? null : DateTime.parse(v as String);

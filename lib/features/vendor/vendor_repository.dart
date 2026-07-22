@@ -110,4 +110,85 @@ class VendorRepository {
     }
     return VendorStatusResult.fromRow(rows.first);
   }
+
+  // =========================================================================
+  // Orders tab (C3) — the live fulfilment queue. One read + four transitions,
+  // each a thin wrapper over the LIVE, unmodified RPC (S076 read · S025 writes).
+  // The caller passes ONLY ids/tokens — the server binds the team via auth.uid()
+  // → `_vendor_team_ids_for_caller()`. Money-blind: no funds move here.
+  // =========================================================================
+
+  /// `my_team_vendor_orders(gid[, status])` → the caller team's orders for one
+  /// gathering, render-ready and **live-first** (active states before terminal,
+  /// oldest `placed_at` first within each). Own-team-only (another team's/
+  /// company's orders never appear); a non-vendor / person-less caller gets
+  /// **zero rows** (a clean empty state, not an error). Bounded ≤ 200 (§5) — a
+  /// 201st is silently absent, and a trim drops terminal rows first. `status`
+  /// (optional) narrows to one domain value; `null` returns every status and the
+  /// client buckets. Render in server order — do NOT re-sort the queue.
+  Future<List<VendorOrder>> listTeamOrders(
+    String gatheringId, {
+    String? status,
+  }) async {
+    final raw = await _rpc.call('my_team_vendor_orders', params: {
+      'p_gathering_id': gatheringId,
+      'p_status': ?status,
+    });
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return rows.map(VendorOrder.fromRow).toList(growable: false);
+  }
+
+  /// `accept_vendor_order(order)` → PLACED→PREPARING, returning the new status.
+  /// The server refuses a non-team caller (`42501`), a gone order (`no_data_found`),
+  /// and any status other than PLACED (`check_violation`/`23514`).
+  Future<VendorOrderStatus> acceptOrder(String orderId) =>
+      _transition('accept_vendor_order', {'p_order_id': orderId});
+
+  /// `ready_vendor_order(order)` → PREPARING→READY, returning the new status.
+  /// Refuses any status other than PREPARING (`check_violation`/`23514`).
+  Future<VendorOrderStatus> readyOrder(String orderId) =>
+      _transition('ready_vendor_order', {'p_order_id': orderId});
+
+  /// `reject_vendor_order(order[, reason])` → PLACED|PREPARING→REJECTED. The
+  /// `reasonCode` MUST be one of the four backend-legal codes ([VendorRejectReason])
+  /// — the server re-checks it (`check_violation` on an unknown code), so no free
+  /// text can reach the immutable payload. `null` = unspecified.
+  Future<VendorOrderStatus> rejectOrder(
+    String orderId, {
+    String? reasonCode,
+  }) =>
+      _transition('reject_vendor_order', {
+        'p_order_id': orderId,
+        'p_reason': ?reasonCode,
+      });
+
+  /// `collect_vendor_order(token)` → READY→COLLECTED — the FULFILMENT scan. The
+  /// caller passes the buyer's pickup TOKEN, not an order id: the RPC binds
+  /// identity by token (anti-fraud, R012-N1). A double-scan raises `23505`; an
+  /// unknown token `no_data_found`; a foreign team's token `42501`; a
+  /// cancelled/rejected/expired order or a past-window collect `check_violation`.
+  /// No auto-retry (ADR-021) — a network-ambiguous collect MAY have landed.
+  Future<void> collectOrder(String orderQrToken) async {
+    await _rpc.call('collect_vendor_order', params: {
+      'p_order_qr_token': orderQrToken,
+    });
+  }
+
+  /// Shared body for accept/ready/reject: call the transition RPC and read the
+  /// resulting `status` off its `(order_id, status)` row. An empty result is a
+  /// contract violation (a successful transition always returns one row),
+  /// surfaced generically rather than faking success.
+  Future<VendorOrderStatus> _transition(
+    String fn,
+    Map<String, dynamic> params,
+  ) async {
+    final raw = await _rpc.call(fn, params: params);
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    if (rows.isEmpty) {
+      throw const ZukaRpcException(
+        userMessage: 'Something went wrong — try again.',
+      );
+    }
+    return VendorOrderStatus.fromWire(rows.first['status'] as String);
+  }
 }
