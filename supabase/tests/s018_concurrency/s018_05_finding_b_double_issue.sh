@@ -156,6 +156,13 @@ else fail "[5b] second raw insert did not block on the index"; RC=1; s1_rollback
 
 # --- [5c] TEETH: drop the index -> both registers succeed (double-issue) ---
 drop_index
+# S075 (ADR-035): register_vendor_credential now flips vendor_company.vendor_status
+# false->true on the first issue, taking a row lock on the SHARED company row for the
+# duration of the txn. With the index dropped, that lock (not the index) would serialise
+# the two registers below and mask the teeth (S2 blocks on vendor_status, not on nothing).
+# Pre-set vendor_status=true so both registers' idempotent UPDATE matches no row (no lock),
+# isolating the partial UNIQUE index as the SOLE double-issue backstop under test.
+obs "UPDATE public.vendor_company SET vendor_status = true WHERE id='$COMPANY';" >/dev/null
 s1 "BEGIN;"; s1 "$(reg_line "$AUTH_M1" "$TIER1")"
 s2 "BEGIN;"
 if s2 "$(reg_line "$AUTH_M2" "$TIER2")"; then
