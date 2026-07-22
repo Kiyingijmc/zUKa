@@ -262,5 +262,58 @@ events must branch on event type to resolve the correct aggregate.
 
 ---
 
+## Chapter 16 — The Vendor Template (category-typed, multi-template, plan-capped)
+
+*Graduated to prose by ADR-035 (ACCEPTED 2026-07-21), built in S075 2026-07-22.
+Before S075 the durable vendor menu library carried no category link; this chapter
+is the authorization to record the category-typed Template as canon.*
+
+A vendor's durable, always-editable, **multi-template** account is not a new entity
+— it **is** S022's `menu_template` (owned by `vendor_company`, versioned, keyed
+`(vendor_company_id, name)`, one active version per name). ADR-035 rejected a
+parallel `vendor_template` entity (it would fork S022's import/snapshot machinery).
+A vendor's "Snacks booth" and "Makeup booth" are distinct named `menu_template`
+lineages on one company. S075 adds the single load-bearing link and its guards:
+
+- **Category-typed** — `menu_template.vendor_category_id` (nullable until first
+  categorized use) lets an event filter booths to the categories it accepts and
+  lets the server bind fee to category. An *uncategorized* booth can never be
+  credentialed against a paid tier.
+- **Issue-time category-match guard** — when a booth is named at credential issue
+  (`register_vendor_credential.p_menu_template_id`), `template.vendor_category_id`
+  must equal the tier's `vendor_category_id`, rejected before any capacity is
+  reserved. This is **booth-first binding**: the client picks the booth, the tier
+  follows. *Residual (S075):* the booth argument is optional and
+  `import_menu_template` does not yet category-check, so a raw client retains a
+  bounded, self-selected fee-underpayment path — the door/organiser is the human
+  backstop (ADR-014). The import-time category check is **owed follow-up**; the
+  hole is narrowed, not closed.
+- **Category-lock after first paid use** — once a lineage has issued a non-terminal
+  vendor credential, its category is immutable (it bound a fee). Freely editable —
+  including category — before first paid use. A different service is a new booth.
+- **Plan-cap seam** — `vendor_company.plan` (free-tier default) caps the number of
+  *active* templates (free = 3), enforced server-side on a new named lineage. Real
+  paid tiers / entitlement matrix / billing are **sub-project E** (its own ADR +
+  legal + security); this ratifies only the field + free cap.
+- **Vendor status** — `vendor_company.vendor_status`, durable, auto-granted true
+  (idempotent) on the first successful vendor-credential issue. Gates the client's
+  `/vendor` template manager.
+- **Push-to-live (O1)** — the durable library is always editable; the attendee
+  listing is the frozen `vendor_event_menu` snapshot; the vendor triggers an
+  explicit `push_menu_template_to_live(team, gathering)` to re-import the lineage's
+  current active version. Attendees never see prices shift mid-event.
+
+**Money posture (ADR-026 §5) is untouched:** the credential fee is platform-fixed
+per category and settlement-excluded; none of the above accrues to
+`commission_debt_ledger` or lets a client influence the fee.
+
+*Canonical-data-model note (Vol 04):* the vendor entity family is not yet
+canonicalized in Vol 04 — this chapter graduates the **category-typed Template**
+in the commerce volume where the vendor entities already live; a fuller Vol 04
+canonical-entity graduation of `vendor_company` / `vendor_team` / `menu_template`
+remains outstanding.
+
+---
+
 > **Volume 14 — Ticketing, Entry & Commerce**
 > The bucket cannot be poisoned. The user just raises their phone.
