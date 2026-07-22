@@ -4,7 +4,7 @@ session_id:    "F019"
 date:          "2026-07-19"
 slug:          "inbox-route-notification-list"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "flutter_client"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
