@@ -112,9 +112,16 @@ class InboxItem {
   /// string. `context.push(item.location)` is the tap target.
   String get location {
     if (targetParams.isEmpty) return targetRoute;
+    // Percent-encode (space → %20), NOT form-encode (space → +). `+`-for-space is
+    // only defined for application/x-www-form-urlencoded, not a generic URI query
+    // (RFC 3986); this location is pushed as a deep link (incl. the zuka://
+    // payment-return round-trip through native URI parsers), where a literal `+`
+    // would be read as a plus, not a space. `Uri.encodeComponent` is the portable
+    // choice — `Uri.encodeQueryComponent` and the `Uri(queryParameters:)` ctor
+    // both form-encode and are wrong here.
     final query = targetParams.entries
         .map((e) =>
-            '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}')
+            '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}')
         .join('&');
     return '$targetRoute?$query';
   }

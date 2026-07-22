@@ -11,7 +11,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/app/router.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
@@ -21,15 +20,6 @@ import 'package:zuka/features/inbox/inbox_providers.dart';
 import 'package:zuka/features/inbox/inbox_screen.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/tickets/ticket_detail_screen.dart';
-
-// autoRefreshToken OFF — the default GoTrueClient starts a periodic refresh timer
-// that leaks past widget-test teardown and trips '!timersPending' (same fix as
-// shelf_account_routes_test / account_sheet_test).
-final _dummy = SupabaseClient(
-  'http://localhost',
-  'k',
-  authOptions: const AuthClientOptions(autoRefreshToken: false),
-);
 
 class _FakeSession extends OrganiserSession {
   @override
