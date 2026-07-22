@@ -1,7 +1,8 @@
 // F032 — the vendor hub C1: the `my_vendor_events` model + bucket mapping, the
 // `/vendor` "My events" list (render / empty / error / tap-into-hub) through the
 // REAL router, and the per-event hub's three-tab shell (Status reuses F009's
-// presence control; Menu/Orders are inert placeholders). No Supabase, no network.
+// presence control; Menu is an inert placeholder — Orders went live in F033/C3).
+// No Supabase, no network.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -228,7 +229,7 @@ void main() {
   });
 
   group('per-event hub shell', () {
-    testWidgets('Menu/Orders tabs are inert "coming soon" placeholders',
+    testWidgets('Menu tab is an inert "coming soon" placeholder',
         (t) async {
       final repo = FakeEventsRepo()..events = [_event(title: 'Hub Fest')];
       await _pumpVendor(t, repo);
@@ -239,13 +240,10 @@ void main() {
       expect(find.textContaining("couldn't load your vendor details"),
           findsOneWidget);
 
-      // Menu tab → placeholder, no data.
+      // Menu tab → placeholder, no data. (Orders went live in F033/C3 — it is no
+      // longer a "coming soon" placeholder; its behaviour is covered by
+      // vendor_orders_test.dart, not here.)
       await t.tap(find.text('Menu'));
-      await t.pumpAndSettle();
-      expect(find.textContaining('coming soon'), findsOneWidget);
-
-      // Orders tab → placeholder, no data.
-      await t.tap(find.text('Orders'));
       await t.pumpAndSettle();
       expect(find.textContaining('coming soon'), findsOneWidget);
     });
