@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "S-track (backend session chain)"
-last_session:   "S075"
+last_session:   "S076"
 last_status:    "DONE"
 date:           "2026-07-22"
 next_mode:      "awaiting-promote"
-review_owed:    "RS075"
+review_owed:    "RS076"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S075 · 2026-07-22 · "vendor-template-schema-backend"
+### Session S076 · 2026-07-22 · "vendor-team-orders-read-rpc"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S075 -b session/S075
-  cd .claude/worktrees/S075
+  git worktree add .claude/worktrees/S076 -b session/S076
+  cd .claude/worktrees/S076
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,29 +162,30 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Category-type menu_template + plan-cap + category-lock + issue-time guard + vendor-status grant + push-to-live (ADR-035)
+**Task title:** `my_team_vendor_orders` — vendor team read RPC for the Orders tab live queue
 
-**Why it matters / what it unblocks:** ADR-035 is ACCEPTED and names this the one real schema gap (no category link on `menu_template`) blocking booth-first anti-underpayment binding; closing it unblocks `vendor-template-manager-flutter` (F) and `vendor-hub-menu-c2` (C2), both of which consume this backend.
+**Why it matters / what it unblocks:** No vendor-side order-LIST read RPC exists today — teams read only via base-table RLS (`vendor_order_select_team`), which is unsuitable for a client list screen (raw buyer_person_id, no filtering). This is the sole backend addition sub-project C needs; it directly unblocks the C3 Orders-tab client build (`vendor-hub-orders-c3`, needs `vendor-team-orders-read-rpc`).
 
 **Exact scope (what "doing this task" means):**
-- `ALTER TABLE menu_template ADD COLUMN vendor_category_id UUID NULL REFERENCES vendor_category(id) ON DELETE RESTRICT` (+ index), nullable until first categorized use (ADR-035 decision 2).
-- Resolve O2 as part of this design (zuka-backend call, ADR-035 explicitly defers it here): decide whether `register_vendor_credential` (20260708110001) gains a new `p_menu_template_id` argument, or resolves the acquiring team's current active template implicitly. Document the choice in the migration header. **Signature blast-radius (S074 lesson, `project_purchase_rpc_signature_blast_radius`):** if O2 adds `p_menu_template_id` to `register_vendor_credential`, that is a money-RPC signature change — audit every exact-signature ref (has_function_privilege grant checks, drift-guard teeth, and the explicit-array `run_all.sh` harnesses) and update them in-session, or prefer the implicit-resolution alternative to avoid the blast radius entirely.
-- Issue-time category-match guard: in `register_vendor_credential`, after `v_tier_category` is resolved (existing line ~114) and before the wrapped `initiate_ticket_purchase()` call (existing no-double-issue guard's ordering — no capacity reserved on reject), reject when `template.vendor_category_id <> v_tier_category` with `check_violation`.
-- Category-lock: once a `(vendor_company_id, name)` lineage has been used to issue a non-terminal/paid vendor ticket, `save_menu_template()` (20260708100001) must reject a re-version that changes `vendor_category_id` for that name. Freely editable (including category) before first paid use.
-- Plan-cap seam: `ALTER TABLE vendor_company ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'`. In `save_menu_template()`, when the call would create a **new** `(company, name)` lineage (not a re-version of an existing name), count the company's current `active = true` `menu_template` rows and reject with `check_violation` at the plan's max (free-tier default; no billing/entitlement matrix — that's sub-project E).
-- Vendor-status auto-grant: add a durable flag (e.g. `vendor_company.vendor_status` boolean) flipped true, once, the first time `register_vendor_credential` successfully issues a ticket for that company (set inside its existing final `UPDATE`, idempotent on subsequent issues). This is what gates the client's `/vendor` entry point.
-- O1 "push updates to live event": add a `push_menu_template_to_live(p_vendor_team_id, p_gathering_id)` RPC that resolves the existing `vendor_event_menu` row's `source_template_id` → its `(company, name)` lineage → the current `active = true` version, then performs the same supersede-by-replace re-import `import_menu_template()` (20260708100001) already implements. No new snapshot machinery; rides S022's existing machinery end-to-end.
-- pgTAP: plan-cap reject (Nth+1 template create), category-match reject (mismatched template/tier issue), vendor-status grant (first issue flips the flag; second issue is idempotent, doesn't re-flip or re-emit), and a regression proof that ADR-026 §5 settlement-exclusion still holds (none of the above touches `commission_debt_ledger` or fee accrual).
-- Update the Bible (Vol 04/14) per ADR-035's "vendor entities graduate by prose" consequence, as a same-session byproduct.
+- Add migration `fn_my_team_vendor_orders.sql` defining `public.my_team_vendor_orders(p_gathering_id UUID, p_status TEXT DEFAULT NULL)`, mirroring the shape of `my_vendor_orders` (B, buyer-side) and `my_vendor_events` (F032) for RPC conventions.
+- SECURITY DEFINER, STABLE, `SET search_path = public`; auth-guard via `auth.uid()` (never `current_user`) — raise `insufficient_privilege` if unauthenticated.
+- Authorize via `_vendor_team_ids_for_caller()` — return only `vendor_order` rows whose `vendor_team_id` is in that set AND `gathering_id = p_gathering_id`. No cross-team leakage (mirror the s075 two-company-same-gathering proof pattern).
+- Optional `p_status` filter: when non-NULL, restrict to that single status (validate against the existing `vendor_order_status_chk` domain: `PLACED|PREPARING|READY|COLLECTED|REJECTED|CANCELLED|EXPIRED`); when NULL, return all statuses for the gathering (client buckets by status for the queue).
+- Output columns: `id`, `buyer_display` (join `person.display_name` for `buyer_person_id` — never raw PII beyond the existing display name), `status`, `items`, `listed_value_ugx`, `order_qr_token`, `placed_at`, `ready_at`, `collected_at`, `terminal_at`.
+- Ordering: live-queue-first — PLACED/PREPARING/READY before terminal states, soonest `placed_at` first within each bucket (match the "heartbeat queue" framing in the design doc §5 Orders tab); bounded `LIMIT` per API law 3, echoed into `ZUKA_FLUTNER_RPC_CONTRACT.md`... (see DoD).
+- Grant posture per `MIGRATION_GRANT_CONVENTION.md`: `REVOKE EXECUTE … FROM PUBLIC, anon, authenticated, service_role` then `GRANT EXECUTE … TO authenticated` only.
+- Money-blind: no payment/paid state in the output — `listed_value_ugx` only (SOUL red line 4).
+- pgTAP test file `supabase/tests/s076_my_team_vendor_orders.sql`: proves (a) own-team orders returned, (b) another team's/company's orders never leak (two-team-same-gathering case, mirroring s075), (c) anon EXECUTE denied, (d) unauthenticated call raises, (e) `p_status` filter narrows correctly, (f) empty result (not an error) for a caller with no team orders in that gathering.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- No new `vendor_template` entity — this extends `menu_template` only (ADR-035 decision 1, rejected alternative).
-- No Flutter/client work (separate backlog row `vendor-template-manager-flutter`, F-track).
-- No paid-plan tiers, billing, or entitlement matrix beyond the single `plan` field + free-tier cap (sub-project E, its own ADR + legal + security).
-- No per-category curated item schema or new item columns — `attributes` JSONB + client-side rendering only (ADR-035 decision 6).
-- No change to `vendor_event_menu`'s existing 200-item cap, JSONB shape, or key.
+- Any write path (accept/ready/reject/collect) — those RPCs already exist (S025) and are untouched.
+- The C1/C3 Flutter client (`vendor-hub-orders-c3`) — this session is backend-only.
+- Offline manifest/sync (S027) — unrelated to this online read RPC.
+- Menu tab / `vendor_event_menu` reads (sub-project A/C2).
+- Any change to `vendor_order` table schema, RLS policies, or `_vendor_team_ids_for_caller()` itself — read-only consumer of existing structures.
+- Buyer-side `my_vendor_orders` (B) — separate RPC, separate session, not built here.
 
-**Relevant Bible volume(s) / ADRs:** ADR-035, ADR-026 §5 (settlement-exclusion), ADR-022 (_vendor_company_ids_for_caller), ADR-015 (append-only events), Vol 14 Ch11/Ch15, Vol 04 Ch4
+**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only, read-only here) · ADR-016 (Supabase-first) · ADR-022 (SECURITY DEFINER helper / `_vendor_team_ids_for_caller`) · SOUL red line 4 (money-blind) · Vol 14 (vendor order fulfilment) · docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md §7
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -266,16 +267,15 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `menu_template.vendor_category_id` column + index added, nullable, FK RESTRICT to `vendor_category`
-- [ ] O2 resolution (template vs team as "booth") documented in the migration header and reflected in the issue-path wiring
-- [ ] `register_vendor_credential()` rejects an issue on template/tier category mismatch, before capacity is reserved
-- [ ] `save_menu_template()` rejects a `vendor_category_id` change on a lineage that has already issued a paid vendor ticket (category-lock)
-- [ ] `save_menu_template()` rejects a new `(company, name)` template past the plan's max-active-template cap
-- [ ] `vendor_company` gains a durable vendor-status flag, auto-set true on first successful vendor-credential issue, idempotent thereafter
-- [ ] `push_menu_template_to_live()` (or equivalently named) RPC re-imports the current active version into an already-imported `(team, gathering)`
-- [ ] pgTAP proves: cap reject, category-match reject, vendor-status grant + idempotency, and ADR-026 §5 settlement-exclusion unaffected
-- [ ] zuka-security pass completed on the issue-time guard and fee/settlement invariants (ADR-035 status-note requirement)
-- [ ] Forward-only migrations only; no rollback migration
+- [ ] Migration creates `my_team_vendor_orders(p_gathering_id UUID, p_status TEXT DEFAULT NULL)` returning the fields listed in TASK, SECURITY DEFINER + STABLE + `SET search_path = public`.
+- [ ] `has_function_privilege` assertions (in the test file, not just DDL text) prove: anon = no EXECUTE, authenticated = EXECUTE.
+- [ ] Two-team-same-gathering pgTAP case proves zero cross-team leakage (mirrors s075's proof pattern).
+- [ ] Unauthenticated call raises `insufficient_privilege`; a legitimate caller with zero matching orders gets an empty set, not an error.
+- [ ] `p_status` filter (when supplied) restricts to exactly that status; NULL returns all statuses ordered live-first.
+- [ ] No `PAID`/payment field appears anywhere in the output (money-blind invariant preserved).
+- [ ] Bounded row cap documented and echoed in `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` §5 (per the `my_vendor_events` precedent — a cap the backend enforces but the client contract omits is a silent bug per RS029-F3).
+- [ ] `supabase db reset` (clean-apply) succeeds with the new migration in sequence; `s076_my_team_vendor_orders.sql` passes.
+- [ ] `_BACKLOG.md` `vendor-hub-orders-c3` row's `needs` is satisfiable (this RPC exists and is callable) once finalized.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -428,14 +428,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S075-2026-07-22-vendor-template-schema-backend.md
+   docs/sessions/archive/S076-2026-07-22-vendor-team-orders-read-rpc.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S075 | 2026-07-22 | vendor-template-schema-backend | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S076 | 2026-07-22 | vendor-team-orders-read-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -465,12 +465,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S075 — {{status}}
+SESSION S076 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS075
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS076
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
