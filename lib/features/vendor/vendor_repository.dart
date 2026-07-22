@@ -30,6 +30,19 @@ class VendorRepository {
     return VendorConsoleContext.fromRow(rows.first);
   }
 
+  /// `my_vendor_events()` → the gatherings the caller's vendor team(s) are
+  /// registered for (a vendor credential exists), ordered live → upcoming → past.
+  /// SECURITY DEFINER + `auth.uid()`-bound, self-scoped to the caller's own teams
+  /// (own-events-only — a caller never sees a gathering it isn't registered for);
+  /// a non-vendor / person-less caller gets **zero rows** (a clean empty state, not
+  /// an error). anon is blocked at the ACL layer. Naturally bounded (LIMIT 50 —
+  /// echoed to the RPC contract §5).
+  Future<List<VendorEvent>> listMyEvents() async {
+    final raw = await _rpc.call('my_vendor_events');
+    final rows = (raw as List<dynamic>).cast<Map<String, dynamic>>();
+    return rows.map(VendorEvent.fromRow).toList(growable: false);
+  }
+
   /// `list_open_vendor_tiers(gid)` → the gathering's OPEN vendor tiers for the
   /// calling vendor company. A non-vendor caller gets **zero rows** (a clean
   /// empty state, not an error — the RPC returns rather than raises); anon is

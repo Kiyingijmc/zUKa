@@ -16,6 +16,8 @@ import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/shelves/shelf_screen.dart';
+import 'package:zuka/features/vendor/vendor_events_screen.dart';
+import 'package:zuka/features/vendor/vendor_providers.dart';
 
 // autoRefreshToken OFF — the default GoTrueClient starts a periodic refresh timer
 // on construction that leaks past widget-test teardown and trips '!timersPending'
@@ -66,6 +68,7 @@ Future<void> _pumpApp(
   String initialLocation = '/',
   String? personId,
   _FakeAuth? auth,
+  List<Override> extraOverrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -73,6 +76,7 @@ Future<void> _pumpApp(
         organiserSessionProvider.overrideWith(() => _FakeSession(personId)),
         cityPulseControllerProvider.overrideWith(() => _EmptyFeed()),
         if (auth != null) authRepositoryProvider.overrideWithValue(auth),
+        ...extraOverrides,
       ],
       child: MaterialApp.router(
         theme: ZukaTheme.dark,
@@ -180,6 +184,31 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(DataRightsScreen), findsOneWidget);
       expect(find.text('See it'), findsOneWidget);
+    });
+
+    testWidgets('signed IN: the vendor-events row routes to /vendor (F032)',
+        (t) async {
+      final auth = _FakeAuth(
+        user: _user(),
+        pending: const PendingRegistration(
+          displayName: 'Ssentongo Danny',
+          consentMarketing: false,
+        ),
+      );
+      // Override the events read so /vendor renders without a network call.
+      await _pumpApp(t, personId: 'p-1', auth: auth, extraOverrides: [
+        myVendorEventsProvider.overrideWith((ref) async => const []),
+      ]);
+      await t.tap(find.byIcon(Icons.more_horiz));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Account'));
+      await t.pumpAndSettle();
+
+      expect(find.text('My vendor events'), findsOneWidget);
+      await t.tap(find.text('My vendor events'));
+      await t.pumpAndSettle();
+      expect(find.byType(VendorEventsScreen), findsOneWidget);
+      expect(find.text('My events'), findsOneWidget);
     });
   });
 

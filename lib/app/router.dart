@@ -15,6 +15,8 @@ import '../features/shelves/shelf_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
+import '../features/vendor/vendor_event_hub_screen.dart';
+import '../features/vendor/vendor_events_screen.dart';
 import 'app_shell.dart';
 import 'route_transitions.dart';
 
@@ -266,6 +268,38 @@ GoRouter buildRouter({String initialLocation = '/'}) {
           key: state.pageKey,
           child: const InboxScreen(),
         ),
+      ),
+      // §C1 vendor hub (F032). Top-level / chrome-less *mode* like `/host`,
+      // entered from the signed-in Account sheet. `/vendor` is the vendor's "My
+      // events" list (the door F009's deep-link-only console lacked); tapping an
+      // event pushes `/vendor/g/:id` — the per-event HUB (Status · Menu · Orders).
+      // This does NOT touch the F009 console at `/g/:id/vendors` (kept unchanged,
+      // still deep-link addressable); it is a NEW surface beside it.
+      GoRoute(
+        path: '/vendor',
+        name: 'vendor-events',
+        // T1 modal slide-up — a mode entry, like /host and /scan.
+        pageBuilder: (context, state) => zukaModalSlidePage(
+          key: state.pageKey,
+          child: const VendorEventsScreen(),
+        ),
+        routes: [
+          // The per-event hub. The gathering id is in the path (so it could later
+          // deep-link); the title rides `extra` from the list row for a good app
+          // bar without a title fetch (a cold entry degrades to a generic title).
+          // A fade-through — moving WITHIN the vendor mode, not a modal-from-bottom.
+          GoRoute(
+            path: 'g/:gatheringId',
+            name: 'vendor-event-hub',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: VendorEventHubScreen(
+                gatheringId: state.pathParameters['gatheringId']!,
+                title: state.extra as String?,
+              ),
+            ),
+          ),
+        ],
       ),
       // §10 operator door (F027). Top-level / chrome-less, its OWN stack outside
       // the person shell — any phone, no ZUKA account. `zuka://scan?s=<sessionId>`

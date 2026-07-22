@@ -27,6 +27,17 @@ final vendorConsoleContextProvider =
       ref.watch(vendorRepositoryProvider).resolveConsoleContext(gatheringId),
 );
 
+/// The caller's "My events" — the gatherings its vendor team(s) are registered
+/// for (`my_vendor_events`, F032), bucketed live/upcoming/past by the `/vendor`
+/// list. `autoDispose` so leaving the list frees it; re-fetched on `ref.invalidate`
+/// (the Retry affordance). Yields an empty list for a non-vendor / signed-out
+/// caller (the RPC returns zero rows) — the list then renders its honest empty
+/// state, never an error.
+final myVendorEventsProvider =
+    FutureProvider.autoDispose<List<VendorEvent>>(
+  (ref) => ref.watch(vendorRepositoryProvider).listMyEvents(),
+);
+
 /// One gathering's OPEN vendor tiers (`list_open_vendor_tiers`). `autoDispose` so
 /// leaving the console frees it; `.family` so each gathering is isolated.
 /// Re-fetched on `ref.invalidate` (the Retry affordance).

@@ -124,6 +124,73 @@ enum VendorStatusCommand {
   final String label;
 }
 
+/// Which "My events" section a [VendorEvent] belongs to. Mirrors the server-side
+/// `sort_rank` buckets of `my_vendor_events()` (live → upcoming → past) so the
+/// client sections match the RPC's own ordering — no client re-invention.
+enum VendorEventBucket { live, upcoming, past }
+
+/// One gathering the caller's vendor team(s) are registered for — a row from
+/// `my_vendor_events()` (F032). Backs the `/vendor` "My events" list: the door
+/// C1 gives F009's otherwise deep-link-only console. The list buckets these into
+/// Upcoming / Live / Past and taps each into that event's hub.
+@immutable
+class VendorEvent {
+  const VendorEvent({
+    required this.gatheringId,
+    required this.title,
+    required this.startsAt,
+    required this.endsAt,
+    required this.gatheringStatus,
+    this.presenceStatus,
+  });
+
+  final String gatheringId;
+  final String title;
+  final DateTime startsAt;
+  final DateTime endsAt;
+
+  /// The gathering's own lifecycle status (`PUBLISHED`/`LIVE`/`ENDED`/…) — drives
+  /// bucketing alongside [endsAt].
+  final String gatheringStatus;
+
+  /// The caller team's `vendor_presence.status` for this gathering, or `null` when
+  /// it has registered but not yet checked in at the gate (no presence row). Only
+  /// `LIVE` earns the coral "live now" glance (Vol 25 Ch4: coral = currently live).
+  final String? presenceStatus;
+
+  /// True iff the vendor's OWN stall is live right now — the one legitimate coral
+  /// cue on this list.
+  bool get isStallLive => presenceStatus == 'LIVE';
+
+  /// Which section this event belongs to, as a pure function of ([gatheringStatus],
+  /// [presenceStatus], [endsAt], [now]) — a test pins the mapping without a widget
+  /// or a clock. Order matters: a terminal or elapsed gathering is **Past** first
+  /// (a lingering LIVE presence on an ENDED gathering is still history, never Live).
+  /// Otherwise a gathering that is LIVE **or** whose own stall is live right now is
+  /// **Live** — so the section always agrees with the coral "live now" cue on the
+  /// row. Everything else (PUBLISHED, not yet elapsed) is **Upcoming**.
+  VendorEventBucket bucket(DateTime now) {
+    if (_terminal.contains(gatheringStatus) || endsAt.isBefore(now)) {
+      return VendorEventBucket.past;
+    }
+    if (gatheringStatus == 'LIVE' || isStallLive) return VendorEventBucket.live;
+    return VendorEventBucket.upcoming;
+  }
+
+  static const _terminal = {'ENDED', 'CLOSED', 'CANCELLED'};
+
+  /// One `my_vendor_events()` row → a [VendorEvent]. `starts_at`/`ends_at` are
+  /// TIMESTAMPTZ (ISO-8601 with offset) parsed to instant-comparable `DateTime`s.
+  factory VendorEvent.fromRow(Map<String, dynamic> r) => VendorEvent(
+        gatheringId: r['gathering_id'] as String,
+        title: r['title'] as String,
+        startsAt: DateTime.parse(r['starts_at'] as String),
+        endsAt: DateTime.parse(r['ends_at'] as String),
+        gatheringStatus: r['gathering_status'] as String,
+        presenceStatus: r['presence_status'] as String?,
+      );
+}
+
 /// The vendor's own context for ONE gathering's console: which team is acting,
 /// which terms template to register against, and (if it has already checked in)
 /// its live `vendor_presence` row + current status.

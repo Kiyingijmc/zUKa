@@ -56,7 +56,7 @@ class VendorConsoleScreen extends ConsumerWidget {
           children: [
             // Live status first — the one thing an already-live vendor opens the
             // console to change fast.
-            _LiveStatusSection(
+            VendorLiveStatusSection(
               gatheringId: gatheringId,
               vendorContext: contextAsync.valueOrNull,
               contextLoading: contextAsync.isLoading,
@@ -69,7 +69,7 @@ class VendorConsoleScreen extends ConsumerWidget {
             const SizedBox(height: ZukaSpacing.sm),
             tiersAsync.when(
               loading: () => const _TierSkeleton(),
-              error: (e, _) => _InlineError(
+              error: (e, _) => VendorInlineError(
                 message: e is ZukaRpcException
                     ? e.userMessage
                     : 'Something went wrong — try again.',
@@ -99,8 +99,15 @@ class VendorConsoleScreen extends ConsumerWidget {
 /// buttons; registered-but-not-checked-in (no presence) → an explanatory,
 /// action-free note; context unresolved → a calm "couldn't load your details"
 /// note (never a raw error, never a toggle that would fire with a placeholder id).
-class _LiveStatusSection extends ConsumerWidget {
-  const _LiveStatusSection({
+///
+/// Public since F032: the `/vendor` per-event hub's **Status tab** reuses this
+/// exact widget/behaviour (the C1 "lift F009's presence control in as the Status
+/// tab" decision) — same toggle commands, pre-checkin note, and CLOSED terminal
+/// confirm. The console (`/g/:id/vendors`) and the hub Status tab render it
+/// identically.
+class VendorLiveStatusSection extends ConsumerWidget {
+  const VendorLiveStatusSection({
+    super.key,
     required this.gatheringId,
     required this.vendorContext,
     required this.contextLoading,
@@ -119,7 +126,7 @@ class _LiveStatusSection extends ConsumerWidget {
       // The resolver returned no acting team (the caller is in no vendor company,
       // or has none for this gathering) — or the read errored. Either way there is
       // no team/presence to toggle; show a calm note, never a raw error.
-      return const _StatusNote(
+      return const VendorStatusNote(
         icon: Icons.storefront_outlined,
         text: "We couldn't load your vendor details for this gathering yet.",
       );
@@ -127,7 +134,7 @@ class _LiveStatusSection extends ConsumerWidget {
     if (!ctx.hasPresence) {
       // Registered, but not yet checked in at the gate — there is no presence row
       // to toggle. Explain, never surface a raw "presence not found" RPC error.
-      return const _StatusNote(
+      return const VendorStatusNote(
         icon: Icons.schedule_rounded,
         text:
             "You'll be able to open, pause, or close your stall here once you've "
@@ -529,8 +536,11 @@ class _RegisterConfirmation extends StatelessWidget {
 // Shared small surfaces
 // ===========================================================================
 
-class _StatusNote extends StatelessWidget {
-  const _StatusNote({required this.icon, required this.text});
+/// A calm ink card — an icon + a line of copy — for the vendor surfaces' honest
+/// notes and empty states (no raw errors). Public since F032 so the `/vendor` list
+/// and hub reuse the console's exact note language.
+class VendorStatusNote extends StatelessWidget {
+  const VendorStatusNote({super.key, required this.icon, required this.text});
   final IconData icon;
   final String text;
 
@@ -565,15 +575,18 @@ class _EmptyTiers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _StatusNote(
+    return const VendorStatusNote(
       icon: Icons.storefront_outlined,
       text: 'No open vendor tiers for this gathering right now.',
     );
   }
 }
 
-class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message, required this.onRetry});
+/// A [VendorStatusNote] + a Retry button — the vendor surfaces' inline error/retry
+/// pattern. Public since F032 so the `/vendor` list reuses the console's exact
+/// error affordance.
+class VendorInlineError extends StatelessWidget {
+  const VendorInlineError({super.key, required this.message, required this.onRetry});
   final String message;
   final VoidCallback onRetry;
 
@@ -582,7 +595,7 @@ class _InlineError extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _StatusNote(icon: Icons.wifi_off_rounded, text: message),
+        VendorStatusNote(icon: Icons.wifi_off_rounded, text: message),
         const SizedBox(height: ZukaSpacing.sm),
         Align(
           alignment: Alignment.centerLeft,

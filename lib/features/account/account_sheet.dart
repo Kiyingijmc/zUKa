@@ -229,6 +229,23 @@ class _AccountSheetState extends ConsumerState<AccountSheet> {
               ],
             ),
           ),
+          // Vendor hub door (F032 · C1): the entry to `/vendor` "My events" — the
+          // door F009's deep-link-only console lacked. Shown to every signed-in
+          // Person; a non-vendor sees the honest empty list, so no gating is
+          // needed here. Neutral (no coral — account stays quiet, §5D law).
+          ListTile(
+            title: Text(
+              'My vendor events',
+              style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+            ),
+            subtitle: Text(
+              "Your stalls at gatherings you're registered for",
+              style: ZukaTypography.micro.copyWith(color: ZukaColors.ink3),
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded,
+                color: ZukaColors.ink3),
+            onTap: () => _openVendorEvents(context),
+          ),
           ListTile(
             title: Text(
               'Sign out',
@@ -271,6 +288,15 @@ class _AccountSheetState extends ConsumerState<AccountSheet> {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
     router.push('/account/rights');
+  }
+
+  /// Close the sheet, then push the `/vendor` "My events" list (F032). Same
+  /// capture-router-before-pop discipline as [_openRights] — the sheet context is
+  /// defunct the moment it pops.
+  void _openVendorEvents(BuildContext context) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/vendor');
   }
 
   static const _months = [
