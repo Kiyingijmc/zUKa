@@ -36,6 +36,7 @@ the spec of record.
 | Message templates &amp; screen scaffolds (A-15/16) | REVIEWED | 2026-07-18 | §14 |
 | Documents — printable ticket · vendor statement (A-18/19) | REVIEWED | 2026-07-18 | §15 |
 | Venue self-service — create (pin-drop) &amp; deactivate, in the VenuePicker sheet | DRAFTED (F021) | 2026-07-20 | §16 |
+| Vendor Template Manager (`/vendor` mode · booths list · 3-band editor · plan-cap · category-lock · offline) | DRAFTED (vendor sub-project A1) | 2026-07-22 | §17 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -229,6 +230,55 @@ instead of redefining.
   "You're in") · EXPIRED (error red, honest next step). Coral appears on §8
   ONLY as the gathering's own live pill (the gathering is live — the ticket
   state never wears coral).
+- **BoothCard** (2026-07-22, §17) — the durable-manager list unit (one per
+  `menu_template` lineage). Ember-Edge card (Variant A anatomy): spine is
+  **neutral `ink2` by default**, **`liveCoral` only when the booth is attached
+  to a gathering that is live right now** (a truthful live state, mirroring §11
+  discipline — never decorative). Body: booth name (h3) · **CategoryBadge** ·
+  *"used at N gatherings"* caption (only when N is a real count; nothing when 0
+  — no fabricated metric). Trailing overflow (⋯) → S4 sheet with Edit ·
+  Duplicate · Delete. Whole card taps → editor. Press feedback = ZUKA press
+  highlight (opacity/state layer within ~100ms), **no scale bounce** (T0/list
+  law). ≥48dp row height.
+- **CategoryBadge** (2026-07-22, §17) — small neutral (`ink2` outline / `ink5`
+  label) pill naming the booth's `vendor_category`. **Locked variant** carries a
+  small lock glyph + is announced read-only (see CategorySelector). Neutral
+  always — a category is classification, not a live/scheduled state, so it never
+  wears an information-colour.
+- **PlanCapMeter** (2026-07-22, §17) — an honest resource counter on the booths
+  list header: *"2 of 3 booths"* (Space Mono `data` figures, tabular). This is a
+  **capacity count, not a trust/score meter** — no progress-bar-toward-a-secret,
+  no gamified fill. At cap it reads full and pairs with the upgrade seam line.
+  Renders only when the cap is known (needs the plan/cap read — see §17 deps);
+  absent (not faked) when unknown.
+- **CategorySelector** (2026-07-22, §17) — the editor's single-select over
+  **active** `vendor_category` rows (segmented/wrap-chip, ZUKA gold-selected
+  grammar like ChoiceSelector). **Locked state is READ-ONLY, not disabled**
+  (ui-ux-pro-max `read-only-distinction`): the chosen category stays fully
+  legible (not dimmed-away like a disabled control), shown as a settled value +
+  lock glyph + a reason line, and is announced read-only to screen readers.
+  Disabled (dimmed) is wrong here — it would imply "temporarily unavailable /
+  your fault"; the category is fixed *by rule* (a paid credential bound a fee).
+- **ItemEditorRow** (2026-07-22, §17) — one repeatable line in the editor's Body
+  band, rendered from the active category's curated schema (§17.6). Common
+  shape: name (**ZukaTextField**) · **PriceInput** (UGX) · availability toggle ·
+  one schema-specific field (Food→section · Merch→variant · Service→duration) ·
+  a **left drag-handle** (explicit affordance, ≥48dp, `drag-threshold` before
+  drag so a scroll/tap never mis-triggers a reorder) · trailing remove (×) with
+  undo. Reorder is direct-manipulation drag (functional, finger-tracked) — the
+  one sanctioned list-position motion; no decorative list entrance.
+- **PriceInput** (2026-07-22, §17) — the vendor's own **goods** price entry:
+  UGX integer, numeric keyboard (`input-type-keyboard`), no decimals, thousands
+  grouping on blur. Distinct from **PriceText** (read-only render) and never used
+  for a ZUKA fee — vendor goods pricing is vendor-set and vendor-direct (the
+  platform **credential fee** is platform-fixed and never editable here). No
+  strikethrough / "was-now" theatre (Vol 16).
+- **SyncStatusChip** (2026-07-22, §17) — the editor's autosave/offline state in
+  words: *Saved on this phone* (local draft) · *Saving…* (in flight) · *Saved*
+  (synced, brief success tick) · *Couldn't save — retry* (failed, with the
+  reason + a [Retry]) · *Offline — saved here, will sync* (calm, `info`, never
+  alarming). `aria-live="polite"`; never steals focus; never coral. This is the
+  §17 offline-first surface.
 
 ### Visual Foundation Sheet (A-00 · design-prompt-system Phase 0)
 
@@ -3238,6 +3288,275 @@ disk tile cache + Kampala default camera. New pieces, all venue-local:)
   gated on **≥1 own *active* venue** (not merely ≥1 *created*) and **hidden**
   otherwise — surfacing the `list_my_venues()` read as a hard build dependency.
 
+### §17 — Vendor Template Manager (`/vendor` mode · durable booths · 3-band editor — sub-project A1)
+
+*The vendor's durable, always-editable home for their **booths** — the named,
+category-typed menu/goods/service templates a company reuses across gatherings.
+Free and always available; **no active gathering, no payment, no online
+connection required to build a booth** (spec invariants 5 & 7). This is the
+first load-bearing piece of the vendor world (sub-project A, spec
+`docs/superpowers/specs/2026-07-21-vendor-onboarding-multi-template-account-design.md`),
+built on the **S075 backend** (ADR-035): a "booth" IS a category-typed S022
+`menu_template` lineage — NOT a new entity. Binds to real RPCs only:
+`save_menu_template(company, name, items[], category)`,
+`push_menu_template_to_live(team, gathering)`, and (read) the RLS-scoped
+`menu_template` / `vendor_menu_item` tables. The paid per-event attach (Flow 2,
+sub-project **A2**) and the live dashboard (**C**) are separate sections — this
+is the durable manager only. It is NOT the §11 per-gathering console.*
+
+*Design method reconciled with **ui-ux-pro-max** (Flutter/App-UI pass): its
+`read-only-distinction`, `form-autosave`, `disabled-states`, `empty-nav-state`
+("explain why, don't silently hide"), `drag-threshold`, and `error-clarity`
+guidelines shape the interaction; ZUKA's locked tokens, colour law, motion
+tiers, and voice win on every visual/brand decision.*
+
+**1. PURPOSE**
+Give a vendor one calm place to create and maintain the booths they bring to
+gatherings — name it, type it to a category, build its menu/products/services,
+keep it current — so that acquiring a per-event credential later (A2) is just
+"pick a booth."
+
+**2. ENTRY POINTS**
+- **Account → "Your vendor booths"** → `/vendor`. The row is shown **only when
+  `vendor_company.vendor_status = true`** (ADR-035 §5 — durable, auto-granted on
+  first credential issue by `register_vendor_credential`). No status → no row
+  (never a dead/greyed entry). *Client can't read `vendor_status` today — hard
+  dependency, §17.10.*
+- `/vendor` is a **chrome-less top-level mode like `/host`** (its own Navigator
+  stack, NOT a person-shell tab), entered with the mode's T1 modal slide-up
+  ("you entered a mode", per the Motion map). Back = `pop()`, else `go('/')`.
+- **First-timer chicken-and-egg (spec §5):** a brand-new person has no
+  `vendor_status`, so no `/vendor` entry — they reach the vendor world only via
+  **Flow 2** (A2, a gathering's vendor CTA), which grants status on first issue.
+  So in A1, `/vendor` lights up for anyone who already holds/held a credential
+  (e.g. §11-console registrants) — that is the correct, testable A1 audience.
+- Routes inside the mode: `/vendor` (booths list) · `/vendor/booth/new` ·
+  `/vendor/booth/:id/edit` (deep-linkable per `deep-linking`).
+
+**3. STRUCTURE & FLOW (tap budgets marked; none of this is a sacred-proof path)**
+```
+BOOTHS LIST (/vendor):
+  [Top App Bar] "Your booths"  ·  PlanCapMeter "2 of 3 booths"
+  → scrolling BoothCard list (one per active menu_template lineage)
+  → sticky bottom primary [+ New booth]   (thumb zone; disabled+why at cap)
+
+CREATE a booth (~3 taps + typing, off any proof path):
+  [+ New booth] ①  → /vendor/booth/new (editor, Core band focused)
+    → type Name · pick Category (CategorySelector) · Body: add ≥1 item ②(+ per item)
+    → [Save booth] ③  (save_menu_template → {template_id, version})
+    → returns to list, new BoothCard on top (success tick)
+
+EDIT a booth:
+  tap a BoothCard ①  → /vendor/booth/:id/edit (pre-filled, autosaving)
+    → change fields; SyncStatusChip tracks Saved/Saving/Offline
+    → [Save booth] ② commits a new version (save is versioned: supersede-in-place)
+
+DUPLICATE / DELETE (from BoothCard ⋯ → S4 sheet):
+  Duplicate ① → editor pre-filled as a NEW lineage, name "<name> (copy)" → Save
+  Delete ① → confirm → row leaves with an Undo toast (grace window)
+```
+Create ≈ 3 deliberate taps beyond entering the mode; every action sits inside
+the 3–5 budget. **No sacred proof is touched** — this is durable management, not
+discovery/go-live/ticket (UX rule §17.9).
+
+**4. SCREEN INVENTORY**
+- **BoothsListScreen** (`/vendor`) — Top App Bar + PlanCapMeter + BoothCard list
+  + sticky [+ New booth].
+- **BoothEditorScreen** (`/vendor/booth/new` · `/…/:id/edit`) — the 3-band
+  editor on the **S3 FORM** scaffold (title · SyncStatusChip/FormBanner slot ·
+  band stack · sticky primary that surfaces errors).
+- **BoothOverflowSheet** (S4) — Edit · Duplicate · Delete.
+- **DeleteBoothConfirm** (dialog) — human confirm (ADR-014); Delete in `error`
+  red, Cancel neutral (destructive-emphasis, separated from primary).
+
+**5. COMPONENTS** (reuse shared **BoothCard · CategoryBadge · PlanCapMeter ·
+CategorySelector · ItemEditorRow · PriceInput · SyncStatusChip · ZukaTextField ·
+ZukaButton · FormBanner · FieldError · PriceText** — catalogued above; not
+redefined). The editor is **three bands** (progressive disclosure —
+`progressive-disclosure`; complexity revealed band by band, never a wall):
+- **Band 1 · Core** — **Name** (ZukaTextField, required, the lineage key) ·
+  **Category** (CategorySelector, required to sell; locks after first paid use).
+  *Tagline / photo are design-ahead (no schema home yet — §17.10); rendered as
+  a clearly-labelled "coming soon" placeholder, never a field that silently
+  fails to persist.*
+- **Band 2 · Body** — the **curated per-category schema** (§17.6): an
+  **ItemEditorRow** list with **[+ Add item]**, reorder-by-handle, and per-row
+  remove+undo. This is the only band that grows; `ListView.builder` (memory
+  doctrine). Empty body = the first-run nudge (§17 STATES).
+- **Band 3 · Settings** — accept-orders toggle · prep-time note · "how buyers
+  pay you". **All design-ahead / non-persistable in A1** (no schema; and "how
+  buyers pay you" is money-posture-sensitive — vendor-direct only, no wallet UI,
+  legal/security-gated). Shown as read-only placeholders with an honest "coming
+  soon" line so the band's shape is fixed without inventing money semantics.
+
+**6. THE CURATED PER-CATEGORY SCHEMAS (first three categories — the Body band)**
+One generic persisted shape (`vendor_menu_item`: name · `price_ugx` · `category`
+· `available` · `attributes` JSONB — ADR-035 decision 6), rendered with
+category-specific labels/helpers. **No per-category tables; all category-specific
+fields ride `attributes`.** Client passes the items array to `save_menu_template`.
+
+| Category | Body noun | ItemEditorRow fields (label → storage) |
+|---|---|---|
+| **Food & Drink** | *Menu items* | Dish name→`name` · Price→`price_ugx` (PriceInput) · Section→`category` (Mains/Sides/Drinks…) · In stock→`available` · Note→`attributes.note` |
+| **Merch / Goods** | *Products* | Product→`name` · Price→`price_ugx` · Variant/size→`attributes.variant` · In stock→`available` |
+| **Services** | *Bookables* | Service→`name` · Price→`price_ugx` · Duration→`attributes.duration_min` · Taking bookings→`available` |
+Section/variant/duration are lightweight text/number inputs — no heavy pickers
+(Africa-first). A 4th+ category is added by extending this table + the schema
+map, never a new codepath.
+
+**7. STATES** (every one reachable; nothing renders blank)
+*Booths list:*
+- **loading** — BoothCard skeletons (T1 shimmer).
+- **empty / first-time** (status true, zero active templates) — a storefront
+  glyph + *"Set up your first booth."* + one line (*"A booth is a menu, product
+  list, or service you bring to gatherings — build it once, reuse it anywhere."*)
+  + primary **[Create your first booth]**. Direction, not mood (voice law).
+- **populated** — the BoothCard list + PlanCapMeter.
+- **at-cap** (active templates ≥ plan cap; free = 3 per the RPC) — **[+ New
+  booth] is disabled AND explains why** (`disabled-states` + `empty-nav-state`):
+  a line *"You're using all 3 booths on the free plan."* + an **honest** seam
+  *"More booths are coming with vendor plans — for now, edit or remove a booth
+  to free a slot."* **No fake "Upgrade" button to a screen that doesn't exist**
+  (plans = sub-project E, not built; no dark pattern). The server also rejects a
+  raw over-cap `save` (check_violation) — the disable is courtesy, the server is
+  the guarantee.
+- **error** — inline note card + [Retry] (never a raw constraint).
+- **offline** — the cached booth list renders (booths are local-first) with a
+  calm *"Offline — showing your saved booths"* ribbon; [+ New booth] still opens
+  the editor (creation drafts locally, syncs later — §17 offline rule).
+
+*Editor:*
+- **default / editing** — the three bands; SyncStatusChip live.
+- **autosaving** — draft written locally on change; SyncStatusChip *Saving… →
+  Saved* (`form-autosave`: no work is ever lost to an accidental dismiss).
+- **offline** — edits captured to the local draft; chip *"Offline — saved here,
+  will sync"*; [Save booth] queues **one** reconcile save on reconnect
+  (commit-once, not a per-keystroke queue — avoids version spam, since every
+  `save_menu_template` mints a new version).
+- **sync-failed** — chip *"Couldn't save — retry"* + reason; values untouched.
+  If a queued **new-lineage** create is rejected on reconnect because the cap
+  filled meanwhile → honest *"Couldn't add this booth — you're at your plan
+  limit now"* (the draft is preserved, not destroyed).
+- **category-locked** — CategorySelector renders **read-only** (not disabled):
+  the settled category value + lock glyph + *"This booth has sold at a paid
+  event, so its category is fixed. Create a new booth for a different category."*
+  (ADR-035 §3). Proactive when the read exposes a `category_locked`/paid-use
+  signal; otherwise **reactive** — an attempted category change is accepted
+  optimistically and the server's check_violation is surfaced as this same calm
+  banner on save (never a raw error). Everything else in the editor stays fully
+  editable.
+- **validation** — inline, on blur not keystroke (`inline-validation`): name
+  required; ≥1 item (server enforces both); item needs name + non-negative
+  price. Errors as FieldError below the field; on a failed save, focus the first
+  invalid field (`focus-management`).
+- **save-error** — FormBanner above the bands (mapped copy); offline variant
+  calm. No values lost.
+- **push-to-live** (design-ahead, primarily sub-project C) — when a booth is
+  attached to a **currently-live** gathering and its active version is newer
+  than the imported snapshot, a quiet row offers *"[Event] is live — push your
+  latest menu"* → `push_menu_template_to_live(team, gathering)` (O1 explicit
+  push; attendees never see prices shift silently). Needs a "which live
+  gatherings use this booth" read — §17.10; shown here only when that read
+  confirms it, never speculatively.
+
+**8. COLOUR LOGIC** (the hard rule, held exactly — this is a *management*
+surface, calm by default)
+- **`liveCoral` appears in exactly one truthful place:** the BoothCard spine (and
+  any push-to-live row) **only** when the booth is attached to a gathering that
+  is **live right now**. Nowhere else — a booth is durable data, not a live
+  state. No coral on badges, headers, or the cap/lock affordances.
+- **`emberGold`** — primary actions only: [+ New booth], [Save booth], [+ Add
+  item], the CategorySelector's selected chip. Gold's action monopoly is intact;
+  never coral.
+- **`error` red** — the **Delete** confirm action only (destructive, ADR-014),
+  separated from the neutral Cancel. **The at-cap and category-locked states are
+  NOT red** — a plan limit and a rule-fixed category are honest facts, not
+  failures; they use neutral `ink` + a lock/limit glyph (`color-not-only`).
+- **`info` blue** — the calm offline/sync ribbon and SyncStatusChip offline
+  variant.
+- **`success` green** — the brief post-save tick, never coral.
+- Neutral `ink` ramp — CategoryBadge, PlanCapMeter figures, cards, chrome, the
+  Midnight background throughout.
+
+**9. UX RULES** (constraints a developer must honour)
+- **No sacred proof is on this path** — go-live, discovery, and the 3-tap ticket
+  are untouched; the booths mode is a separate durable surface. Do not let it
+  regress the entry into any of them.
+- **Offline-first is a designed state, not an error** — the booth library reads
+  from cache, the editor drafts locally and autosaves, and one reconcile save
+  runs on reconnect. A vendor on 3G in a market must be able to build a booth
+  with no bars.
+- **Commit-once on save** — `save_menu_template` is versioned, NOT
+  blind-idempotent (each call mints a new version); serialise one in-flight save
+  per booth, disable-on-submit (`loading-buttons`). Never auto-retry a save in a
+  loop.
+- **Read-only ≠ disabled for the locked category** (`read-only-distinction`) —
+  keep the value legible with a reason; never a greyed-out dead control.
+- **Honest limits, no dark patterns** — at-cap explains and offers a real
+  in-app action (edit/remove); no fake urgency, no phantom Upgrade button, no
+  invented plan pricing (E is ADR-gated).
+- **Vendor money is vendor-direct** — goods prices are the vendor's own
+  (PriceInput); the platform credential fee is never editable/shown here; no
+  wallet UI anywhere (SOUL red line 4 · Constitution §2.6).
+- **Never fabricate a number** — *"used at N gatherings"* and PlanCapMeter render
+  only from real reads; absent (not zero-faked) when unknown.
+- **Touch & reorder** — ≥48dp rows/handles; reorder starts only past a
+  `drag-threshold` via an explicit handle (no long-press-anywhere that fights
+  scroll/tap-to-edit); remove is undoable.
+- **Locked terminology** — semantic vendor surface: *booth*, *vendor
+  company/team*, *gathering*; **Person**, never "user". (UI may say the category
+  "Events" elsewhere, but this surface speaks vendor-domain nouns.)
+
+**10. OPEN QUESTIONS & BACKEND DEPENDENCIES** (see the register below)
+- **Client read of `vendor_status` + `plan`/cap** — REVOKED on `vendor_company`;
+  the S075 migration explicitly defers exposing them to a
+  **vendor-template-manager-flutter** follow-up that extends `get_vendor_company`'s
+  `RETURNS TABLE` (+ echoes the RPC contract). **This blocks both the /vendor
+  entry gate AND the at-cap affordance.** Recommend the read return
+  `{ vendor_status, plan, max_active_templates, active_template_count }` so the
+  client gates entry and shows "N of M booths" without hardcoding the free-tier 3.
+- **No booth read RPC beyond the raw tables** — the list needs
+  `{ template_id, name, vendor_category_id, category_name, version,
+  used_at_count, category_locked, live_gathering_refs[] }`. `menu_template` /
+  `vendor_menu_item` are RLS-readable, but *category name*, *used-at count*,
+  *category_locked* (paid-use signal), and *which live gatherings use this booth*
+  are derived reads not yet provided — recommend a curated `my_vendor_booths()`
+  read RPC.
+- **No template-level `tagline` / `photo` columns** — Core band's tagline/photo
+  and the whole Settings band have no schema home; A1 persists **name + category
+  + items[]** only. Everything else is design-ahead pending a schema follow-up.
+- **No delete/deactivate-booth RPC** — `menu_template` is versioned+deactivated,
+  never deleted (FK RESTRICT). "Delete" needs a `deactivate_menu_template(id)`
+  RPC with the attached-to-upcoming/live-gathering guard the spec requires;
+  **Duplicate works today** (a fresh-name `save_menu_template`).
+- **`push_menu_template_to_live` needs its trigger context** — the RPC exists and
+  is bound, but the manager needs the "this booth is live at gathering X, snapshot
+  is stale" read to know *when* to surface the push affordance (primarily a
+  sub-project C surface).
+- **DPPA** — booth/menu data is business, not personal; the personal-data +
+  consent + terms-retention surface lives in the A2 credential path, not A1.
+- **Money/security posture** — the Settings "how buyers pay you" and any A2
+  payment leg are ADR-026 / vendor-direct territory: zuka-security + zuka-legal
+  before build; nothing in A1 touches the fee or settlement.
+
+**11. CHANGELOG**
+- *2026-07-22 (vendor sub-project A1):* Section created. Designed the durable
+  Vendor Template Manager against the **built S075 backend** (ADR-035) — the
+  `/vendor` mode (vendor_status-gated, `/host`-style), the booths list with the
+  **plan-cap** at-cap affordance (honest, no fake upgrade), the **3-band editor**
+  (Core / curated per-category Body for Food·Merch·Service / design-ahead
+  Settings), the **category-lock** as a read-only (not disabled) state, and the
+  **offline-first** autosave/sync taxonomy. Bound to real RPCs only
+  (`save_menu_template`, `push_menu_template_to_live`, RLS reads); flagged the
+  hard client-read dependency (`get_vendor_company` must expose
+  `vendor_status`/`plan`/cap), the missing curated booth-list read, the
+  no-tagline/photo/Settings schema gap, and the missing delete RPC. Applied the
+  **ui-ux-pro-max** Flutter/App-UI pass (`read-only-distinction`, `form-autosave`,
+  `disabled-states`, `empty-nav-state`, `drag-threshold`, `error-clarity`);
+  ZUKA's colour law, motion tiers, and voice held throughout. Added shared
+  components BoothCard · CategoryBadge · PlanCapMeter · CategorySelector ·
+  ItemEditorRow · PriceInput · SyncStatusChip. No Bible deviation.
+
 ---
 
 ## Bible Deviations Register
@@ -3283,3 +3602,8 @@ disk tile cache + Kampala default camera. New pieces, all venue-local:)
 | 2026-07-16 | Vendor presence is created ONLY by gate check-in — no self-serve "open my stall before the gate" path; registered-but-unchecked vendor sees the no-presence note | §11 live-status availability | backend (confirm M0 intent) |
 | 2026-07-16 | First-party in-app entry point to `/g/:id/vendors` is deferred — console is deep-link/route-only; where the vendor affordance lives (a `/host`-style entry, a vendor-team home) is unspecified | §11 discoverability | design + founder |
 | 2026-07-16 | Vendor-credential payment/settlement — register mints a PAYMENT_PENDING credential + amount owed; the MoMo/Flutterwave settlement ("Payment opens soon") is a separate money-gated session, not built | §11 register → pay | backend (money-gated) + zuka-security |
+| 2026-07-22 | **Extend `get_vendor_company()`** to expose `vendor_status` + `plan` + a derived cap (recommend `{ vendor_status, plan, max_active_templates, active_template_count }`) — S075 REVOKED direct `vendor_company` SELECT and deferred this to the flutter session. **Blocks the `/vendor` entry gate AND the at-cap affordance** | §17 entry gate + PlanCapMeter/at-cap | backend (vendor-template-manager-flutter) |
+| 2026-07-22 | **Curated `my_vendor_booths()` read RPC** — the booths list needs derived fields the raw tables don't give: category *name*, *used-at count*, `category_locked` (paid-use signal, for the proactive locked state), and *which live gatherings use this booth* (for push-to-live). Raw `menu_template`/`vendor_menu_item` are RLS-readable but underived | §17 booths list + editor category-lock + push-to-live | backend |
+| 2026-07-22 | **No template-level `tagline`/`photo` columns + no Settings schema** — `save_menu_template` persists name + category + items[] only; the Core tagline/photo and the whole Settings band (accept-orders, prep-time, "how buyers pay you") are design-ahead pending a schema follow-up ("how buyers pay you" is also money-posture/legal-gated, vendor-direct only) | §17 Core photo/tagline + Settings band | backend + zuka-legal/security |
+| 2026-07-22 | **No delete/deactivate-booth RPC** — `menu_template` is versioned+deactivated, never deleted (FK RESTRICT). §17 Delete needs `deactivate_menu_template(id)` with an attached-to-upcoming/live-gathering guard. (Duplicate works today via a fresh-name `save_menu_template`) | §17 BoothCard Delete | backend |
+| 2026-07-22 | **Paid per-event attach (A2) rides the unbuilt paid-purchase client rails** — Flow 2 (booth-first pick → server category-match `register_vendor_credential(…, p_menu_template_id)` → terms → Flutterwave leg) waits on `paid-ticket-purchase-client`; A1 (this manager) ships independently, no payment dependency | A2 (separate section) | backend (money-gated) + zuka-security |
