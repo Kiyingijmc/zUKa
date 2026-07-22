@@ -75,15 +75,25 @@ new per-person credential layer. This design builds that layer.
   no manual refresh. Interval/TOTP rotation stays Phase-3, online-only (§8b) — never degrades the
   offline door. Rotation triggers: check-in, new-ticket ISSUED, gift-escrow in/out, revocation, and
   **transfer/resale (reserved — SB-4)**.
-- **Online lane:** validate HMAC + device binding + **nonce freshness** (kills replay/pre-play) →
-  resolve `bucket_id` → matching engine → check-in → rotate nonce.
-- **Offline lane:** the scanner holds the HMAC verification key **inside the signed manifest**,
-  decodes to the stable `bucket_id`, checks `bucket_id ∈ manifest`. **Rotation never breaks it** —
-  `bucket_id` is stable. Offline cannot check nonce freshness — the *exact* time-shifted-screenshot
-  tolerance Ch 8 already accepts (single-use dedup + capacity-overrun-over-false-denial).
+- **Device binding = a non-exportable device keypair** (Android Keystore / iOS Secure Enclave). The
+  presented QR is **device-signed** over `(bucket_id, nonce, monotonic-counter)`; the server holds the
+  device public key registered to `(person, device)`. A screenshot is one static frame that goes stale
+  on the next state-change rotation; minting *fresh* valid QRs needs the enclave-held private key.
+  Device revocation = drop the public key (LRU cap per person, the `person_device_token` idiom). This
+  is an **online-only** strengthening.
+- **Online lane:** validate the device signature + registered device pubkey + **nonce freshness**
+  (kills cross-device replay/pre-play) → resolve `bucket_id` → matching engine → check-in → rotate
+  nonce.
+- **Offline lane:** the scanner matches on **`bucket_id` membership in the signed manifest hash-set**
+  (Bloom + exact SHA-256, per the frozen ADR-023 contract) — exactly as it matches `qr_token` today.
+  `bucket_id` is read from the QR's server-issued `bucket_ref` field; **no device/HMAC key material
+  ships to the device** (on-device blast radius = zero). **Rotation never breaks it** — `bucket_id`
+  is stable; device-signature verification is online-only, so offline degrades to `bucket_id`
+  membership + single-use dedup + the *exact* time-shifted-screenshot tolerance Ch 8b already accepts.
 - **Manifest re-key:** `generate_scanner_manifest` hashes `ticket.owner_id → person_bucket.bucket_id`
-  instead of `qr_token`, **and remains kind-scoped** by `authorized_kinds` (Scanner Pro §11 rule 4 —
-  two filters, not one; a `{vendor}` scanner must not carry all bucket_ids).
+  instead of `qr_token`, **kept kind-scoped** by `authorized_kinds` (Scanner Pro §11 rule 4 — two
+  filters, not one; a `{vendor}` scanner must not carry all bucket_ids), and **hashes only, no names**
+  (no PII on device — DPPA-clean).
 
 ### 3.3 Matching engine — **oracle-aware from line one**
 The inverted scan ("does this bucket hold a valid ticket for this event?") is a **read-before-consume**
@@ -143,7 +153,7 @@ figure on the vendor's authenticated console (`VendorPresenceBlocked` may retain
   ticket` with the `authorized_kinds` WHERE-fold. Emits `AttendanceSeedRecord` **only** on a scanned
   signed credential (never proximity — concept §8c). Reuses the S013 throttle.
 - **Manifest re-key:** `generate_scanner_manifest` hashes `bucket_id` (via `owner_id`) instead of
-  `qr_token`, embeds the HMAC verification key in the signed manifest, stays kind-scoped.
+  `qr_token`, stays kind-scoped, hashes-only (no names, no key material on device — §7.3).
 - **`seats_per_unit` check-in inheritance:** `ticket.seats_per_unit` set at issue; `admits_count`
   recorded; capacity decremented by N.
 - **Vendor-balance → boolean** (§3.5).
@@ -195,16 +205,35 @@ the atomic check-in + capacity; manifest re-key clean-apply. `zuka-security` rev
 - **DRL-1:** the credential screen is rule-based only — no inference, no prediction, no trust scoring.
 - **Money posture:** vendor money stays vendor-direct; the bucket holds proof tokens, never money.
 
-## 7. Open items for `zuka-security` before build
-1. **Device-binding scheme** — how the device secret is provisioned/rotated, the HMAC construction,
-   and the key that ships inside the signed offline manifest (blast radius if a scanner device leaks
-   the manifest key).
-2. **Oracle non-pollability proof** — the read-before-consume resolver must be demonstrably
-   throttled + one-bit + latency-identical; pgTAP + a modified-client thought-experiment.
-3. **Manifest key material on-device** — accept the verification key inside the manifest vs a dumber
-   offline path (settled: embed the key, but security signs off).
-4. **`bucket_id` in the manifest** — confirm the opaque, PII-free `bucket_id` is safe to distribute
-   to authorised scanner devices (it is by construction; get the explicit ruling).
+## 7. `zuka-security` items — design-stage resolutions
+These were worked at design time (2026-07-23) to de-risk the plan. They are **proposals**; a formal
+`zuka-security` agent review remains the **pre-ship gate** (the `guard` gate enforces it when SB-1 is
+built). Resolutions:
+
+1. **Device-binding scheme — RESOLVED (proposal).** A **non-exportable device keypair** (Android
+   Keystore / iOS Secure Enclave). The QR is **device-signed** over `(bucket_id, nonce,
+   monotonic-counter)`; the server registers the device public key to `(person, device)` and verifies
+   it **online only**. Screenshot → one stale frame; fresh valid QRs need the enclave key. Revocation =
+   drop the pubkey (LRU cap per person). No secret is ever exported or shipped off-device.
+2. **Oracle non-pollability — RESOLVED (proposal).** Closes on three legs: a **match is destructive**
+   (GREEN atomically checks in — not a free probe); a **non-match is throttled** (S013) + **one bit** +
+   **latency-identical** (wrong-kind ≡ not-found, same SQLSTATE); the credential **read is owner-only**
+   (not an oracle). Proof = pgTAP (repeated non-match probes hit the throttle · wrong-kind and
+   not-found are indistinguishable in code and latency band · a match consumes) + a modified-client
+   thought-experiment.
+3. **Manifest key material — RESOLVED, and it SIMPLIFIES the design.** The earlier "embed the HMAC
+   verification key" idea was wrong and unnecessary. Offline matches **`bucket_id` membership in the
+   signed manifest hash-set** (Bloom + exact SHA-256, ADR-023) — `bucket_id` read from the QR's
+   server-issued `bucket_ref`. **No device/HMAC key ships to the device** (on-device blast radius =
+   zero). Device-signature verification is online-only.
+4. **`bucket_id` on scanner devices — RESOLVED (safe by construction).** A 122-bit opaque UUID, no
+   PII, no relationship to any person identifier (canon) — the direct analogue of today's `qr_token`
+   hashes. Manifest carries **hashes only, no names** → no PII on device (DPPA-clean). Explicit
+   `zuka-security` + `zuka-legal` confirmation still recorded at build.
+
+**Residual for the formal review:** ratify the exact HMAC/signature construction + monotonic-counter
+anti-replay window, and the device-registration RPC's REVOKE-EXECUTE hygiene (`FROM PUBLIC`, the
+auto-grant trap) and `auth.uid()`-not-`current_user` identity binding.
 
 ## 8. Sequencing
 **SB-1 is the spec/build target.** SB-2 is the fast-follow. SB-3 is gated on vendor ordering going
