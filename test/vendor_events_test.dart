@@ -11,12 +11,19 @@ import 'package:zuka/core/rpc/zuka_rpc_client.dart';
 import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
 import 'package:zuka/features/vendor/vendor_event_hub_screen.dart';
-import 'package:zuka/features/vendor/vendor_events_screen.dart';
 import 'package:zuka/features/vendor/vendor_models.dart';
 import 'package:zuka/features/vendor/vendor_providers.dart';
 import 'package:zuka/features/vendor/vendor_repository.dart';
 
-final _dummy = SupabaseClient('http://localhost', 'k');
+// autoRefreshToken OFF — the default GoTrueClient starts a periodic refresh
+// timer that leaks past widget-tree disposal (same leak fixed in a9bf983 for
+// free_claim_flow_test / account_sheet_test; the sibling shelf_account_routes_test
+// already guards it). REQUIRED, not cosmetic.
+final _dummy = SupabaseClient(
+  'http://localhost',
+  'k',
+  authOptions: const AuthClientOptions(autoRefreshToken: false),
+);
 
 VendorEvent _event({
   String id = 'g-1',
