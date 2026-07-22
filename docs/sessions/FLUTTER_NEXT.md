@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F019"
+last_session:   "F032"
 last_status:    "DONE"
 date:           "2026-07-22"
 next_mode:      "awaiting-promote"
-review_owed:    "RF019"
+review_owed:    "RF032"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F019 · 2026-07-19 · "inbox-route-notification-list"
+### Session F032 · 2026-07-22 · "vendor-hub-status-c1"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F019 -b session/F019
-  cd .claude/worktrees/F019
+  git worktree add .claude/worktrees/F032 -b session/F032
+  cd .claude/worktrees/F032
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,29 +162,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Assemble the /inbox screen from the A-13 row grammar — render-only, zero new dependencies
+**Task title:** Vendor hub door — `/vendor` "My events" list + per-event hub shell (Status tab only)
 
-**Why it matters / what it unblocks:** `/inbox` is a §9.5 RESERVED route that is still unregistered (`lib/app/router.dart:42` names it as exactly that) while A-13's canonical row grammar is REVIEWED and founder-approved (LIVING_DOC §13, 2026-07-18) with no screen to wear it. Building the surface now — behind a seedable provider seam — means the notification transport lands into a finished screen later, instead of shipping a screen and a whole push subsystem in one unreviewable session.
+**Why it matters / what it unblocks:** F009's vendor console (`_LiveStatusSection`, `lib/features/vendor/vendor_console_screen.dart`) is fully built but reachable only via a deep link (`/g/:id/vendors`) — no vendor can find it. C1 gives it a door and the scaffold C2/C3/C4 build into.
 
 **Exact scope (what "doing this task" means):**
-- Register `GoRoute` path `/inbox` (name `inbox`) in `lib/app/router.dart`. §9.5 permits this without shell rework — `/inbox` is a route, **not** a third tab; do NOT touch the two-branch shell.
-- New `lib/features/inbox/` — `inbox_models.dart`, `inbox_providers.dart`, `inbox_screen.dart` (ADR-028 feature-first; hand-written Riverpod, the standing §1 deviation-with-cause used by every other feature here).
-- `InboxItem` model: `{id, title, contextLine, stateChip?, targetRoute, targetParams, receivedAt, isRead}`. Pure Dart — no transport concerns in the model.
-- An `inboxItemsProvider` **seam**: returns an empty list in production today, overridable/seedable in tests. This is the exact join point the later FCM session plugs into — **define the seam, do not fill it**.
-- Render rows in the **A-13 canonical grammar** (LIVING_DOC §13; mockup `docs/design/mockups/a-13-clips/clips.html`): line 1 = title only; line 2 = context line + at most ONE state chip; unread = the quiet gold dot, never a count.
-- Row tap → navigate to that item's own target route, then mark it read.
-- Honest empty state, matching the repo's existing empty-state convention.
-- A minimal nav entry point so `/inbox` is genuinely reachable (e.g. an icon in the City Pulse app bar).
-- Widget/provider tests over seeded items: row grammar, unread dot, tap → route + mark-read, empty state.
+- Add a new top-level, chrome-less `/vendor` mode (same GoRoute pattern as `/host` in `lib/app/router.dart`), entered from Account.
+- New thin SECURITY DEFINER read RPC (name/shape at session's discretion, e.g. `my_vendor_events`) that returns the caller's vendor-registered gatherings, scoped via the caller's team membership (same authorization pattern as `vendor_console_context`/`_vendor_team_ids_for_caller`), with enough fields (gathering id/name, start/end time, `vendor_presence.status` if any) to bucket into upcoming / live / past. `REVOKE ... FROM PUBLIC`, grant `authenticated` only, anon denied — mirror the existing vendor RPC ACL convention (`20260716140000_fn_vendor_console_context.sql`).
+- `/vendor` screen: "My events" list, three sections (Upcoming · Live · Past) sourced from the new RPC, with loading/empty/error states matching F009's existing patterns (`_StatusNote`, `_InlineError`, skeletons).
+- Tapping an event opens a per-event HUB with a 3-tab shell: **Status · Menu · Orders** (`TabBar`/`TabBarView`).
+- Status tab = F009's `_LiveStatusSection` lifted in as-is (same widget/behavior: presence toggle, pre-checkin calm note, unresolved-context calm note, CLOSED terminal + confirm dialog). No new counts/analytics.
+- Menu and Orders tabs: inert placeholder ("coming soon" — no RPC calls, no data fetch) — their real builds are C2/C3.
+- Preserve the existing `zuka://g/<id>/vendors` deep link — either kept working unchanged or redirected into the new hub's Status tab; must not regress F009's existing deep-link contract or its widget tests.
+- Do not stub a "My booths" section (sub-project A, not built) on `/vendor` — "My events" is the only real content C1 delivers.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **ANY new dependency.** `firebase_core`, `firebase_messaging` and `shared_preferences` are all absent from `pubspec.yaml` and **none is covered by an ADR**; `shared_preferences` additionally has an OPEN founder/ADR gate (backlog `shared-preferences-draft-adr`). CLAUDE.md is explicit that a new dependency requires a formal ADR first — propose, never silently add. `git diff pubspec.yaml` must come back empty.
-- Push/FCM receipt of any kind: FlutterFire init, Android 13+ `POST_NOTIFICATIONS`, `register_device_token`, `onMessage` / `onMessageOpenedApp` / `getInitialMessage`. That is the separate backlog row `fcm-templates-wiring`, behind its own ADRs — and it cannot be verified here anyway (no Firebase project or `google-services.json` exists yet; provisioning one is a founder action).
-- Persisting items across app restarts (blocked on the `shared_preferences` ruling).
-- Any backend RPC, migration, or change to `notification_dispatch` RLS/grants.
-- Backfill of notifications sent before this ships; cross-device read-state sync; iOS (no `ios/` directory exists).
+- Menu tab content, push-to-live (ADR-035 O1), and A's template editor deep-link (C2).
+- Orders tab content, `my_team_vendor_orders` RPC, accept/ready/reject/collect actions (C3).
+- Offline manifest sync + camera/QR scan collection (C4, blocked on the scanner-client camera-dep ADR).
+- Money-blind order counts ("orders today / collected / remaining") — needs the Orders RPC (C3); do not build ahead of it.
+- Sub-projects A (templates/onboarding), B (attendee feed), D (organiser door), E (paid plans).
+- Any payment/settlement UI (money-blind invariant holds).
 
-**Relevant Bible volume(s) / ADRs:** LIVING_DOC §9.5 (reserved routes) + §13 / A-13 (canonical row grammar, REVIEWED 2026-07-18); ADR-028 (state management, navigation, project structure); Vol 16 (direction, never a lure — no counts)
+**Relevant Bible volume(s) / ADRs:** docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md (§4,§5,§11 C1) · ADR-028 (Flutter engineering) · ADR-035 O1 (referenced, not built here) · Vol 25 (coral="live" rule, reused from F009/F012) · three-axis readiness (DRL-safe: no counts/analytics in C1)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -266,16 +266,15 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `/inbox` route registered in `lib/app/router.dart` (§9.5 reserved route), reachable from a real nav entry point
-- [ ] `lib/features/inbox/{inbox_screen.dart,inbox_providers.dart,inbox_models.dart}` added, ADR-028 feature-first
-- [ ] Row rendering matches the A-13 canonical grammar, checked against `docs/design/mockups/a-13-clips/clips.html`: line 1 = title only, line 2 = context line + at most ONE state chip
-- [ ] Unread marker is the quiet gold dot — never a count, never a badge number (Vol 16: direction, not lure)
-- [ ] Row tap navigates to that item's own target route and flips the item to read
-- [ ] Honest empty state when there are no items
-- [ ] Items come from a provider seam a test can seed — NO persistence, NO platform channel, NO network
-- [ ] **`git diff pubspec.yaml` is EMPTY — zero new dependencies. This is the hard gate for this session.**
-- [ ] `flutter analyze` clean; the **full** `flutter test` suite green (not merely the new file — F031 shipped a red `main` by checking only its own suite)
-- [ ] No changes under `supabase/migrations/` and none to `notification_dispatch` grants
+- [ ] `/vendor` top-level route registered, reachable from Account, chrome-less like `/host`.
+- [ ] New read RPC ships in a migration: SECURITY DEFINER, `REVOKE ... FROM PUBLIC`, `authenticated`-only grant, anon denied (verified via `has_function_privilege`), scoped to the caller's own vendor team(s) — never another team's events.
+- [ ] `/vendor` "My events" renders Upcoming/Live/Past sections from the RPC, with loading, empty, and error states.
+- [ ] Tapping an event opens the per-event hub with Status/Menu/Orders tabs.
+- [ ] Status tab reuses F009's `_LiveStatusSection` behavior unchanged (toggle commands, pre-checkin note, CLOSED terminal + confirm dialog) — no regression vs current `vendor_console_screen.dart` tests.
+- [ ] Menu/Orders tabs are inert placeholders, no RPC calls.
+- [ ] Existing `/g/:id/vendors` deep link still resolves (directly or via redirect into the hub) — no dead link.
+- [ ] `flutter analyze` clean and `flutter test` green (full suite, not just new files) on the worktree.
+- [ ] zuka-reviewer pass (ADR-028 conformance); zuka-designer pass (new screens touch pixels).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -428,14 +427,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F019-2026-07-19-inbox-route-notification-list.md
+   docs/sessions/archive/F032-2026-07-22-vendor-hub-status-c1.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F019 | 2026-07-19 | inbox-route-notification-list | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F032 | 2026-07-22 | vendor-hub-status-c1 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -449,12 +448,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-22-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-19-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-22-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -465,12 +464,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F019 — {{status}}
+SESSION F032 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF019
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF032
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
