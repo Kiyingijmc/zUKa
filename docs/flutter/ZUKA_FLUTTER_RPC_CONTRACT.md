@@ -496,19 +496,21 @@ company. Read-only, no funds move, no event emitted. Grant posture verified live
 | **`slots_remaining` is a real count or NULL** | `NULL` when capacity is unlimited — render nothing, **never a fabricated number** (same discipline as `gathering_detail`'s `remaining`). |
 | **Bound** | Naturally bounded — one gathering, tiers capped at 8 (Vol 14 Ch2). No artificial `LIMIT`, so **no extra ceiling to design around** beyond the 8-tier cap already in §5. |
 
-### `register_vendor_credential(p_gathering_id uuid, p_tier_id uuid, p_vendor_team_id uuid, p_terms_template_id uuid) → TABLE(ticket_id, ticket_ref, amount_ugx bigint, tx_ref, vendor_team_id)` — S023/S026
+### `register_vendor_credential(p_gathering_id uuid, p_tier_id uuid, p_vendor_team_id uuid, p_terms_template_id uuid, p_menu_template_id uuid DEFAULT NULL) → TABLE(ticket_id, ticket_ref, amount_ugx bigint, tx_ref, vendor_team_id)` — S023/S026, **booth arg S075/ADR-035**
 
 Mints a **PAYMENT_PENDING** vendor credential (it charges through the purchase
 engine) and returns the amount owed + `tx_ref`. **F009 reports the pending
 credential only — it does NOT build the MoMo/Flutterwave settlement** (a separate
 money-gated session). **Param order matches the LIVE signature** (gid, tid, team,
-terms) — named params, so order is documentary, but pinned in `VendorRepository`.
+terms, **booth**) — named params, so order is documentary, but pinned in
+`VendorRepository`.
 
 | Property | Contract the client MUST honour |
 |---|---|
+| **`p_menu_template_id` is the booth-first binding — the client MUST pass it once the vendor owns booths** | The optional 5th arg links the credential to a categorized `menu_template` (booth). When supplied, the server enforces **booth category == tier category** at issue time, rejecting a mismatch **`23514`** *before* any capacity is reserved (an uncategorized booth can never bind a paid credential). Passing it is what closes the fee-underpayment path (ADR-035 §2): the console picks the **booth first**, and the booth's category drives which tier it may attach to. Omitting it (the `DEFAULT NULL`) skips the guard and leaves the underpayment path open — so a booth-owning vendor's console **must** send its selected `menu_template_id`, never `null`. `p_menu_template_id` is also stamped onto the issued ticket (`ticket.vendor_menu_template_id`, owner-only). |
 | **NOT idempotent beyond the one-credential unique guard** | A repeat for a team that already holds an active credential raises **`23505`** (`unique_violation`). The console treats `23505` as a **SOFT "already registered"** state (not a red error), mirroring `claim_free_ticket`'s `ZK409`. |
 | **Commit-once (client-side, load-bearing)** | Because it creates a real pending ticket and is not blind-idempotent, the client fires it **exactly once** per gathering: an in-flight or terminal-success registration is never resubmitted (`VendorRegisterController` guard, mutation-teeth pinned). **No blanket retry** (ADR-021). |
-| **Documented hard-fails → vendor copy (keyed on CODE)** | `23505` → soft "already registered" · `23514` (`check_violation`: **fee not cleared** · **terms not current/accepted** · **tier is not a vendor tier** · terms/organiser mismatch — all share this code, so the copy names fee + terms) → *"…settle any outstanding platform fee and accept the current vendor terms…"* · `no_data_found` (P0002/02000: tier/team/template gone) → *"That tier isn't available anymore."* · `42501` (no session / no Person / not a member) → *"Your account isn't set up…"* · network/timeout → the register **MAY** have landed → *"…check before registering again."*, no auto-retry (a landed re-tap returns `23505` → soft success). |
+| **Documented hard-fails → vendor copy (keyed on CODE)** | `23505` → soft "already registered" · `23514` (`check_violation`: **fee not cleared** · **terms not current/accepted** · **tier is not a vendor tier** · terms/organiser mismatch · **booth category ≠ tier category** (S075 — the selected booth doesn't match the tier's category) — all share this code, so the copy names fee + terms, and for the booth case *"That booth doesn't match this tier's category — pick the matching tier or booth."*) → *"…settle any outstanding platform fee and accept the current vendor terms…"* · `no_data_found` (P0002/02000: tier/team/template/**booth** gone) → *"That tier isn't available anymore."* · `42501` (no session / no Person / not a member / **booth not owned by your company**) → *"Your account isn't set up…"* · network/timeout → the register **MAY** have landed → *"…check before registering again."*, no auto-retry (a landed re-tap returns `23505` → soft success). |
 | **Money settles VENDOR-DIRECT** | The pending credential's `amount_ugx` settles via Flutterwave to the vendor's own rail (Route A prepaid platform fee); ZUKA is **not** an aggregator (NPS Act 2020). The console renders the amount owed, never moves or holds funds. |
 
 ### `vendor_status_toggle(p_vendor_presence_id uuid, p_command text) → TABLE(vendor_presence_id, old_status, new_status)` — S023
@@ -525,3 +527,33 @@ row** → the toggle is hidden behind explanatory copy, never a raw
 | **Commit-once** | An in-flight toggle is never re-fired (`VendorToggleController` guard, mutation-teeth pinned); disable-on-submit across all command buttons while one is in flight. No auto-retry (ADR-021). |
 | **Hard-fails → copy** | `no_data_found` (P0002/02000) → *"This listing isn't active…"* · `23514` (CLOSED terminal / unknown command — the console never sends the latter) → *"This listing is closed…"* · `42501` (not a member) → *"You're not allowed…"* · network/timeout → *"…check your connection and try again."* |
 | **No cache** | Not in `kNoCacheRpcs` (that list is admission-verification only, ADR-021), but a status change is a live write — the console reads its result directly, never a cached prior status. |
+
+### `save_menu_template(p_vendor_company_id uuid, p_name text, p_items jsonb, p_vendor_category_id uuid DEFAULT NULL) → TABLE(template_id uuid, version int)` — S022, **category arg S075/ADR-035**
+
+Authors (or re-versions) a durable vendor **booth** — a named `menu_template`
+lineage the vendor owns and later imports into a live gathering. Supersede-by-
+version: each save creates a new active version of the `(company, name)` lineage
+and retires the prior one. Emits `MenuTemplateSaved` (ADR-015). Grant posture:
+`REVOKE … FROM PUBLIC, anon` + `GRANT authenticated`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **`p_vendor_category_id` types the booth (nullable; inherited on re-save)** | The optional 4th arg binds the lineage to an **active** platform `vendor_category`. On a **re-save** of an existing name, omitting it (the `DEFAULT NULL`) **inherits the current version's category** — a re-version never silently un-types a booth. Supply it to set the category on a **new** lineage (or to change it while still editable). An **uncategorized** booth (`null` category, never set) cannot bind a paid credential downstream (`register` guard) — the console should prompt the vendor to pick a category before the booth is registrable. A supplied inactive/nonexistent category is rejected **`23514`**. |
+| **Category-lock after first paid use** | Once the lineage has issued a paid (non-terminal) vendor credential, its category is **immutable** — a `save` that changes the category raises **`23514`** (*"…create a new booth for a different category"*). Freely editable (category included) before first paid use. The console surfaces this as "this booth is in use — start a new booth for a different category," not a raw error. |
+| **Plan-cap on new lineages (free = 3 active booths)** | A brand-new named lineage on a `free`-plan company is rejected **`23514`** once the company already has 3 active templates (*"…at its free plan cap of 3 active templates…"*). A **re-version** of an existing name is never capped (active count unchanged). The console shows the cap state and points to deactivating a booth or upgrading (real paid plans are sub-project E, not built yet). |
+| **Hard-fails → copy** | `23514` (`check_violation`: empty name / non-array or empty items / negative price / inactive category / **plan cap** / **category locked**) → the specific message above · `42501` (no session / no Person / not a member of the company) → *"Your account isn't set up…"* · network/timeout → the save **MAY** have landed (a new version) → re-read the lineage before retrying rather than blind-resubmitting. |
+
+### `push_menu_template_to_live(p_vendor_team_id uuid, p_gathering_id uuid) → uuid` — S075/ADR-035 (O1)
+
+Re-imports a booth's **current active version** into an already-imported
+`(team, gathering)` snapshot — the "push my latest menu to this live event"
+action. Rides `import_menu_template`'s supersede-by-replace machinery and emits
+`MenuTemplateImported`. Requires a prior import (the first import is
+`import_menu_template`'s job; this only refreshes a live listing). Returns the new
+snapshot id. Grant posture: `REVOKE … FROM PUBLIC, anon` + `GRANT authenticated`.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **Refresh-only — a prior import must exist** | No imported menu for the `(team, gathering)` → `no_data_found` (P0002/02000). The console shows this only where an import already happened; render *"Import a menu to this event before pushing updates,"* never a raw error. |
+| **Pushes the CURRENT active version** | It always re-imports whatever is the booth lineage's active version *now* — the client passes only team + gathering, never a version. A lineage with no active version → `no_data_found`. |
+| **Commit-once** | It replaces the live snapshot; fire it once per push (disable-on-submit), no auto-retry — a re-push simply re-imports the same active version idempotently in effect, but the client should not blind-retry on network/timeout (`42501` for non-membership → *"You're not allowed…"*). |

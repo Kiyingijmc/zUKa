@@ -180,6 +180,15 @@ BEGIN
         v_max_templates := CASE v_plan WHEN 'free' THEN 3 ELSE NULL END;
 
         IF v_max_templates IS NOT NULL THEN
+            -- Serialise the cap read↔insert per company (RS075-F3): the count and
+            -- the new-lineage INSERT are not otherwise atomic, so two concurrent
+            -- saves of DIFFERENT new names could both read count < cap and both
+            -- insert (the S022 UNIQUE(company,name,version) only closes the
+            -- same-name race). A per-company xact-advisory lock forces the second
+            -- caller to read the first's committed insert. Mirrors the velocity
+            -- pattern in _issue_pending_ticket / create_venue.
+            PERFORM pg_advisory_xact_lock(hashtext('save_menu_template:' || p_vendor_company_id::text));
+
             SELECT count(*) INTO v_active_count
               FROM public.menu_template mt
              WHERE mt.vendor_company_id = p_vendor_company_id
