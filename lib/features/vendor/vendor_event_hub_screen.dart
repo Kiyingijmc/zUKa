@@ -14,12 +14,12 @@ import 'vendor_providers.dart';
 /// gathering, reached by tapping a row in the `/vendor` "My events" list. A
 /// balanced three-tab shell: **Status · Menu · Orders** (design spec §5).
 ///
-/// C1 wires the SHELL and the **Status** tab only: Status lifts F009's presence
-/// control in as-is ([VendorLiveStatusSection]) — go LIVE / pause / "Close for
-/// today" (CLOSED terminal, confirmed), the pre-checkin calm note, and the
-/// unresolved-context calm note, all unchanged. **Menu** (C2) and **Orders** (C3)
-/// are inert "coming soon" placeholders here — no RPC calls, no data fetch; their
-/// real builds are separate slices.
+/// Status lifts F009's presence control in as-is ([VendorLiveStatusSection]) —
+/// go LIVE / pause / "Close for today" (CLOSED terminal, confirmed), the
+/// pre-checkin calm note, and the unresolved-context calm note, all unchanged.
+/// **Orders** (C3) is wired live below ([_OrdersTab]) — the fulfilment queue.
+/// **Menu** (C2) is still an inert "coming soon" placeholder here — no RPC
+/// calls, no data fetch; its real build is a separate slice.
 ///
 /// It is NOT the F009 console (`/g/:id/vendors`, still live and unchanged) and NOT
 /// the attendee vendor feed. Money-blind throughout (SOUL #4): no payment state,
@@ -117,9 +117,9 @@ class _StatusTab extends ConsumerWidget {
   }
 }
 
-/// An inert placeholder for the Menu (C2) and Orders (C3) tabs — no RPC calls, no
-/// data fetch. States what the tab will do, honestly, without pretending to hold
-/// data it can't yet load.
+/// An inert placeholder for the Menu (C2) tab — no RPC calls, no data fetch.
+/// States what the tab will do, honestly, without pretending to hold data it
+/// can't yet load. (Orders (C3) is live now — see [_OrdersTab].)
 class _ComingSoonTab extends StatelessWidget {
   const _ComingSoonTab({
     required this.icon,
@@ -287,6 +287,19 @@ class _ManualCollectCardState extends ConsumerState<_ManualCollectCard> {
     super.dispose();
   }
 
+  /// Dismiss a lingering settled note (the "Collected — handed over." success
+  /// note or a stale error) the moment the vendor starts typing the next token,
+  /// so it never hangs over a fresh pickup. No-op while idle/collecting.
+  void _clearSettledNote() {
+    final phase =
+        ref.read(vendorCollectControllerProvider(widget.gatheringId)).phase;
+    if (phase == CollectPhase.collected || phase == CollectPhase.error) {
+      ref
+          .read(vendorCollectControllerProvider(widget.gatheringId).notifier)
+          .reset();
+    }
+  }
+
   Future<void> _collect() async {
     final token = _controller.text.trim();
     if (token.isEmpty) return;
@@ -332,6 +345,7 @@ class _ManualCollectCardState extends ConsumerState<_ManualCollectCard> {
                   controller: _controller,
                   enabled: !busy,
                   style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+                  onChanged: (_) => _clearSettledNote(),
                   onSubmitted: (_) => _collect(),
                   decoration: InputDecoration(
                     hintText: 'Pickup code',

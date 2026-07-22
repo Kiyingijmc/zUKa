@@ -37,6 +37,7 @@ the spec of record.
 | Documents — printable ticket · vendor statement (A-18/19) | REVIEWED | 2026-07-18 | §15 |
 | Venue self-service — create (pin-drop) &amp; deactivate, in the VenuePicker sheet | DRAFTED (F021) | 2026-07-20 | §16 |
 | Vendor Template Manager (`/vendor` mode · booths list · 3-band editor · plan-cap · category-lock · offline) | DRAFTED (vendor sub-project A1) | 2026-07-22 | §17 |
+| Vendor Hub — Orders tab (C3 · live queue · manual-collect · 7-state chip · reject sheet) | BUILT (F033) · REVIEWED (retro-pass, closes F033-F1) | 2026-07-22 | §18 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -279,6 +280,40 @@ instead of redefining.
   reason + a [Retry]) · *Offline — saved here, will sync* (calm, `info`, never
   alarming). `aria-live="polite"`; never steals focus; never coral. This is the
   §17 offline-first surface.
+- **OrderStatusChip** (2026-07-22, §18) — the 7-state vendor-order status pill
+  (`_StatusChip`): `micro` label in a full-strength information-colour over a
+  14%-alpha fill of the same colour, fully-rounded. Mapping: New→`emberGold` ·
+  Preparing→(see §18 CR-1, currently `warning`) · Ready & Collected→`success` ·
+  Rejected→`error` · Cancelled & Expired→`ink3` (muted, terminal). **Never
+  `liveCoral`** — an order is not a live gathering (coral fence held). Colour is
+  a redundant cue only: the word always disambiguates (so the two `ink3`
+  terminals reading identical is acceptable — they sit collapsed in Past orders).
+- **OrderCard** (2026-07-22, §18) — one queue row (`_OrderCard`): buyer name
+  (bodyStrong, "Guest" fallback — never a fabricated handle) + OrderStatusChip ·
+  line items (`N× name`, caption) · the money-blind **"Collect at pickup"** +
+  PriceText row (neutral `ink`, no status colour — money is colour- and
+  motion-silent) · and ONLY the legal next transitions as OrderActionButtons.
+  Card = `ink1` on `ink2` border, Ember-Edge family. Read-only in the Past bucket.
+- **OrderActionButtons** (2026-07-22, §18) — the per-row action pair
+  (`_ActionButton`): forward actions (Accept · Ready) as `emberGold` FilledButton
+  (primary — gold's action monopoly), Reject as an `error`-red OutlinedButton
+  (recessive + destructive-emphasis, mirroring §17 Delete grammar). Inline spinner
+  on the in-flight action; the whole row disables while one is working
+  (commit-once). Never coral.
+- **ManualCollectCard** (2026-07-22, §18) — the token-bound collect composite
+  (`_ManualCollectCard`), DISTINCT from the per-row buttons because
+  `collect_vendor_order` binds by the buyer's pickup TOKEN, not the order id
+  (anti-fraud). Header + one line of guidance · a code TextField (gold focus
+  border) + `emberGold` [Collect] · inline success (`success` "Collected — handed
+  over.") / error notes that self-clear on the next keystroke. Pinned top-of-tab.
+  Interim until C4's camera scan makes this the manual fallback. **Build note
+  (CR-2):** the code field + any rendered token should use `data`/Space Mono
+  (codes are Space Mono, Vol 25 Ch5) with `autocorrect:false`/`enableSuggestions:false`.
+- **RejectReasonSheet** (2026-07-22, §18) — the reject picker (`_pickRejectReason`):
+  a bottom sheet (`ink1`, top-rounded) over EXACTLY the four backend-legal reason
+  codes as ListTiles, no free-text path (so no raw text / PII can reach the
+  append-only VendorOrderRejected payload — DPPA ⋂ ADR-015). Tapping a reason
+  commits the reject (the pick IS the confirm — see §18 CR-5).
 
 ### Visual Foundation Sheet (A-00 · design-prompt-system Phase 0)
 
@@ -3559,6 +3594,190 @@ surface, calm by default)
 
 ---
 
+### §18 — Vendor Hub · Orders tab (C3) — retroactive design-conformance pass (F033)
+
+*A retroactive `zuka-designer` pass over the **already-shipped** Orders-tab
+surface (F033, commit `1fa91c8`, `lib/features/vendor/vendor_event_hub_screen.dart`),
+closing review gate **F033-F1** (RF033, MEDIUM — new pixels shipped with no
+design pass; RF032 predicted exactly this). This is a conformance verdict on a
+live surface, not a redesign: the composition is token-clean, money-blind, and
+holds the coral fence, so the findings below are refinements, not rebuilds.
+Grounded in spec `2026-07-21-vendor-live-dashboard-design.md` §5/§7/§11
+(functional, not layout) and the locked tokens (`zuka_colors/typography/spacing`).
+C3 = the live queue **online** (accept · ready · reject + manual-token collect);
+offline + camera scan are **C4** (deliberately out of scope here).*
+
+**VERDICT — conforms; keep as shipped, with 7 tracked change-requests (all
+refinements: 0 blocking, 2 MED, 5 LOW).** Money-blindness (SOUL red line 4) is
+structural, not cosmetic — the only figure is the listed value framed as
+"Collect at pickup," there is no PAID state, and a widget test asserts
+"paid"/"Paid"/"Total" never render. The coral fence holds (coral absent — an
+order is not a live gathering). Action affordances are gated 1:1 to the legal
+server transitions. Nothing new was invented in the visual language; every piece
+reuses the ratified tokens.
+
+**1. PURPOSE** The vendor's live fulfilment heartbeat for ONE gathering: see the
+orders coming in, move each through accept → prepare → ready, hand it over
+against the buyer's pickup code, and reject cleanly when they can't fulfil.
+
+**2. ENTRY POINTS** `/vendor` → "My events" row → the per-event hub (§ spec) →
+the **Orders** tab (third of Status · Menu · Orders). No polling / Realtime —
+**pull-to-refresh only** (ADR-021, Africa-first). The queue keeps its last list
+visible during a refresh (reads `valueOrNull`), so a refetch never blanks the
+screen.
+
+**3. FLOW (as shipped)** New order lands (PLACED) → **[Accept]** (→PREPARING) →
+**[Ready]** (→READY) → buyer shows their pickup code → vendor types it into the
+top **Hand over an order** card → **[Collect]** (→COLLECTED). **[Reject]** on a
+PLACED/PREPARING row opens the reason sheet; picking a reason commits it. Each
+per-row action is one tap; collect is type-code + one tap. All well inside the
+3–5 budget; **no sacred proof is on this path** (durable live-ops, not
+discovery/go-live/ticket).
+
+**4. SCREEN INVENTORY & COMPONENTS** One tab body (`_OrdersTab`) = a
+pull-to-refresh `ListView` of: **ManualCollectCard** (pinned top) → **Live queue
+(N)** header + **OrderCard**s → collapsed **Past orders (N)** ExpansionTile of
+terminal OrderCards. Sheets/notes: **RejectReasonSheet**, `_OrdersNote`
+(empty/error), `_InlineNote` (per-card success/error). New shared components —
+**OrderStatusChip · OrderCard · OrderActionButtons · ManualCollectCard ·
+RejectReasonSheet** — are catalogued in the Shared Component Library above.
+
+**5. WHAT'S RIGHT (affirmed — do not change)**
+- **Money-blindness is structural.** Only `listedValueUgx` shows, via the
+  sanctioned `PriceText`, labelled "Collect at pickup," in neutral `ink` (no
+  status colour, no motion). No PAID state exists in the model. Correct.
+- **Coral fence held.** `liveCoral` appears nowhere on this surface — an order,
+  even a brand-new one, is not a *live gathering*. `emberGold` is the correct
+  maximum-urgency colour for a New order. Right call.
+- **Action hierarchy is correct.** Forward actions (Accept/Ready) are `emberGold`
+  filled primaries; Reject is an `error`-red *outline* — recessive and
+  destructive-flagged, exactly the §17 Delete grammar. The eye goes to "move it
+  forward," not to "deny."
+- **Legal-transition gating.** Buttons render ONLY the transitions the server
+  accepts (`legalActionsFor`), so no tap can earn a `23514`. READY exposes no
+  per-row button (collection is token-bound) — correct, if under-cued (CR-4).
+- **Closed reject vocabulary.** The reason sheet is EXACTLY the four backend
+  codes, no free-text — DPPA-clean (no PII into the append-only reject payload).
+- **Progressive disclosure of terminals.** Cancelled/Expired (`ink3`) and the
+  rest fold into a collapsed "Past orders" expansion — the live queue stays the
+  focus; the two muted `ink3` states reading identical is *fine* because the word
+  disambiguates and they're low-emphasis-by-design.
+- **Guest fallback + frozen line items** never fabricate data. Correct.
+
+**6. CHANGE REQUESTS**
+- **CR-1 (MED · colour + loud-venue legibility) — Preparing = `warning` is a
+  semantic-token misuse and a glance collision with New = `emberGold`.**
+  `warning` (#E08A2B) is defined as *caution — NOT emberGold*; "Preparing" is a
+  healthy in-progress state, not a caution. Worse, `warning` and `emberGold`
+  (#F5A623) are near-identical oranges, so a **New** pill and a **Preparing**
+  pill differ only by 12px (`micro`) text — in a loud, dim venue at arm's length,
+  the vendor scans colour first and cannot tell "act on this" from "already
+  cooking." Recommend re-mapping **Preparing → `info` blue** (the one unused
+  system token; reads as neutral "in progress," maximally distinct from gold and
+  from green-Ready) so the queue reads as a legible ramp gold → blue → green.
+  Owner: **design + founder**.
+- **CR-2 (MED · type-token conformance) — the pickup-code field renders in
+  `Inter body`, but codes are `Space Mono` (`data`).** Vol 25 Ch5 reserves Space
+  Mono for "data · timestamps · counts · codes"; QRCard's `ticket_ref` already
+  obeys this. The manual-collect `TextField` (and any on-screen token) should use
+  the `data` style, plus `autocorrect:false` / `enableSuggestions:false` so a
+  cheap keyboard doesn't mangle an opaque code. Owner: **design (build note)**.
+- **CR-3 (LOW · state-set conformance) — cold-load uses a spinner, not the
+  ratified skeleton.** The A-00 universal state set (and §1's "never a spinner on
+  blank") makes skeleton cards the loading language. Recommend two–three OrderCard
+  skeletons on genuine first load (refresh already keeps the last list, so this
+  only bites cold entry). Owner: **design / build**.
+- **CR-4 (LOW · discoverability) — a READY order in the live queue has no
+  on-card cue toward collection.** It shows a green "Ready" chip and no button;
+  the only collect affordance is the token card at the top. Add a quiet on-card
+  line (*"Ready — enter the buyer's pickup code above to hand it over."*) so a
+  new vendor isn't left guessing the next step. Owner: **design**.
+- **CR-5 (LOW · founder ruling) — Reject commits on a single reason-tap, with no
+  confirm and no explicit sheet-cancel.** This is asymmetric with §17's
+  Delete-confirm dialog, yet reject is terminal, append-only (ADR-015), and
+  denies a waiting buyer. Defensible for live-queue speed (the two intentional
+  taps — Reject, then a specific reason — are the friction) but should be a
+  *recorded* decision, not an accident. Add an explicit "Never mind" row to the
+  sheet regardless. Owner: **founder (ruling)** + design.
+- **CR-6 (LOW · Africa-first / memory) — the live queue builds eagerly.**
+  `_OrdersTab` is a plain `ListView` with spread children (all live OrderCards
+  materialise), and the Past-orders expansion builds every terminal card when
+  opened. §17 deliberately used `ListView.builder` for exactly this reason. On a
+  2GB Android over a long shift (dozens–hundreds of orders) this is a real
+  footprint risk. Recommend lazy building once a queue can plausibly grow large.
+  Owner: **design / build (verify against real queue sizes)**.
+- **CR-7 (LOW · honest states) — no true offline state; a load failure reads as
+  "wifi off."** The error note uses a `wifi_off` icon and offline-flavoured copy,
+  but C3 has no cached queue (offline manifest is C4). This is spec-consistent,
+  but the icon over-claims "you're offline" for what may be any RPC failure, and
+  a vendor who loses signal mid-shift loses the whole queue view. Keep the
+  blame-free retry copy but use a neutral error glyph until C4 brings the real
+  offline surface. Owner: **C4 build** (record the gap now).
+
+**7. STATES (as shipped)**
+| State | Shipped behaviour | Verdict |
+|---|---|---|
+| default | ManualCollectCard + Live queue + collapsed Past orders | good |
+| loading (cold) | centred `emberGold` spinner | **CR-3** (should be skeleton) |
+| refreshing | last list stays visible (`valueOrNull`), spinner is the pull ring | good |
+| empty (no orders) | `_OrdersNote` "No orders yet. When someone orders, it lands here." | good, on-voice |
+| empty-live (only terminals) | "Nothing waiting right now. You're all caught up." | good — distinct 2nd empty |
+| error | `_OrdersNote` wifi_off + "We couldn't load your orders — pull down to try again." | blame-free + retry good; **CR-7** icon |
+| offline | none — collapses into `error` (C4 territory) | **CR-7** — record gap |
+| per-card working | inline spinner on the tapped action, row disables (commit-once) | good |
+| per-card error | `_InlineNote` `error`-red under the card | good |
+| collect success | `success` "Collected — handed over.", self-clears on next keystroke | good |
+
+**8. COLOUR LOGIC (the 7-state chip — verdict)**
+| Status | Chip colour | Verdict |
+|---|---|---|
+| New (PLACED) | `emberGold` | correct — max urgency without breaking the coral fence |
+| Preparing | `warning` | **CR-1** — semantic misuse + collides with New; → `info` blue |
+| Ready | `success` | ok — "done my side, ready to hand over" |
+| Collected | `success` | ok — terminal done; word disambiguates from Ready |
+| Rejected | `error` | correct — a denial reads red even in Past orders |
+| Cancelled | `ink3` | correct — muted terminal, word carries meaning |
+| Expired | `ink3` | correct — muted terminal (identical to Cancelled by design) |
+Money row: neutral `ink`, no status colour, no motion (money is colour- and
+motion-silent). `liveCoral`: absent (fence held).
+
+**9. COPY (affirmed, on-voice — direct, present, warm)** "Hand over an order" /
+"Enter the pickup code the buyer shows you to mark it collected." · "Collect at
+pickup" · "Collected — handed over." · empties and error as tabled. All pass.
+One add from CR-4 (the Ready on-card cue).
+
+**10. UX RULES (a developer must honour)**
+- Money-blind forever: only the listed value, only as "Collect at pickup," only
+  via `PriceText`. Never introduce a paid/received/total state or word.
+- Never render an action the server would refuse — keep `legalActionsFor` the
+  single source of the button set.
+- Reject stays a closed four-code enum — no free-text path, ever (DPPA).
+- Coral is forbidden on this surface (an order is not a live gathering).
+- Pull-to-refresh only; no polling/Realtime; never blank the queue on refetch.
+- Codes render in `data`/Space Mono (CR-2); loading is skeleton not spinner (CR-3).
+
+**11. OPEN QUESTIONS** (filed in the register below)
+- Is `order_qr_token` a long opaque token or a short human-typeable code? The
+  whole manual-collect path's usability on a cheap keyboard in a loud venue turns
+  on this; if long, C3's typed collect is painful and a short human code (or
+  paste-friendly `data` field) is warranted before C4's camera lands.
+- CR-1 (Preparing colour) and CR-5 (reject-confirm posture) need a founder ruling.
+
+**12. CHANGELOG**
+- *2026-07-22 (retro pass, closes RF033 F033-F1):* Section created as a
+  conformance verdict over the shipped C3 Orders tab. **PASS** — money-blindness
+  structural, coral fence held, action hierarchy and legal-transition gating
+  correct, closed reject vocabulary, terminal progressive-disclosure right.
+  Filed 7 change-requests (CR-1 Preparing=`warning` colour collision [MED]; CR-2
+  code field should be `data`/Space Mono [MED]; CR-3 skeleton-not-spinner load;
+  CR-4 Ready-row collection cue; CR-5 reject one-tap-commit ruling; CR-6 lazy
+  list build for memory; CR-7 no true offline / mis-implying error icon) and two
+  open questions (token typeability; two founder rulings). Catalogued five new
+  shared components. No Bible deviation (coral, Person/Gathering terminology, and
+  money posture all held).
+
+---
+
 ## Bible Deviations Register
 | Date | Bible rule | What we did instead | UX reason | Ying's call |
 |------|-----------|---------------------|-----------|-------------|
@@ -3607,3 +3826,7 @@ surface, calm by default)
 | 2026-07-22 | **No template-level `tagline`/`photo` columns + no Settings schema** — `save_menu_template` persists name + category + items[] only; the Core tagline/photo and the whole Settings band (accept-orders, prep-time, "how buyers pay you") are design-ahead pending a schema follow-up ("how buyers pay you" is also money-posture/legal-gated, vendor-direct only) | §17 Core photo/tagline + Settings band | backend + zuka-legal/security |
 | 2026-07-22 | **No delete/deactivate-booth RPC** — `menu_template` is versioned+deactivated, never deleted (FK RESTRICT). §17 Delete needs `deactivate_menu_template(id)` with an attached-to-upcoming/live-gathering guard. (Duplicate works today via a fresh-name `save_menu_template`) | §17 BoothCard Delete | backend |
 | 2026-07-22 | **Paid per-event attach (A2) rides the unbuilt paid-purchase client rails** — Flow 2 (booth-first pick → server category-match `register_vendor_credential(…, p_menu_template_id)` → terms → Flutterwave leg) waits on `paid-ticket-purchase-client`; A1 (this manager) ships independently, no payment dependency | A2 (separate section) | backend (money-gated) + zuka-security |
+| 2026-07-22 | **Is `order_qr_token` a long opaque token or a short human-typeable code?** §18's manual-collect path (`collect_vendor_order` binds by token) is typed by hand in C3, on a cheap keyboard in a loud venue — a long token makes it error-prone. Confirm the format; if long, warrant a short human pickup code and/or a paste-friendly `data`/Space Mono field before C4's camera scan lands | §18 manual-collect usability | backend + design |
+| 2026-07-22 | **§18 CR-1 — Preparing status chip uses `warning` (a caution token), which is near-identical to New's `emberGold`** → two orange pills the vendor can't tell apart at a glance. Recommend re-map Preparing → `info` blue (gold→blue→green ramp). Founder colour ruling | §18 OrderStatusChip legibility | design + founder |
+| 2026-07-22 | **§18 CR-5 — Reject commits on a single reason-tap, no confirm** (asymmetric with §17's Delete-confirm) on a terminal, append-only, buyer-affecting action. Defensible for live-queue speed but should be a recorded decision. Founder ruling | §18 RejectReasonSheet friction | founder |
+| 2026-07-22 | **§18 CR-7 — Orders tab has no true offline state** (C3 has no cached queue; offline manifest + camera collect are C4, S027). A load failure currently reads as "wifi off." The tab is online-only today, unlike §17's offline-first manager — recorded as a state gap C4 closes | §18 offline queue | C4 build (backend/design) |
