@@ -1,13 +1,13 @@
 # ADR-036 — Smart Bucket device-signature verification: asymmetric Ed25519, in-Postgres (pgsodium) preferred over an Edge-Function shim
 
 ```
-Status:   PROPOSED  (drafted 2026-07-23 during S079, at the founder's request,
-                     as the crypto-boundary ADR the zuka-security Task-5 ruling
-                     required. Awaits (a) founder acceptance and (b) a
-                     zuka-security RE-REVIEW of Option C below — pgsodium-native
-                     Ed25519 was discovered AFTER the 2026-07-23 ruling and
-                     revises it. NOT accepted; no Phase-B build session is minted
-                     until both clear.)
+Status:   ACCEPTED by founder 2026-07-23 (Option C — pgsodium-native Ed25519).
+                     SECURITY CO-GATE IN PROGRESS: zuka-security is re-reviewing
+                     Option C (it revises the agent's own 2026-07-23 Task-5
+                     ruling, which chose A without C in view). NOT build-authorized
+                     until that verdict lands — smart_bucket_qr ships with the
+                     security agent (CLAUDE.md hard constraint). On PASS this flips
+                     to fully ACCEPTED; on BLOCK it falls back to Option A.
 Date:     2026-07-23 (drafted)
 Deciders: Kiyingi James (founder) — pending
 Context:  Smart Bucket SB-1 Phase B (design spec
