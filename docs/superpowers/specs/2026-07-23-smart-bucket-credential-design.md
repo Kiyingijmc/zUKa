@@ -251,6 +251,13 @@ online-only anyway (§3.2). **ADR-016:** in-bounds — Edge Functions are a lock
 and pgcrypto genuinely lacks Ed25519; requires a **short ADR** recording "Ed25519 verification lives in
 an Edge Function because Postgres cannot; it verifies and delegates, nothing more."
 
+> **Update (ADR-036 draft, 2026-07-23):** while drafting that ADR, `pgsodium` (libsodium, Ed25519
+> `crypto_sign_verify_detached`) was found **available** on the stack — enabling **native in-Postgres
+> asymmetric verification** (Option C), which keeps A's public-keys-only security while removing the
+> Edge Function's Deno-CI test gap and ADR-016 compute seam. **`ADR-036` now RECOMMENDS Option C**
+> (Edge-Function shim = fallback if pgsodium is unavailable on hosted Supabase). ADR-036 is PROPOSED
+> and, because it revises this security ruling, routes back through `zuka-security` before acceptance.
+
 **Mandatory Phase-B conditions (bind into the Phase-B review):**
 1. Server stores **public keys only** — a teeth test asserts no secret column on the registration table.
 2. **Monotonic-counter replay window:** sign over `(bucket_id, nonce, monotonic-counter)`; reject any
