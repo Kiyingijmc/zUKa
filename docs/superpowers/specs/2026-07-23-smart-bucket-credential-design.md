@@ -235,6 +235,46 @@ built). Resolutions:
 anti-replay window, and the device-registration RPC's REVOKE-EXECUTE hygiene (`FROM PUBLIC`, the
 auto-grant trap) and `auth.uid()`-not-`current_user` identity binding.
 
+### 7.1 Task-5 crypto-boundary RULING — `zuka-security` review, 2026-07-23 (S079)
+Formal `zuka-security` review during S079 **PASSED** the Phase-A diff (0 Critical, 0 High — ACL leak
+confirmed closed live, RLS/identity/DPPA verified against the running DB) and **ruled the crypto
+boundary**:
+
+**RULING: Option A — Edge Function + asymmetric Ed25519.** The device holds a non-exportable
+Keystore/Secure-Enclave keypair; a thin Supabase **Edge Function verifies the signature via WebCrypto,
+then delegates every state change to a `service_role`-only SQL `check_in_bucket_verified(...)`**. The
+server stores **public keys only** — a DB leak yields nothing forgeable. Rationale: under assume-breach,
+the DB is the layer that falls; symmetric HMAC (Option B) would turn a confidentiality breach into a
+**mass integrity breach of the append-only Participation + Trust ledgers** (a forged `AttendanceSeedRecord`
+cannot be corrected — ADR-015). B's plpgsql-testability win is moot because device-sig verification is
+online-only anyway (§3.2). **ADR-016:** in-bounds — Edge Functions are a locked-stack Supabase primitive
+and pgcrypto genuinely lacks Ed25519; requires a **short ADR** recording "Ed25519 verification lives in
+an Edge Function because Postgres cannot; it verifies and delegates, nothing more."
+
+**Mandatory Phase-B conditions (bind into the Phase-B review):**
+1. Server stores **public keys only** — a teeth test asserts no secret column on the registration table.
+2. **Monotonic-counter replay window:** sign over `(bucket_id, nonce, monotonic-counter)`; reject any
+   counter ≤ last-seen for `(person, device)`; bound the window tightly.
+3. Device-registration RPC carries the **4-role REVOKE** (proven anon=f), `auth.uid()` identity, LRU
+   pubkey cap per Person (the `person_device_token` idiom); effective ACL verified live in its suite.
+4. `check_in_bucket_verified` is **`service_role`-only**, reachable **only** via the Edge Function —
+   `has_function_privilege` teeth.
+5. **Latency-identical one-bit denies** hold on the verified path: bad-sig ≡ wrong-kind ≡ not-found in
+   SQLSTATE + latency band (no probing oracle). Keep the WebCrypto shim ~minimal; cover the SQL side
+   with full suites so only the ~20 verification lines sit in the Deno test gap.
+
+**Four LOW forward-constraints (from the Phase-A audit) Phase B must satisfy:**
+- **Persistent `bucket_id` is a lifelong pseudonymous correlation key** → `generate_scanner_manifest`
+  ships **only salted hashes** of `bucket_id` (never the raw UUID), kind-scoped; add a manifest-content
+  teeth test asserting no raw `bucket_id` is present.
+- **Nonce cadence** must be constant + bucket-independent when Phase B turns rotation on (no coupling to
+  any trust/risk transition); test that rotation timing is state-independent.
+- **`ensure_person_bucket()` no-op `DO UPDATE`** writes a dead tuple per idempotent call — do **not**
+  rate-limit it (3G reload friction); if addressed, switch to a `SELECT…; INSERT…ON CONFLICT DO NOTHING`
+  shape. (Accepted as-is for Phase A.)
+- **New `ticket` columns inherit the full-column authenticated grant** — benign (owner-scoped RLS,
+  operational fields), flagged so the full-column-grant pattern stays visible.
+
 ## 8. Sequencing
 **SB-1 is the spec/build target.** SB-2 is the fast-follow. SB-3 is gated on vendor ordering going
 live (marketplace Phase-2). SB-4 is reserved until a transfer/resale path exists. The vendor-balance

@@ -4,7 +4,7 @@ session_id:    "S079"
 date:          "2026-07-23"
 slug:          "smart-bucket-credential-backend-sb-1"
 parent_session: "none"
-status:        "IN_PROGRESS"        # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"               # PLANNED → IN_PROGRESS → DONE | BLOCKED  (Phase A delivered; Phase B = new sessions)
 task_domain:   "smart_bucket_qr"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
@@ -492,6 +492,40 @@ Watch-outs: <anything the next session must know>
 ```
 
 Then stop. Do not begin the next task in this session.
+
+---
+
+---
+
+## HAND-OFF (S079 — DONE, Phase A delivered & merged)
+
+```
+SESSION S079 — DONE (Phase A of SB-1 backend; Phase B = new sessions)
+Did:        Built the per-person Smart Bucket credential spine (Phase A, crypto-independent):
+            person_bucket (opaque bucket_id + owner-only RLS + idempotent ensure_person_bucket),
+            ticket.seats_per_unit/admits_count schema-prep. Reclassified manifest re-key (Task 3)
+            + vendor-balance (Task 4) to Phase B (offline-coupling / efficiency).
+Changed:    supabase/migrations/20260723110000_person_bucket.sql (Task 1)
+            supabase/migrations/20260723110001_ticket_seats_admits.sql (Task 2)
+            supabase/tests/s079_person_bucket.sql (9/9 pass) · s079_ticket_seats_admits.sql (6/6 pass)
+FINAL main SHAs:  5f166d3 (Task 1) · 27b0c4b (Task 2) · f67209e (dup-timestamp rename fix)
+            (all verified ancestors of main; ff-merged from session/S079)
+Gates ran:  zuka-security (smart_bucket_qr guard) — PASS, 0 Critical / 0 High. ACL leak I caught
+            during build (anon EXECUTE via pg_default_acl) confirmed closed live. 4 Low findings =
+            Phase-B forward-constraints (recorded in spec §7.1). Task-5 crypto ruling: Option A
+            (Edge-Fn Ed25519), 5 conditions — recorded spec §7.1.
+Verify:     migrations applied + both suites pass on local DB (127.0.0.1:54322); no dup migration
+            timestamp (S078 fn_my_vendor_orders=100000, mine=110000/1); check-migrations hook green.
+            CI clean-apply remains the final grant-truth oracle.
+Next:       SB-1 Phase B (new sessions) — device-key registration · get_bucket_credential · Edge-Fn
+            Ed25519 verify shim + check_in_bucket_verified · manifest re-key (salted-hash bucket_id) ·
+            vendor-balance→boolean. PREREQ: short ADR for the Edge-Fn crypto shim (ADR-016 note).
+            Also SB-1 client (smart-bucket-credential-screen-sb-1, needs get_bucket_credential).
+Audit:      _INDEX row added (S079 DONE). Review owed: RS079.
+Watch-outs: Phase B is money/trust-adjacent (writes Participation ledger) — carries the 5 zuka-security
+            conditions + 4 Low forward-constraints in spec §7.1. Do NOT re-key the manifest without
+            inverting the whole offline lane (sync_offline_scans still resolves by qr_token).
+```
 
 ---
 

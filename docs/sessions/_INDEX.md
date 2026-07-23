@@ -144,6 +144,7 @@
 | S077 | 2026-07-22 | vendor-booths-read-delete-backend | DONE | schema_change | finalized via zuka (review PASS) | parent: none |
 | F033 | 2026-07-23 | vendor-hub-orders-c3 | DONE | flutter_client | finalized via zuka (review CHANGES) | parent: none |
 | S078 | 2026-07-23 | vendor-my-orders-read-rpc | DONE | ticketing | finalized via zuka (review PASS) | parent: none |
+| S079 | 2026-07-23 | smart-bucket-credential-backend-sb-1 | DONE | smart_bucket_qr | Phase A (person_bucket + seats/admits) merged; zuka-security PASS 0C/0H; Phase B gated on Task-5 Option-A (Edge-Fn Ed25519) ruling | parent: none |
 <!-- ZUKA-BUILD-ROWS-END (zuka finalize inserts new build rows before this marker; keep it at the end of the build table) -->
 
 ---
