@@ -1,0 +1,37 @@
+-- Migration: pgsodium_verify_foundation
+-- Session: S080 (smart-bucket-pgsodium-verify-foundation-sb) — smart_bucket_qr / schema_change.
+-- Capability: SB-1 Phase B foundation. Pins pgsodium so the Smart Bucket matching engine
+--   (check_in_bucket, a LATER session) can verify device Ed25519 signatures NATIVELY in Postgres —
+--   no Edge Function, no Deno/CI test gap, no compute surface beside Postgres.
+-- Authority: ADR-036 (ACCEPTED 2026-07-23, Option C — pgsodium-native Ed25519; both gates cleared,
+--   zuka-security re-review live-verified crypto_sign_verify_detached against the RFC 8032 vector).
+--
+-- ── SCOPE (deliberately minimal — ADR-036 condition 6) ──────────────────────────
+--   This migration ONLY pins the extension. The device-key table, get_bucket_credential, and the
+--   check_in_bucket verify path are SEPARATE Phase-B sessions. The accompanying suite
+--   (s080_pgsodium_verify.sql) is the teeth: it proves crypto_sign_verify_detached verifies a
+--   known-good RFC 8032 Ed25519 vector and REJECTS a tampered one — the clean-apply proof AND the
+--   early-warning that a Supabase upgrade removing/breaking the primitive is caught at CI, not at the door.
+--
+-- ── VERIFY-PRIMITIVE ONLY (ADR-036) ─────────────────────────────────────────────
+--   We use pgsodium's STATELESS crypto_sign_verify_detached(sig, message, public_key) ONLY — a pure
+--   function of its arguments with no server secret and no state. We do NOT use pgsodium's
+--   key-management / vault surface (the part Supabase has signalled for deprecation toward Vault+TLS;
+--   on this stack crypto_sign_new_keypair is already permission-fenced). Device keys are born in the
+--   phone enclave; the server only ever holds PUBLIC keys and verifies against them.
+--
+-- ── SECURITY POSTURE (guard gate — zuka-security re-review PASS 2026-07-23) ───────
+--   The verify primitive may remain callable by client roles: it is stateless and secret-free, so a
+--   caller verifying a signature against a public key they supplied learns nothing. The security
+--   boundary is the state-changing resolver (check_in_bucket, a later session — condition 4), not
+--   this primitive. NO REVOKE is applied here.
+--   Callers MUST schema-qualify `pgsodium.crypto_sign_verify_detached(...)` (condition 7): a
+--   SECURITY DEFINER function with the hijack-safe `SET search_path = public` will not resolve it
+--   unqualified.
+--
+-- ── BLOCKING BUILD GATE (ADR-036) ───────────────────────────────────────────────
+--   Availability proven on the LOCAL stack only. Confirming CREATE EXTENSION pgsodium on ZUKA's
+--   HOSTED Supabase is a deploy-time / founder-owned check; on failure, fall back to Option A
+--   (Edge-Function verifier). Forward-only. No rollback migration.
+
+CREATE EXTENSION IF NOT EXISTS pgsodium;
