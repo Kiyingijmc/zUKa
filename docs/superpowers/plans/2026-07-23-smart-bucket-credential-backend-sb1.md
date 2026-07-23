@@ -41,7 +41,7 @@
 ### Task 1: `person_bucket` table + idempotent provisioning
 
 **Files:**
-- Create: `supabase/migrations/20260723100000_person_bucket.sql`
+- Create: `supabase/migrations/20260723110000_person_bucket.sql`
 - Test: `supabase/tests/sNNN_person_bucket_rls_acl.sql`
 
 **Interfaces:**
@@ -74,7 +74,7 @@ Expected: FAIL — relation "person_bucket" does not exist.
 - [ ] **Step 3: Write the migration**
 
 ```sql
--- 20260723100000_person_bucket.sql — SB-1 Phase A. Per design §3.1/§4.
+-- 20260723110000_person_bucket.sql — SB-1 Phase A. Per design §3.1/§4.
 CREATE TABLE public.person_bucket (
     bucket_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     person_id       UUID NOT NULL UNIQUE REFERENCES public.person(id) ON DELETE CASCADE,
@@ -107,20 +107,20 @@ GRANT EXECUTE ON FUNCTION public.ensure_person_bucket() TO authenticated;
 
 - [ ] **Step 4: Apply + run test — expect PASS**
 
-Run: `psql "$DATABASE_URL" -f supabase/migrations/20260723100000_person_bucket.sql && psql "$DATABASE_URL" -f supabase/tests/sNNN_person_bucket_rls_acl.sql`
+Run: `psql "$DATABASE_URL" -f supabase/migrations/20260723110000_person_bucket.sql && psql "$DATABASE_URL" -f supabase/tests/sNNN_person_bucket_rls_acl.sql`
 Expected: `ok 1..7`, no failures.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20260723100000_person_bucket.sql supabase/tests/sNNN_person_bucket_rls_acl.sql
+git add supabase/migrations/20260723110000_person_bucket.sql supabase/tests/sNNN_person_bucket_rls_acl.sql
 git commit -m "feat(SB-1): person_bucket credential table + idempotent provisioning"
 ```
 
 ### Task 2: Structured-group admission — `seats_per_unit` inheritance + `admits_count`
 
 **Files:**
-- Create: `supabase/migrations/20260723100001_ticket_seats_admits.sql`
+- Create: `supabase/migrations/20260723110001_ticket_seats_admits.sql`
 - Modify: the tier→ticket issue paths — `supabase/migrations/20260630180001_fn_initiate_ticket_purchase.sql`, `20260711100001_fn_claim_free_ticket.sql`, `20260721100001_fn_issue_pending_ticket_idempotency.sql` (copy `tier.seats_per_unit` → `ticket.seats_per_unit` at INSERT). **New forward migration** redefining each `CREATE OR REPLACE FUNCTION`; do not edit shipped files.
 - Test: `supabase/tests/sNNN_seats_admits.sql`
 
@@ -142,7 +142,7 @@ SELECT * FROM finish(); ROLLBACK;
 - [ ] **Step 3: Migration** — add columns; `CREATE OR REPLACE` each issue fn to `SELECT tier.seats_per_unit` and include it in the ticket INSERT column list/VALUES.
 
 ```sql
--- 20260723100001_ticket_seats_admits.sql
+-- 20260723110001_ticket_seats_admits.sql
 ALTER TABLE public.ticket ADD COLUMN IF NOT EXISTS seats_per_unit INT NOT NULL DEFAULT 1;
 ALTER TABLE public.ticket ADD COLUMN IF NOT EXISTS admits_count   INT;
 -- then CREATE OR REPLACE each issue fn: read gathering_tier.seats_per_unit into the INSERT.

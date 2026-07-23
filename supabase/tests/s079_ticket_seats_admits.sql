@@ -1,7 +1,7 @@
 -- =====================================================================
 -- S079 — ticket seats_per_unit / admits_count schema-prep verification
 -- =====================================================================
--- Migration under test: 20260723100001_ticket_seats_admits.sql
+-- Migration under test: 20260723110001_ticket_seats_admits.sql
 -- Target: postgresql://postgres:postgres@127.0.0.1:54322/postgres
 --
 -- Invariants (PASS = NOTICE; FAIL RAISEs → non-zero exit):

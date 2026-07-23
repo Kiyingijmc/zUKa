@@ -5,7 +5,7 @@
 --   postgresql://postgres:postgres@127.0.0.1:54322/postgres
 --
 -- Migration under test:
---   20260723100000_person_bucket.sql
+--   20260723110000_person_bucket.sql
 --
 -- Invariants asserted (PASS is a NOTICE; every FAIL RAISEs → non-zero exit):
 --   [1] Effective ACL is real (non-vacuous, has_function_privilege): anon=false,

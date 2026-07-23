@@ -6,7 +6,7 @@ slug:          "smart-bucket-credential-backend-sb-1"
 parent_session: "none"
 status:        "IN_PROGRESS"        # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "smart_bucket_qr"
-spec_state:    "approved"        # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: true     # true → extra plan-gate required (writes toward Participation ledger)
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05) — DRL-0 operational credential
@@ -180,12 +180,12 @@ crypto-independent foundation; the SB-1 credential screen (`smart-bucket-credent
 Phase B (matching engine + manifest inversion) build on it.
 
 **Exact scope — DELIVERED (2 tasks, verified against local DB, on `session/S079`):**
-- **Task 1 — `person_bucket`** (`20260723100000_person_bucket.sql`): opaque stable `bucket_id`, one
+- **Task 1 — `person_bucket`** (`20260723110000_person_bucket.sql`): opaque stable `bucket_id`, one
   per Person, id-independent, PII-free; owner-only RLS; idempotent `ensure_person_bucket()` provision.
   Suite `s079_person_bucket.sql` — **9/9 pass** (ACL/RLS/idempotency/DPPA-cascade). Commit `371ffc2`.
   *Caught + fixed a real auto-grant leak (anon had EXECUTE via `pg_default_acl`; `FROM PUBLIC` alone
   was insufficient — revoke the roles explicitly).*
-- **Task 2 — `ticket.seats_per_unit` + `admits_count`** (`20260723100001_ticket_seats_admits.sql`):
+- **Task 2 — `ticket.seats_per_unit` + `admits_count`** (`20260723110001_ticket_seats_admits.sql`):
   columns + CHECKs only (schema-prep; inheritance/consumption deferred to Phase B). Suite
   `s079_ticket_seats_admits.sql` — **6/6 pass**; no runtime change (every existing ticket = 1 seat).
   Commit `f510b30`.
