@@ -24,6 +24,18 @@
 
 ---
 
+> **PLAN CORRECTION — 2026-07-23, discovered during S079 execution (reading the live code).**
+> Phase A's real crypto-independent, non-breaking spine is **Tasks 1 & 2 only** (both shipped on
+> `session/S079`: `person_bucket` + `ticket.seats_per_unit`/`admits_count`).
+> - **Task 3 (manifest re-key) moves to Phase B.** The manifest, the offline scan-match, and
+>   `sync_offline_scans` are one system keyed on `qr_token` (`…fn_scanner_manifest.sql:320` resolves
+>   `WHERE t.qr_token = v_uuid`). Re-keying only the manifest onto `bucket_id` breaks the offline
+>   door — the whole offline lane must invert *together*, and that inversion depends on the credential
+>   format (gated on Task 5). So Task 3 belongs with Task 8 in Phase B.
+> - **Task 4 (vendor-balance → boolean) bundles into Phase B.** Safe but LOW-severity, and it needs a
+>   `CREATE OR REPLACE` of the live check-in function — do it where Phase B already rewrites that path,
+>   not as a standalone reproduction of a money-adjacent function.
+
 ## Phase A — crypto-independent (buildable now)
 
 ### Task 1: `person_bucket` table + idempotent provisioning
