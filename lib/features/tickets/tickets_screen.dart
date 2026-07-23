@@ -221,6 +221,33 @@ class _TicketCard extends StatelessWidget {
                   ),
                 ),
               ],
+              // Vendor feed entry (F034 · B1) — the ONE way into the attendance-
+              // gated booth discovery. Shown ONLY on a CHECKED_IN ticket: the
+              // `vendor_feed` RPC returns zero rows to anyone not checked in, so
+              // this affordance mirrors that gate rather than leading to an empty
+              // screen. Its own tap opens the feed; the card's tap still opens the
+              // ticket detail (the button absorbs its gesture).
+              if (ticket.kind == HeldTicketStatus.checkedIn) ...[
+                const SizedBox(height: ZukaSpacing.sm),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () =>
+                        context.push('/g/${ticket.gatheringId}/booths'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: ZukaColors.emberGold,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: ZukaSpacing.sm,
+                        vertical: ZukaSpacing.xs,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.storefront_outlined, size: 18),
+                    label: const Text('See vendors'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

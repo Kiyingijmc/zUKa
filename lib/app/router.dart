@@ -14,6 +14,8 @@ import '../features/scanner/scanner_links.dart';
 import '../features/shelves/shelf_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
+import '../features/vendor/attendee/vendor_booth_screen.dart';
+import '../features/vendor/attendee/vendor_feed_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
 import '../features/vendor/vendor_event_hub_screen.dart';
 import '../features/vendor/vendor_events_screen.dart';
@@ -216,6 +218,36 @@ GoRouter buildRouter({String initialLocation = '/'}) {
                 gatheringId: state.pathParameters['gatheringId']!,
               ),
             ),
+          ),
+          // §4 ATTENDEE vendor feed (F034 · B1) — `/g/:id/booths`. A child of
+          // `/g/:id`, addressed by the same gathering id. DISTINCT from the F009
+          // `vendors` console above: this is the checked-in attendee's read-only
+          // booth discovery over the attendance-gated `vendor_feed` RPC, reached
+          // from a checked-in ticket (never the zero-login feed). Its `:presenceId`
+          // child is one booth's detail, selected from the same cached feed read.
+          // A T1 fade-through — a focused reading surface, like the gathering detail.
+          GoRoute(
+            path: 'booths',
+            name: 'vendor-feed',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: VendorFeedScreen(
+                gatheringId: state.pathParameters['gatheringId']!,
+              ),
+            ),
+            routes: [
+              GoRoute(
+                path: ':presenceId',
+                name: 'vendor-booth',
+                pageBuilder: (context, state) => zukaFadeThroughPage(
+                  key: state.pageKey,
+                  child: VendorBoothScreen(
+                    gatheringId: state.pathParameters['gatheringId']!,
+                    presenceId: state.pathParameters['presenceId']!,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

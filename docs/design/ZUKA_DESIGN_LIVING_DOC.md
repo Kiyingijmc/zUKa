@@ -38,6 +38,7 @@ the spec of record.
 | Venue self-service — create (pin-drop) &amp; deactivate, in the VenuePicker sheet | DRAFTED (F021) | 2026-07-20 | §16 |
 | Vendor Template Manager (`/vendor` mode · booths list · 3-band editor · plan-cap · category-lock · offline) | DRAFTED (vendor sub-project A1) | 2026-07-22 | §17 |
 | Vendor Hub — Orders tab (C3 · live queue · manual-collect · 7-state chip · reject sheet) | BUILT (F033) · REVIEWED (retro-pass, closes F033-F1) | 2026-07-22 | §18 |
+| Vendor Discovery — attendee booth feed + booth detail (B1 · read-only, payment-blind) | BUILT (F034) · REVIEWED (design-conformance pass) | 2026-07-23 | §19 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -314,6 +315,38 @@ instead of redefining.
   codes as ListTiles, no free-text path (so no raw text / PII can reach the
   append-only VendorOrderRejected payload — DPPA ⋂ ADR-015). Tapping a reason
   commits the reject (the pick IS the confirm — see §18 CR-5).
+- **BoothLogo** (2026-07-23, §19) — the vendor company avatar. `Image.network`
+  with a calm **initial-letter fallback** (first char over `ink2`, `ink4` glyph)
+  when the URL is null/empty OR fails (`errorBuilder`) — **never a broken image**
+  (Africa-first: imagery is optional enhancement, text is the floor). 8px rounded
+  clip; `size` 44 in the feed row, 56 in the detail header (same widget, two
+  sizes). No shimmer/placeholder loop (2GB-RAM law — a static box, then the image
+  or the letter).
+- **BoothStatusChip** (2026-07-23, §19) — the booth's live *presence* status,
+  **visible-but-labelled** for the whole returned set: LIVE→**"Open"** (`success`
+  green) · PAUSED→**"Paused"** (`warning` amber) · SOLD_OUT→**"Sold out"** (`ink4`
+  muted) · unknown→"—" (`ink3`, forward-guard). `micro` label at full colour over
+  a 16%-alpha fill of the same colour, 50%-alpha border, fully rounded. **Never
+  `liveCoral`** — a booth being open is not a *gathering* being live right now
+  (coral fence, FDES-02); the word "Open" carries the meaning, colour is a
+  redundant cue. Distinct from §11's vendor-console live toggle and §18's
+  OrderStatusChip — a third, attendee-facing status vocabulary.
+- **BoothFeedCard** (2026-07-23, §19) — the attendee feed's booth row
+  (`_BoothCard`): BoothLogo · company name (bodyStrong `ink5`, ≤2 lines) +
+  BoothStatusChip (top-aligned right) · a `category · location` meta caption
+  (`ink4`, dot-joined, only the parts that exist — no fabricated meta) · trailing
+  chevron (`ink3`). `ink1` fill / `ink2` border, 10px radius; whole card taps →
+  booth detail. **DISTINCT from §17's BoothCard** (that is the vendor's own
+  durable-manager list unit with a status *spine*; this is the attendee's
+  read-only discovery row with a status *chip*) — same domain word, two audiences,
+  two components; do not merge.
+- **BoothMenuRow** (2026-07-23, §19) — one read-only menu line (`_MenuRow`): item
+  name (`body`) + **PriceText** (the sanctioned money renderer; `0`→"Free"). An
+  unavailable item is **visible-but-labelled** — name struck through (`lineThrough`)
+  + a "Sold out" `micro` tag + both name and price dimmed to `ink4` (redundant with
+  the strike, never colour-only). `ink1`/`ink2` card, 10px radius. **No add /
+  quantity / order control anywhere** — ordering is B2. No strikethrough price
+  theatre (Vol 16 — the strike marks *availability*, never a "was/now" price).
 
 ### Visual Foundation Sheet (A-00 · design-prompt-system Phase 0)
 
@@ -3775,6 +3808,221 @@ One add from CR-4 (the Ready on-card cue).
   open questions (token typeability; two founder rulings). Catalogued five new
   shared components. No Bible deviation (coral, Person/Gathering terminology, and
   money posture all held).
+
+---
+
+### §19 — Vendor Discovery (attendee: booth feed + booth detail — B1)
+
+*A design-conformance pass over the two **newly-shipped** attendee-facing screens
+of F034 · B1 (`lib/features/vendor/attendee/vendor_feed_screen.dart`,
+`vendor_booth_screen.dart`), read from the attendance-gated `vendor_feed` RPC.
+This is the attendee's first sight of the vendor layer: "who's here selling, and
+what do they have?" — read-only and payment-blind by design (ordering,
+pay-at-booth, the composer are all **B2**). Distinct surface from the vendor's own
+console (§11) and hub (§17/§18): a different audience (a checked-in guest), a
+different RPC (attendance-gated read), a different status vocabulary
+(BoothStatusChip's Open/Paused/Sold out). Grounded in the locked tokens
+(`zuka_colors/typography/spacing`), the coral fence (FDES-02), and the money
+posture (SOUL red line 4).*
+
+**VERDICT — conforms; keep as shipped, with refinements (0 blocking, 2 MED,
+4 LOW).** The two screens are token-clean, money-blind (menu prices are LISTED
+values via the sanctioned PriceText, no cart / no "Order" / no total anywhere),
+image-optional (initial-letter fallback), and hold the coral fence (a booth's
+"Open" wears `success` green, never coral). The gate discipline is right — the
+whole surface is reachable ONLY from a CHECKED_IN ticket, mirroring the RPC's
+zero-rows-for-non-attendees contract, so a wall is never hit and an empty is never
+an error. Refinements below sharpen legibility, tap targets, and the seam B2
+builds on.
+
+**1. PURPOSE** For a guest who is *already inside* a gathering: discover the
+booths trading here and read each booth's menu. Answers "what can I get, and where
+is it?" — not "let me order" (that is B2). A private, attendance-earned lens, not
+part of zero-login discovery.
+
+**2. ENTRY POINTS** Exactly one, by design: the **"See vendors"** affordance on a
+**CHECKED_IN** ticket card (§8, `tickets_screen.dart`) → `context.push`
+`/g/:gatheringId/booths`. The affordance renders ONLY when
+`ticket.kind == checkedIn` — it mirrors the RPC gate (a non-checked-in caller gets
+zero rows), so the button never leads to a dead screen. The booth detail is
+reached only from a feed row (`/g/:gatheringId/booths/:presenceId`). Deep-linking
+either route while not checked in resolves to the honest empty / booth-gone note,
+never an error. (The live Gathering Detail (§6) is a sanctioned *future* second
+entry — noted, not built.)
+
+**3. FLOW (tap budget)**
+```
+CHECKED_IN ticket (§8) → [See vendors] ①  → Booth feed (list of BoothFeedCards)
+                       → tap a booth     ②  → Booth detail (header + Menu, read-only)
+                       → back               → feed (pull-to-refresh for live status)
+```
+2 taps from a checked-in ticket to a booth's menu. **No sacred proof is on this
+path** (this is in-event live-ops discovery, not go-live / zero-login discovery /
+the 3-tap ticket) — but it stays well inside the 3–5 budget regardless. Read-only:
+the flow terminates at "read the menu"; there is no forward action (that is B2).
+
+**4. SCREEN INVENTORY**
+- **Booth feed** (`VendorFeedScreen`) — AppBar "Vendors" (`h3` `ink5`, `ink4`
+  back) on Midnight; a pull-to-refresh `ListView.builder` of BoothFeedCards.
+- **Booth detail** (`VendorBoothScreen`) — AppBar "Booth"; a `ListView`: header
+  (BoothLogo · name · BoothStatusChip · category · location row) → "Menu" section
+  of BoothMenuRows → optional `menu_truncated` note.
+
+**5. COMPONENTS** BoothFeedCard · BoothLogo · BoothStatusChip · BoothMenuRow ·
+PriceText (reused) · VendorInlineError + VendorStatusNote (reused from the §11
+console — same note/error language across the vendor domain). All catalogued in
+the Shared Component Library above; nothing new was invented in the visual
+language.
+
+**6. WHAT'S RIGHT (affirmed — do not change)**
+- **Coral fence held, and the label makes it honest.** A booth open for business
+  reads **"Open"** in `success` green, not "Live" in coral — because a *booth's*
+  presence is not a *gathering* being live right now (FDES-02). The `BoothStatus`
+  enum even documents this. Correct call; the question the brief raised is
+  answered — **keep the green "Open", never coral.**
+- **Money-blind, structurally.** Menu prices are LISTED values rendered only
+  through PriceText (`0`→"Free", UGX integers, no decimals); there is no cart, no
+  quantity control, no "Order", no total, no PAID state anywhere. B2's ordering
+  surface is entirely absent, not stubbed. Correct.
+- **Visible-but-labelled everywhere.** Paused/Sold-out booths and sold-out menu
+  items stay *on screen*, labelled, rather than vanishing — the attendee sees the
+  real state of the ground. Redundant cues (colour + word; strike + "Sold out"
+  tag), never colour-only — WCAG-clean.
+- **Image-optional (Africa-first).** BoothLogo degrades to an initial letter on
+  null/empty/failed URL — never a broken-image glyph, never a shimmer loop.
+- **Gate mirrored, not enforced client-side.** The client passes only ids and
+  trusts the RPC's attendance gate; a zero-row result is the *expected* empty, not
+  an error (SOUL red line 5 — discovery stays anon and untouched; this is a
+  separate, earned surface).
+- **Truncation is honest.** "Showing N of M — ask at the booth for the full menu"
+  uses the server's real `menu_item_total`, never a fabricated count.
+
+**7. REFINEMENTS (change requests)**
+- **CR-1 (MED · tap target) — the "See vendors" entry may fall below 48dp.** In
+  `tickets_screen.dart` the affordance is a `TextButton.icon` with
+  `MaterialTapTargetSize.shrinkWrap`, `minimumSize: Size.zero`, and `xs` vertical
+  padding — visually compact is fine, but the *hit target* must stay ≥48dp
+  (Material / WCAG 2.5.5). Recommend enforcing a ≥48dp touch height on the
+  affordance (transparent padding is acceptable) without growing its visual box.
+  Owner: **design / build.**
+- **CR-2 (MED · menu legibility · B1-or-B2) — the menu renders flat, ignoring the
+  `category` each item already carries.** `VendorMenuItem.category` is modelled
+  and server-ordered (`sort_order, name`) but `BoothMenuRow` never groups by it —
+  a 30-item food menu is one long undifferentiated stack. Recommend grouping into
+  quiet section headers (`caption`/`ink4`) when categories are present (fall back
+  to flat when all null — never a fabricated "Other" heading). This mirrors §17's
+  Food→section schema and pays off doubly when B2 adds quantity. Owner: **design.**
+- **CR-3 (LOW · honest framing) — the menu has no "pay at booth" cue.** With no
+  Order button and bare prices, a guest can reasonably wonder whether they pay
+  in-app. Add one quiet caption under the "Menu" header (e.g. *"Prices are
+  pay-at-the-booth."*) so B1 sets the correct expectation and B2's flow feels
+  continuous rather than a surprise. Owner: **design.** *(Keep it a statement of
+  fact, not a nudge — no urgency, no "order now soon" teaser.)*
+- **CR-4 (LOW · state-set conformance) — skeletons are calm static bars, not the
+  A-00 skeleton language.** The feed's three 72px bars and the detail's
+  header+cards bars are honest and Africa-first (no shimmer = good on 2GB), but
+  they are generic rectangles, not content-shaped BoothFeedCard/BoothMenuRow
+  silhouettes, and there is no skeleton→content cross-fade (§ Motion T1). Low
+  priority — acceptable as shipped; revisit for consistency when the skeleton
+  language is unified across §1/§18/§19. Owner: **design / build.**
+- **CR-5 (LOW · freshness) — booth detail has no pull-to-refresh.** The detail
+  reads from the cached feed (`boothByPresenceProvider`), so a booth's
+  status/menu can go stale while the attendee sits on the detail (a booth pauses,
+  the guest still sees "Open"). The feed refreshes on pull; the detail does not.
+  Acceptable for B1 (back-then-refresh covers it, and stale-then-corrected is
+  low-harm on a read surface), but note it — and it becomes more important in B2
+  (ordering a sold-out item). Recommend adding pull-to-refresh to the detail when
+  B2 lands. Owner: **design / build (B2).**
+- **CR-6 (LOW · offline honesty) — no designed offline state.** Like §18 (CR-7),
+  a load failure collapses into VendorInlineError; there is no cached-feed offline
+  surface. Reasonable for an in-venue read where the guest is physically present
+  and likely on some signal, but record the gap: if the vendor layer ever needs to
+  survive a signal drop mid-event, this surface wants the §1/§8 stale-cache-with-
+  as-of-time treatment. Owner: **record now; revisit with the offline manifest
+  work (C4-adjacent).**
+
+**8. STATES (as shipped)**
+| State | Shipped behaviour | Verdict |
+|---|---|---|
+| feed · loading | 3 static `ink1` bars (72px) | ok — **CR-4** (not content-shaped) |
+| feed · default | BoothFeedCards, pull-to-refresh (gold ring / `ink1` bg) | good |
+| feed · refreshing | RefreshIndicator; list stays visible | good |
+| feed · empty / not-checked-in | VendorStatusNote "No vendors live yet. Check in at the gate…" | good — one copy serves both the true-empty and the (edge) non-attendee case; never an error |
+| feed · error | VendorInlineError + Retry (`invalidate`) | good, blame-free |
+| feed · offline | none — collapses into error | **CR-6** (record gap) |
+| detail · loading | header + 2 card bars | ok — **CR-4** |
+| detail · default | header + Menu rows | good |
+| detail · empty menu | VendorStatusNote "This booth hasn't posted a menu yet." | good, on-voice |
+| detail · truncated menu | "Showing N of M — ask at the booth…" (real counts) | good |
+| detail · booth-gone | VendorStatusNote "This booth isn't listed right now — head back…" | good — honest, not an error |
+| detail · error | VendorInlineError + Retry | good |
+| menu item · sold-out | name lineThrough + "Sold out" tag + dimmed | good — redundant, not colour-only |
+
+**9. COLOUR LOGIC**
+| Element | Colour | Verdict |
+|---|---|---|
+| Booth "Open" chip | `success` green | correct — a booth open ≠ a gathering live; coral fence held |
+| Booth "Paused" chip | `warning` amber | correct here — "Paused" IS a caution/attention state (can't buy now), unlike §18's misuse of `warning` for a healthy "Preparing" (CR-1 there); the semantics fit |
+| Booth "Sold out" chip | `ink4` muted | correct — a spent state, low-emphasis |
+| Menu price | neutral `ink` via PriceText | correct — money is colour- and motion-silent |
+| Sold-out item | `ink4` + strike | correct — availability, not price theatre |
+| `liveCoral` | absent | fence held — a booth is not a live gathering |
+Background Midnight; cards `ink1` on `ink2` border (Ember-Edge family, chip-not-spine variant).
+
+**10. UX RULES (a developer must honour)**
+- Reachable ONLY from a CHECKED_IN ticket (and, later, live Gathering Detail);
+  never from the zero-login feed. The entry affordance must mirror the RPC's
+  attendance gate.
+- A zero-row feed is an **empty**, never an **error** (the gate is silent and
+  non-leaky by design).
+- Payment-blind forever in B1: LISTED prices only, via PriceText; no cart, no
+  quantity, no "Order", no total. Ordering is B2 and lands as a *new* surface.
+- Coral is forbidden here (a booth's presence is not a live gathering); "Open"
+  stays `success` green.
+- Images are optional — the initial-letter fallback is the floor; never a broken
+  image, never a blocking image load.
+- Every status is visible-but-labelled with a redundant word cue (never
+  colour-only).
+- Tap targets ≥48dp (CR-1), including the compact "See vendors" entry.
+
+**11. WHAT B2 (ordering · pay-at-booth) BUILDS ON**
+- **Where the Order affordance lives:** recommend a booth-level composer opened
+  from the booth detail (a bottom sheet cart), NOT an in-feed action — keep the
+  feed a scan surface. Sold-out items (already struck) must be non-addable.
+- **Pay-at-booth framing:** CR-3's caption is the honest seam — B2 continues it
+  ("Pay at the booth when you collect"), echoing §18's "Collect at pickup"
+  vocabulary so buyer- and vendor-side language agree.
+- **The pickup token:** B2 binds an order to `vendor_presence_id` (already the
+  detail's address) and mints the `order_qr_token` that §18's manual-collect types
+  by hand — the **open question on token typeability (register)** must be resolved
+  before B2's buyer-side surfaces it (a long opaque token is painful to read
+  aloud / type in a loud venue).
+- **Coral fence + money-blindness continue:** B2 adds a cart and a paid intent but
+  vendor money is vendor-direct (SOUL red line 4 / money posture) — the buyer
+  surface shows LISTED values and a "pay at booth" posture; no ZUKA-aggregated
+  total, no coral.
+- **Category grouping (CR-2) pays off more with quantity** — worth landing in B1
+  or as B2's first move.
+
+**12. OPEN QUESTIONS** (filed in the register below)
+- Booth-detail freshness (CR-5) — pull-to-refresh on detail, needed by B2.
+- Offline posture for the vendor layer (CR-6) — record; revisit with offline work.
+- `order_qr_token` typeability — shared with §18; blocks B2 buyer-side collect.
+
+**13. CHANGELOG**
+- *2026-07-23 (F034 · B1 design-conformance pass):* Section created over the two
+  newly-shipped attendee screens (booth feed + booth detail). **PASS** —
+  money-blind and cart-free (B2 absent, not stubbed), coral fence held (booth
+  "Open" = `success` green, confirmed correct per the brief's question),
+  visible-but-labelled statuses with redundant cues, image-optional with
+  initial-letter fallback, attendance-gate mirrored (empty ≠ error). Catalogued
+  four new shared components (BoothLogo · BoothStatusChip · BoothFeedCard ·
+  BoothMenuRow), distinguishing the attendee BoothFeedCard from §17's manager
+  BoothCard. Filed 6 refinements (CR-1 ≥48dp entry tap target [MED]; CR-2 menu
+  category grouping [MED]; CR-3 pay-at-booth caption; CR-4 content-shaped
+  skeletons; CR-5 detail pull-to-refresh; CR-6 no offline state) and a B2
+  build-on note. No Bible deviation (coral fence, Person/Gathering terminology,
+  and money posture all held).
 
 ---
 
