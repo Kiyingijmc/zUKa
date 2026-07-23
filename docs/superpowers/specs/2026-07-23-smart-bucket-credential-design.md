@@ -254,9 +254,13 @@ an Edge Function because Postgres cannot; it verifies and delegates, nothing mor
 > **Update (ADR-036 draft, 2026-07-23):** while drafting that ADR, `pgsodium` (libsodium, Ed25519
 > `crypto_sign_verify_detached`) was found **available** on the stack — enabling **native in-Postgres
 > asymmetric verification** (Option C), which keeps A's public-keys-only security while removing the
-> Edge Function's Deno-CI test gap and ADR-016 compute seam. **`ADR-036` now RECOMMENDS Option C**
-> (Edge-Function shim = fallback if pgsodium is unavailable on hosted Supabase). ADR-036 is PROPOSED
-> and, because it revises this security ruling, routes back through `zuka-security` before acceptance.
+> Edge Function's Deno-CI test gap and ADR-016 compute seam. **`ADR-036` ADOPTS Option C — ACCEPTED
+> 2026-07-23** (founder + `zuka-security` re-review = PASS; agent live-verified `crypto_sign_verify_detached`
+> against the RFC 8032 Ed25519 vector). **ADR-036 is the authoritative source for the Phase-B conditions**
+> — the re-review amended them: condition 4 re-cast to the `check_in_bucket` scanner-session boundary, 5
+> strengthened (deny-path latency convergence + a bad-signature oracle probe), +6 (pin `pgsodium` +
+> RFC-8032 teeth test), +7 (schema-qualify `pgsodium.crypto_sign_verify_detached`). Edge-Function shim =
+> fallback; one blocking BUILD gate: confirm `CREATE EXTENSION pgsodium` on HOSTED Supabase first.
 
 **Mandatory Phase-B conditions (bind into the Phase-B review):**
 1. Server stores **public keys only** — a teeth test asserts no secret column on the registration table.

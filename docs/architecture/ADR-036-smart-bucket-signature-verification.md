@@ -1,13 +1,17 @@
 # ADR-036 — Smart Bucket device-signature verification: asymmetric Ed25519, in-Postgres (pgsodium) preferred over an Edge-Function shim
 
 ```
-Status:   ACCEPTED by founder 2026-07-23 (Option C — pgsodium-native Ed25519).
-                     SECURITY CO-GATE IN PROGRESS: zuka-security is re-reviewing
-                     Option C (it revises the agent's own 2026-07-23 Task-5
-                     ruling, which chose A without C in view). NOT build-authorized
-                     until that verdict lands — smart_bucket_qr ships with the
-                     security agent (CLAUDE.md hard constraint). On PASS this flips
-                     to fully ACCEPTED; on BLOCK it falls back to Option A.
+Status:   ACCEPTED  2026-07-23 (Option C — pgsodium-native Ed25519). BOTH gates
+                     cleared: founder acceptance + zuka-security RE-REVIEW = PASS
+                     (the agent revised its own Task-5 Option-A ruling; it
+                     live-verified pgsodium `crypto_sign_verify_detached` against
+                     the RFC 8032 Ed25519 vector — good→t, tampered→f — and that
+                     the key-mgmt surface is already permission-fenced). Conditions
+                     1–3 unchanged, 4 re-cast, 5 strengthened, +6/+7 below.
+                     ONE blocking BUILD gate remains (not an acceptance gate):
+                     the Phase-B session's first check must confirm
+                     `CREATE EXTENSION pgsodium` + the verify primitive on
+                     ZUKA's HOSTED Supabase; on failure, fall back to Option A.
 Date:     2026-07-23 (drafted)
 Deciders: Kiyingi James (founder) — pending
 Context:  Smart Bucket SB-1 Phase B (design spec
@@ -62,13 +66,17 @@ Concretely, Phase B would:
 
 **Fallback:** if the zuka-security re-review or a build-time check finds `pgsodium` unavailable on ZUKA's hosted Supabase, or its `crypto_sign_verify_detached` unusable/deprecated, **fall back to Option A** (Edge-Function shim) exactly as the Task-5 ruling specified — a thin WebCrypto verifier that delegates every state change to a `service_role`-only `check_in_bucket_verified(...)`, with the ~20 verification lines carried as an explicit CI test gap.
 
-## Mandatory conditions (bind into the Phase-B review — from the zuka-security Task-5 ruling, carried under either C or A)
+## Mandatory conditions (bind into the Phase-B review — as AMENDED by the zuka-security re-review, 2026-07-23)
 
-1. **Public keys only** server-side — teeth test asserts no secret/symmetric column on the device-key table.
-2. **Monotonic-counter replay window:** sign over `(bucket_id, nonce, monotonic_counter)`; reject any counter ≤ last-seen for `(person, device)`; window bounded tightly. Nonce-freshness + counter kill cross-device replay and pre-play.
-3. **Device-registration RPC hygiene:** the 4-role REVOKE (`FROM PUBLIC, anon, authenticated, service_role`, proven `anon=f` — [[project_supabase_auto_grant]]), `auth.uid()` identity (never `current_user` — [[project_security_definer_current_user_trap]]), LRU public-key cap per Person (the `person_device_token` idiom). Effective ACL verified live in its suite.
-4. **State-changing resolver is not client-reachable:** under C, `check_in_bucket` is `guard`-gated and PIN/session-bound as today; under A, `check_in_bucket_verified` is `service_role`-only, reachable only via the Edge Function (`has_function_privilege` teeth).
-5. **Latency-identical one-bit denies:** bad-signature ≡ wrong-kind ≡ not-found in SQLSTATE and latency band — no probing oracle (design §3.3 / §7 item 2).
+1. **Public keys only** server-side — teeth test asserts no secret/symmetric column on the device-key table. *(unchanged)*
+2. **Monotonic-counter replay window:** sign over `(bucket_id, nonce, monotonic_counter)`; reject any counter ≤ last-seen for `(person, device)`; window bounded tightly. Nonce-freshness + counter kill cross-device replay and pre-play. *(unchanged)*
+3. **Device-registration RPC hygiene:** the 4-role REVOKE (`FROM PUBLIC, anon, authenticated, service_role`, proven `anon=f` — [[project_supabase_auto_grant]]), `auth.uid()` identity (never `current_user` — [[project_security_definer_current_user_trap]]), LRU public-key cap per Person (the `person_device_token` idiom). Effective ACL verified live in its suite. *(unchanged)*
+4. **The sole state-changing resolver is `check_in_bucket` (RE-CAST for the in-Postgres model — there is no Edge Function).** `check_in_bucket` is `SECURITY DEFINER`, `guard`-gated, and bound to a **valid scanner session** (signed JWT/PIN scoped to event+gate+window — the contextually-blind scanner, the `check_in_ticket` idiom). Nothing reaches the ledger write without **both** a verified scanner session **and** a passing device-signature verify; session validity is enforced *inside* the function, not by role. Its client EXECUTE grant follows the 4-role REVOKE. The `pgsodium` **verify primitive itself may remain anon-callable** — it is a pure, stateless, secret-free function of its arguments, so calling it teaches nothing; the security boundary is the resolver, not the primitive.
+5. **Latency-identical one-bit denies (STRENGTHENED).** `bad-signature ≡ wrong-kind ≡ not-found` in SQLSTATE **and** latency band. Because verify and check-in now live in one function, an early bad-sig exit vs a late not-found exit is a timing oracle — the deny paths must be **deliberately converged** (single code path / latency-banded / dummy work so all denies exit at the same point). The oracle pgTAP MUST probe **bad-signature** alongside wrong-kind and not-found and assert all three indistinguishable.
+6. **NEW — extension pin + primitive teeth test.** `CREATE EXTENSION pgsodium` is pinned in a migration, and a committed suite asserts the verify primitive works: an **RFC 8032 Ed25519 known-good vector passes and a tampered one fails**. This is the clean-apply proof AND the early-warning that catches a Supabase upgrade removing/breaking the primitive at **CI, not at the door**.
+7. **NEW — schema-qualify the call (footgun).** `check_in_bucket` must call `pgsodium.crypto_sign_verify_detached(...)` **schema-qualified**. A `SECURITY DEFINER` function with the correct hijack-safe `SET search_path = public` will **not** resolve the function unqualified — set `search_path` to only the schemas needed and qualify the call.
+
+> **Blocking pre-build check (the one thing the re-review could not clear):** hosted-Supabase availability of `pgsodium` + `crypto_sign_verify_detached` was proven on the LOCAL stack only. The Phase-B session's **first action** is a clean-apply confirming `CREATE EXTENSION pgsodium` on ZUKA's hosted Supabase; on failure, fall back to Option A. This guard is correctly placed — keep it.
 
 ## Alternatives considered
 
