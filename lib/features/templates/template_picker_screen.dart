@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
+import '../organiser/widgets/zuka_button.dart';
 import 'template_fill.dart';
 import 'template_providers.dart';
 import 'template_renderer.dart';
@@ -57,18 +58,43 @@ class TemplatePickerScreen extends ConsumerWidget {
                 itemBuilder: (context, i) => _TemplateCard(
                   template: list[i],
                   data: {'gathering.title': args.title},
-                  onTap: () => _choose(context, ref, list[i]),
+                  onTap: () => _openCustomize(context, ref, list[i]),
                 ),
               ),
       ),
     );
   }
 
-  Future<void> _choose(
+  /// T4a — the bounded editor (Model B): a customize sheet lets the organiser edit the
+  /// one editable slot (the headline) inside brand rails, then apply. The sheet returns
+  /// the chosen headline, or null if dismissed without applying.
+  Future<void> _openCustomize(
     BuildContext context,
     WidgetRef ref,
     ResourceTemplate template,
   ) async {
+    final headline = await showModalBottomSheet<String?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: ZukaColors.ink1,
+      builder: (_) => _CustomizeSheet(template: template, initialTitle: args.title),
+    );
+    if (headline == null) return; // dismissed, no change
+    if (!context.mounted) return;
+
+    // Only persist a fill when the organiser actually changed the headline from the
+    // gathering's own title — otherwise leave fill empty so the auto-fill stays live.
+    final trimmed = headline.trim();
+    final custom = trimmed.isNotEmpty && trimmed != (args.title ?? '').trim();
+    await _apply(context, ref, template, fill: custom ? {'title': trimmed} : const {});
+  }
+
+  Future<void> _apply(
+    BuildContext context,
+    WidgetRef ref,
+    ResourceTemplate template, {
+    required Map<String, String> fill,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     try {
@@ -76,6 +102,7 @@ class TemplatePickerScreen extends ConsumerWidget {
             gatheringId: args.gatheringId,
             resourceType: 'poster',
             templateId: template.id,
+            fill: fill,
           );
       messenger.showSnackBar(
         const SnackBar(content: Text('Style applied to your gathering.')),
@@ -86,6 +113,84 @@ class TemplatePickerScreen extends ConsumerWidget {
         const SnackBar(content: Text("Couldn't apply that style. Try again.")),
       );
     }
+  }
+}
+
+/// The bounded-edit sheet (T4a, Model B). A live preview over a single editable slot —
+/// the headline, capped at the spec's maxLen. Typography, spacing, colour and the QR
+/// zone are NOT editable (brand law stays structural). Pops with the entered headline.
+class _CustomizeSheet extends StatefulWidget {
+  const _CustomizeSheet({required this.template, required this.initialTitle});
+
+  final ResourceTemplate template;
+  final String? initialTitle;
+
+  @override
+  State<_CustomizeSheet> createState() => _CustomizeSheetState();
+}
+
+class _CustomizeSheetState extends State<_CustomizeSheet> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialTitle ?? '');
+
+  int get _maxLen =>
+      widget.template.spec.slotById('title')?.maxLen ?? 60;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: ZukaSpacing.md,
+        right: ZukaSpacing.md,
+        top: ZukaSpacing.lg,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + ZukaSpacing.lg,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Make it yours', style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5)),
+          const SizedBox(height: ZukaSpacing.md),
+          // Live preview — updates as the headline is typed.
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (_, value, _) => TemplateRenderer(
+                  spec: widget.template.spec,
+                  fill: TemplateFill(
+                    value.text.trim().isEmpty ? const {} : {'title': value.text.trim()},
+                  ),
+                  data: {'gathering.title': widget.initialTitle},
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: ZukaSpacing.lg),
+          TextField(
+            controller: _controller,
+            maxLength: _maxLen,
+            style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+            decoration: const InputDecoration(
+              labelText: 'Headline',
+              helperText: 'Leave as-is to use your gathering title.',
+            ),
+          ),
+          const SizedBox(height: ZukaSpacing.sm),
+          ZukaButton(
+            label: 'Use this style',
+            onPressed: () => Navigator.of(context).pop(_controller.text),
+          ),
+        ],
+      ),
+    );
   }
 }
 
