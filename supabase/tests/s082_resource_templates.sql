@@ -141,4 +141,14 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub', NULL, true);
 END $$;
 
+-- 7 · gathering_detail projects the chosen template for anon
+DO $$
+DECLARE r RECORD; v_g UUID;
+BEGIN
+  SELECT gathering_id INTO v_g FROM public.gathering_resource WHERE resource_type='poster' LIMIT 1;
+  SELECT * INTO r FROM public.gathering_detail(v_g);
+  ASSERT r.poster_template_name = 'ember_gold', 'gathering_detail must project the chosen template name';
+  ASSERT r.poster_template_spec IS NOT NULL,  'gathering_detail must project the template spec';
+END $$;
+
 ROLLBACK;
