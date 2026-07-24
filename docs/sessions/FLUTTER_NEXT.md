@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F035"
+last_session:   "F036"
 last_status:    "DONE"
 date:           "2026-07-24"
 next_mode:      "awaiting-promote"
-review_owed:    "RF035"
+review_owed:    "RF036"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F035 · 2026-07-23 · "vendor-template-manager-flutter"
+### Session F036 · 2026-07-24 · "hosting-password-reset-otp"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F035 -b session/F035
-  cd .claude/worktrees/F035
+  git worktree add .claude/worktrees/F036 -b session/F036
+  cd .claude/worktrees/F036
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,38 +162,32 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Vendor Booths Manager (A1 Flutter) — `/vendor/booths` list + 3-band template editor
+**Task title:** §5A "Forgot password?" → OTP-code reset flow (request → verify → set new password)
 
-**Why it matters / what it unblocks:** Closes sub-project A1: the backend (S075 category-typed `save_menu_template`, S077 `get_vendor_company`/`my_vendor_booths`/`deactivate_menu_template`) and the design pass (living-doc §17, DRAFTED 2026-07-22) are both done with zero Flutter consuming them — a vendor with granted `vendor_status` currently has no way to create, edit, or manage a booth. This unblocks A2 (paid attach, blocked separately on the payment-client brainstorm) and gives sub-project C's Menu tab (`vendor-hub-menu-c2`) a template to deep-link into.
+**Why it matters / what it unblocks:** Hosting users have no recovery path today if they forget their password — a real lockout, not an edge case. A code (not a deep-link) matches ZUKA's cybercafé/shared-device reality where the reset email may be opened on a different device than the one signing in.
 
 **Exact scope (what "doing this task" means):**
-- **Resolve the route collision (verify-live-first):** bare `/vendor` is already registered (`lib/app/router.dart:279`, `VendorEventsScreen`, the F032/C1 "My events" list) and entered from Account via `_openVendorEvents` (`lib/features/account/account_sheet.dart:296-300`). This session's booths manager gets its own path — e.g. `/vendor/booths`, `/vendor/booths/new`, `/vendor/booths/:id/edit` — registered as a chrome-less top-level mode mirroring the `/host` `pageBuilder`/modal-slide-up registration pattern (`router.dart:108-131`), nested under or alongside the existing `/vendor` parent. Do not touch or repurpose the existing bare `/vendor` route.
-- **New Account entry point:** add a separate "Your vendor booths" row in `account_sheet.dart`, distinct from the existing "My vendor events" row, visible only when `get_vendor_company(p_company_id).vendor_status = true` for at least one of the caller's vendor companies (a brand-new vendor with no company sees no row — living-doc §17 entry gate, spec §17.10/invariant 6).
-- **Disambiguate naming:** `vendor_company.vendor_status` (durable capability flag, new plumbing — nothing today reads it) is a different field from the existing `VendorPresence` per-event lifecycle status (`vendor_status_toggle`, `vendorStatusLabel()` in `vendor_console_screen.dart:268-273`). New identifiers in this session's code must not collide with or be confused for the presence concept.
-- **New repository/provider layer** under `lib/features/vendor/` (new file(s), e.g. `vendor_template_repository.dart` / `vendor_template_providers.dart` — do not extend `vendor_repository.dart`/`vendor_providers.dart`, which are C-track/event-hub code) wrapping the exact live RPC signatures:
-  - `get_vendor_company(p_company_id UUID)` → incl. `vendor_status BOOLEAN, plan TEXT, max_active_templates INT, active_template_count INT` (`supabase/migrations/20260722140000_fn_vendor_booths_read_delete.sql:73-163`)
-  - `my_vendor_booths()` (no params) → `template_id, vendor_company_id, name, vendor_category_id, category_name, version, used_at_count, category_locked, live_gathering_refs` (same file `:170-259`)
-  - `save_menu_template(p_vendor_company_id UUID, p_name TEXT, p_items JSONB, p_vendor_category_id UUID DEFAULT NULL)` — current 4-arg signature (`20260722100001_fn_menu_template_category_guards.sql:66-274`)
-  - `deactivate_menu_template(p_template_id UUID) RETURNS VOID` (soft-deactivate only; two `check_violation` guards — paid-credential-issued, attached-to-live-gathering) (`20260722140000...sql:266-377`)
-  - `push_menu_template_to_live(p_vendor_team_id UUID, p_gathering_id UUID) RETURNS UUID` (`20260722100001...sql:494-`)
-- **Booths list screen** using `BoothCard`, `PlanCapMeter`, `CategoryBadge` (already catalogued, `ZUKA_DESIGN_LIVING_DOC.md:234-282`), rendering `my_vendor_booths()` rows. States per §17 (`:3436-3496`), copy verbatim: loading (skeletons) · empty/first-time ("Set up your first booth." / "A booth is a menu, product list, or service you bring to gatherings — build it once, reuse it anywhere." / `[Create your first booth]`) · populated · at-cap (`active_template_count ≥ max_active_templates`; `[+ New booth]` disabled + "You're using all 3 booths on the free plan." + "More booths are coming with vendor plans — for now, edit or remove a booth to free a slot." — **no fake Upgrade button**) · error (inline + Retry) · offline ("Offline — showing your saved booths" ribbon, `[+ New booth]` still opens the editor).
-- **Card actions:** edit (opens editor at `/vendor/booths/:id/edit`); duplicate (opens editor pre-filled from the source booth's current items+category under a new name, saved as a new lineage on first save, subject to the same cap guard); delete (confirm dialog → `deactivate_menu_template`, surfacing both guard-rejection messages verbatim inline, not a generic failure toast).
-- **3-band template editor** (`CategorySelector`, `ItemEditorRow`, `PriceInput`, `SyncStatusChip`) matching §17 (`:3410-3496`) exactly:
-  - **Core:** Name (required) + Category (required, locks read-only + lock glyph + "This booth has sold at a paid event, so its category is fixed. Create a new booth for a different category." once `category_locked = true`).
-  - **Body:** curated `ItemEditorRow` list per the category schema table (§17.6, `:3457-3465`) for the first 3 categories (Food & Drink, Merch/Goods, Services), mapping into `vendor_menu_item` (`name`, `price_ugx`, `category`, `available`, `attributes.*`); `[+ Add item]`, reorder-by-handle, per-row remove+undo; empty body = first-run nudge.
-  - **Settings:** accept-orders toggle / prep-time note / "how buyers pay you" as read-only, non-persisting, clearly-labelled placeholders (never silently dropped).
-- **Autosave + offline:** local draft on change, `SyncStatusChip` states (Saving…/Saved · "Offline — saved here, will sync"), `[Save booth]` triggers one commit-once reconcile `save_menu_template` call on reconnect (not per-keystroke). A queued new-lineage save rejected because the cap filled meanwhile surfaces "Couldn't add this booth — you're at your plan limit now" (`sync-failed` state, `:3486-3488`).
-- **Push-to-live action:** wired to `push_menu_template_to_live`, enabled only when a booth's `live_gathering_refs` (from `my_vendor_booths()`) is non-empty, copy "[Event] is live — push your latest menu" per §17.
+- Add a "Forgot password?" `TextButton` to `SignInScreen` (§5A), navigating to a new forgot-password flow (email entry → code entry → new password).
+- Extend `AuthRepository` with three methods, reusing its existing `AuthFailure`/`isNetwork` offline-mapping pattern (no new exception type):
+  - `requestPasswordReset(email)` → `supabase.auth.resetPasswordForEmail(email)`
+  - `verifyRecoveryCode(email, code)` → `supabase.auth.verifyOTP(type: OtpType.recovery, email: email, token: code)`
+  - `setNewPassword(password)` → `supabase.auth.updateUser(UserAttributes(password: password))` on the resulting recovery session
+- Email-entry step: on submit, always show the same generic "if an account exists, we sent a code" confirmation regardless of whether the email is registered — no enumeration leak, matching `resetPasswordForEmail`'s own non-leaking semantics.
+- Code-entry step: numeric code input + verify action; invalid or expired code shows one generic retryable error (does not reveal which part failed).
+- Resend-cooldown: resend action disabled with a visible countdown after each send; when Supabase's own rate-limit error comes back, map it to the same friendly "wait Xs" copy rather than a raw error string.
+- New-password step: on successful verify, collect + submit a new password via `updateUser`; success returns to `SignInScreen` with a confirmation banner.
+- Offline handling at every step: reuse `AuthRepository`'s existing `SocketException`/`TimeoutException` → offline-copy mapping.
+- zuka-security auth-surface glance on the new methods + screens before merge (per the backlog item's own spec §3 note).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- A2 (paid attach/booth-first purchase flow, `register_vendor_credential`, `import_menu_template`'s Flow 2) — blocked separately on `paid-ticket-purchase-client-brainstorm`.
-- Any payment UI, plan/billing purchase or tier-upgrade flow (E sub-project, ADR/legal-gated).
-- Editing `vendor_console_screen.dart`, `vendor_event_hub_screen.dart`, `vendor_events_screen.dart`, `vendor_repository.dart`, `vendor_providers.dart` (C-track / event-hub territory) beyond the minimal `router.dart` + `account_sheet.dart` additions needed for entry/routing.
-- Making Band 3 Settings fields (accept-orders, prep-time, payment method) actually persist — they stay design-ahead placeholders in A1.
-- Sub-projects B, C's Menu/Orders tabs, D, camera/QR scanning.
-- Any new backend migration or RPC — all five RPCs already exist and are unmodified by this session.
+- OAuth/social login — not requested, no ADR for it.
+- Deep-link-based reset — explicitly rejected in favor of a typed code (cross-device reality).
+- A new backend rate-limit/throttle table — only build one if Supabase's built-in email rate-limit proves insufficient in testing; default to relying on it.
+- Full §5A/§5D visual redesign — this session defines only the states needed for the flow (email/code/new-password/offline/expired/cooldown); a separate zuka-designer pass is not a prerequisite since the backlog idea already specifies the states.
+- Account lockout policy beyond respecting Supabase's existing limits.
+- Changes to the sign-up (§5D) flow itself, beyond removing its now-stale "no password reset" scope note.
 
-**Relevant Bible volume(s) / ADRs:** ADR-028 (Flutter conventions) · ADR-035 (vendor template schema) · docs/design/ZUKA_DESIGN_LIVING_DOC.md §17 · docs/superpowers/specs/2026-07-21-vendor-onboarding-multi-template-account-design.md
+**Relevant Bible volume(s) / ADRs:** ADR-010 (Person, not User); DPPA 2019 standing flag (email is personal data — CLAUDE.md §8); no stack/ADR change (supabase_flutter already provides the needed auth methods)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -275,21 +269,16 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Account shows a new "Your vendor booths" row, gated on `get_vendor_company(...).vendor_status = true`; hidden for a caller with no vendor company.
-- [ ] Booths-manager routes registered under a path distinct from the existing `/vendor` (My vendor events); no collision with `router.dart:279`.
-- [ ] Booths list renders `my_vendor_booths()` via `BoothCard`/`PlanCapMeter`/`CategoryBadge`; empty/first-time/populated/at-cap/error/offline states match living-doc §17 copy verbatim.
-- [ ] `+New booth` disabled at cap with the exact §17 copy; no Upgrade CTA present.
-- [ ] Delete calls `deactivate_menu_template` and surfaces both guard-rejection messages verbatim inline.
-- [ ] 3-band editor built per §17 — Core lock behavior, Body curated schema for 3 categories, Settings read-only placeholders.
-- [ ] Autosave/offline `SyncStatusChip` states implemented; commit-once reconcile save on reconnect, not per-keystroke; cap-race rejection copy exact.
-- [ ] Push-to-live action calls `push_menu_template_to_live`, enabled only when `live_gathering_refs` is non-empty.
-- [ ] All RPC calls use the exact live signatures cited above — no invented params.
-- [ ] `vendor_company.vendor_status` naming never collides with the existing `VendorPresence` lifecycle status in code.
-- [ ] `flutter analyze` clean and full `flutter test` suite green on changed/added code.
-- [ ] zuka-reviewer: ADR-028 conformance pass, verdict named.
-- [ ] zuka-designer: confirms build matches living-doc §17 (flips DRAFTED → REVIEWED) or logs explicit deviations.
-- [ ] No edits to the excluded C-track files beyond the stated `router.dart`/`account_sheet.dart` additions.
-- [ ] Code committed forward-only with a clear message; no out-of-scope files touched.
+- [ ] "Forgot password?" link added to `SignInScreen`, navigates to the new flow
+- [ ] `AuthRepository` extended with `requestPasswordReset`/`verifyRecoveryCode`/`setNewPassword`, reusing the existing `AuthFailure`/`isNetwork` pattern
+- [ ] Email-entry step never reveals whether an email is registered (same confirmation copy either way)
+- [ ] Code-entry step handles invalid/expired code with one generic retryable error
+- [ ] Resend-cooldown implemented client-side with countdown; Supabase rate-limit errors mapped to friendly copy, not raw
+- [ ] New-password step completes `updateUser` and returns to sign-in with a success banner
+- [ ] Offline state at each step reuses the existing offline-copy mapping (verified, not assumed, by reading `auth_repository.dart`)
+- [ ] `flutter analyze` and `flutter test` green on changed/added files
+- [ ] zuka-security auth-surface glance completed with no unresolved HIGH findings
+- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md`'s §5D "no password reset" note updated to reflect the new capability
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -442,14 +431,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F035-2026-07-23-vendor-template-manager-flutter.md
+   docs/sessions/archive/F036-2026-07-24-hosting-password-reset-otp.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F035 | 2026-07-23 | vendor-template-manager-flutter | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F036 | 2026-07-24 | hosting-password-reset-otp | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -463,12 +452,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-23-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-24-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-23-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-24-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -479,12 +468,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F035 — {{status}}
+SESSION F036 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF035
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF036
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
