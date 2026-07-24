@@ -1,7 +1,14 @@
 # ZUKA — Counsel Clearance Dossier
 
-**Version:** v1.1  ·  **Date:** 2026-07-24  ·  **Jurisdiction:** Uganda (primary)
+**Version:** v1.2  ·  **Date:** 2026-07-24  ·  **Jurisdiction:** Uganda (primary)
 **Prepared by:** ZUKA (Kiyingi James, founder), with automated drafting assistance.
+
+> **v1.2 changelog.** Adds **Part H — matters surfaced while designing the Legal
+> Document System (LDS)**: `CL-LDS-01` (AML/CFT accountable-person status),
+> `CL-LDS-02` (attendee image rights at gatherings), `CL-LDS-03` (chargeback /
+> payment-dispute allocation). These three are cross-referenced by the LDS register
+> (`docs/legal/lds/LDS_REGISTER.md`); defining them here closes the register's only
+> dangling references. No existing matter was altered.
 
 **ZUKA in one paragraph.** ZUKA is participation infrastructure that begins as an
 entertainment discovery and event-ticketing product for Kampala, Uganda, and is
@@ -74,7 +81,7 @@ CL-DPPA-01 · CL-DPPA-02 · CL-DPPA-03 · CL-DPPA-06 · CL-DPPA-07 · CL-DPPA-10
 
 ## Executive matter table
 
-All 53 matters. BLOCKS-LAUNCH items are the founder's triage of what should be
+All 56 matters (Parts A–H). BLOCKS-LAUNCH items are the founder's triage of what should be
 resolved before any real user data is processed or any paid transaction is taken;
 counsel may re-prioritise. Detail for each is in the matter blocks that follow.
 
@@ -134,6 +141,9 @@ counsel may re-prioritise. Detail for each is in the matter blocks that follow.
 | CL-STRAT-04 | Regional expansion + diaspora GDPR exposure | G | ADVISORY | Kenya entry |
 | CL-STRAT-05 | Physical-gathering liability and insurance posture | G | ADVISORY | scale |
 | CL-STRAT-06 | Legal Addendum 001 — the deliverable itself | G | BLOCKS-LAUNCH | Vol 23 Ch 5 |
+| CL-LDS-01 | AML/CFT accountable-person status + suspicious-activity handling | H | BLOCKS-SCALE | any ZUKA-collected money / VS-1…4 |
+| CL-LDS-02 | Attendee image rights at gatherings (photo/film, not voice) | H | BLOCKS-SCALE | media capture / marketing use |
+| CL-LDS-03 | Chargeback / payment-dispute loss allocation | H | BLOCKS-LAUNCH | first paid sale |
 
 ---
 
@@ -1400,6 +1410,89 @@ Verify with qualified Ugandan legal counsel before proceeding.
 
 ---
 
+## Part H — Matters surfaced while designing the Legal Document System
+
+These three matters were raised during the LDS design (2026-07-24) and are new to the
+dossier at v1.2. Each is cross-referenced by a row in the LDS register. As everywhere in
+this document, the positions are a non-lawyer founder's, not legal conclusions.
+
+### CL-LDS-01 — AML/CFT accountable-person status and suspicious-activity handling
+- **Part:** H LDS-surfaced
+- **Priority:** BLOCKS-SCALE
+- **Question(s) for counsel:**
+  1. Is a ticketing-and-vendor-marketplace platform an **accountable person** (or otherwise a reporting entity) under Uganda's Anti-Money Laundering Act (as amended) and its regulations, at any of ZUKA's revenue points — organiser-direct ticket splits, the vendor credential fee collected to ZUKA, or vendor commission settlement?
+  2. If it is, what are the concrete obligations — customer due diligence, record-keeping, a nominated officer, and **suspicious-transaction reporting to the Financial Intelligence Authority (FIA)** — and at what threshold do they attach?
+  3. ZUKA has **already built** a fraud-detection apparatus (the VS-1 vendor mobile-money **fingerprint**, VS-3 **Sybil** matching, and Smile Identity **KYC-on-trigger**) **without** first establishing whether it is required to have one. When a fingerprint or Sybil match fires, **what must ZUKA do** — is there a duty to report, a duty to freeze, or a prohibition on acting on the signal alone — and does acting on it (e.g. flagging or refusing a vendor) create liability if the match is wrong?
+  4. Do **sanctions / PEP screening** obligations apply to organiser subaccount onboarding or to diaspora payers?
+- **ZUKA's current position:** ZUKA's built posture is *detect-and-flag, never auto-act* (revocation is human — ADR-014), and it holds a mobile-money fingerprint store additively with no removal path (a MED carry from the VS-1 security review). Whether any of this is **required**, **permitted**, or **regulated** as AML machinery has never been assessed. The dossier previously touched AML only inside the hypothetical "if ZUKA ever seeks a PSP licence" branch of `CL-STRAT-01`; that framing assumed AML duty follows licensing, which is an assumption, not a finding.
+- **Why it matters:** ZUKA built the apparatus of an AML programme (fingerprinting, Sybil detection, KYC) without the governance of one (no accountable-person determination, no FIA reporting route, no nominated officer). Either the apparatus needs that governance, or some of it may not be lawfully held at all — and both directions are counsel calls.
+- **Evidence:** `docs/legal/lds/LDS_REGISTER.md` (LDS-I-09) · the VS-1…VS-4 vendor-settlement track · `CL-DPPA-08` (fingerprint, no erasure path) · `CL-DPPA-09` (KYC-on-trigger) · `CL-STRAT-01` Q5.
+
+Verify with qualified Ugandan legal counsel before proceeding.
+
+---
+
+> **COUNSEL RULING** — _to be completed by counsel_
+>
+> - **Ruling:**
+> - **Required action:**
+> - **Deadline / trigger:**
+> - **Advocate:**
+> - **Date:**
+
+---
+
+### CL-LDS-02 — Attendee image rights at gatherings (photograph and film)
+- **Part:** H LDS-surfaced
+- **Priority:** BLOCKS-SCALE
+- **Question(s) for counsel:**
+  1. `CL-DPPA-12` covers bystander **voice** in ambient audio. What is the position on bystander **image** — attendees photographed or filmed at a Gathering — under the DPPA and any personality/publicity or defamation exposure? Consider four distinct uses: (a) an organiser's crowd photos, (b) an attendee uploading a photo as a Gathering poster, (c) **ZUKA's own marketing use** of Gathering imagery, and (d) the "Memory" surface implied by ADR-009 (Memory ≠ Media).
+  2. What must be **disclosed or posted** — is door signage that filming/photography occurs required, and must it name who may use the images and for what?
+  3. Where must the media/consent terms live — a clause in the **Ticket Terms** (which the attendee accepts), an **organiser obligation** to post signage, and an **internal rule** bounding ZUKA's marketing use — and can consent to image use be bundled into ticket acceptance or must it be separate?
+- **ZUKA's current position:** No instrument addresses attendee image rights today; the design reserves `LDS-P-11` for it. ZUKA's posture is that image use should be transparent and that ZUKA's own marketing use of Gathering imagery needs a stated basis, but no basis has been chosen.
+- **Why it matters:** This is nearer-term than the dormant streaming feature — organiser photos and attendee-uploaded posters are a launch-adjacent reality, and ZUKA's marketing will want to use Gathering imagery. Getting the consent/notice shape wrong exposes both ZUKA and organisers.
+- **Evidence:** `docs/legal/lds/LDS_REGISTER.md` (LDS-P-11) · `CL-DPPA-12` (bystander voice) · `CL-IP-04` (user-uploaded posters) · ADR-009 (Memory ≠ Media).
+
+Verify with qualified Ugandan legal counsel before proceeding.
+
+---
+
+> **COUNSEL RULING** — _to be completed by counsel_
+>
+> - **Ruling:**
+> - **Required action:**
+> - **Deadline / trigger:**
+> - **Advocate:**
+> - **Date:**
+
+---
+
+### CL-LDS-03 — Chargeback and payment-dispute loss allocation
+- **Part:** H LDS-surfaced
+- **Priority:** BLOCKS-LAUNCH
+- **Question(s) for counsel:**
+  1. When a payer disputes or reverses a mobile-money ticket charge (an MTN/Airtel reversal or a Flutterwave dispute), **who bears the loss**, and how should that be stated to the payer and the organiser?
+  2. The hardest case: the ticket was **already scanned / admitted** before the reversal. Is the entitlement clawed back, and from whom?
+  3. Under the ADR-026 organiser-direct subaccount split, once money has settled organiser-direct it is **no longer ZUKA's to claw back**. How does a chargeback interact with a split that has already paid out, and does this change who is merchant of record (`CL-NPS-09`)?
+  4. Does a chargeback / dispute policy need to be a **published consumer term**, and what must it contain to be enforceable?
+- **ZUKA's current position:** No chargeback or payment-dispute policy exists in either the dossier or the product. Paid ticketing is currently behind a `const false` flag and the subaccount split is unbuilt, so no real reversal has occurred — but the policy must exist before the first paid sale. The design reserves `LDS-M-01` for it.
+- **Why it matters:** Chargebacks are the one money flow where the loss lands on *somebody* by default; leaving the allocation unwritten means it lands on ZUKA (or on a dispute with the organiser) by accident rather than by design. It also sits directly on the merchant-of-record question that `CL-NPS-09` leaves open.
+- **Evidence:** `docs/legal/lds/LDS_REGISTER.md` (LDS-M-01) · `CL-NPS-06` (REFUND_QUEUED payable) · `CL-NPS-09` (merchant of record) · `lib/core/config/feature_flags.dart` (`paidTicketingEnabled = const false`).
+
+Verify with qualified Ugandan legal counsel before proceeding.
+
+---
+
+> **COUNSEL RULING** — _to be completed by counsel_
+>
+> - **Ruling:**
+> - **Required action:**
+> - **Deadline / trigger:**
+> - **Advocate:**
+> - **Date:**
+
+---
+
 ## Appendix A — Principal source documents
 
 Each matter block above carries its own **Evidence** line with the exact repository
@@ -1434,6 +1527,7 @@ response. Cite the matter ID in each row.
 |---|---|---|
 | v1.0 | 2026-07-24 | Initial compilation: 53 matters across Parts A–G, drawn from the backlog counsel gates, ADRs, concept and design specs, and the DPPA retention register. |
 | v1.1 | 2026-07-24 | CL-NPS-04 updated: VS-2 Channel A now built (dark, unmerged, `zuka-security` PASS); added two questions on the new HELD / unapplied-payment reconciliation state (hold-vs-refund duty; double-payment obligation). Matter count unchanged (53). |
+| v1.2 | 2026-07-24 | Added **Part H** (3 matters surfaced during the LDS design): CL-LDS-01 (AML/CFT accountable-person status), CL-LDS-02 (attendee image rights), CL-LDS-03 (chargeback loss allocation). Cross-referenced by the LDS register. Matter count **53 → 56**. No existing matter altered. |
 
 ---
 
