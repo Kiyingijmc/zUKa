@@ -1,6 +1,6 @@
 # ZUKA — Counsel Clearance Dossier
 
-**Version:** v1.0  ·  **Date:** 2026-07-24  ·  **Jurisdiction:** Uganda (primary)
+**Version:** v1.1  ·  **Date:** 2026-07-24  ·  **Jurisdiction:** Uganda (primary)
 **Prepared by:** ZUKA (Kiyingi James, founder), with automated drafting assistance.
 
 **ZUKA in one paragraph.** ZUKA is participation infrastructure that begins as an
@@ -568,9 +568,11 @@ Verify with qualified Ugandan legal counsel before proceeding.
   1. Confirm that ZUKA pushing an STK prompt to a vendor's own MoMo line to collect **ZUKA's own accrued receivable** into ZUKA's merchant account is not aggregator activity.
   2. In the "bundled" channel — one charge covering both a new credential fee and an outstanding commission balance — does combining two of ZUKA's own receivables in a single charge change anything?
   3. Is there any characterisation risk in ZUKA **initiating** a debit on a customer's wallet, as opposed to invoicing and being paid?
-- **ZUKA's current position:** VS-2 is unbuilt and gated on this clearance. The design routes both channels to an already-armed, tamper-proof terminal (`settle_commission_debt`) that asserts the confirmed PSP amount covers the outstanding balance and records the PSP reference; no subaccounts are attached; ZUKA never touches buyer→vendor money.
-- **Why it matters:** This is the collection mechanic for ZUKA's marketplace revenue. If the STK-push shape is problematic, the alternative is invoice-and-wait, which changes the economics materially.
-- **Evidence:** `/home/kiyingijmc/zuka/docs/superpowers/specs/2026-07-23-vendor-commission-settlement-antidodge-design.md` §3.1–3.3, §6, §7 · `/home/kiyingijmc/zuka/docs/sessions/_BACKLOG.md:114,116`
+  4. When a vendor's payment is collected into ZUKA's account but **cannot be applied to the debt** (they overpaid, paid a different amount than quoted, the balance grew between quote and payment, or they paid twice), ZUKA records it in a durable "HELD" state and holds the money pending human reconciliation rather than auto-refunding. Does **holding a payer's funds that ZUKA has received but not applied** create a custody, deposit-taking, or refund obligation under the NPS Act (or consumer law), and is there a maximum period ZUKA may hold before it must refund or apply?
+  5. For a **double-payment** (a vendor pays the same balance twice), what is ZUKA's obligation for the second, unapplied payment — refund, credit against future fees, or hold — and must that treatment be disclosed to the vendor before they pay?
+- **ZUKA's current position:** **VS-2 Channel A ("Settle now") is now BUILT — dark and unmerged on branch `session/VS-2`, and it passed an independent `zuka-security` review (PASS, after remediation).** Both channels route to an already-armed, tamper-proof terminal (`settle_commission_debt`) that asserts the confirmed PSP amount covers the outstanding balance and records the PSP reference; no subaccounts are attached; ZUKA never touches buyer→vendor money. A payment that is PSP-verified successful but does not cleanly apply is recorded as a durable **HELD** intent (carrying the PSP transaction id and a reason: wrong amount, wrong currency, grown balance, or already-settled/double-pay) and is deliberately **not** auto-refunded — it is held for human reconciliation, consistent with the append-only correction posture (ADR-014 "a human decides", ADR-015). The "bundled" channel (Q2) is deferred to a later slice. Nothing is deployed; the whole feature remains gated on this clearance.
+- **Why it matters:** This is the collection mechanic for ZUKA's marketplace revenue. If the STK-push shape is problematic, the alternative is invoice-and-wait, which changes the economics materially. **Separately, the HELD state means ZUKA can be holding a vendor's money it has received but not yet applied — the point at which a pure "collecting my own receivable" activity edges toward holding another party's funds, which is precisely the line the NPS Act polices. Counsel should rule on the hold-versus-refund duty and any time limit before real money moves.**
+- **Evidence:** `/home/kiyingijmc/zuka/docs/superpowers/specs/2026-07-23-vendor-commission-settlement-antidodge-design.md` §3.1–3.3, §6, §7 · built on branch `session/VS-2`: `supabase/migrations/20260724120000_vendor_fee_settlement_intent.sql`, `20260724120001_fn_complete_vendor_fee_settlement.sql`, `20260724120002_vendor_fee_settlement_held_state.sql` (the HELD state) + suite `supabase/tests/s083_vendor_fee_settlement.sql` · plan `/home/kiyingijmc/zuka/docs/superpowers/plans/2026-07-24-vendor-commission-settle-fronthalf-vs2.md` · `/home/kiyingijmc/zuka/docs/sessions/_BACKLOG.md:114,116`
 
 ---
 
@@ -1431,6 +1433,7 @@ response. Cite the matter ID in each row.
 | Version | Date | Change |
 |---|---|---|
 | v1.0 | 2026-07-24 | Initial compilation: 53 matters across Parts A–G, drawn from the backlog counsel gates, ADRs, concept and design specs, and the DPPA retention register. |
+| v1.1 | 2026-07-24 | CL-NPS-04 updated: VS-2 Channel A now built (dark, unmerged, `zuka-security` PASS); added two questions on the new HELD / unapplied-payment reconciliation state (hold-vs-refund duty; double-payment obligation). Matter count unchanged (53). |
 
 ---
 
