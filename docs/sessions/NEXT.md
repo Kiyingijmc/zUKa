@@ -4,9 +4,17 @@ session_id:    "S083"
 date:          "2026-07-24"
 slug:          "vendor-anti-dodge-hardening-carries"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
+status:        "DONE"               # BUILT DARK inline on session/VS-integ 2026-07-25 (see note below)
+task_domain:   "trust_os"
 spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+# NOTE (2026-07-25): S083 was BUILT INLINE on session/VS-integ, NOT via `zuka run S`.
+#   The targets (run_vendor_sybil_check / upsert_vendor_payment_profile / the fee-read
+#   fns) live only on the dark VS-integ branch, so a main-based orchestrator worktree
+#   can't see them. Commits 2c1ecc0 (test s089) + 257adad (migrations 190000/190001);
+#   zuka-security PASS 0C/0H. Record in _BACKLOG (vendor-anti-dodge-hardening-carries).
+#   DO NOT `zuka approve S083` + `zuka run S` — that would rebuild on a main worktree
+#   where the targets are absent. This pointer is SPENT; repoint it to the next
+#   S-track promote (`zuka approve <ID>`) before the next `zuka run S`.
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: true     # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
