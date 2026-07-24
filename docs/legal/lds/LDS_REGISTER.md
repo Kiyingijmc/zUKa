@@ -42,7 +42,7 @@ LDS-P-10 | person | NOW       | -                                   | DRAFT | fa
 LDS-P-11 | person | TRIGGERED | media-capture-at-gatherings-live    | DRAFT | false | CL-LDS-02 | -
 # --- Organiser-facing ---
 LDS-O-01 | organiser | TRIGGERED | subaccount-split-built+ADR-026-cleared | DRAFT | true  | CL-CONSUMER-05,CL-NPS-01,CL-NPS-09,CL-STRAT-05,CL-IP-04,CL-DPPA-01,CL-TAX-05,CL-DPPA-14 | -
-LDS-O-02 | organiser | TRIGGERED | subaccount-split-built              | DRAFT | true  | CL-NPS-09,CL-NPS-01,CL-NPS-06,CL-TAX-05 | -
+LDS-O-02 | organiser | TRIGGERED | subaccount-split-built              | DRAFT | true  | CL-NPS-09,CL-NPS-01,CL-NPS-02,CL-NPS-06,CL-TAX-05 | -
 LDS-O-03 | organiser | TRIGGERED | subaccount-split-built              | DRAFT | true  | CL-CONSUMER-02 | -
 # --- Vendor-facing ---
 LDS-V-01 | vendor | TRIGGERED | vendor-onboarding-reachable          | DRAFT | true  | CL-CONSUMER-08 | -
