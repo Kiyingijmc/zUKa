@@ -13,6 +13,7 @@ import '../organiser/widgets/form_banner.dart';
 import '../organiser/widgets/zuka_button.dart';
 import '../templates/template_fill.dart';
 import '../templates/template_renderer.dart';
+import '../templates/deep_link.dart';
 import '../templates/tier_ticket_preview.dart';
 import '../tickets/paid_purchase_providers.dart';
 import '../tickets/ticket_claim_providers.dart';
@@ -275,6 +276,7 @@ class _TemplateHero extends ConsumerWidget {
       fill: detail.posterFill ?? const TemplateFill({}),
       data: data,
       imageUrl: imageUrl,
+      deepLinkUrl: zukaGatheringUrl(detail.id), // T3 magnet
     );
   }
 }
@@ -355,6 +357,7 @@ class _TicketTiers extends ConsumerWidget {
             // Renders nothing when the tier has no class or its template is absent.
             TierTicketPreview(
               tier: tier,
+              gatheringId: gatheringId,
               gatheringTitle: gatheringTitle,
               venueName: venueName,
               whenLabel: whenLabel,

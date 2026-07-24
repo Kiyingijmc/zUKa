@@ -75,6 +75,7 @@ dependencies:
   #     Africa-first; degrades on no-Play-Services devices (organiser device, OK).
   #   · CAMERA permission declared (AndroidManifest); runtime prompt on first scan.
   mobile_scanner: ^7.4.0 # §10 gate scanner — camera + QR decode (unbundled MLKit)
+  pretty_qr_code: ^3.6.0 # T3 deep-link magnet — QR RENDER (ADR-034 Tier-2 pick, addendum 2026-07-25)
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/zuka_colors.dart';
+import 'deep_link_qr.dart';
 import 'template_depth.dart';
 import 'template_fill.dart';
 import 'template_spec.dart';
@@ -51,6 +52,7 @@ class TemplateRenderer extends StatelessWidget {
     required this.fill,
     required this.data,
     this.imageUrl,
+    this.deepLinkUrl,
   });
 
   final TemplateSpec spec;
@@ -59,6 +61,11 @@ class TemplateRenderer extends StatelessWidget {
 
   /// Optional hero photo. Every template must look complete WITHOUT one.
   final String? imageUrl;
+
+  /// The deep-link magnet URL (T3). When present and the spec declares a `qr` slot, a
+  /// real scannable [DeepLinkQr] is painted in the corner; when null (a style preview),
+  /// no QR shows. It is a MAGNET (grants nothing), never a credential (ADR-036).
+  final String? deepLinkUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +142,15 @@ class TemplateRenderer extends StatelessWidget {
                     ],
                   ),
                 ),
+                // T3 deep-link magnet: a real scannable QR in the top-right corner when
+                // a gathering url is supplied and the spec declares a qr slot. Grants
+                // nothing — funnels a scanner back to ZUKA (ADR-037 §5).
+                if (deepLinkUrl != null && spec.slotById('qr') != null)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: DeepLinkQr(url: deepLinkUrl!, size: 56, padding: 4),
+                  ),
               ],
             ),
           ),

@@ -43,6 +43,7 @@ void main() {
     final c = _containerWith(['table']);
     addTearDown(c.dispose);
     await t.pumpWidget(_host(c, TierTicketPreview(
+      gatheringId: 'ZKA_GATH_1',
       tier: _tier(cls: 'table', seats: 8, price: 800000),
       gatheringTitle: 'Nyege Nyege', venueName: 'Alliance Française', whenLabel: 'Fri 8pm',
     )));
@@ -58,6 +59,7 @@ void main() {
     final c = _containerWith(['ordinary']);
     addTearDown(c.dispose);
     await t.pumpWidget(_host(c, TierTicketPreview(
+      gatheringId: 'ZKA_GATH_1',
       tier: _tier(cls: 'ordinary', price: 0), gatheringTitle: 'X',
     )));
     await t.pumpAndSettle();
@@ -69,6 +71,7 @@ void main() {
     final c = _containerWith(['ordinary']);
     addTearDown(c.dispose);
     await t.pumpWidget(_host(c, TierTicketPreview(
+      gatheringId: 'ZKA_GATH_1',
       tier: const DetailTier(id: 't', name: 'GA', priceUgx: 100, isSoldOut: false),
       gatheringTitle: 'X',
     )));
@@ -80,6 +83,7 @@ void main() {
     final c = _containerWith(['ordinary']); // no 'vip' template loaded
     addTearDown(c.dispose);
     await t.pumpWidget(_host(c, TierTicketPreview(
+      gatheringId: 'ZKA_GATH_1',
       tier: _tier(cls: 'vip'), gatheringTitle: 'X',
     )));
     await t.pumpAndSettle();

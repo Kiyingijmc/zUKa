@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/zuka_colors.dart';
+import 'deep_link_qr.dart';
 import 'template_depth.dart';
 import 'template_spec.dart';
 
@@ -21,12 +22,18 @@ class TicketRenderer extends StatelessWidget {
     required this.data,
     required this.seatsPerUnit,
     this.serial = 'PRV-0000',
+    this.deepLinkUrl,
   });
 
   final TemplateSpec spec;
   final Map<String, String?> data;
   final int seatsPerUnit;
   final String serial;
+
+  /// The deep-link magnet URL (T3). When present, the stub renders a real scannable
+  /// [DeepLinkQr]; when null (a style preview with no gathering) it renders the
+  /// non-scannable placeholder. Either way it is a MAGNET, never a credential.
+  final String? deepLinkUrl;
 
   String get _class => spec.tierClass ?? 'ordinary';
 
@@ -279,11 +286,13 @@ class TicketRenderer extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 30,
-              height: 30,
-              child: CustomPaint(painter: _PlaceholderQrPainter()),
-            ),
+            deepLinkUrl != null
+                ? DeepLinkQr(url: deepLinkUrl!, size: 30, padding: 2)
+                : SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: CustomPaint(painter: _PlaceholderQrPainter()),
+                  ),
             const SizedBox(height: 3),
             Text('Open in ZUKA', textAlign: TextAlign.center, maxLines: 2,
                 style: TextStyle(fontSize: 11, height: 14 / 11, fontWeight: FontWeight.w500, color: p.sub)),

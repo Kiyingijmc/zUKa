@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/price_text.dart' show groupThousands;
 import '../discovery/gathering_detail.dart';
+import 'deep_link.dart';
 import 'ticket_preview_providers.dart';
 import 'ticket_renderer.dart';
 
@@ -15,12 +16,14 @@ class TierTicketPreview extends ConsumerWidget {
   const TierTicketPreview({
     super.key,
     required this.tier,
+    required this.gatheringId,
     required this.gatheringTitle,
     this.venueName,
     this.whenLabel,
   });
 
   final DetailTier tier;
+  final String gatheringId;
   final String gatheringTitle;
   final String? venueName;
   final String? whenLabel;
@@ -47,6 +50,7 @@ class TierTicketPreview extends ConsumerWidget {
     return TicketRenderer(
       spec: template.spec,
       seatsPerUnit: tier.seatsPerUnit,
+      deepLinkUrl: zukaGatheringUrl(gatheringId), // T3 magnet (non-functional)
       data: {
         'tier_name': tier.name,
         'title': gatheringTitle,
