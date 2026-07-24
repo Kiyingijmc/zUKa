@@ -170,6 +170,8 @@ class DetailTier {
     required this.priceUgx,
     required this.isSoldOut,
     this.remaining,
+    this.tierClass,
+    this.seatsPerUnit = 1,
   });
 
   final String id;
@@ -177,6 +179,14 @@ class DetailTier {
 
   /// Whole shillings (BIGINT integer UGX). `0` ⇒ Free.
   final int priceUgx;
+
+  /// The platform-administered class (`ordinary|vip|table|vendor`, ADR-037 decision 9)
+  /// that selects this tier's ticket-preview look. NULL for a pre-T2 row (renders the
+  /// plain tier row). Vendor tiers are excluded from this list server-side.
+  final String? tierClass;
+
+  /// Seats admitted per unit (1 for ordinary/vip; >1 for a table). Drives "ADMIT/ADMITS N".
+  final int seatsPerUnit;
 
   /// Sold-out is an explicit server fact — always present. The UI renders the
   /// sold-out treatment from THIS, not from [remaining].
@@ -193,5 +203,7 @@ class DetailTier {
         priceUgx: (j['price_ugx'] as num?)?.toInt() ?? 0,
         isSoldOut: (j['is_sold_out'] as bool?) ?? false,
         remaining: (j['remaining'] as num?)?.toInt(),
+        tierClass: j['tier_class'] as String?,
+        seatsPerUnit: (j['seats_per_unit'] as num?)?.toInt() ?? 1,
       );
 }

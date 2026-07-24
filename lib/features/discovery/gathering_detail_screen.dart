@@ -13,6 +13,7 @@ import '../organiser/widgets/form_banner.dart';
 import '../organiser/widgets/zuka_button.dart';
 import '../templates/template_fill.dart';
 import '../templates/template_renderer.dart';
+import '../templates/tier_ticket_preview.dart';
 import '../tickets/paid_purchase_providers.dart';
 import '../tickets/ticket_claim_providers.dart';
 import 'discovery_providers.dart';
@@ -170,7 +171,13 @@ class _DetailView extends StatelessWidget {
         ],
 
         const SizedBox(height: ZukaSpacing.lg),
-        _TicketTiers(gatheringId: gatheringId, tiers: detail.tiers),
+        _TicketTiers(
+          gatheringId: gatheringId,
+          tiers: detail.tiers,
+          gatheringTitle: detail.title,
+          venueName: detail.venueName,
+          whenLabel: when,
+        ),
       ],
     );
   }
@@ -306,9 +313,18 @@ DetailTier? effectiveClaimTier(List<DetailTier> tiers, ClaimState claim) {
 /// them selectable — single-tier preselects, multi-tier selects on tap (1 tap).
 /// Selection locks once a claim is in flight or issued.
 class _TicketTiers extends ConsumerWidget {
-  const _TicketTiers({required this.gatheringId, required this.tiers});
+  const _TicketTiers({
+    required this.gatheringId,
+    required this.tiers,
+    required this.gatheringTitle,
+    this.venueName,
+    this.whenLabel,
+  });
   final String gatheringId;
   final List<DetailTier> tiers;
+  final String gatheringTitle;
+  final String? venueName;
+  final String? whenLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -335,6 +351,15 @@ class _TicketTiers extends ConsumerWidget {
           )
         else
           for (final tier in tiers) ...[
+            // T2: the tier rendered AS ITS CLASS TICKET (preview, not credential).
+            // Renders nothing when the tier has no class or its template is absent.
+            TierTicketPreview(
+              tier: tier,
+              gatheringTitle: gatheringTitle,
+              venueName: venueName,
+              whenLabel: whenLabel,
+            ),
+            if (tier.tierClass != null) const SizedBox(height: ZukaSpacing.sm),
             _TierRow(
               tier: tier,
               selected: tier.id == selectedId,

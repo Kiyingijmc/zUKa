@@ -40,4 +40,24 @@ void main() {
       ];
     expect(() => TemplateSpec.fromJson(bad), throwsA(isA<FormatException>()));
   });
+
+  test('parses a ticket_preview spec: tier_class + structure', () {
+    final spec = TemplateSpec.fromJson(const {
+      'layout': 'ticket.stub',
+      'tier_class': 'vip',
+      'structure': {'stub': 'right', 'foil': 'emberGold', 'ghost': 'VIP'},
+      'slots': [
+        {'id': 'qr', 'kind': 'qr', 'editable': false, 'locked': true, 'painter': 'deeplink'},
+      ],
+    });
+    expect(spec.tierClass, 'vip');
+    expect(spec.structure['foil'], 'emberGold');
+    expect(spec.layout, 'ticket.stub');
+  });
+
+  test('a poster spec has null tier_class and empty structure', () {
+    final spec = TemplateSpec.fromJson(const {'layout': 'poster.4x5', 'slots': []});
+    expect(spec.tierClass, isNull);
+    expect(spec.structure, isEmpty);
+  });
 }
