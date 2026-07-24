@@ -74,7 +74,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS resource_template_one_active
 
 -- keep the denormalised flag honest on write
 CREATE OR REPLACE FUNCTION public.resource_template_sync_credential_flag()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     SELECT rt.is_credential_bearing INTO NEW.is_credential_bearing
       FROM public.resource_type rt WHERE rt.code = NEW.resource_type;
