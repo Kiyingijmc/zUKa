@@ -151,4 +151,113 @@ BEGIN
   ASSERT r.poster_template_spec IS NOT NULL,  'gathering_detail must project the template spec';
 END $$;
 
+-- 8 · ACL hardening regression (proves 25ec185 forward, not by ad-hoc `SET ROLE anon`
+-- at a psql prompt): anon AND authenticated each hold SELECT-only on all three new
+-- tables. An INSERT under either role must be denied at the ACL layer itself
+-- (SQLSTATE 42501 insufficient_privilege) — not merely blocked by RLS — proving the
+-- explicit `REVOKE ALL ... FROM PUBLIC, anon, authenticated, service_role` in
+-- 20260724100000 / 20260724100001 can never silently regress back to the Supabase
+-- default-privilege auto-grant trap.
+DO $$
+DECLARE
+  v_role TEXT;
+  v_g    UUID;
+  v_t    UUID;
+  v_ok   BOOLEAN;
+BEGIN
+  SELECT gathering_id INTO v_g FROM public.gathering_resource WHERE resource_type='poster' LIMIT 1;
+  SELECT id INTO v_t FROM public.resource_template WHERE resource_type='poster' AND is_active LIMIT 1;
+
+  FOREACH v_role IN ARRAY ARRAY['anon','authenticated'] LOOP
+    EXECUTE format('SET ROLE %I', v_role);
+
+    v_ok := TRUE;
+    BEGIN
+      EXECUTE format(
+        'INSERT INTO public.resource_type (code, label) VALUES (%L, %L)',
+        's082_acl_probe_' || v_role, 'ACL probe');
+      v_ok := FALSE;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    IF NOT v_ok THEN
+      RAISE EXCEPTION '% INSERT into resource_type unexpectedly SUCCEEDED (ACL hardening regressed)', v_role;
+    END IF;
+
+    v_ok := TRUE;
+    BEGIN
+      EXECUTE format(
+        'INSERT INTO public.resource_template (resource_type, name, version, authorship, spec) '
+        'VALUES (%L, %L, 1, %L, %L::jsonb)',
+        'poster', 's082_acl_probe_' || v_role, 'zuka', '{}');
+      v_ok := FALSE;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    IF NOT v_ok THEN
+      RAISE EXCEPTION '% INSERT into resource_template unexpectedly SUCCEEDED (ACL hardening regressed)', v_role;
+    END IF;
+
+    v_ok := TRUE;
+    BEGIN
+      EXECUTE format(
+        'INSERT INTO public.gathering_resource (gathering_id, resource_type, resource_template_id) '
+        'VALUES (%L, %L, %L)',
+        v_g, 'poster', v_t);
+      v_ok := FALSE;
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    IF NOT v_ok THEN
+      RAISE EXCEPTION '% INSERT into gathering_resource unexpectedly SUCCEEDED (ACL hardening regressed)', v_role;
+    END IF;
+
+    EXECUTE 'RESET ROLE';
+  END LOOP;
+END $$;
+
+-- 9 · discoverability read policy on gathering_resource: a DRAFT gathering's binding
+-- is invisible to anon; the SAME row becomes visible the instant the gathering
+-- crosses to discoverable + non-DRAFT. Proves the predicate copied into
+-- 20260724100001's `gathering_resource_public_read` policy — byte-identical to
+-- gathering_detail's own DRAFT floor — actually gates the read, not merely exists on
+-- the migration file.
+DO $$
+DECLARE
+  v_draft_g   UUID;
+  v_organiser UUID;
+  v_t         UUID;
+  v_gr        UUID;
+  v_cnt       INT;
+BEGIN
+  SELECT id INTO v_organiser FROM public.person LIMIT 1;
+  IF v_organiser IS NULL THEN
+    INSERT INTO public.person (display_name) VALUES ('s082 disposable organiser 2')
+      RETURNING id INTO v_organiser;
+  END IF;
+
+  SELECT id INTO v_t FROM public.resource_template
+   WHERE resource_type='poster' AND is_active LIMIT 1;
+
+  INSERT INTO public.gathering
+    (organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_types)
+  VALUES
+    (v_organiser, 's082 draft visibility gathering', now() + interval '2 days',
+     now() + interval '2 days 3 hours', 'DRAFT', false, ARRAY['music'])
+  RETURNING id INTO v_draft_g;
+
+  INSERT INTO public.gathering_resource (gathering_id, resource_type, resource_template_id)
+  VALUES (v_draft_g, 'poster', v_t)
+  RETURNING id INTO v_gr;
+
+  EXECUTE 'SET ROLE anon';
+  EXECUTE 'SELECT count(*) FROM public.gathering_resource WHERE id = $1' INTO v_cnt USING v_gr;
+  EXECUTE 'RESET ROLE';
+  ASSERT v_cnt = 0, format('a DRAFT gathering''s resource binding must be invisible to anon, got %s row(s)', v_cnt);
+
+  UPDATE public.gathering SET status = 'PUBLISHED', is_discoverable = true WHERE id = v_draft_g;
+
+  EXECUTE 'SET ROLE anon';
+  EXECUTE 'SELECT count(*) FROM public.gathering_resource WHERE id = $1' INTO v_cnt USING v_gr;
+  EXECUTE 'RESET ROLE';
+  ASSERT v_cnt = 1, format('a discoverable non-DRAFT gathering''s resource binding must be visible to anon, got %s row(s)', v_cnt);
+END $$;
+
 ROLLBACK;

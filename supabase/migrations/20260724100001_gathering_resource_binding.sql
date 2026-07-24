@@ -49,6 +49,23 @@ CREATE POLICY gathering_resource_public_read ON public.gathering_resource
                       AND g.is_discoverable = true
                       AND g.status <> 'DRAFT'));
 
+-- Trap #2 (policy-subquery column privilege): the USING predicate above reads THREE
+-- columns of public.gathering — id, is_discoverable, status. A policy subquery is
+-- evaluated with the CALLER's privileges, so anon needs SELECT on each of those
+-- columns or the whole read fails with "permission denied for table gathering"
+-- (SQLSTATE 42501) instead of returning zero rows. anon has NO table-wide SELECT on
+-- gathering; it holds only the column-scoped grant established for the identical
+-- gathering_tier case (`20260630180000_gathering_tier.sql:117`:
+-- `GRANT SELECT (id, is_discoverable) ON public.gathering TO anon`) — which does NOT
+-- include `status`. So we extend that same column-scoped grant by exactly one column.
+--
+-- Why `status` and not dropping the DRAFT floor: `gathering_detail` already returns
+-- `status` to anon, so this exposes no new information, and keeping `status <> 'DRAFT'`
+-- preserves the RS029-F2 defense-in-depth floor (an unpublished row never leaks even if
+-- is_discoverable is flipped out-of-band) — a floor gathering_tier's older policy lacks.
+-- Column-scoped, never a table-wide grant.
+GRANT SELECT (id, is_discoverable, status) ON public.gathering TO anon;
+
 -- Trap #1 (Supabase auto-grant on new objects): explicit REVOKE before GRANT — RLS
 -- alone (no INSERT/UPDATE/DELETE policy exists) already blocks the write, but "grant
 -- the minimum" means the raw ACL should not carry it either.
