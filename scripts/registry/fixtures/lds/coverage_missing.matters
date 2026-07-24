@@ -1,0 +1,5 @@
+# Coverage oracle for coverage_missing.block: CL-A-99 is listed here but no
+# row in the paired register block references it -> exit 1, coverage: CL-A-99.
+CL-A-01
+CL-A-02
+CL-A-99

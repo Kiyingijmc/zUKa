@@ -1,0 +1,4 @@
+# Coverage oracle for coverage_good.block: every id here must be referenced
+# by >=1 row in the paired register block. Both are referenced -> exit 0.
+CL-A-01
+CL-A-02

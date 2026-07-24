@@ -71,7 +71,7 @@ done || exit 1
 
 # Invariant 8: coverage — every document-shaped matter is referenced by >=1 row
 if [ -f "$MATTERS" ] && [ -s "$MATTERS" ]; then
-  all_matters="$(printf '%s\n' "$rows" | awk -F'|' '{print $7}' | tr ',' '\n' | tr -d '[:space:]' | sort -u)"
+  all_matters="$(printf '%s\n' "$rows" | awk -F'|' '{print $7}' | tr ',' '\n' | tr -d '[:blank:]' | sort -u)"
   while IFS= read -r m; do
     m="${m//[[:space:]]/}"
     [ -z "$m" ] && continue
