@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "S-track (backend session chain)"
-last_session:   "S078"
-last_status:    "DONE"
-date:           "2026-07-23"
-next_mode:      "awaiting-promote"
-review_owed:    "RS078"
+session_id:    "S083"
+date:          "2026-07-24"
+slug:          "vendor-anti-dodge-hardening-carries"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   ""
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: true     # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S078 · 2026-07-23 · "vendor-my-orders-read-rpc"
+### Session S083 · 2026-07-24 · "vendor-anti-dodge-hardening-carries"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S078 -b session/S078
-  cd .claude/worktrees/S078
+  git worktree add .claude/worktrees/S083 -b session/S083
+  cd .claude/worktrees/S083
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,31 +171,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Attendee "my vendor orders" read RPC (`my_vendor_orders`)
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** Attendees currently see their own vendor orders only via raw `vendor_order` RLS (`vendor_order_select_buyer`) — no shaped list exists for an order-status screen. Unblocks sub-project B2 (ordering client): order composer + My-Orders status view per the B design spec (`docs/superpowers/specs/2026-07-21-vendor-attendee-order-feed-design.md` §6).
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- New migration adding `public.my_vendor_orders(p_gathering_id UUID DEFAULT NULL)`, `SECURITY DEFINER`, `STABLE`, `LANGUAGE plpgsql`, `SET search_path = public` — mirror the shape of `public.my_team_vendor_orders` (`supabase/migrations/20260722130000_fn_my_team_vendor_orders.sql`) but scoped to the BUYER side.
-- Auth guard: resolve `auth.uid()`; `NULL` → `RAISE EXCEPTION ... USING ERRCODE = 'insufficient_privilege'` (defence-in-depth; anon is already denied at the ACL).
-- Row scope: `vo.buyer_person_id IN (SELECT id FROM public.person WHERE auth_user_id = auth.uid())` — the same identity binding `vendor_order_select_buyer` uses, resolved inside the function (not `current_user`).
-- Optional filter: `p_gathering_id` — when non-NULL, restrict to that gathering; when NULL, return the caller's orders across all gatherings.
-- Output columns (`RETURNS TABLE`, every column sourced from a subquery alias to avoid the ambiguous-OUT-param trap): `id`, `vendor_company_name` (from `vendor_company.name` via `vendor_order.vendor_company_id`), `status`, `items`, `listed_value_ugx`, `order_qr_token`, `placed_at`, `ready_at`, `collected_at`, `terminal_at`.
-- Ordering: live-queue-first, same convention as `my_team_vendor_orders` — active states (`PLACED`,`PREPARING`,`READY`) before terminal states, soonest `placed_at` first within each bucket, `id` as final tiebreaker.
-- Bound the result: `LIMIT 200` (API law 3, same cap as the team-side RPC); document the cap in `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` §5 alongside the existing `my_team_vendor_orders` entry.
-- Grant posture per `MIGRATION_GRANT_CONVENTION.md` (S050): `REVOKE EXECUTE ... FROM PUBLIC, anon, authenticated, service_role;` then `GRANT EXECUTE ... TO authenticated;`.
-- No new table, no new RLS policy, no widened grant on `vendor_order`/`vendor_company`/`person` — this RPC reads existing row classes only, self-scoped via `SECURITY DEFINER`.
-- pgTAP test suite (new file under `supabase/tests/`) proving: (a) buyer sees only their own orders, never another buyer's, across ≥2 buyers sharing a gathering; (b) `p_gathering_id` filter narrows correctly and `NULL` returns all of the caller's orders; (c) anon cannot EXECUTE (`has_function_privilege` assertion, not DDL-text trust); (d) unauthenticated (`auth.uid() IS NULL`) raises `insufficient_privilege`; (e) a caller with zero orders gets an empty set, not an error; (f) ordering matches the live-before-terminal / soonest-placed_at convention.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The B2 Flutter ordering client / My-Orders screen itself (separate F-track session, consumes this RPC).
-- `place_vendor_order`, `cancel_vendor_order`, `collect_vendor_order` — already exist (S025/S027), untouched.
-- Any change to `vendor_order_select_buyer` or other base-table RLS policies.
-- Any status filter parameter (`p_status`) — B's design spec only asks for a gathering filter; do not add scope beyond §6.
-- The dormant B2B fee surface — must not appear on this read.
-- Push/notification wiring for READY/REJECTED — separate concern per the design doc §6.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** ADR-015 (append-only, read-only here) · ADR-016 (Supabase-first) · ADR-022 (SECURITY DEFINER helper pattern) · SOUL red line 4 (money-blind) · Vol 14 (vendor order fulfilment) · B design spec `docs/superpowers/specs/2026-07-21-vendor-attendee-order-feed-design.md` §6
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -268,13 +263,8 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Migration adds `public.my_vendor_orders(p_gathering_id UUID DEFAULT NULL)` returning id/vendor_company_name/status/items/listed_value_ugx/order_qr_token/placed_at/ready_at/collected_at/terminal_at, `LIMIT 200`, live-before-terminal ordering.
-- [ ] `auth.uid()`-bound to `buyer_person_id` via `person.auth_user_id`; unauthenticated call raises `insufficient_privilege`.
-- [ ] `REVOKE ... FROM PUBLIC, anon, authenticated, service_role` + `GRANT EXECUTE ... TO authenticated` applied; effective ACL asserted live via `has_function_privilege` in the test suite (not inferred from DDL text).
-- [ ] pgTAP suite passes on a clean `supabase db reset` / migration apply, covering own-orders-only isolation, gathering filter, anon-denied, unauth-denied, empty-result-not-error, and ordering.
-- [ ] No new table, no RLS policy change, no widened grant on `vendor_order`, `vendor_company`, or `person`.
-- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` updated with the new RPC's signature, output shape, and the 200-row cap.
-- [ ] Session doc filed to `docs/sessions/archive/` with migration commit hash; `_INDEX` row added.
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -427,14 +417,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S078-2026-07-23-vendor-my-orders-read-rpc.md
+   docs/sessions/archive/S083-2026-07-24-vendor-anti-dodge-hardening-carries.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S078 | 2026-07-23 | vendor-my-orders-read-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S083 | 2026-07-24 | vendor-anti-dodge-hardening-carries | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -448,12 +438,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-23-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-24-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-23-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-24-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -464,12 +454,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S078 — {{status}}
+SESSION S083 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS078
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS083
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
