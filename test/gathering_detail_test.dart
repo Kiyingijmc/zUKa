@@ -383,6 +383,21 @@ void main() {
           ],
         };
 
+    test('DetailTier parses tier_class + seats_per_unit (T2); defaults when absent', () {
+      final withClass = DetailTier.fromJson(const {
+        'tier_id': 't', 'tier_name': 'Table of 8', 'price_ugx': 800000,
+        'is_sold_out': false, 'tier_class': 'table', 'seats_per_unit': 8,
+      });
+      expect(withClass.tierClass, 'table');
+      expect(withClass.seatsPerUnit, 8);
+      // a pre-T2 row (no keys) → null class, seats default 1
+      final legacy = DetailTier.fromJson(const {
+        'tier_id': 't', 'tier_name': 'GA', 'price_ugx': 25000, 'is_sold_out': false,
+      });
+      expect(legacy.tierClass, isNull);
+      expect(legacy.seatsPerUnit, 1);
+    });
+
     test('fromRow maps fields + tiers; blank description ⇒ hasDescription false',
         () {
       final d = GatheringDetail.fromRow(row());

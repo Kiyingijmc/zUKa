@@ -68,6 +68,8 @@ class TemplateSpec {
     required this.colorSet,
     required this.locked,
     required this.noCoralOnPosters,
+    this.tierClass,
+    this.structure = const {},
   });
 
   final String layout;
@@ -78,6 +80,14 @@ class TemplateSpec {
 
   /// A-08/A-09 ratified law: a poster advertises the future; coral means live NOW.
   final bool noCoralOnPosters;
+
+  /// A `ticket_preview` template's bound class (`ordinary|vip|table|vendor`); NULL for
+  /// posters (ADR-037 decision 9). The binding is enforced server-side.
+  final String? tierClass;
+
+  /// Ticket-stub structure hints (stub side, tear, notches, foil, seatTicks, edgeBand, …)
+  /// — A-21 §21.7. Empty for posters. The `TicketRenderer` interprets these.
+  final Map<String, dynamic> structure;
 
   TemplateSlot? slotById(String id) {
     for (final s in slots) {
@@ -96,5 +106,7 @@ class TemplateSpec {
         locked: ((j['locked'] as List?) ?? const []).cast<String>().toList(growable: false),
         noCoralOnPosters:
             ((j['brandLaw'] as Map?)?['noCoralOnPosters'] as bool?) ?? false,
+        tierClass: j['tier_class'] as String?,
+        structure: (j['structure'] as Map?)?.cast<String, dynamic>() ?? const {},
       );
 }
