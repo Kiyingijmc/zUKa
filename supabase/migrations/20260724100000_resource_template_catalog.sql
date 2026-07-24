@@ -108,6 +108,12 @@ CREATE POLICY resource_template_read_own ON public.resource_template
     USING (authorship = 'user_upload'
            AND owner_person_id IN (SELECT p.id FROM public.person p WHERE p.auth_user_id = auth.uid()));
 
+-- Trap #1 (Supabase auto-grant on new objects): default privileges grant broad DML to
+-- anon/authenticated/service_role on any freshly-created table; RLS with no INSERT/
+-- UPDATE/DELETE policy already blocks the write, but "grant the minimum" is explicit
+-- REVOKE-then-GRANT, not reliance on RLS alone as the only line of defence.
+REVOKE ALL ON public.resource_type     FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON public.resource_template FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.resource_type     TO anon, authenticated;
 GRANT SELECT ON public.resource_template TO anon, authenticated;
 

@@ -49,5 +49,9 @@ CREATE POLICY gathering_resource_public_read ON public.gathering_resource
                       AND g.is_discoverable = true
                       AND g.status <> 'DRAFT'));
 
+-- Trap #1 (Supabase auto-grant on new objects): explicit REVOKE before GRANT — RLS
+-- alone (no INSERT/UPDATE/DELETE policy exists) already blocks the write, but "grant
+-- the minimum" means the raw ACL should not carry it either.
+REVOKE ALL ON public.gathering_resource FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON public.gathering_resource TO anon, authenticated;
 -- no direct INSERT/UPDATE/DELETE grant: writes go through set_gathering_resource
