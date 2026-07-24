@@ -73,24 +73,55 @@ audiences, information-security policy, employee/contractor IP assignment, a
 registrations-and-licences register, insurance, and **image rights of attendees
 photographed at gatherings**. §4 adds them.
 
-### 0.5 RESEARCH DEBT — OWED, not delivered
+### 0.5 RESEARCH FINDINGS + RESIDUAL DEBT
 
-**The Uganda statutory research did not complete** (terminated on an account session
-limit; no findings returned, no salvageable artefacts). The following remain
-**unverified against primary Ugandan sources** and MUST NOT be treated as settled:
+The statutory research died twice on the account session limit; it was then completed
+**inline** against Ugandan legal-firm secondary sources and ULII/PDPO material.
+Confidence labels are honest: **PROBABLE** = read in a reputable secondary source
+(law firm / regulator site) consistent across sources, **not** the primary section
+text read directly; **VERIFIED** reserved for a quoted statutory provision;
+**OWED** = still unanswered.
 
-- DPPA 2019 required privacy-notice contents; PDPO registration thresholds/process;
-  whether a DPO is mandatory and at what threshold; DSR response timelines; breach
-  notification window and addressee; cross-border transfer conditions; the age of
-  consent for data processing; whether consent is even an available/appropriate basis
-- Electronic Transactions Act 2011 / Electronic Signatures Act 2011: click-wrap
-  contract formation; admissibility requirements for electronic records
-- Consumer protection: which instrument actually applies; price-display rules;
-  ticket refund obligations; unfair-terms doctrine
-- Any language requirement for consumer contracts or notices
-- Event-ticketing / public-entertainment licensing
+**Findings that change the design (act on these):**
 
-**This debt is a precondition on drafting, not a footnote.** See §10.1.
+| # | Finding | Confidence | Consequence for the LDS |
+|---|---------|-----------|------------------------|
+| F1 | **DPPA recognises lawful bases beyond consent** — incl. *performance of a contract to which the data subject is party*, steps prior to contract, legal obligation, public duty, national security, medical (DPPA §7-ish, per RSM/KAA/Mukumbya summaries) | PROBABLE | **Core processing should rest on contract-necessity, not consent.** `LDS-P-06` becomes a **notice** for core processing; consent reserved for genuinely optional processing (marketing) |
+| F2 | **Consent must be *freely given*** — no penalty for refusing/withdrawing, no bundling; must be *specific* per purpose (five cumulative conditions) | PROBABLE | ZUKA's **mandatory consent at registration (hard-fail) is very likely INVALID consent.** Confirms the §0.1 defect. The fix is F1, not better consent copy |
+| F3 | **PDPO registration is mandatory — no size threshold** (DPPA §29 + Reg 15); fee ~UGX 100,000; no exemptions gazetted; active enforcement (Google ordered to register, 2025) | PROBABLE | `LDS-I-11` registration is a **real pre-launch ACT**, even for a solo pre-launch startup |
+| F4 | **A Data Protection Officer is mandatory** — the head of every institution *shall* designate one (DPPA §6). No threshold | PROBABLE | Founder designates a DPO (may be self) → `[[DPO_CONTACT]]` resolves to a real named person; `LDS-I-06` is required, not optional |
+| F5 | **Cross-border transfer (DPPA §19)** permitted where the subject consented **or** the recipient jurisdiction has protection *at least equivalent* to Uganda; must keep records of basis/safeguards | PROBABLE | Privacy Notice must state the transfer basis for the offshore stack; the DPA gap-check (`LDS-D-00`) must evidence adequacy or fall back to consent — and offshore processors may themselves owe UG registration |
+| F6 | **Click-wrap / electronic contracts are valid** (ETA 2011): no denial of effect for being a data message; **but** a party interacting with an electronic agent is *not bound unless the terms are capable of being reviewed before formation* | PROBABLE | Grounds the model: terms must be **accessible/reviewable before commit** (bundled, reachable from the CTA). The **notice line + one-tap-away governing text** satisfies "capable of being reviewed"; a buried browse-wrap may not |
+| F7 | **Child = under 18; processing a child's data needs parental/guardian consent** (DPPA special rules) | PROBABLE | A nightlife app with **no age gate** cannot lawfully rely on under-18 acceptances; sharpens the §10 age-assurance question — this is a genuine exposure, not a formality |
+| F8 | **Electronic records are admissible** (ETA 2011 functional equivalence; supports computer evidence in court/arbitration) | PROBABLE | The version+hash+append-event evidence model is *directionally* sound; the **precise reliability conditions** (Evidence Act computer-evidence requirements — certification / audit trail / trusted timestamp) remain **OWED** |
+
+**Residual debt — still OWED, blocks the affected instrument only:**
+
+- **DSR response timelines** (exact days per right) — needed for `LDS-P-02` + the DSR
+  procedure. OWED.
+- **Breach-notification window, addressee and required contents** — needed for the
+  `LDS-I-0A` breach runbook. OWED.
+- **Consumer protection**: which statute is in force (Competition Act 2023 scope?),
+  price-display rules, ticket refund obligations, unfair-terms doctrine — needed for
+  the `LDS-P-01` cancellation clause and (later) `LDS-P-03`. OWED.
+- **Unilateral amendment** enforceability against a consumer — the versioning model
+  presupposes it. OWED (§10.2 Q4).
+- **Language** requirement for consumer contracts/notices, and governing-text status
+  of a translation. OWED (§10.2 Q2).
+- **Pre-incorporation ratification** (Companies Act 2012) — whether a later company
+  ratifies founder-name acceptances. OWED (§10.2 Q10) — **the entity sequencing
+  driver.**
+- **Evidence reliability conditions** for electronic records (F8 tail). OWED.
+- **Event/public-entertainment licensing** on the organiser. OWED (organiser tranche).
+
+**Sourcing caveat:** every PROBABLE finding is a secondary-source reading, not the
+primary Act text section-by-section, and **none is a substitute for a qualified
+Ugandan advocate.** They de-risk drafting; they do not settle law.
+
+**Gate:** Session 1 (skeleton) proceeds now. **Session 2 (Person core) may now
+proceed on the F1-F8 findings, but the drafted Privacy Notice and cancellation clause
+carry `[[...]]` placeholders for the OWED items (DSR days, breach window, consumer
+refund rule) until closed.** See §10.1.
 
 ---
 
@@ -474,13 +505,19 @@ run, not a document** (§9).
 
 ## 10. Open matters for counsel
 
-### 10.1 The research debt is a precondition
+### 10.1 Research status — gate updated
 
-The §0.5 statutory questions must be answered — by counsel or by a completed research
-pass — **before drafting session 2**. Drafting a privacy notice without knowing the
-DPPA's required contents, or a consent screen without knowing whether consent is the
-right basis, produces confident text that may be wrong. **Session 1 (skeleton) may
-proceed; session 2 (Person core) should not, until this closes.**
+The statutory research is now **substantially closed** (§0.5, findings F1-F8,
+PROBABLE). The critical unknown — whether consent is the right basis — is answered:
+**contract-necessity is available and is the correct basis for core processing**, so
+`LDS-P-06` becomes a notice and the mandatory-consent defect is fixed by changing the
+*basis*, not the copy. **Session 1 (skeleton) and Session 2 (Person core) may both
+proceed.** The residual OWED items (DSR timelines, breach window, consumer refund
+rule, unilateral-amendment enforceability, language, pre-incorporation ratification,
+electronic-evidence reliability conditions) are drafted as `[[...]]` placeholders,
+which the fail-closed manifest build (§5.3) prevents from ever reaching `CLEARED`.
+Nothing goes live on a PROBABLE finding: **counsel clearance remains the gate to
+`CLEARED`.**
 
 ### 10.2 New questions — to be assigned `CL-LDS-*` ids in dossier v1.2
 
