@@ -54,6 +54,9 @@ jobs:
         # grep-diff over migrations + docs, so it runs before Supabase starts.
         run: bash scripts/registry/check_event_registry.sh
 
+      - name: LDS register guard
+        run: bash scripts/registry/check_lds_register.sh
+
       - uses: supabase/setup-cli@v1
         with:
           version: latest
