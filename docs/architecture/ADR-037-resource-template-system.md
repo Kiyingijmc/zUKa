@@ -121,8 +121,10 @@ admission authority at all.
 
 9. **Tier-class binding, with a class→variant model (added at acceptance, 2026-07-24).**
    A `ticket_preview` template declares exactly one **`tier_class`** —
-   `ordinary` | `vip` | `table` | `other` — and may only be bound to a `gathering_tier`
-   of that class. **A VIP template cannot be selected for an ordinary tier**; a `table`
+   `ordinary` | `vip` | `table` | `vendor` — and may only be bound to a `gathering_tier`
+   of that class. (The 4th class was `other` at acceptance; **renamed `other` → `vendor`
+   per the A-21 round-trip, O4-resolved** — a distinct vendor-credential look. `tier_class`
+   is a platform-administered enum column on `gathering_tier`, not organiser-set.) **A VIP template cannot be selected for an ordinary tier**; a `table`
    template cannot be selected for a 1-seat tier. Enforced two ways, mirroring the
    ADR-035 category-lock: the client picker offers only matching-class templates, and
    `set_gathering_resource` **rejects a mismatch server-side** (client filter is
@@ -171,6 +173,18 @@ admission authority at all.
   keeping the binding unambiguous. Final call is the **founder's, informed by the A-21
   round-trip** (design brief §10 Q1). Also open: for a `table` tier, is price shown per
   table or per seat (brief §10 Q2)?
+  **RESOLVED 2026-07-24 (founder, via the A-21 design round-trip):** `tier_class` is a
+  NEW **platform-administered** enum column on `gathering_tier` —
+  **`ordinary | vip | table | vendor`** — NOT derived and NOT organiser-set (an organiser
+  cannot self-assign VIP; ZUKA administration sets the class, anti-abuse). This
+  **supersedes** the "explicit organiser choice w/ auto-suggest" recommendation above and
+  **renames the 4th class `other` → `vendor`** (a distinct vendor-credential look, not a
+  neutral fallback). **Table price is shown per-table** (brief §10 Q2), with "ADMITS N"
+  first-class. Two follow-ups remain before T2 is BUILD-READY: (a) propagate the
+  `other → vendor` rename through this ADR's decision 9, the spec, and the plan (no shipped
+  T1 code uses `other`, so it is doc-only today); (b) define who administers `tier_class`
+  and when in the tier lifecycle (T2 backend + ops). See
+  `docs/session-reviews/A20-A21-template-review.md`.
 - **O3 · Deep-link nonce derivation** (must be per-event-unique yet grant nothing and
   leak no PII) — zuka-security detail, aligned with the ADR-036 / smart-bucket posture.
 

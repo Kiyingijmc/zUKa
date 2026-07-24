@@ -39,6 +39,8 @@ the spec of record.
 | Vendor Template Manager (`/vendor` mode · booths list · 3-band editor · plan-cap · category-lock · offline) | DRAFTED (vendor sub-project A1) | 2026-07-22 | §17 |
 | Vendor Hub — Orders tab (C3 · live queue · manual-collect · 7-state chip · reject sheet) | BUILT (F033) · REVIEWED (retro-pass, closes F033-F1) | 2026-07-22 | §18 |
 | Vendor Discovery — attendee booth feed + booth detail (B1 · read-only, payment-blind) | BUILT (F034) · REVIEWED (design-conformance pass) | 2026-07-23 | §19 |
+| A-20 Poster templates (midnight · ember_gold · kampala_forest) | DRAFTED (round-trip) · engine BUILT (T1) | 2026-07-24 | §20 |
+| A-21 Tier-specific ticket templates (ordinary · vip · table · vendor) | DRAFTED (round-trip) · blocked on ADR-037 O4 build (T2) | 2026-07-24 | §21 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -4078,3 +4080,153 @@ Background Midnight; cards `ink1` on `ink2` border (Ember-Edge family, chip-not-
 | 2026-07-22 | **§18 CR-1 — Preparing status chip uses `warning` (a caution token), which is near-identical to New's `emberGold`** → two orange pills the vendor can't tell apart at a glance. Recommend re-map Preparing → `info` blue (gold→blue→green ramp). Founder colour ruling | §18 OrderStatusChip legibility | design + founder |
 | 2026-07-22 | **§18 CR-5 — Reject commits on a single reason-tap, no confirm** (asymmetric with §17's Delete-confirm) on a terminal, append-only, buyer-affecting action. Defensible for live-queue speed but should be a recorded decision. Founder ruling | §18 RejectReasonSheet friction | founder |
 | 2026-07-22 | **§18 CR-7 — Orders tab has no true offline state** (C3 has no cached queue; offline manifest + camera collect are C4, S027). A load failure currently reads as "wifi off." The tab is online-only today, unlike §17's offline-first manager — recorded as a state gap C4 closes | §18 offline queue | C4 build (backend/design) |
+
+---
+
+### §20 · A-20 Poster Templates + §21 · A-21 Tier-Specific Ticket Templates (round-trip, 2026-07-24)
+
+> Source of the visual: `docs/design/mockups/a-20-a-21-resource-templates/` (dc-runtime
+> design source — see that README; not self-contained). Brief:
+> `docs/design/prompts/ZUKA_DESIGN_BRIEF_A20_A21_resource_templates.md`. Review verdict +
+> open items: `docs/session-reviews/A20-A21-template-review.md`. Backend/engine: ADR-037,
+> T1 built (`lib/features/templates/`), T2 (ticket-preview) blocked on ADR-037 O4.
+
+## A-20 · Poster templates
+
+### A-20.1 Flow
+1. Organiser publishes a Gathering (60-second Go Live — no template step).
+2. **After** go-live: Gathering settings → "Poster" → pick one of three styles → optional hero photo drop → title auto-filled, editable (max 60).
+3. Poster renders on-device as the 4:5 Detail hero, for logged-out Persons too (zero-login discovery).
+
+### A-20.2 Components
+- **Styles (3):** `midnight` (ink0 ground, ink5 text, emberGold accent — default), `ember_gold` (emberGold ground, midnight text/blocks), `kampala_forest` (forest ground, ink5 text; tints of ink5 only, no gold).
+- **Composition:** V1 "type block" is canonical (photo-less first). V2 "photo forward" (full-bleed top image) offered only when a photo exists; degrades to V1. V3 "split band" documented, not shipped. Composition is per-style; organisers never rearrange slots.
+- **Slots:** brandmark (locked, assets/brand/) · hero_photo (editable, optional, ≤80KB) · title (editable, max 60, clamp 4 lines / 2 with photo) · datetime (locked, Space Mono) · venue (locked, 1 line + ellipsis) · price (locked, "from UGX n,nnn" = min tier) · qr (locked, deep-link painter).
+
+### A-20.3 States
+default (with/without photo per style) · loading = **static skeleton** (no shimmer) · empty = no template chosen → heroless Detail, publishing never blocked · offline = full render from cache; uncached photo → photo-less composition · error = photo load failure → photo-less composition, no broken-image chrome · success = "Poster attached to the Gathering", instant.
+
+### A-20.4 Copy
+QR caption: **"Scan to open in ZUKA"** (never entry language). Empty state: "No poster — and that's fine." Title truncation is a belt-and-braces clamp; input capped at 60.
+
+### A-20.5 Colour logic + depth
+No coral, ever (A-09 law). emberGold appears only in `midnight` (accent + aura) and as `ember_gold` ground. kampala_forest is gold-free (ink5 tints). success/warning/error/info appear only in app chrome around templates, never inside them. Depth: single ambient shadow, linear sheen + vignette, 24px hairline grid texture, concentric circle motif bleeding off the top-right — all linear gradients and simple geometry.
+
+### A-20.6 UX rules
+4:5 at 320px in the 360 frame; body ≥16px, nothing <12px; venue never wraps; all states static; QR is a deterministic placeholder pattern, never scannable.
+
+### A-20.7 JSON spec sketches
+
+```jsonc
+{
+  "layout": "poster.4x5",
+  "palette": "midnight",
+  "tier_class": null,
+  "composition": {"default": "type_block", "withPhoto": ["type_block", "photo_forward"]},
+  "slots": [
+    {"id":"brandmark","kind":"brand","editable":false,"locked":true,"source":"assets/brand/"},
+    {"id":"hero_photo","kind":"image","editable":true,"optional":true,"source":"fill|gathering.poster_object_path","maxKB":80},
+    {"id":"title","kind":"text","editable":true,"source":"fill|gathering.title","maxLen":60,"clampLines":{"noPhoto":4,"withPhoto":2}},
+    {"id":"datetime","kind":"text","editable":false,"source":"gathering.starts_at","format":"EEE d MMM · h:mma","font":"data"},
+    {"id":"venue","kind":"text","editable":false,"source":"gathering.venue_name","truncate":"1line-ellipsis"},
+    {"id":"price","kind":"text","editable":false,"source":"derived.min_tier_price","format":"from UGX n,nnn","font":"data","tabular":true},
+    {"id":"qr","kind":"qr","editable":false,"locked":true,"painter":"deeplink","label":"Scan to open in ZUKA"}
+  ],
+  "colorSet": ["midnight","ink5","emberGold"],
+  "locked": ["typography","spacing","qr","brandmark"],
+  "brandLaw": {"noCoralOnPosters": true, "qrGrantsNothing": true, "static": true}
+}
+```
+
+`ember_gold`: same slots; `"palette":"ember_gold"`, `"colorSet":["emberGold","midnight","ink5"]` (price block = midnight fill, ink5 text; all text midnight).
+`kampala_forest`: same slots; `"palette":"kampala_forest"`, `"colorSet":["kampalaForest","ink5"]` (accents are ink5 tints only).
+
+### A-20.8 Backend dependencies
+- `gathering.poster_object_path` cached for offline; ≤80KB enforced at upload.
+- Derived `min_tier_price` available on the public (logged-out) Gathering read.
+- Deep-link QR painter: unique per Gathering, opens app / falls back to store. **Grants nothing.**
+
+---
+
+## A-21 · Tier-specific ticket templates
+
+### A-21.1 Flow
+1. Person taps a tier in the buy sheet → tier is rendered **as its ticket** (preview, not credential). Zero added taps (3-tap proof).
+2. Buy → instant confirmation → "Your entry QR is in your Bucket." Real QR only in the Smart Bucket.
+3. Organiser side: tier → "Ticket design" → picker offers **only designs of the tier's class**.
+
+### A-21.2 Components
+- **Classes (4) — the luxury ladder (2026-07-24 founder direction: vibrant, graded high-end feel):**
+  - `ordinary` — quiet ink1 card, top sheen, hairline-textured stub. The honest baseline.
+  - `vip` — noir foil: ink0 gradient ground, **gold double hairline frame**, die-cut corners (clipper), ghost VIP letterform (≤8% gold), foil-gradient wordmark, gold price. V1 "noir foil" recommended; V2 "flat signature rule" (budget render) and V3 "inverted" documented as named variants.
+  - `table` — **kampalaForest ground** (grounded/communal, borrowed from the poster anchor), gold **seat-tick band** (N ticks), ghost ×N watermark, gold "ADMITS N" chip, price **per table** ("UGX 800,000 · per table").
+  - `vendor` — hatched safety strip + rotated **VENDOR band** over a crosshatched utility card; credential feel, no gold. (Platform taxonomy: the brief's `other` class is administered as **Vendor**; see Open items.)
+- **Depth & texture system:** one ambient shadow per card (single, never stacked), linear sheen overlays, hairline/security-line textures, ghost letterforms, die-cut corners — all flat linear-gradient/typography primitives; no blur, no bitmap texture, spec-expressible in Flutter painters.
+- **Stub structure:** V1 right stub + dashed tear + edge notches (recommended); V2 bottom tear band; V3 notch-only solid hairline. Structure, not texture — flat fills, no paper skeuomorphism.
+- **Serial:** painter `preview_serial` (e.g. PRV-0425), Space Mono, no entry value.
+
+### A-21.3 States
+default ×4 classes · loading = static skeleton · empty = no tiers → buy sheet hidden · offline = full cached render (buying waits; preview doesn't) · error = spec load failure → plain fallback row (name/title/price) — purchase path never breaks for decoration · success = "Ticket secured — your entry QR is in your Bucket", instant · sold out = neutral SOLD OUT chip (capacity 0), price stays visible · stacked list of 3 in buy sheet · picker with blocked mismatch.
+
+### A-21.4 Copy
+QR: **"Open in ZUKA"** — never "scan to enter". Blocked picker (honest, non-punitive, no upsell):
+- ordinary → "Ordinary designs are for Ordinary tiers"
+- vip → "VIP designs are for VIP tiers"
+- table → "Table designs are for tiers that seat more than one"
+- vendor → "Vendor designs are for vendor tiers"
+
+### A-21.5 Colour logic
+Graded grounds: ordinary/vendor = inks · vip = ink0 + emberGold foil (gold = energy/premium action, never caution) · table = kampalaForest (grounded/communal — an aesthetic anchor like the forest poster style, not a success colour). No coral anywhere. Sold-out uses neutral inks (fact, not warning).
+
+### A-21.6 UX rules
+Stub 5:2 at 320px in a 360 column; every slot locked; money Space Mono tabular, never animates; tap targets ≥44px (stub rows 128px, buy bar 48px, picker button 44px); locked picker rows: 45% opacity + lock glyph, non-interactive.
+
+### A-21.7 JSON spec sketches
+
+```jsonc
+{
+  "layout": "ticket.stub",
+  "palette": "ink",
+  "tier_class": "ordinary",            // binding ENFORCED; set by platform administration
+  "structure": {"stub": "right", "tear": "dashed", "notches": true},
+  "slots": [
+    {"id":"tier_name","kind":"text","editable":false,"source":"tier.name","font":"data"},
+    {"id":"admit","kind":"text","editable":false,"source":"tier.seats_per_unit","format":"ADMIT {n}"},
+    {"id":"title","kind":"text","editable":false,"source":"gathering.title","truncate":"1line-ellipsis"},
+    {"id":"meta","kind":"text","editable":false,"source":"gathering.starts_at + gathering.venue_name","font":"data","truncate":"1line-ellipsis"},
+    {"id":"price","kind":"text","editable":false,"source":"tier.price_ugx","format":"UGX n,nnn","font":"data","tabular":true},
+    {"id":"serial","kind":"text","editable":false,"locked":true,"painter":"preview_serial","font":"data"},
+    {"id":"qr","kind":"qr","editable":false,"locked":true,"painter":"deeplink","label":"Open in ZUKA"}
+  ],
+  "colorSet": ["ink0","ink1","ink2","ink3","ink4","ink5"],
+  "depth": {"shadow":"ambient-1","sheen":"linear","texture":"hairline"},
+  "locked": ["typography","spacing","qr","brandmark","all_slots"],
+  "brandLaw": {"noCoral": true, "qrGrantsNothing": true, "static": true, "moneyNeverAnimates": true}
+}
+```
+
+Class deltas:
+- `vip`: `"tier_class":"vip"`, `"structure":{"stub":"right","tear":"dashed","notches":false,"frame":"double_hairline_gold","corners":"die_cut","ghost":"VIP","foil":"emberGold"}`, ground ink0 gradient. Variants: `vip.v2_flat_rule` (4px gold rule, no sheen/clipper — budget render), `vip.v3_inverted` (ink5 ground, midnight text).
+- `table`: `"tier_class":"table"`, `"palette":"kampala_forest"`, `"structure":{...,"seatTicks":"tier.seats_per_unit","ghost":"×{n}"}`, gold ticks + gold `"ADMITS {n}"` chip, price note `"per table"`. Valid only where `seats_per_unit > 1`.
+- `vendor`: `"tier_class":"vendor"`, `"structure":{...,"edgeBand":{"label":"VENDOR","rotated":true}}`, price note `"per stall"`.
+
+### A-21.8 Backend dependencies
+- **NEW:** `gathering_tier.tier_class` enum (`ordinary|vip|table|vendor`) — set by **platform administration**, not the organiser. Template↔tier binding validated server-side on assignment (same failure class as vendor category-lock).
+- `capacity` on the tier read (sold-out chip). Tier data cached for offline preview.
+- Painters: `preview_serial` (deterministic, valueless) and `deeplink` QR.
+
+---
+
+## Decisions taken this session (from founder answers)
+1. `tier_class` is platform-administered: Ordinary · VIP · Table · Vendor.
+2. Table price shown **per table** (UGX 800,000), with "admits N" as a first-class element.
+3. The fourth class is a distinct **vendor-credential** look (not a neutral `other`).
+4. Posters now carry the deep-link QR magnet — supersedes A-09's QR-free poster.
+5. Mockups use strict local fallback stacks (no external hosts), per §8.
+6. Vibrancy/depth pass ratified: luxury ladder ordinary→vip via material (gold foil, sheen, ghost type); table = forest ground; single-ambient-shadow depth system on tickets and posters.
+
+## Open items
+- Contract naming: brief fixes the enum key as `other`; administration taxonomy calls it **Vendor**. Recommend renaming the key to `vendor` (or `"other" + adminLabel:"Vendor"`) — founder call before BUILD-READY.
+- Whether `vendor` needs sub-looks per vendor category (food, craft, drink) or one credential look covers all.
+- Recommended defaults to ratify: poster composition V1, stub structure V1, VIP treatment V1 (noir foil).
+- A-09/A-18 texture law: this pass stays within "simple linear gradients at most" — founder to confirm the ghost-letterform and die-cut clipper are acceptable spec primitives.

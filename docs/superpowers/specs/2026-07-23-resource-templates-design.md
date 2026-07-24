@@ -202,9 +202,12 @@ A `ticket_preview` template declares exactly one **`tier_class`** —
 - **Design consequence:** the four classes MUST be distinguishable at a glance —
   that visual distinction is what makes the lock meaningful to a Person. Covered by
   design artifact **A-21** (`ZUKA_DESIGN_BRIEF_A20_A21_resource_templates.md`).
-- **OPEN (ADR-037 O4):** whether `tier_class` is *derived* (`seats_per_unit > 1 ⇒
-  table`; `vendor_category_id NOT NULL ⇒ other`) or an *explicit* column. Founder
-  call, informed by the A-21 round-trip. **T2 build is blocked on this; T1 is not.**
+- **RESOLVED (ADR-037 O4, 2026-07-24 via A-21 round-trip):** `tier_class` is a NEW
+  **platform-administered** enum column on `gathering_tier` —
+  **`ordinary | vip | table | vendor`** (the 4th class renamed `other → vendor`), NOT
+  derived and NOT organiser-set. Table price shown per-table. T2 build now unblocked
+  pending the doc-level `other→vendor` propagation + defining who administers the class.
+  See `docs/session-reviews/A20-A21-template-review.md`.
 
 ## 5 · The QR rule (security-critical)
 
