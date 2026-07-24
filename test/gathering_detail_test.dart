@@ -19,6 +19,9 @@ import 'package:zuka/features/discovery/gathering_detail_screen.dart';
 import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/discovery/widgets/feed_time.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
+import 'package:zuka/features/templates/template_fill.dart';
+import 'package:zuka/features/templates/template_renderer.dart';
+import 'package:zuka/features/templates/template_spec.dart';
 
 const _id = 'ZKA_GATH_1'; // fixed test gathering id
 
@@ -37,6 +40,17 @@ final _dummySupabase = SupabaseClient(
   authOptions: const AuthClientOptions(autoRefreshToken: false),
 );
 
+/// A minimal well-formed poster spec for the template-hero tests.
+TemplateSpec _posterSpec() => TemplateSpec.fromJson(const {
+      'layout': 'poster.4x5',
+      'palette': 'midnight',
+      'slots': [
+        {'id': 'title', 'kind': 'text', 'editable': true, 'source': 'fill|gathering.title'},
+        {'id': 'qr', 'kind': 'qr', 'editable': false, 'locked': true, 'painter': 'deeplink'},
+      ],
+      'brandLaw': {'noCoralOnPosters': true},
+    });
+
 GatheringDetail _detail({
   String status = 'PUBLISHED',
   bool isLive = false,
@@ -46,6 +60,9 @@ GatheringDetail _detail({
   String medium = 'physical',
   List<String> types = const ['concert'],
   String? posterObjectPath,
+  String? templateName,
+  TemplateSpec? templateSpec,
+  TemplateFill? templateFill,
   List<DetailTier>? tiers,
 }) =>
     GatheringDetail(
@@ -61,6 +78,9 @@ GatheringDetail _detail({
       startsAt: DateTime(2026, 7, 16, 20, 0),
       endsAt: DateTime(2026, 7, 16, 23, 30),
       posterObjectPath: posterObjectPath,
+      posterTemplateName: templateName,
+      posterTemplateSpec: templateSpec,
+      posterFill: templateFill,
       tiers: tiers ??
           const [
             DetailTier(id: 't1', name: 'Free entry', priceUgx: 0, isSoldOut: false),
@@ -251,6 +271,83 @@ void main() {
     testWidgets('no poster → no hero (never a broken image)', (t) async {
       await _pumpScreen(t, (ref) async => _detail());
       expect(find.byType(Image), findsNothing);
+    });
+
+    // ADR-037 T1 — hero priority: a chosen template WINS over the photo. The
+    // template renders on-device (a TemplateRenderer), not the raw Image hero.
+    testWidgets('template chosen → TemplateRenderer hero (wins over photo)',
+        (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(
+          templateName: 'midnight',
+          templateSpec: _posterSpec(),
+          posterObjectPath: 'ZKA_GATH_1/abc.webp',
+        ),
+        extraOverrides: [supabaseClientProvider.overrideWithValue(_dummySupabase)],
+      );
+      expect(find.byType(TemplateRenderer), findsOneWidget);
+    });
+
+    // Regression: a template chosen but NO photo still renders the template hero
+    // (every ZUKA style is complete without a photo — Africa-first).
+    testWidgets('template chosen, no photo → TemplateRenderer still renders',
+        (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(templateName: 'midnight', templateSpec: _posterSpec()),
+      );
+      expect(find.byType(TemplateRenderer), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+    });
+
+    // Regression (fallback b): no template but a photo ⇒ the S057 photo hero,
+    // unchanged. Removing the `else if (detail.hasPoster)` branch turns this red.
+    testWidgets('no template, photo present → the S057 photo hero (no template render)',
+        (t) async {
+      await _pumpScreen(
+        t,
+        (ref) async => _detail(posterObjectPath: 'ZKA_GATH_1/abc.webp'),
+        extraOverrides: [supabaseClientProvider.overrideWithValue(_dummySupabase)],
+      );
+      expect(find.byType(TemplateRenderer), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+    });
+
+    // ADR-037 T1 — defensive parse: a chosen template whose spec declares the
+    // forbidden `credential` painter must NOT reach the attendee screen. It
+    // parses to NULL upstream, so hasTemplate is false and the photo hero shows —
+    // never a crash, never a template that could imply scannable admission.
+    testWidgets('malformed template spec (credential painter) → degrades to photo hero',
+        (t) async {
+      final row = {
+        'gathering_id': _id,
+        'title': 'Nyege Warmup Set',
+        'gathering_types': const ['concert'],
+        'gathering_medium': 'physical',
+        'status': 'PUBLISHED',
+        'is_live': false,
+        'starts_at': '2026-07-16T20:00:00Z',
+        'poster_object_path': 'ZKA_GATH_1/abc.webp',
+        'poster_template_name': 'poisoned',
+        'poster_template_spec': {
+          'layout': 'poster.4x5',
+          'slots': [
+            {'id': 'qr', 'kind': 'qr', 'editable': false, 'painter': 'credential'},
+          ],
+        },
+        'tiers': const [],
+      };
+      final parsed = GatheringDetail.fromRow(row);
+      expect(parsed.hasTemplate, isFalse, reason: 'a credential-painter spec must not load');
+
+      await _pumpScreen(
+        t,
+        (ref) async => parsed,
+        extraOverrides: [supabaseClientProvider.overrideWithValue(_dummySupabase)],
+      );
+      expect(find.byType(TemplateRenderer), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
     });
 
     // Proof #2 — zero-login. The screen is pumped with a plain ProviderScope
