@@ -172,6 +172,47 @@ sacred proof (transitions interruptible; the 3-tap path never waits); no
 stagger cascades on lists; opacity+transform only; every animation collapses
 under reduce-motion.
 
+### Depth & Material — "Depth as Light" (ratified 2026-07-24, A-21 round-trip)
+
+Depth comes from **light, value, and geometry — never bitmap texture or blur.**
+Blur (`BackdropFilter`) and image textures look premium in a mockup then jank / blow
+the byte budget on a 2GB Android. Every depth effect below is a GPU-cheap gradient,
+clip, or type — crisp at any DPR and expressible in a JSON spec + Flutter painters.
+
+**Depth token vocabulary (LOCKED — compose from these, never hand-tune per surface):**
+
+| Token | Value | Purpose |
+|---|---|---|
+| `elev.rest` | `0 8px 20px rgba(0,0,0,.35)` | the ONE resting card shadow — single, never stacked |
+| `elev.raised` | `0 12px 28px rgba(0,0,0,.45)` | selected/pressed (picker) only |
+| `sheen.top` | linear 180° `rgba(ink5,.06)` → transparent @45% | directional top light (the material) |
+| `vignette` | edge `rgba(ink0,.28)` | the card sits on ground |
+| `hairline` | repeating-linear 1px `rgba(ink5,.045)` / 4px | security-paper structure |
+| `aura.gold` | radial `rgba(emberGold,.10)` | premium glow — VIP only |
+| `ghost` | oversized glyph @ 8% token opacity | a second visual plane, zero cost |
+
+**The bright line:** permitted — flat linear/radial-gradient sheens, hairline/security
+textures, ghost letterforms, die-cut corner clips (`ClipPath`), foil wordmarks
+(`ShaderMask` 3-stop gold gradient). **Forbidden — bitmap texture, photographic paper
+skeuomorphism, and blur.** One light source (top), one shadow, **at most one `saveLayer`
+per surface** (one `ShaderMask` *or* one soft clip, not both stacked).
+
+**Depth is hierarchy:** classes differ by how much material they earn, not by different
+tricks — ordinary (sheen+hairline) → vip (adds aura+foil+ghost+die-cut, gold the only new
+hue) → table (forest ground + ghost ×N + solid gold ticks) → vendor (hatch + utility band,
+*less* depth: a credential reads functional, not luxurious).
+
+**Robustness — the `full` / `lite` fidelity ladder (mandatory):** every template declares
+two render tiers. `full` = sheen+vignette+aura+foil+ghost+die-cut. `lite` = flat token
+fill + 1px border + hairline + type, **no `saveLayer`, no gradients**. Drop to `lite`
+automatically under reduce-motion, on a depth-parse failure, or a low-fidelity device
+signal — `lite` is also the error/offline render. The template degrades, never breaks.
+
+**Guardrails:** depth never lowers text contrast below **4.5:1** (assert in the renderer);
+`RepaintBoundary` per template so a scrolling list never repaints gradients; DPR-aware
+hairlines (`1/devicePixelRatio` logical width) or they shimmer; foil is a STATIC gradient,
+never an animated shimmer (motion never-list + cost).
+
 ## 5 · Evolve within brand
 
 **Law (apply, never propose against):** the colour system + coral rule, the
