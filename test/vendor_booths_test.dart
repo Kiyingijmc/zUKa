@@ -368,11 +368,26 @@ void main() {
       expect(find.byType(BoothEditorScreen), findsOneWidget);
       expect(find.text('New booth'), findsWidgets);
       expect(find.text('Core'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
-      // Category chips from the fake categories.
+      // Category chips from the fake categories (Core band, on screen).
       expect(find.text('Food & Drink'), findsOneWidget);
+      // Save booth lives in the always-visible bottom bar.
       expect(find.text('Save booth'), findsOneWidget);
-      // Settings band is honest design-ahead, never a silently-dropped field.
+      // The Settings band is the last child of the editor's lazy ListView, so
+      // it is below the fold and unbuilt until scrolled into view. Scroll to it
+      // before asserting — it is honest design-ahead, never a silently-dropped
+      // field.
+      await t.scrollUntilVisible(
+        find.text('Settings'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(BoothEditorScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.textContaining('coming soon'), findsWidgets);
     });
 
