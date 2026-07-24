@@ -12,6 +12,7 @@ import '../organiser/organiser_providers.dart';
 import '../organiser/widgets/form_banner.dart';
 import '../organiser/widgets/form_fields.dart';
 import '../organiser/widgets/zuka_button.dart';
+import '../vendor/vendor_booths_providers.dart';
 
 /// Raise the shared account moment (§7.1 THE AUTH MOMENT) as a modal bottom sheet
 /// over whatever screen is behind it — the gathering never leaves the background,
@@ -246,6 +247,27 @@ class _AccountSheetState extends ConsumerState<AccountSheet> {
                 color: ZukaColors.ink3),
             onTap: () => _openVendorEvents(context),
           ),
+          // Vendor booths door (F035 · A1): the entry to `/vendor/booths` — the
+          // durable booth manager. Shown ONLY when the caller has a vendor company
+          // with `vendor_status = true` (ADR-035 §5 — durable, auto-granted on
+          // first credential issue). A non-vendor sees NO row (never a dead/greyed
+          // entry, §17.2). Distinct from "My vendor events" above (per-event C1).
+          // While the gate read is loading / errored → hidden (no flicker of a row
+          // we can't yet back). Neutral (no coral — account stays quiet, §5D law).
+          if (ref.watch(vendorBoothsEntryProvider).valueOrNull ?? false)
+            ListTile(
+              title: Text(
+                'Your vendor booths',
+                style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+              ),
+              subtitle: Text(
+                'The menus, products, and services you bring to gatherings',
+                style: ZukaTypography.micro.copyWith(color: ZukaColors.ink3),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded,
+                  color: ZukaColors.ink3),
+              onTap: () => _openVendorBooths(context),
+            ),
           ListTile(
             title: Text(
               'Sign out',
@@ -297,6 +319,14 @@ class _AccountSheetState extends ConsumerState<AccountSheet> {
     final router = GoRouter.of(context);
     Navigator.of(context).pop();
     router.push('/vendor');
+  }
+
+  /// Close the sheet, then push the `/vendor/booths` durable booth manager (F035).
+  /// Same capture-router-before-pop discipline as [_openVendorEvents].
+  void _openVendorBooths(BuildContext context) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/vendor/booths');
   }
 
   static const _months = [

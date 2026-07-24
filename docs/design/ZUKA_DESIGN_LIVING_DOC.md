@@ -36,7 +36,7 @@ the spec of record.
 | Message templates &amp; screen scaffolds (A-15/16) | REVIEWED | 2026-07-18 | §14 |
 | Documents — printable ticket · vendor statement (A-18/19) | REVIEWED | 2026-07-18 | §15 |
 | Venue self-service — create (pin-drop) &amp; deactivate, in the VenuePicker sheet | DRAFTED (F021) | 2026-07-20 | §16 |
-| Vendor Template Manager (`/vendor` mode · booths list · 3-band editor · plan-cap · category-lock · offline) | DRAFTED (vendor sub-project A1) | 2026-07-22 | §17 |
+| Vendor Booths Manager (`/vendor/booths` mode · booths list · 3-band editor · plan-cap · category-lock) | BUILT (F035) · REVIEWED (zuka-designer conformance, 2026-07-24) | 2026-07-22 | §17 |
 | Vendor Hub — Orders tab (C3 · live queue · manual-collect · 7-state chip · reject sheet) | BUILT (F033) · REVIEWED (retro-pass, closes F033-F1) | 2026-07-22 | §18 |
 | Vendor Discovery — attendee booth feed + booth detail (B1 · read-only, payment-blind) | BUILT (F034) · REVIEWED (design-conformance pass) | 2026-07-23 | §19 |
 | A-20 Poster templates (midnight · ember_gold · kampala_forest) | DRAFTED (round-trip) · engine BUILT (T1) | 2026-07-24 | §20 |
@@ -3626,6 +3626,43 @@ surface, calm by default)
   ZUKA's colour law, motion tiers, and voice held throughout. Added shared
   components BoothCard · CategoryBadge · PlanCapMeter · CategorySelector ·
   ItemEditorRow · PriceInput · SyncStatusChip. No Bible deviation.
+- *2026-07-24 (F035 — BUILT + REVIEWED, zuka-designer conformance):* the A1
+  Flutter build shipped at **`/vendor/booths`** (a chrome-less mode ALONGSIDE the
+  F032 `/vendor` "My events" list — the route moved from the spec's bare `/vendor`
+  to avoid the live collision; editor routes `/vendor/booths/new` ·
+  `/vendor/booths/:id/edit`). Entry via a new Account "Your vendor booths" row,
+  `vendor_status`-gated. All §17 states reachable + copy-verbatim (empty/first-time,
+  populated, at-cap **with no fake Upgrade**, error, category-lock read-only). Bound
+  to the real S075/S077 RPCs only. zuka-reviewer PASS (ADR-028). **Logged deviations
+  / refinements (all honest, none breaking design intent):**
+  - **(a)** the curated 3-category Body schema is resolved by a **name heuristic +
+    generic fallback**, because production `vendor_category` rows carry no canonical
+    kind/slug (only a free-text `name`). A future backend `category_kind` column
+    makes it exact; until then an unrecognised category falls back to a
+    name+price+stock generic row (never a *wrong* schema).
+  - **(b)** an **offline cold load** shows the truthful *"Offline — reconnect to see
+    your booths"* (not §17's *"showing your saved booths"*) and **`[+ New booth]` is
+    unavailable offline** — both because **A1 has no local-first booth cache**
+    (deferred, §17.10). The library-cache + offline-draft-persistence state returns
+    with that work.
+  - **(c)** the editor's save-state chip says **"Unsaved changes"** / **"Offline —
+    tap Save to retry"** rather than §17's *"Saved on this phone / saved here, will
+    sync"* — the verbatim copy would falsely promise durable local persistence A1
+    does not have (an honest-states / no-dark-pattern fix; the §17 copy returns with
+    local-draft persistence). Post-save feedback is a **"Booth saved."** toast on
+    the returned list; **item-row remove is undoable** via a SnackBar Undo (§17.9).
+  - **(d)** **booth Delete has no Undo toast** (§17.3 flow): `deactivate_menu_template`
+    is a one-way soft-deactivate with no reactivate RPC, so the human-confirm dialog
+    + *"Removed X."* toast is the honest substitute (ADR-014).
+  - **Tracked refinements carried (LOW, not blocking REVIEWED):** on-blur (vs
+    on-submit) validation + focus-first-invalid-field; skeleton shimmer (T1); the
+    load-error card uses `error` red for a genuine system failure (app-wide
+    FormBanner parity, distinct from the neutral at-cap/lock states); the Food
+    per-item *Note* field is plumbed (`attributes.note`) but the row renders only
+    the one schema-specific field (per the ItemEditorRow "one schema-specific field"
+    catalogue entry — a spec-internal tension to reconcile); the BoothCard shows a
+    small coral *"Live now"* dot+label in the body in addition to the spine (a
+    truthful live-state amplification for `color-not-only`, never decorative).
 
 ---
 

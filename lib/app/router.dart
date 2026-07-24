@@ -17,6 +17,8 @@ import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
 import '../features/vendor/attendee/vendor_booth_screen.dart';
 import '../features/vendor/attendee/vendor_feed_screen.dart';
+import '../features/vendor/booth_editor_screen.dart';
+import '../features/vendor/booths_list_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
 import '../features/vendor/vendor_event_hub_screen.dart';
 import '../features/vendor/vendor_events_screen.dart';
@@ -348,6 +350,45 @@ GoRouter buildRouter({String initialLocation = '/'}) {
                 gatheringId: state.pathParameters['gatheringId']!,
                 title: state.extra as String?,
               ),
+            ),
+          ),
+        ],
+      ),
+      // §17 Vendor Booths Manager (F035 · sub-project A1). Top-level / chrome-less
+      // *mode* like `/host`, entered from the signed-in Account sheet ("Your vendor
+      // booths"). Registered ALONGSIDE `/vendor` (the F032 "My vendor events" list),
+      // NOT as a child of it — go_router matches the more specific `/vendor/booths`
+      // to this route, so the booths manager is its own Navigator stack and never
+      // stacks on top of "My events". This is the durable booth manager (§17), a
+      // DIFFERENT surface from the per-event `/vendor/g/:id` hub and the F009
+      // `/g/:id/vendors` console. The editor rides a `BoothEditorArgs` on `extra`
+      // (an in-app action, never a deep link); a cold entry with no args degrades
+      // to a "reopen from your booths" note (deep-link-cold prefill is design-ahead).
+      GoRoute(
+        path: '/vendor/booths',
+        name: 'vendor-booths',
+        // T1 modal slide-up — a mode entry, like /host and /vendor.
+        pageBuilder: (context, state) => zukaModalSlidePage(
+          key: state.pageKey,
+          child: const BoothsListScreen(),
+        ),
+        routes: [
+          // + New booth (or Duplicate) — a fresh editor within the booths mode.
+          GoRoute(
+            path: 'new',
+            name: 'vendor-booth-new',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: BoothEditorScreen(args: state.extra as BoothEditorArgs?),
+            ),
+          ),
+          // Edit an existing booth — pre-filled from the `BoothEditorArgs` extra.
+          GoRoute(
+            path: ':id/edit',
+            name: 'vendor-booth-edit',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: BoothEditorScreen(args: state.extra as BoothEditorArgs?),
             ),
           ),
         ],
