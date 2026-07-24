@@ -39,6 +39,25 @@ QR is the purchased ticket, which lives **exclusively in the Smart Bucket** and 
 
 ---
 
+## 1b · Prior art already BUILT (verified at plan time, 2026-07-24)
+
+This system completes a seam that S057 deliberately left open. Do not rebuild:
+
+| Already built | Where |
+|---|---|
+| **Door 2 — "own photo"** poster upload, end-to-end | `20260718120000_gathering_poster_media.sql` (bucket + `gathering.poster_object_path`, ADR-009 pointer-not-bytes) · `20260718120001_fn_attach_gathering_poster.sql` (≤80KB `ZK413` invariant) · `20260718120002_gathering_detail_poster_path.sql` |
+| Flutter compression ladder + poster editor | `lib/features/organiser/poster/` (`poster_media.dart`, `poster_service.dart`, `poster_providers.dart`, `poster_editor_screen.dart`) |
+| **Door 1 — ZUKA template styles (A-09)** | **NOT BUILT.** `poster_editor_screen.dart:315`: *"TEMPLATES (A-09) are the intended alternative door, but they're a separate [build]."* ← **this is T1** |
+
+**Correction to T1's render target.** An earlier draft of this spec said T1 renders
+poster-style *in the discovery feed*. That contradicts **RF024-F1** (`feed_item.dart:38`),
+a ratified decision that feed cards stay **TEXT-ONLY**: `discovery_feed` /
+`discovery_feed_nearby` do not project `poster_object_path`, and the poster loop is
+closed on the **attendee-facing Detail hero**. T1 therefore targets the **Detail hero**,
+consistent with where Door 2 already lands. Putting templates in the feed would require
+reversing RF024-F1 (new RPC projection + a ≤25KB thumb budget) — filed as an **optional,
+founder-gated task**, never a silent default.
+
 ## 2 · Decomposition — sub-projects T1…T6
 
 | # | Sub-project | Scope | Phase |
