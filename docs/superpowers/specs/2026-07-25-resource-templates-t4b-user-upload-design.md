@@ -113,3 +113,87 @@ on a rendered upload. A "My uploads" management surface (delete). Designer pass 
    quarantine vs threshold/trusted-reporter), admin-only restore, quarantine un-bypassable.
 3. **ADR** — new tables/columns (moderation_state, object_path, consent, report) + the
    bucket. Then the zuka-backend DDL + a build plan.
+
+---
+
+## 7 · CLEARANCE (zuka-legal + zuka-security, 2026-07-25) — the build contract
+
+Both passes returned **PASS-WITH-FIXES / shippable-with-follow-ups, NOT clean-to-build as
+written.** The findings below are folded in as **hard build requirements** (blockers) and
+**ship-with-tests**. The build session may not open until the BLOCKERS are in the ADR.
+
+### 7a · BUILD-BLOCKERS (must be in the ADR + build; some need counsel)
+
+**Legal (DPPA):**
+- **B1 · Anonymous takedown + published SLA.** The person *in* the photo is not a logged-in
+  Person, so data-subject objection/erasure (DPPA s.25) must be invokable **without sign-in**
+  (an anon "report/objection" affordance on any rendered upload + a published takedown SLA in
+  hours). My original login-gated report is the sharpest DPPA gap. *(Counsel-verify.)*
+- **B2 · Server-side authoritative EXIF/GPS strip.** Client strip is untrusted UX; the
+  minimiser must run server-side (Edge Function / on-ingest transform) as the control at the
+  trust boundary. *(Counsel-verify.)*
+- **B3 · Explicit versioned attestation.** Replace free-text `basis` with discrete booleans +
+  `attestation_version` (exact copy shown): (a) holds reproduction rights; (b) every
+  identifiable person consented to public marketing for THIS Gathering (purpose limitation);
+  (c) **no identifiable minor without verifiable parental consent** (special-category); (d)
+  consent is withdrawable. Block upload unless all affirmed. *(Counsel-verify.)*
+
+**Security:**
+- **C1 · `report_resource` scoped to `user_upload` only.** Hard-reject `authorship='zuka'`
+  and `ticket_preview` targets, and only `visible → quarantined`. (Else one report hides an
+  official A-09 style or a gathering's ticket-preview surface.) Commit a rejection test.
+- **C2 · 4-way REVOKE + `has_function_privilege` proof on ALL FOUR RPCs** (the T2 auto-grant
+  trap). `moderate_resource` = `service_role` only, provably `authenticated=FALSE`. Copy the
+  `fn_tier_class_stamp.sql` pattern; commit the proofs.
+- **C3 · Replace N=1-any-authenticated quarantine** (a censorship/DoS weapon: cheap sybils
+  quarantine rivals during ticket-sales, ping-ponging admin restores). Required posture:
+  trusted-reporter fast-path **or** distinct-reporter count threshold · `UNIQUE(resource,
+  reporter)` dedup · reporter velocity rate-limit · **post-restore immunity cooldown** ·
+  de-weight consistently-overturned reporters (ADR-014: system flags/de-weights, human
+  removes). *(Note: the trusted-reporter signal may itself be DRL-gated — resolve at ADR.)*
+
+### 7b · SHIP-WITH-TESTS (carry into the build, not blockers)
+- **H1 · Quarantine must make the BYTES unreachable**, not just hide the DB reference (the
+  public-bucket object stays fetchable by URL). Move/rename the object out of the public path
+  on quarantine, or bind byte-deletion to `removed` + a tight SLA. Document residual for legal.
+- **H2 · `create_upload_template` must bind `p_object_path` to the caller's own folder**
+  (`(storage.foldername(path))[1] = caller person_id`) — else a confused-deputy erasure
+  deletes a victim's object. Cross-owner rejection test.
+- **H3 · Server-side content gate** (magic-byte + decoded-dimension check before `visible`;
+  decompression-bomb DoS on 2GB viewers). Likely an Edge Function ⇒ **Deno/CI-unexecuted here**
+  (known constraint) — decide at ADR: Edge gate vs. strict byte-cap + `nosniff` serving +
+  moderation backstop. At minimum verify the bucket serves `X-Content-Type-Options: nosniff`.
+- **H4 · Centralized `visible_user_upload` predicate** (one view/function every render path
+  composes) so quarantine can't be forgotten in a WHERE. Test: a quarantined row is absent
+  from `gathering_detail`.
+
+### 7c · MEDIUM / defense-in-depth (ship-with-test)
+- **M1** new tables `resource_upload_consent` + `resource_report`: `ENABLE RLS` + `REVOKE ALL
+  … FROM anon, authenticated, service_role`, writes only via the DEFINER RPCs (table auto-grant
+  trap). **M2** reporter identity NOT readable by the reported owner (retaliation) — admin-read
+  only; owner sees "pending review." **M3** erasure must NOT `ON DELETE CASCADE` the consent/
+  report records (they are the DPPA basis + objection audit; retain + tombstone). **M4** block
+  owner self-delete while `quarantined` (evidence destruction) + rate-limit `create_upload_template`.
+- **Defense-in-depth:** gate `create_upload_template` on `resource_type.allows_user_upload =
+  TRUE` (not merely non-credential), and re-review the actual RPC/RLS DDL at build.
+
+### 7d · IMPORTANT legal shaping + counsel follow-ups
+- I1 write down the indirect-collection (s.13) compensating-control theory (attestation-warranty
+  + open rapid takedown) — it is the load-bearing legal basis. I2 access/correction rights
+  ("My uploads" = access; remove-and-reupload = correction; third-party served by takedown).
+  I3 lock the consent/report tables as the true breach surface (M1). I4 state a bounded
+  retention window for the append-only records.
+- Counsel: N1 biometric/special-category boundary of face images; N2 purpose-limitation / NO
+  secondary use (not into the B2B data products or any training pipeline) — one ADR line;
+  N3 controller registration (PDPO/NITA-U) at scale; N4 uploader's own-data basis via the ToS.
+
+### 7e · Net gating (what opens the build)
+1. **ADR** for the new entities (bucket, `object_path`/`moderation_state` columns,
+   `resource_upload_consent`, `resource_report`, 4 RPCs, the moderation model) — folding
+   B1–C3 + H/M as its decision + test list.
+2. **Founder + qualified Ugandan counsel** sign-off on B1–B3 (the legal blockers explicitly
+   say "verify with counsel before proceeding").
+3. **A founder/ADR decision on C3's trusted-reporter signal** (is it DRL-permitted now?) and
+   **H3's server-side gate** (Edge Function despite the Deno/CI-unexecuted constraint, vs. the
+   byte-cap+nosniff+backstop alternative).
+Only then does zuka-backend write the DDL and the build begins.
