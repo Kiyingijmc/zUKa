@@ -181,7 +181,7 @@ never mutated by a binding (mirrors S022's template/snapshot separation).
 ## 4b · Tier-class binding (ADR-037 decision 9, added 2026-07-24)
 
 A `ticket_preview` template declares exactly one **`tier_class`** —
-`ordinary` | `vip` | `table` | `other` — and may only be bound to a
+`ordinary` | `vip` | `table` | `vendor` — and may only be bound to a
 `gathering_tier` of that class.
 
 - **A VIP template cannot be selected for an ordinary tier.** A `table` template
@@ -189,7 +189,7 @@ A `ticket_preview` template declares exactly one **`tier_class`** —
 - **Variants inherit the class template.** A `tier_class` is a *base class*; the
   named tiers an organiser creates are *variants* that share the class template.
   Early Bird / Presale / GA → `ordinary`; VVIP / Premium / Backstage / Pit → `vip`;
-  Booth / Section / Bottle Service → `table`; vendor / press / comp → `other`. So an
+  Booth / Section / Bottle Service → `table`; vendor credential / press / comp / crew → `vendor`. So an
   Early-Bird tier uses the ordinary template and a VVIP tier uses the VIP template
   (research-backed, 2026-07-24). The tier's free-text `name` is the variant label;
   the lock binds at the *class* level, so unlimited variants reuse one class template.

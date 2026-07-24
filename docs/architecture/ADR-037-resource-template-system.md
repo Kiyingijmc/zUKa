@@ -134,8 +134,8 @@ admission authority at all.
    the many named tiers an organiser creates are **variants** of one class and share its
    template. Industry norm is 3–4 tiers (research 2026-07-24), with named tiers being
    variants: **Early Bird / Presale / GA → `ordinary`** · **VVIP / Premium / Backstage /
-   Pit → `vip`** · **Booth / Section / Bottle Service → `table`** · **vendor / press /
-   comp → `other`**. So an Early-Bird tier uses the ordinary template and a VVIP tier
+   Pit → `vip`** · **Booth / Section / Bottle Service → `table`** · **vendor credential /
+   press / comp / crew → `vendor`**. So an Early-Bird tier uses the ordinary template and a VVIP tier
    uses the VIP template — exactly as intended. The lock binds at the *class* level; any
    number of variants freely reuse the one class template.
 
