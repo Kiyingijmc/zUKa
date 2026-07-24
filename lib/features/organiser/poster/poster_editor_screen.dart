@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../templates/template_picker_screen.dart';
 
 import '../../../core/theme/zuka_colors.dart';
 import '../../../core/theme/zuka_spacing.dart';
@@ -187,6 +190,22 @@ class _PosterEditorScreenState extends ConsumerState<PosterEditorScreen> {
       ),
       const SizedBox(height: ZukaSpacing.lg),
       ..._pickButtons(state, notifier, primaryLabel: 'Choose from gallery'),
+      const SizedBox(height: ZukaSpacing.sm),
+      // A-09 / T1 — the alternative door (ADR-037): a ZUKA-designed style,
+      // zero design skill, auto-filled from the gathering. No photo required.
+      ZukaButton(
+        label: 'Use a template',
+        secondary: true,
+        onPressed: state.busy
+            ? null
+            : () => context.push(
+                  '/host/templates',
+                  extra: TemplatePickerArgs(
+                    gatheringId: widget.args.gatheringId,
+                    title: widget.args.title,
+                  ),
+                ),
+      ),
     ];
   }
 

@@ -7,6 +7,7 @@ import '../features/inbox/inbox_screen.dart';
 import '../features/organiser/go_live_screen.dart';
 import '../features/organiser/models.dart';
 import '../features/organiser/poster/poster_editor_screen.dart';
+import '../features/templates/template_picker_screen.dart';
 import '../features/organiser/tier_management_screen.dart';
 import '../features/scanner/gate_handoff_screen.dart';
 import '../features/scanner/scan_entry_screen.dart';
@@ -166,6 +167,24 @@ GoRouter buildRouter({String initialLocation = '/'}) {
                 child: args == null
                     ? const PosterEditorUnavailable()
                     : PosterEditorScreen(args: args),
+              );
+            },
+          ),
+          // A-09 / T1 — the "Use a template" door (ADR-037), the alternative to
+          // the A-08 "own photo" door above. Reached from the poster editor's
+          // empty-add offer. Chrome-less mode within hosting; args ride `extra`
+          // (an in-app action, never a deep link). A missing extra degrades to
+          // the honest unavailable screen.
+          GoRoute(
+            path: 'templates',
+            name: 'host-templates',
+            pageBuilder: (context, state) {
+              final args = state.extra as TemplatePickerArgs?;
+              return zukaFadeThroughPage(
+                key: state.pageKey,
+                child: args == null
+                    ? const PosterEditorUnavailable()
+                    : TemplatePickerScreen(args: args),
               );
             },
           ),
