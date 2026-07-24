@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../templates/template_fill.dart';
+import '../templates/template_spec.dart';
+
 /// The attendee gathering-detail read model (F007). Maps exactly one
 /// `gathering_detail(uuid)` row into an immutable DTO — the ONE place that knows
 /// that RPC's row shape, so the screen and its widgets never touch a raw map.
@@ -31,6 +34,9 @@ class GatheringDetail {
     this.startsAt,
     this.endsAt,
     this.posterObjectPath,
+    this.posterTemplateName,
+    this.posterTemplateSpec,
+    this.posterFill,
   });
 
   final String id;
@@ -69,12 +75,25 @@ class GatheringDetail {
   /// path is opaque; never parse the `<gathering_id>/<uuid>.<ext>` shape here.
   final String? posterObjectPath;
 
+  /// The organiser's chosen ZUKA display style (ADR-037, T1). NULL ⇒ no style
+  /// picked; the Detail hero falls back to the photo, then the neutral header.
+  /// The name is the catalog identity (e.g. `midnight`); the spec drives the
+  /// on-device render; the fill carries the bounded edits.
+  final String? posterTemplateName;
+  final TemplateSpec? posterTemplateSpec;
+  final TemplateFill? posterFill;
+
   bool get isDigital => medium == 'digital';
 
   /// True only when a real poster reference exists — a NULL/blank path renders
   /// the neutral hero, never a broken image (RPC contract §5).
   bool get hasPoster =>
       posterObjectPath != null && posterObjectPath!.trim().isNotEmpty;
+
+  /// True only when a well-formed chosen template exists. A malformed spec (or a
+  /// forbidden QR painter) parses to NULL upstream, so this stays false and the
+  /// hero degrades to the photo/neutral path — never a broken render.
+  bool get hasTemplate => posterTemplateSpec != null;
 
   /// A returned row is not necessarily purchasable — these drive the honest
   /// status banner (the reader-sweep says branch on status, never assume "row
@@ -112,9 +131,30 @@ class GatheringDetail {
       startsAt: _parse(r['starts_at']),
       endsAt: _parse(r['ends_at']),
       posterObjectPath: r['poster_object_path'] as String?,
+      posterTemplateName: r['poster_template_name'] as String?,
+      posterTemplateSpec: _parseSpec(r['poster_template_spec']),
+      posterFill: _parseFill(r['poster_fill']),
       tiers: [for (final t in rawTiers) DetailTier.fromJson(t)],
     );
   }
+
+  /// Parse the chosen template's spec defensively: a malformed spec — or one that
+  /// declares a forbidden QR painter (throws in [TemplateSpec.fromJson]) — yields
+  /// NULL so the hero falls back to the photo, never a broken render or a crash on
+  /// the attendee-facing screen.
+  static TemplateSpec? _parseSpec(dynamic v) {
+    if (v is! Map) return null;
+    try {
+      return TemplateSpec.fromJson(Map<String, dynamic>.from(v));
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  static TemplateFill? _parseFill(dynamic v) =>
+      v is Map ? TemplateFill.fromJson(Map<String, dynamic>.from(v)) : null;
 
   static DateTime? _parse(dynamic v) =>
       v == null ? null : DateTime.tryParse(v as String);

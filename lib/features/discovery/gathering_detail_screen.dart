@@ -11,6 +11,8 @@ import '../account/account_sheet.dart';
 import '../organiser/organiser_providers.dart';
 import '../organiser/widgets/form_banner.dart';
 import '../organiser/widgets/zuka_button.dart';
+import '../templates/template_fill.dart';
+import '../templates/template_renderer.dart';
 import '../tickets/paid_purchase_providers.dart';
 import '../tickets/ticket_claim_providers.dart';
 import 'discovery_providers.dart';
@@ -102,7 +104,13 @@ class _DetailView extends StatelessWidget {
         // poster; THIS is the attendee-facing read that closes the loop — without
         // it, an uploaded poster renders nowhere a discoverer reaches. NULL path ⇒
         // no hero at all (the neutral header stands), never a broken image.
-        if (detail.hasPoster) ...[
+        // Hero priority (ADR-037 T1): a chosen ZUKA template wins; else the S057
+        // "own photo" hero; else no hero at all (the neutral header stands). The
+        // template can itself use the photo as its hero_photo slot.
+        if (detail.hasTemplate) ...[
+          _TemplateHero(detail: detail),
+          const SizedBox(height: ZukaSpacing.lg),
+        ] else if (detail.hasPoster) ...[
           _PosterHero(objectPath: detail.posterObjectPath!),
           const SizedBox(height: ZukaSpacing.lg),
         ],
@@ -223,6 +231,43 @@ class _PosterHero extends ConsumerWidget {
           errorBuilder: (_, _, _) => const _NeutralHero(),
         ),
       ),
+    );
+  }
+}
+
+/// The attendee-facing template hero (ADR-037 T1). Renders the organiser's chosen
+/// ZUKA style on-device from its spec, filled with this gathering's real data —
+/// the photo, when present, becomes the template's hero_photo. Never a functional
+/// QR (the template carries only the deep-link magnet, painted later by T3). A
+/// malformed spec never reaches here — it parsed to NULL, so `hasTemplate` is false
+/// and the photo/neutral hero shows instead.
+class _TemplateHero extends ConsumerWidget {
+  const _TemplateHero({required this.detail});
+  final GatheringDetail detail;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final imageUrl = detail.hasPoster
+        ? ref.read(organiserRepositoryProvider).posterPublicUrl(detail.posterObjectPath!)
+        : null;
+
+    // Only real, server-provided fields (no invented data). Money via the ONE
+    // canonical renderer's helper: `0` ⇒ "Free", else `UGX 25,000`.
+    final minPrice = detail.tiers.isEmpty ? null : detail.tiers.first.priceUgx;
+    final data = <String, String?>{
+      'gathering.title': detail.title,
+      'gathering.starts_at': gatheringWhenLabel(detail.startsAt, detail.endsAt),
+      'gathering.venue_name': detail.venueName,
+      'gathering.min_price_ugx': minPrice == null
+          ? null
+          : (minPrice == 0 ? 'Free' : 'from UGX ${groupThousands(minPrice)}'),
+    };
+
+    return TemplateRenderer(
+      spec: detail.posterTemplateSpec!,
+      fill: detail.posterFill ?? const TemplateFill({}),
+      data: data,
+      imageUrl: imageUrl,
     );
   }
 }
