@@ -12,6 +12,7 @@ class _FakeRepo implements TemplateRepository {
   int calls = 0;
   String? lastTemplateId;
   String? lastGatheringId;
+  Map<String, String>? lastFill;
 
   @override
   Future<List<ResourceTemplate>> listTemplates(String resourceType) async =>
@@ -27,6 +28,7 @@ class _FakeRepo implements TemplateRepository {
     calls++;
     lastGatheringId = gatheringId;
     lastTemplateId = templateId;
+    lastFill = fill;
     return 'binding-1';
   }
 }
@@ -79,7 +81,8 @@ void main() {
     expect(find.text('midnight'), findsOneWidget);
   });
 
-  testWidgets('tapping a style binds exactly that template id via the repo', (t) async {
+  testWidgets('tapping a style opens the customize sheet; "Use this style" binds it',
+      (t) async {
     final repo = _FakeRepo();
     final c = ProviderContainer(overrides: [
       templateRepositoryProvider.overrideWithValue(repo),
@@ -90,12 +93,40 @@ void main() {
     await t.pumpWidget(_host(c));
     await t.pumpAndSettle();
 
+    // Tap the style → the customize sheet opens (no RPC yet).
     await t.tap(find.byType(TemplateRenderer).first);
     await t.pumpAndSettle();
+    expect(find.text('Make it yours'), findsOneWidget);
+    expect(repo.calls, 0);
 
+    // "Use this style" WITHOUT changing the headline → empty fill (auto-fill stays live).
+    await t.tap(find.text('Use this style'));
+    await t.pumpAndSettle();
     expect(repo.calls, 1);
     expect(repo.lastTemplateId, 't-mid');
     expect(repo.lastGatheringId, 'g1');
+    expect(repo.lastFill, isEmpty);
+  });
+
+  testWidgets('T4a: editing the headline persists it as the bounded fill', (t) async {
+    final repo = _FakeRepo();
+    final c = ProviderContainer(overrides: [
+      templateRepositoryProvider.overrideWithValue(repo),
+      posterTemplatesProvider.overrideWith((ref) async => [_tpl('t-mid', 'midnight')]),
+    ]);
+    addTearDown(c.dispose);
+
+    await t.pumpWidget(_host(c));
+    await t.pumpAndSettle();
+    await t.tap(find.byType(TemplateRenderer).first);
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byType(TextField), 'A Very Late Night');
+    await t.pump();
+    await t.tap(find.text('Use this style'));
+    await t.pumpAndSettle();
+
+    expect(repo.lastFill, {'title': 'A Very Late Night'});
   });
 
   testWidgets('shows a retryable message on load error', (t) async {
