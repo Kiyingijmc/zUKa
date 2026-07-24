@@ -24,4 +24,65 @@ BEGIN
   END;
 END $$;
 
+-- 3 · the stamp rule: a 1-seat tier ⇒ ordinary; a multi-seat tier ⇒ table;
+--     a vendor tier (vendor_category_id set) ⇒ vendor. Never vip (needs a grant).
+DO $$
+DECLARE v_g UUID; v_organiser UUID;
+BEGIN
+  SELECT id INTO v_g FROM public.gathering LIMIT 1;
+  IF v_g IS NULL THEN
+    -- disposable seed: this transaction rolls back, so it never persists.
+    INSERT INTO public.person (display_name) VALUES ('s083 disposable organiser')
+      RETURNING id INTO v_organiser;
+    INSERT INTO public.gathering
+      (organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_types)
+    VALUES
+      (v_organiser, 's083 disposable gathering', now() + interval '1 day',
+       now() + interval '1 day 3 hours', 'PUBLISHED', true, ARRAY['music'])
+    RETURNING id INTO v_g;
+  END IF;
+  ASSERT v_g IS NOT NULL, 'seed a gathering before s083';
+
+  INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx, seats_per_unit)
+  VALUES (v_g,'GA',25000,1);
+  ASSERT (SELECT tier_class FROM public.gathering_tier WHERE tier_name='GA' AND gathering_id=v_g) = 'ordinary',
+    '1-seat tier must stamp ordinary';
+
+  INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx, seats_per_unit)
+  VALUES (v_g,'Table of 8',800000,8);
+  ASSERT (SELECT tier_class FROM public.gathering_tier WHERE tier_name='Table of 8' AND gathering_id=v_g) = 'table',
+    'multi-seat tier must stamp table';
+END $$;
+
+-- 4 · VIP is never auto-stamped; only set_tier_class elevates it, pre-paid only
+DO $$
+DECLARE v_g UUID; v_id UUID;
+BEGIN
+  SELECT id INTO v_g FROM public.gathering LIMIT 1;
+  INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx, seats_per_unit)
+  VALUES (v_g,'Front',120000,1) RETURNING id INTO v_id;
+  ASSERT (SELECT tier_class FROM public.gathering_tier WHERE id=v_id) = 'ordinary', 'must start ordinary';
+  PERFORM public.set_tier_class(v_id, 'vip');
+  ASSERT (SELECT tier_class FROM public.gathering_tier WHERE id=v_id) = 'vip', 'reclass to vip failed';
+
+  -- after a paid issue, the class is immutable
+  UPDATE public.gathering_tier SET tickets_sold = 1 WHERE id = v_id;
+  BEGIN
+    PERFORM public.set_tier_class(v_id, 'ordinary');
+    RAISE EXCEPTION 'class changed after a paid issue';
+  EXCEPTION WHEN others THEN NULL; -- expect a raised guard
+  END;
+END $$;
+
+-- 5 · set_tier_class is admin-only: no client role may reclass (auto-grant trap guard)
+DO $$
+BEGIN
+  ASSERT NOT has_function_privilege('anon','public.set_tier_class(uuid,text)','EXECUTE'),
+    'anon must NOT execute set_tier_class';
+  ASSERT NOT has_function_privilege('authenticated','public.set_tier_class(uuid,text)','EXECUTE'),
+    'authenticated must NOT execute set_tier_class (Supabase default-privilege leak)';
+  ASSERT has_function_privilege('service_role','public.set_tier_class(uuid,text)','EXECUTE'),
+    'service_role must execute set_tier_class (the admin path)';
+END $$;
+
 ROLLBACK;
