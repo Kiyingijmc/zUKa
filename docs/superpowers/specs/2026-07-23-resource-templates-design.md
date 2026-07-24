@@ -186,6 +186,13 @@ A `ticket_preview` template declares exactly one **`tier_class`** —
 
 - **A VIP template cannot be selected for an ordinary tier.** A `table` template
   cannot be selected for a 1-seat tier.
+- **Variants inherit the class template.** A `tier_class` is a *base class*; the
+  named tiers an organiser creates are *variants* that share the class template.
+  Early Bird / Presale / GA → `ordinary`; VVIP / Premium / Backstage / Pit → `vip`;
+  Booth / Section / Bottle Service → `table`; vendor / press / comp → `other`. So an
+  Early-Bird tier uses the ordinary template and a VVIP tier uses the VIP template
+  (research-backed, 2026-07-24). The tier's free-text `name` is the variant label;
+  the lock binds at the *class* level, so unlimited variants reuse one class template.
 - **Why:** the tier class is what a Person is *paying for*. A cheap tier wearing a
   VIP-looking ticket is a misrepresentation — the same failure class ADR-035's
   vendor category-lock closes.

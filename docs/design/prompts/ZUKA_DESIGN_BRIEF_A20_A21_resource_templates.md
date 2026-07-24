@@ -146,8 +146,9 @@ like a real, physical ticket, so the purchase decision feels tangible.
 
 > **This is a PREVIEW, not a credential.** It grants nothing (§4).
 
-**Design FOUR tier classes. Each must be visually distinct at a glance** — a
-Person should know which tier they are looking at without reading the label:
+**Design FOUR tier CLASSES (not per named tier). Each must be visually distinct
+at a glance** — a Person should know which class they are looking at without
+reading the label:
 
 | `tier_class` | What it is | Design intent |
 |---|---|---|
@@ -155,6 +156,24 @@ Person should know which tier they are looking at without reading the label:
 | `vip` | Elevated admission, 1 seat | Elevated **without coral and without gold-plating clichés**. Earn "premium" through restraint, type weight, and structure — not decoration. |
 | `table` | A table/booth seating N (`seats_per_unit > 1`) | Must communicate **"this admits N people"** as a first-class element, not a footnote. |
 | `other` | Anything else (incl. vendor credential tiers) | A neutral, safe fallback that never looks broken. |
+
+**Classes have VARIANTS, and variants reuse the class template.** An organiser
+names a tier freely ("Early Bird", "VVIP", "Bottle Service"); that name is a
+**variant** of one of the four classes and inherits that class's template. You are
+designing **one template per class**, and it must hold **any variant label** cleanly:
+
+| Class | Common variant names it must carry | Rule |
+|---|---|---|
+| `ordinary` | General Admission · **Early Bird** · Presale · Advance · Regular · Gate/Door · Student · Group | Early Bird uses the ORDINARY template. |
+| `vip` | VIP · **VVIP** · Premium · Platinum · Backstage · Meet & Greet · Pit / Fan Pit · Lounge | VVIP uses the VIP template. |
+| `table` | Table · Booth · Section · Bottle Service · Cabana · Box | seats_per_unit > 1. |
+| `other` | Vendor credential · Press/Media · Comp/Guest · Crew/Staff · Season pass | neutral fallback. |
+
+So the **tier NAME slot is a free-text variant label** (`tier.name`, editable,
+prominent) rendered on the one class template — design it to look right whether it
+reads "GA", "Early Bird", or "VVIP". Show at least one variant label per class in
+your mockup (e.g. the ordinary template shown once as "General Admission" and once
+as "Early Bird" to prove the same template carries both).
 
 **Physical-ticket vocabulary you may use** (expressed cheaply, on-device):
 a **stub / tear-line** (dashed or notched divider), a **perforation** motif,

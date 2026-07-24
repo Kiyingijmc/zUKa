@@ -119,17 +119,28 @@ admission authority at all.
    **T4** (bounded editor + upload), **T5** (plan tiers), **T6** (more resource types).
    The foundation is laid so T3–T6 are additive (a resource type = a row + a spec).
 
-9. **Tier-class binding for ticket templates (added at acceptance, 2026-07-24).** A
-   `ticket_preview` template declares exactly one **`tier_class`** —
-   `ordinary` | `vip` | `table` | `other` — and a template may only be bound to a
-   `gathering_tier` of that class. **A VIP template cannot be selected for an ordinary
-   tier**; a `table` template cannot be selected for a 1-seat tier. Enforced two ways,
-   mirroring the ADR-035 category-lock: the client picker offers only matching-class
-   templates, and `set_gathering_resource` **rejects a mismatch server-side** (the client
-   filter is convenience; the server check is the invariant). Rationale: the tier class is
-   what a Person is paying for — a cheap tier wearing a VIP-looking ticket is a
-   misrepresentation, the same failure class the vendor category-lock closes. The four
-   classes MUST be distinguishable at a glance, which is what makes the lock meaningful.
+9. **Tier-class binding, with a class→variant model (added at acceptance, 2026-07-24).**
+   A `ticket_preview` template declares exactly one **`tier_class`** —
+   `ordinary` | `vip` | `table` | `other` — and may only be bound to a `gathering_tier`
+   of that class. **A VIP template cannot be selected for an ordinary tier**; a `table`
+   template cannot be selected for a 1-seat tier. Enforced two ways, mirroring the
+   ADR-035 category-lock: the client picker offers only matching-class templates, and
+   `set_gathering_resource` **rejects a mismatch server-side** (client filter is
+   convenience; the server check is the invariant).
+
+   **Variants inherit their base class's template.** A `tier_class` is a *base class*;
+   the many named tiers an organiser creates are **variants** of one class and share its
+   template. Industry norm is 3–4 tiers (research 2026-07-24), with named tiers being
+   variants: **Early Bird / Presale / GA → `ordinary`** · **VVIP / Premium / Backstage /
+   Pit → `vip`** · **Booth / Section / Bottle Service → `table`** · **vendor / press /
+   comp → `other`**. So an Early-Bird tier uses the ordinary template and a VVIP tier
+   uses the VIP template — exactly as intended. The lock binds at the *class* level; any
+   number of variants freely reuse the one class template.
+
+   Rationale: the tier class is what a Person is paying for — a cheap tier wearing a
+   VIP-looking ticket is a misrepresentation, the same failure class the vendor
+   category-lock closes. The four classes MUST be distinguishable at a glance, which is
+   what makes the lock meaningful.
 
 ## Consequences
 
@@ -150,13 +161,16 @@ admission authority at all.
 - **O2 · Upload storage + moderation + DPPA hook** for `authorship='user_upload'`
   marketing images — Storage bucket, validation, content-moderation and personal-data
   posture. zuka-backend + zuka-legal detail at T4; not required for the T1+T2 MVP.
-- **O4 · How `tier_class` is determined (decision 9).** It is NOT a column today. Two
-  candidates: (a) **derived** — `seats_per_unit > 1 ⇒ table`, `vendor_category_id NOT
-  NULL ⇒ other`, leaving only `ordinary` vs `vip` needing an explicit organiser choice;
-  or (b) an **explicit** `tier_class` column the organiser sets per tier. (a) is cheaper
-  and mostly self-maintaining; (b) is unambiguous and easier to enforce. **Founder call,
-  informed by the A-21 design round-trip** (design brief §10 Q1). Also open: for a
-  `table` tier, is price shown per table or per seat (brief §10 Q2)?
+- **O4 · How `tier_class` is determined (decision 9).** It is NOT a column today.
+  **Recommended resolution (leaning explicit):** since variants are unbounded free-text
+  names (you cannot tell "VVIP" from "Early Bird" from a string), make `tier_class` an
+  **explicit 4-option field** the organiser sets per tier, **auto-suggested** to keep it
+  low-friction: default `table` when `seats_per_unit > 1`, default `other` when
+  `vendor_category_id IS NOT NULL`, else default `ordinary` with a one-tap "make VIP"
+  toggle. This preserves the 60-second Go-Live (a sensible default is pre-filled) while
+  keeping the binding unambiguous. Final call is the **founder's, informed by the A-21
+  round-trip** (design brief §10 Q1). Also open: for a `table` tier, is price shown per
+  table or per seat (brief §10 Q2)?
 - **O3 · Deep-link nonce derivation** (must be per-event-unique yet grant nothing and
   leak no PII) — zuka-security detail, aligned with the ADR-036 / smart-bucket posture.
 
