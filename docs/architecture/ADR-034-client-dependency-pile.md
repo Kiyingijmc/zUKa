@@ -180,3 +180,31 @@ new ADR.
 Consequence: **F024 (`gathering-poster-media-upload`) is unblocked** — its §2
 dependency gate is satisfied by this acceptance and was amended to cite it, so
 the build does not stop to re-ask.
+
+---
+
+## Addendum — Tier 2 QR-render painter PICKED (2026-07-25, T3 deep-link magnet)
+
+The session that needed the Tier-2 QR-render painter (T3, the resource-template
+deep-link magnet QR) makes the pick **under this ADR** as its Status note authorises
+(no new ADR).
+
+**PICK: `pretty_qr_code ^3.6.0`** (BSD-3, pub.dev verified; built on the `qr` package;
+actively maintained — supersedes ADR-030's aged-out `qr_flutter` recommendation and the
+in-repo-painter option). Founder-confirmed 2026-07-25.
+
+- **Why not `qr_flutter`:** ~3 years stale (flagged in the Tier-2 table).
+- **Why not an in-repo painter:** QR encoding (Reed-Solomon + masking) is error-prone
+  for a must-be-scannable output; a maintained, tested library is the robust choice for
+  a correctness-critical artifact.
+- **Isolation (robustness):** the dependency is touched by exactly ONE ZUKA widget,
+  `lib/features/templates/deep_link_qr.dart` (`DeepLinkQr`). Every template renders the
+  magnet QR through that seam, so the painter is swappable without a codebase sweep.
+- **`pubspec.lock` committed** at adoption (supply-chain discipline, per Tier 1's precedent).
+
+**Scope note:** the QR encodes the **https universal link** (`https://zuka.ug/g/<id>`),
+so any camera funnels a non-app scanner toward the app/store. The universal-link domain
+association (AASA / `assetlinks.json` on `zuka.ug` + a web store-redirect page) is an
+**ops/deploy dependency**, founder-side — the QR is correct-by-construction now and fully
+resolves for non-app users once the domain is wired. The `zuka://g/<id>` app scheme
+(already routed) covers the app-installed case regardless.
