@@ -1,11 +1,14 @@
 # ADR-037 — Resource Template system: on-platform display styles for every ZUKA resource, with a non-functional deep-link QR and a plan-gate seam
 
 ```
-Status:   DRAFT  (brainstorm-approved by the founder 2026-07-23. Direction below is
-                  authorized for detailed design; a build session still requires the
+Status:   ACCEPTED  (by the founder, 2026-07-24. Acceptance authorizes the direction
+                  below: the three new entities, Option-A on-device render, Model-B
+                  bounded editing, the SQL-enforced credential split, the non-functional
+                  deep-link magnet QR, the plan-cap seam, and the tier-class binding
+                  (decision 9, added at acceptance). A build session still requires the
                   zuka-backend DDL and a zuka-security pass on the deep-link-vs-credential
-                  QR split. DRAFT alone does not open a build session.)
-Date:     2026-07-23 (drafted)
+                  QR split (O3). ACCEPTED alone does not open a build session.)
+Date:     2026-07-23 (drafted) · 2026-07-24 (accepted; decision 9 + O4 added)
 Deciders: Kiyingi James (founder)
 Context:  docs/superpowers/specs/2026-07-23-resource-templates-design.md (this ADR's spec)
           · A-08/A-09 poster templates (docs/design/mockups/a-08-go-live-enrichment/,
@@ -116,6 +119,18 @@ admission authority at all.
    **T4** (bounded editor + upload), **T5** (plan tiers), **T6** (more resource types).
    The foundation is laid so T3–T6 are additive (a resource type = a row + a spec).
 
+9. **Tier-class binding for ticket templates (added at acceptance, 2026-07-24).** A
+   `ticket_preview` template declares exactly one **`tier_class`** —
+   `ordinary` | `vip` | `table` | `other` — and a template may only be bound to a
+   `gathering_tier` of that class. **A VIP template cannot be selected for an ordinary
+   tier**; a `table` template cannot be selected for a 1-seat tier. Enforced two ways,
+   mirroring the ADR-035 category-lock: the client picker offers only matching-class
+   templates, and `set_gathering_resource` **rejects a mismatch server-side** (the client
+   filter is convenience; the server check is the invariant). Rationale: the tier class is
+   what a Person is paying for — a cheap tier wearing a VIP-looking ticket is a
+   misrepresentation, the same failure class the vendor category-lock closes. The four
+   classes MUST be distinguishable at a glance, which is what makes the lock meaningful.
+
 ## Consequences
 
 - **Positive:** one render engine serves every current and future resource; brand law is
@@ -135,6 +150,13 @@ admission authority at all.
 - **O2 · Upload storage + moderation + DPPA hook** for `authorship='user_upload'`
   marketing images — Storage bucket, validation, content-moderation and personal-data
   posture. zuka-backend + zuka-legal detail at T4; not required for the T1+T2 MVP.
+- **O4 · How `tier_class` is determined (decision 9).** It is NOT a column today. Two
+  candidates: (a) **derived** — `seats_per_unit > 1 ⇒ table`, `vendor_category_id NOT
+  NULL ⇒ other`, leaving only `ordinary` vs `vip` needing an explicit organiser choice;
+  or (b) an **explicit** `tier_class` column the organiser sets per tier. (a) is cheaper
+  and mostly self-maintaining; (b) is unambiguous and easier to enforce. **Founder call,
+  informed by the A-21 design round-trip** (design brief §10 Q1). Also open: for a
+  `table` tier, is price shown per table or per seat (brief §10 Q2)?
 - **O3 · Deep-link nonce derivation** (must be per-event-unique yet grant nothing and
   leak no PII) — zuka-security detail, aligned with the ADR-036 / smart-bucket posture.
 

@@ -178,6 +178,27 @@ never mutated by a binding (mirrors S022's template/snapshot separation).
 
 ---
 
+## 4b · Tier-class binding (ADR-037 decision 9, added 2026-07-24)
+
+A `ticket_preview` template declares exactly one **`tier_class`** —
+`ordinary` | `vip` | `table` | `other` — and may only be bound to a
+`gathering_tier` of that class.
+
+- **A VIP template cannot be selected for an ordinary tier.** A `table` template
+  cannot be selected for a 1-seat tier.
+- **Why:** the tier class is what a Person is *paying for*. A cheap tier wearing a
+  VIP-looking ticket is a misrepresentation — the same failure class ADR-035's
+  vendor category-lock closes.
+- **Enforcement (two layers, mirroring ADR-035):** the picker offers only
+  matching-class templates (convenience), and `set_gathering_resource` **rejects a
+  mismatch server-side** (the invariant).
+- **Design consequence:** the four classes MUST be distinguishable at a glance —
+  that visual distinction is what makes the lock meaningful to a Person. Covered by
+  design artifact **A-21** (`ZUKA_DESIGN_BRIEF_A20_A21_resource_templates.md`).
+- **OPEN (ADR-037 O4):** whether `tier_class` is *derived* (`seats_per_unit > 1 ⇒
+  table`; `vendor_category_id NOT NULL ⇒ other`) or an *explicit* column. Founder
+  call, informed by the A-21 round-trip. **T2 build is blocked on this; T1 is not.**
+
 ## 5 · The QR rule (security-critical)
 
 Every rendered artifact reserves a QR slot carrying a **deep-link magnet**:
