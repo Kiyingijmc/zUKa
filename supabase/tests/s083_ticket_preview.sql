@@ -74,6 +74,23 @@ BEGIN
   END;
 END $$;
 
+-- 6 · one active ticket_preview per class, all deeplink-QR, all no-coral
+DO $$
+DECLARE n INT;
+BEGIN
+  SELECT count(*) INTO n FROM public.resource_template
+   WHERE resource_type='ticket_preview' AND is_active
+     AND tier_class IN ('ordinary','vip','table','vendor');
+  ASSERT n = 4, format('expected 4 active ticket_preview seeds, got %s', n);
+  ASSERT NOT EXISTS (
+    SELECT 1 FROM public.resource_template t, LATERAL jsonb_array_elements(t.spec->'slots') s
+     WHERE t.resource_type='ticket_preview' AND s->>'kind'='qr' AND s->>'painter' <> 'deeplink'),
+    'a ticket_preview QR uses a non-deeplink painter';
+  ASSERT (SELECT bool_and((spec->'brandLaw'->>'noCoral') = 'true')
+            FROM public.resource_template WHERE resource_type='ticket_preview'),
+    'a ticket_preview spec is missing the noCoral brand law';
+END $$;
+
 -- 5 · set_tier_class is admin-only: no client role may reclass (auto-grant trap guard)
 DO $$
 BEGIN
