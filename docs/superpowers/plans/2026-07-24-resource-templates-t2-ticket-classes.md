@@ -78,7 +78,7 @@ DO $$
 BEGIN
   -- a ticket_preview row with NULL tier_class is rejected
   BEGIN
-    INSERT INTO public.resource_template (resource_type, name, authorship, spec, tier_class)
+    INSERT INTO public.resource_template (resource_type, name, version, authorship, spec, tier_class)
     VALUES ('ticket_preview','bad',1,'zuka','{}'::jsonb, NULL);
     RAISE EXCEPTION 'ticket_preview with NULL tier_class was accepted';
   EXCEPTION WHEN check_violation OR not_null_violation THEN NULL;
