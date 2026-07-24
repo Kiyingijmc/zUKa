@@ -34,6 +34,22 @@ class ZukaMotion {
   static const bloom = Duration(milliseconds: 700);
   static const settle = Duration(milliseconds: 400); // T2 ONLY — ticket/QR reveal arriving
 
+  /// T2 — the Smart Bucket credential's ring breath (`BucketShimmer`).
+  ///
+  /// **Constant by contract.** Never parameterise it, never derive it from
+  /// state, bucket, Person or time. The credential's rotation cadence is
+  /// state-change-driven and must never become a client-visible channel (Smart
+  /// Bucket design §3.2/§6 — trust-state non-exposure); a breath whose rate
+  /// varied with anything would leak exactly what that forbids. A token IS a
+  /// compile-time constant, so naming it here preserves the security property
+  /// rather than weakening it.
+  ///
+  /// Deliberately **not** [settle]: `settle` is the QR-*arrival* reveal, and the
+  /// credential's own opacity must never animate — a camera can catch a mid-fade
+  /// frame. Only the decorative ring breathes.
+  /// (zuka-designer ruling R2, LIVING_DOC §22 · RF037-8.)
+  static const credentialBreath = Duration(milliseconds: 2400);
+
   // Curves.
   static const enter = Curves.easeOutCubic;
   static const exit = Curves.easeInCubic;

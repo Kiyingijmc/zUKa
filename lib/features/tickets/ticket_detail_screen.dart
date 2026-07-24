@@ -46,10 +46,20 @@ class TicketDetailScreen extends ConsumerStatefulWidget {
   ConsumerState<TicketDetailScreen> createState() => _TicketDetailScreenState();
 }
 
-class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
+class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen>
+    with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    // The card state is resolved from `DateTime.now()` at build time and nothing
+    // else re-triggers a build (this screen deliberately has no pull-to-refresh
+    // and no countdown — a refresh affordance would leak rotation cadence,
+    // design §3.2/§6). So a screen left open across the doors-open boundary, or
+    // across a check-in at the gate, would keep rendering the sentence it was
+    // built with. Re-reading on resume is the cheapest honest fix and costs
+    // nothing while the phone is in a pocket: it also picks up a check-in the
+    // holder just went through (RF037-6).
+    WidgetsBinding.instance.addObserver(this);
     // Unconditional on entry, not per-state: the state can change under us while
     // the screen is mounted (a check-in arrives, a payment settles), and a
     // credential surface that only *sometimes* blocks screenshots is one that
@@ -63,8 +73,20 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     SecureWindow.disable();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-read the bucket on return to the foreground. NOT a refresh affordance:
+    // it is invisible, holder-triggered by nothing, and it re-fetches the ticket
+    // list — never the credential on its own timer, which would make rotation
+    // cadence observable.
+    if (state == AppLifecycleState.resumed) {
+      ref.invalidate(myTicketsListProvider);
+    }
   }
 
   @override
@@ -113,30 +135,41 @@ class _BucketBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    // **Not a `ListView`.** A lazy list disposes children that leave the cache
+    // extent, and `_CredentialArea` owns the brightness override in
+    // `initState`/`dispose` and watches an `autoDispose` future: scrolling the
+    // card off-screen in UPCOMING (several "Also in your bucket" rows on a small
+    // 2GB Android) would drop brightness back to system and dispose the
+    // credential future, then re-boost and RE-FETCH on scroll back — an extra RPC
+    // at a door, on 3G, for a scroll gesture (RF037-7). This content is bounded
+    // (one card + a short owner-scoped list), so it does not need lazy building.
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(ZukaSpacing.lg),
-      children: [
-        switch (bucket.state) {
-          BucketCardState.empty => const _BucketEmpty(),
-          BucketCardState.checkedIn => _CheckedInCard(ticket: bucket.primary!),
-          BucketCardState.pending => _PendingCard(ticket: bucket.primary!),
-          BucketCardState.ready ||
-          BucketCardState.upcoming =>
-            _CredentialCard(bucket: bucket),
-        },
-        // Suppressed in READY — the one state where the phone is held out to,
-        // or handed to, a gate operator who is not a trusted party. The rows are
-        // all this same Person's (owner-scoped `my_tickets()`, no cross-Person
-        // leak), but "which other gatherings does this person attend" is
-        // Community-Graph data and the door is not where it should be legible.
-        // It stays on the Tickets tab and in every other state, so nothing is
-        // lost (zuka-security F037, MED).
-        if (bucket.alsoInBucket.isNotEmpty &&
-            bucket.state != BucketCardState.ready) ...[
-          const SizedBox(height: ZukaSpacing.xl),
-          _AlsoInYourBucket(tickets: bucket.alsoInBucket),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          switch (bucket.state) {
+            BucketCardState.empty => const _BucketEmpty(),
+            BucketCardState.checkedIn => _CheckedInCard(ticket: bucket.primary!),
+            BucketCardState.pending => _PendingCard(ticket: bucket.primary!),
+            BucketCardState.ready ||
+            BucketCardState.upcoming =>
+              _CredentialCard(bucket: bucket),
+          },
+          // Suppressed in READY — the one state where the phone is held out to,
+          // or handed to, a gate operator who is not a trusted party. The rows
+          // are all this same Person's (owner-scoped `my_tickets()`, no
+          // cross-Person leak), but "which other gatherings does this person
+          // attend" is Community-Graph data and the door is not where it should
+          // be legible. It stays on the Tickets tab and in every other state, so
+          // nothing is lost (zuka-security F037, MED).
+          if (bucket.alsoInBucket.isNotEmpty &&
+              bucket.state != BucketCardState.ready) ...[
+            const SizedBox(height: ZukaSpacing.xl),
+            _AlsoInYourBucket(tickets: bucket.alsoInBucket),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -319,10 +352,21 @@ class _CredentialUnavailable extends StatelessWidget {
             // start accepting a string anyone can type. `ticket_ref` is not a
             // secret and there is no lookup-by-ref admission path
             // (zuka-security F037, MED).
+            //
+            // It stops there, deliberately. It used to add "Ask staff to look
+            // you up by name" — an instruction NOTHING can honour: the scanner
+            // client has no lookup or search surface, no organiser attendee-list
+            // screen exists, and `check_in_ticket` matches on `qr_token` alone.
+            // Stranding someone at a Kampala gate acting on a capability we have
+            // not built is worse than saying less (RF037-1). If a human fallback
+            // is wanted, it is a backlog row, not a copy line.
             Text(
-              'This is not an entry code. Ask staff to look you up by name.',
+              'This is not an entry code.',
               textAlign: TextAlign.center,
-              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink3),
+              // `ink4`, not `ink3`: a safety line is the last thing that should
+              // be the lowest-contrast ink on the screen at the smallest size
+              // (zuka-designer, LIVING_DOC §22 · RF037-8).
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
             ),
           ],
         ],

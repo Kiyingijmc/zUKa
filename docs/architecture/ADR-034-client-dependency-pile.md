@@ -200,6 +200,8 @@ in-repo-painter option). Founder-confirmed 2026-07-25.
 - **Isolation (robustness):** the dependency is touched by exactly ONE ZUKA widget,
   `lib/features/templates/deep_link_qr.dart` (`DeepLinkQr`). Every template renders the
   magnet QR through that seam, so the painter is swappable without a codebase sweep.
+  → **AMENDED 2026-07-25 — this is now TWO widgets. See the amendment below before
+  acting on this bullet.**
 - **`pubspec.lock` committed** at adoption (supply-chain discipline, per Tier 1's precedent).
 
 **Scope note:** the QR encodes the **https universal link** (`https://zukaapp.com/g/<id>`
@@ -209,3 +211,37 @@ association (AASA / `assetlinks.json` on `zukaapp.com` + a web store-redirect pa
 **ops/deploy dependency**, founder-side — the QR is correct-by-construction now and fully
 resolves for non-app users once the domain is wired. The `zuka://g/<id>` app scheme
 (already routed) covers the app-installed case regardless.
+
+---
+
+## Amendment to the Tier-2 addendum — a SECOND `pretty_qr_code` call site (2026-07-25, F037)
+
+The addendum above records isolation as an accepted property: *one* ZUKA widget touches
+`pretty_qr_code`. **F037 (Smart Bucket credential screen, SB-1) makes that two**, and the
+record is amended here rather than left to a docstring (RF037-2). No new dependency, no
+change to the Tier-2 pick — only to the isolation claim.
+
+**The two call sites, and why they are deliberately not one:**
+
+| Widget | Encodes | Render settings |
+|---|---|---|
+| `lib/features/templates/deep_link_qr.dart` (`DeepLinkQr`) | the public https **magnet** link | smooth (rounded) modules, EC M, small on-artifact size |
+| `lib/features/tickets/bucket_qr.dart` (`BucketQr`) | the Smart Bucket **credential** (`ZUKA:BKT:v1:…`, ADR-036) | **square** modules (`roundFactor: 0`), EC M, gate size, never an embedded image |
+
+A magnet is a public funnel a stranger may photograph; a credential is not. Collapsing
+them into one widget would let the two surfaces share a code path and drift into each
+other — a shared default is exactly how a credential ends up rendered with a magnet's
+settings, or worse, a magnet's *audience*. The credential's payload is several times
+longer, so its symbol is denser and module rounding costs the most precisely on the cheap
+gate cameras it is aimed at; that is why the settings differ, and why they must be allowed
+to differ.
+
+**Consequence for the swap, which is the property the original bullet was protecting:**
+swapping the QR painter now means touching **two** files, not one, and the credential
+widget's square-module setting must be carried across deliberately — a painter swap that
+silently restores module rounding degrades scanning at the door. Both widgets carry a
+docstring pointing at the other.
+
+**Standing rule this sets:** a further `pretty_qr_code` call site requires another
+amendment here. If a third appears, that is the signal to introduce a shared low-level
+painter seam with the two policy widgets on top — not to keep adding rows to this table.

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../organiser/organiser_providers.dart';
 import 'bucket_credential_source.dart';
 
 // Hand-written Riverpod (ADR-028 §1 deviation-with-cause — build_runner is
@@ -25,8 +26,19 @@ final bucketCredentialSourceProvider = Provider<BucketCredentialSource>(
 /// Shape-checked on the way through ([assertWellFormedBucketCredential]) so a
 /// malformed server string can never reach the painter — it degrades into the
 /// same honest not-available state as no credential at all.
+///
+/// **Identity-scoped.** It watches [organiserSessionProvider] for the same reason
+/// `myTicketsListProvider` does: a credential belongs to exactly one Person, and
+/// a sign-out → sign-in while this provider still has a listener must recompute
+/// rather than serve the previous Person's string from cache. `autoDispose`
+/// makes that window narrow; watching the session closes it (RF037-5).
 final bucketCredentialProvider = FutureProvider.autoDispose<String>(
-  (ref) async => assertWellFormedBucketCredential(
-    await ref.watch(bucketCredentialSourceProvider).fetch(),
-  ),
+  (ref) async {
+    // Awaited, not read: on a cold open the person id may not have resolved yet,
+    // and the credential is only ever the *current* Person's.
+    await ref.watch(organiserSessionProvider.future);
+    return assertWellFormedBucketCredential(
+      await ref.watch(bucketCredentialSourceProvider).fetch(),
+    );
+  },
 );

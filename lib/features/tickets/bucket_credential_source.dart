@@ -16,12 +16,25 @@
 /// this file is the single place that changes when the RPC lands.
 library;
 
+import 'dart:async';
+
+import 'package:sentry_flutter/sentry_flutter.dart';
+
 /// Raised when no credential can be produced. Carries a [reason] for logs, never
 /// for the holder — the screen owns its own honest copy.
 ///
 /// This is a first-class outcome, not an error path to be swallowed: a bucket
 /// whose credential is unavailable is a real, renderable state (see
 /// `ticket_detail_screen.dart`'s not-yet-available treatment).
+///
+/// **Contract: PERMANENT ONLY.** The screen branches on this type to render the
+/// no-retry "isn't available yet" copy (`ticket_detail_screen.dart`). Anything
+/// that MAY pass — a 3G timeout at the door, a dropped connection, a transient
+/// RPC failure — must therefore propagate as its own type (e.g.
+/// `ZukaRpcException`) and NOT be wrapped into this one. Wrapping a network
+/// error here would render the permanent state to a Person holding a valid
+/// ticket, with no way to try again (RF037-5). Whoever implements the real
+/// [BucketCredentialSource] inherits this contract.
 class BucketCredentialUnavailable implements Exception {
   const BucketCredentialUnavailable(this.reason);
 
@@ -76,13 +89,33 @@ const int kBucketCredentialMaxLength = 512;
 /// same honest not-available state as no credential at all — never a red screen,
 /// and never a symbol nobody can vouch for. It validates SHAPE only; the
 /// signature is the server's business (verification is online-only, ADR-036).
+///
+/// **A failure here is reported.** The three causes the paragraph above names —
+/// server bug, bad deploy, tampered response — are all door-wide: if the server
+/// starts emitting a string this gate refuses, EVERY holder sees "isn't
+/// available yet" at EVERY door. Without telemetry that outage is invisible and
+/// the team learns about it from WhatsApp (RF037-3). Same precedent as
+/// `ScreenBrightness._set`/`SecureWindow._set`, but louder: a refused shape is a
+/// stronger signal than a refused window attribute, so it captures an event
+/// rather than only dropping a breadcrumb.
+///
+/// **The credential itself NEVER reaches the sink** — only the reason and the
+/// length. A credential in a log is a credential in someone's hands.
 String assertWellFormedBucketCredential(String raw) {
   if (!raw.startsWith(kBucketCredentialPrefix) ||
       raw.length <= kBucketCredentialPrefix.length ||
       raw.length > kBucketCredentialMaxLength) {
-    throw const BucketCredentialUnavailable(
+    const failure = BucketCredentialUnavailable(
       'credential failed the shape check (prefix/length)',
     );
+    // Fire-and-forget: telemetry must never delay, and must never break, the
+    // honest degradation this throw produces. An uninitialised Sentry hub
+    // (widget tests, a DSN-less build) makes it a no-op by design.
+    unawaited(Sentry.captureException(
+      failure,
+      hint: Hint.withMap({'reason': 'prefix/length', 'length': raw.length}),
+    ));
+    throw failure;
   }
   return raw;
 }

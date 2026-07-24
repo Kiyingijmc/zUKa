@@ -9,9 +9,15 @@ import '../../core/theme/zuka_colors.dart';
 /// Deliberately **not** `DeepLinkQr` (`features/templates/deep_link_qr.dart`),
 /// whose docstring scopes it to magnet URLs and says so explicitly: "the access
 /// QR is Smart-Bucket-only (ADR-036)". Same package, same `PrettyQrView.data`
-/// pattern (ADR-034 addendum — no second QR dependency), separate widget, so the
-/// two surfaces can never drift into each other: a magnet is a public funnel a
-/// stranger may photograph, a credential is not.
+/// pattern (no second QR dependency), separate widget, so the two surfaces can
+/// never drift into each other: a magnet is a public funnel a stranger may
+/// photograph, a credential is not.
+///
+/// This is the **second** `pretty_qr_code` call site, recorded as such in
+/// ADR-034's *"Amendment to the Tier-2 addendum"* (RF037-2): swapping the painter
+/// means touching this file AND `deep_link_qr.dart`, and the square-module
+/// setting below must be carried across deliberately. A third call site requires
+/// another amendment.
 ///
 /// Dark modules on a light chip, at gate size. QR contrast is non-negotiable and
 /// the app is dark, so the code sits on an ink5 field like a paper ticket's.
@@ -73,7 +79,10 @@ class BucketQr extends StatelessWidget {
 /// shimmer around the code.
 ///
 /// It is a compile-time constant and it is the SAME for every bucket, in every
-/// state, for every Person — [kBucketShimmerPeriod]. That is a security
+/// state, for every Person — [kBucketShimmerPeriod], which is now the named
+/// motion token [ZukaMotion.credentialBreath] (zuka-designer ruling R2,
+/// LIVING_DOC §22 · RF037-8: it belonged in the token system, and a token is
+/// still a compile-time constant). That is a security
 /// property, not a style choice. Rotation cadence is state-change-driven and
 /// must never become a client-visible channel (design §3.2 / §6, trust-state
 /// non-exposure): so there is no countdown, no next-rotation time, no freshness
@@ -83,7 +92,7 @@ class BucketQr extends StatelessWidget {
 ///
 /// The child's own opacity is never touched — the code itself must stay at full
 /// contrast for the camera. Only the decorative ring breathes.
-const Duration kBucketShimmerPeriod = Duration(milliseconds: 2400);
+const Duration kBucketShimmerPeriod = ZukaMotion.credentialBreath;
 
 class BucketShimmer extends StatefulWidget {
   const BucketShimmer({super.key, required this.child});
@@ -126,8 +135,13 @@ class _BucketShimmerState extends State<BucketShimmer>
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: ZukaColors.emberGold
-                .withValues(alpha: 0.10 + 0.22 * _c.value),
+            // NEUTRAL, not `emberGold` (zuka-designer ruling R1, LIVING_DOC §22
+            // · RF037-8). Gold is the ratified energy/action colour
+            // (`zuka_colors.dart`) and a credential ring is not an action — in
+            // UPCOMING a gold ring would say "act now" while the lede says "Not
+            // yet". Not `success` green either: green reads as *valid*, and the
+            // phone must never assert a verdict only the server can make.
+            color: ZukaColors.ink4.withValues(alpha: 0.10 + 0.22 * _c.value),
             width: 1.5,
           ),
         ),

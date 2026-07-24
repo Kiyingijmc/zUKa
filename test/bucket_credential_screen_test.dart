@@ -18,6 +18,7 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:zuka/core/motion.dart';
 import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
+import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/tickets/bucket_context.dart';
 import 'package:zuka/features/tickets/bucket_credential_providers.dart';
 import 'package:zuka/features/tickets/bucket_credential_source.dart';
@@ -86,6 +87,14 @@ class _MalformedSource implements BucketCredentialSource {
   Future<String> fetch() async => 'not-a-bucket-credential';
 }
 
+/// A resolved identity. `bucketCredentialProvider` watches the session (RF037-5)
+/// so a credential can never outlive the Person it belongs to; widget tests have
+/// no Supabase client, so the real [OrganiserSession] cannot build here.
+class _StubSession extends OrganiserSession {
+  @override
+  Future<String?> build() async => 'person-1';
+}
+
 /// Records both native channels so the security + brightness edges are
 /// observable. Returns the call log for each.
 ({List<MethodCall> secure, List<MethodCall> bright}) _mockChannels() {
@@ -113,6 +122,10 @@ Widget _app({
   required List<HeldTicket> tickets,
   BucketCredentialSource source = const _FulfilledSource(),
   bool readFails = false,
+  // When given, the held set is read from this provider instead of `tickets`,
+  // so a test can change it WHILE the screen is mounted (a check-in arriving at
+  // the gate) rather than only across a fresh pump.
+  StateProvider<List<HeldTicket>>? live,
 }) =>
     ProviderScope(
       overrides: [
@@ -120,9 +133,10 @@ Widget _app({
           if (readFails) {
             throw const ZukaRpcException(userMessage: 'offline');
           }
-          return tickets;
+          return live != null ? ref.watch(live) : tickets;
         }),
         bucketCredentialSourceProvider.overrideWithValue(source),
+        organiserSessionProvider.overrideWith(_StubSession.new),
       ],
       child: MaterialApp.router(
         theme: ZukaTheme.dark,
@@ -455,6 +469,13 @@ void main() {
       // …and says out loud that the reference is not a way in, so nobody trains
       // gate staff to accept a string anyone can type.
       expect(find.textContaining('not an entry code'), findsOneWidget);
+      // …and STOPS there. It must never instruct the holder toward a capability
+      // that does not exist: there is no lookup/search surface in the scanner
+      // client, no organiser attendee list, and `check_in_ticket` matches on
+      // `qr_token` alone — so "ask staff to look you up by name" strands someone
+      // at a gate acting on an instruction nobody can honour (RF037-1).
+      expect(find.textContaining('look you up'), findsNothing);
+      expect(find.textContaining('Ask staff'), findsNothing);
     });
 
     testWidgets('a MALFORMED server string is refused by the shape check and '
@@ -512,6 +533,11 @@ void main() {
     // that would leak freshness.
     test('the period is one constant for every bucket', () {
       expect(kBucketShimmerPeriod, const Duration(milliseconds: 2400));
+      // …and it is the named motion token, not a widget-local number
+      // (zuka-designer R2, RF037-8). A token is still a compile-time constant,
+      // so the security property is preserved: the rate cannot be derived from
+      // bucket, Person or state.
+      expect(kBucketShimmerPeriod, ZukaMotion.credentialBreath);
     });
 
     testWidgets('no countdown, no next-rotation time, no refresh affordance',
@@ -581,6 +607,13 @@ void main() {
 
       expect(find.text('Also in your bucket'), findsOneWidget);
       expect(find.text('Kampala Sundowner'), findsOneWidget);
+
+      // The body is NOT lazily built (RF037-7). A `ListView` disposes children
+      // that scroll past the cache extent — which here would drop the brightness
+      // override and dispose the credential future mid-gate, then re-fetch on
+      // scroll back. This is the exact state that would carry enough rows to
+      // reach that edge, so the tooth belongs here.
+      expect(find.byType(ListView), findsNothing);
 
       // The holder never picks a ticket: no gesture surface anywhere in the list.
       final list = find.byKey(const Key('also-in-your-bucket'));
@@ -677,6 +710,46 @@ void main() {
             c.method == 'setMaxBrightness' && (c.arguments as Map)['max'] == false),
         isTrue,
       );
+    });
+
+    testWidgets('the brightness ref-count survives a state change WHILE mounted '
+        '— a check-in at the gate releases the override exactly once, and '
+        'leaving afterwards never releases it twice', (t) async {
+      final calls = _mockChannels();
+      final live = StateProvider<List<HeldTicket>>(
+        (ref) => [_t(isLive: true, startsAt: _now)],
+      );
+
+      await t.pumpWidget(_app(ticketId: 'tk-1', tickets: const [], live: live));
+      await _settle(t);
+
+      expect(find.byType(BucketQr), findsOneWidget);
+      int brightCalls(bool max) => calls.bright
+          .where((c) =>
+              c.method == 'setMaxBrightness' && (c.arguments as Map)['max'] == max)
+          .length;
+      expect(brightCalls(true), 1, reason: 'boosted once on the 0→1 edge');
+      expect(brightCalls(false), 0);
+
+      // Checked in at the door while the screen is still open: the credential
+      // area unmounts, so the override must be released — once.
+      ProviderScope.containerOf(
+        t.element(find.byType(TicketDetailScreen)),
+        listen: false,
+      ).read(live.notifier).state = [
+        _t(status: 'CHECKED_IN', isLive: true, startsAt: _now)
+      ];
+      await _settle(t);
+
+      expect(find.text("You're in."), findsOneWidget);
+      expect(find.byType(BucketQr), findsNothing);
+      expect(brightCalls(false), 1, reason: 'released once on the 1→0 edge');
+
+      // Leaving the screen must not release a second time — an underflow here
+      // would drop a parent bright surface in a future stacked-reveal layout.
+      await t.pumpWidget(const MaterialApp(home: Scaffold()));
+      await _settle(t);
+      expect(brightCalls(false), 1);
     });
 
     testWidgets('FLAG_SECURE engages even in EMPTY — the state can change while '

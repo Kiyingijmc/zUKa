@@ -42,6 +42,7 @@ the spec of record.
 | Vendor Discovery — attendee booth feed + booth detail (B1 · read-only, payment-blind) | BUILT (F034) · REVIEWED (design-conformance pass) | 2026-07-23 | §19 |
 | A-20 Poster templates (midnight · ember_gold · kampala_forest) | DRAFTED (round-trip) · engine BUILT (T1) | 2026-07-24 | §20 |
 | A-21 Tier-specific ticket templates (ordinary · vip · table · vendor) | DRAFTED (round-trip) · blocked on ADR-037 O4 build (T2) | 2026-07-24 | §21 |
+| Smart Bucket credential screen (`/tickets/:ticketId` · the holder face) | BUILT (F037, credential seam inert) · SPEC'D retro (closes RF037-8) — 3 rulings + 2 founder calls open | 2026-07-25 | §22 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -4184,7 +4185,7 @@ Background Midnight; cards `ink1` on `ink2` border (Ember-Edge family, chip-not-
 ## Bible Deviations Register
 | Date | Bible rule | What we did instead | UX reason | Ying's call |
 |------|-----------|---------------------|-----------|-------------|
-| (none yet) | | | | |
+| 2026-07-25 (§22) | **Midnight is the base background** (Vol 25 Ch4) — every surface in the app is dark | The Smart Bucket credential paints **dark modules on a light `ink5` chip** — a 232dp light rectangle, the only light surface in ZUKA | A QR needs dark-on-light contrast to scan. A cheap gate camera at arm's length in a dark Kampala venue is the design target; inverted (light-on-dark) codes fail on low-end sensors. Scannability is functional, not stylistic — the door beats the palette. Confined to the code chip itself; the card, ring and all chrome stay Midnight. | ratify (already shipped, F037) |
 
 ---
 
@@ -4232,6 +4233,11 @@ Background Midnight; cards `ink1` on `ink2` border (Ember-Edge family, chip-not-
 | 2026-07-22 | **Is `order_qr_token` a long opaque token or a short human-typeable code?** §18's manual-collect path (`collect_vendor_order` binds by token) is typed by hand in C3, on a cheap keyboard in a loud venue — a long token makes it error-prone. Confirm the format; if long, warrant a short human pickup code and/or a paste-friendly `data`/Space Mono field before C4's camera scan lands | §18 manual-collect usability | backend + design |
 | 2026-07-22 | **§18 CR-1 — Preparing status chip uses `warning` (a caution token), which is near-identical to New's `emberGold`** → two orange pills the vendor can't tell apart at a glance. Recommend re-map Preparing → `info` blue (gold→blue→green ramp). Founder colour ruling | §18 OrderStatusChip legibility | design + founder |
 | 2026-07-22 | **§18 CR-5 — Reject commits on a single reason-tap, no confirm** (asymmetric with §17's Delete-confirm) on a terminal, append-only, buyer-affecting action. Defensible for live-queue speed but should be a recorded decision. Founder ruling | §18 RejectReasonSheet friction | founder |
+| 2026-07-25 | **§22 FOUNDER CALL — the TicketStatusPill's PENDING colour + ISSUED/CHECKED_IN labels.** The shipped pill (`warning` / "Payment processing" / "Ticket ready" / "Checked in") reverses ratified **A-03** (2026-07-18: `emberGold` / "Waiting for payment" / "You're going" / "You were in") and the shared **TicketStatusBanner** entry (2026-07-10, gold + "Waiting for payment"). §22.12 rules **restore A-03**. Founder confirms the restore (or ratifies the shipped labels, which would amend A-03) — RF031 MED-1, now entrenched in a two-screen shared widget | §22 + §8 tickets list · every screen showing a ticket state | founder + design |
+| 2026-07-25 | **§22 FOUNDER CALL — coral grammar on the pill (RF031 MED-2, still open).** A-03 renders live as its own coral **LIVE** pill (word carrier); the build merges a bare 6dp coral dot inside the state chip — live communicated by **colour alone** (WCAG 1.4.1). §22.12 recommends: A-03's separate LIVE pill in list rows, **no dot at all** on the credential card header | §22 + §8 list rows | founder + design |
+| 2026-07-25 | **§22 — `my_tickets()` exposes no check-in timestamp.** Design §3.4 specifies CHECKED-IN as "dimmed check **+ time**"; the built card can only say "You're in." A `checked_in_at` column on the `my_tickets()` row would complete the state (and let the pill tense itself without clock guessing) | §22 CHECKED-IN state completeness | backend |
+| 2026-07-25 | **§22 — no SIGNED-OUT state.** A signed-out deep link to `/tickets/:id` resolves through `myTicketsListProvider`'s empty-list-for-anon rule into **EMPTY** — "We can't find that ticket in your bucket", which is false. Needs its own state (§22.6): *"Sign in to open your bucket."* + [Sign in]. Small client change, no backend | §22 deep-link correctness | design (spec'd) + flutter |
+| 2026-07-25 | **§22 — no offline credential, by construction today.** The provider is `autoDispose` with no persistence, so a holder who loses signal at the gate has no code. SB-2 closes it. The forward guard is spec'd in §22.6/§22.11: a cached bucket credential **must never** carry A-03's "Saved Xh ago" staleness ribbon — that ribbon is legal for the legacy static per-ticket QR and is a **freshness channel** on a rotating bucket credential | §22 offline state · SB-2 | backend (SB-2) + zuka-security |
 | 2026-07-22 | **§18 CR-7 — Orders tab has no true offline state** (C3 has no cached queue; offline manifest + camera collect are C4, S027). A load failure currently reads as "wifi off." The tab is online-only today, unlike §17's offline-first manager — recorded as a state gap C4 closes | §18 offline queue | C4 build (backend/design) |
 
 ---
@@ -4383,3 +4389,293 @@ Class deltas:
 - Whether `vendor` needs sub-looks per vendor category (food, craft, drink) or one credential look covers all.
 - Recommended defaults to ratify: poster composition V1, stub structure V1, VIP treatment V1 (noir foil).
 - A-09/A-18 texture law: this pass stays within "simple linear gradients at most" — founder to confirm the ghost-letterform and die-cut clipper are acceptable spec primitives.
+
+---
+
+### §22 — Smart Bucket Credential Screen (`/tickets/:ticketId` · the holder face)
+
+> **Status: BUILT (F037, `dc37b18`) · spec written retroactively 2026-07-25 to close
+> RF037-8** (a brand-new primary screen shipped with no `zuka-designer` pass and no
+> entry here). Source of the behaviour: `docs/superpowers/specs/2026-07-23-smart-bucket-credential-design.md`
+> §3.4 / §4 and the shipped `lib/features/tickets/`. This section is the design of
+> record from now on; where it differs from the shipped pixels, §22.12/§22.13 say so
+> and why. **The credential seam is inert in production today** —
+> `get_bucket_credential()` is unbuilt, so every real device currently lands in the
+> *not-available* sub-state. The screen was built above the seam deliberately; that
+> is the right call and it does not change the design.
+
+#### §22.1 Purpose
+One line: **"Let me in."** The person is standing at a door (or checking, hours
+earlier, that they really are going). This is the holder face of the Smart Bucket —
+one bucket, one code, the server disambiguates by the scanner session's gathering.
+
+It is also the app's only true **security surface for a Person**: it is the screen a
+stranger may be holding the phone next to, in a queue, in the dark.
+
+#### §22.2 Entry points
+- **Tickets tab → a row tap** (`/tickets` → `/tickets/:ticketId`) — the primary path.
+- **Cold deep link** (`zuka://tickets/<id>` / notification landing). Back-stack law
+  §9.6 still lands Pulse beneath — never an app exit.
+- **Never** from a "choose your ticket" chooser. There is no chooser (§22.11 R4).
+
+#### §22.3 Flow & tap budget
+```
+Tickets tab → row → CREDENTIAL SCREEN (code already on screen)     2 taps
+Cold open  → Tickets → row → CREDENTIAL SCREEN                     3 taps
+Reveal the code                                                    0 taps
+```
+**Zero taps to reveal is a rule, not a target.** No tap-to-reveal, no "show my code"
+button, no biometric gate in front of the code (device unlock already happened). At a
+gate, in a queue, with a phone in one hand, every gesture is a failure mode.
+Brightness raises itself; the holder holds the phone out and that is the whole
+interaction.
+
+#### §22.4 Screen inventory
+One screen. **No sheets, no modals, no dialogs, no bottom bar.** The only chrome is a
+back arrow. Nothing may be added to this screen that is not the credential, the
+identity of the gathering it belongs to, or the truth about why there is no code.
+
+#### §22.5 Components
+| Component | Spec (one line) |
+|---|---|
+| **BucketCard** | The single primary card: `ink1` surface, `ink2` 1px border, radius 16, `lg` (24) padding. One per screen, always the first thing under the app bar. |
+| **BucketCardHeader** | Title (`h3`, `ink5`, max 2 lines) + right-aligned **TicketStatusPill**; second line `venue · when` (`caption`, `ink4`). Answers "which gathering is this code for" before the code is looked at. |
+| **BucketQr** | The credential painted at gate size — dark `ink0` **square** modules on a light `ink5` chip (radius 12, 12dp quiet-zone padding), EC level **M**, **no** embedded logo. 232dp in READY, 168dp in UPCOMING. Separate widget from the magnet `DeepLinkQr` on purpose: a magnet is a public funnel, a credential is not. |
+| **CredentialRing** (shipped as `BucketShimmer`) | A 1.5dp breathing ring, radius 18, inset 6dp, around the code. Constant rate, constant colour, **carries no information** (§22.12 R1/R2). Renamed in this spec: "shimmer" implies a loading placeholder, which is exactly what it must never be mistaken for. |
+| **CredentialAbsentBlock** | The honest no-code treatment: `info_outline` glyph (**never** a QR-shaped glyph), the reason, the `ticket_ref` in Space Mono `data`, and the safety line. No retry — there is nothing to retry. |
+| **CredentialUnreachableBlock** | Same container, `wifi_off` glyph, one line, and **[Try again]**. The only difference from the block above is that this failure may pass. |
+| **CredentialSkeletonChip** | A static `ink1` square, `ink2` border, radius 12, at the exact footprint of the code it will replace. **No spinner, no shimmer, no code-like fill** (§22.11 R7). |
+| **AlsoInYourBucketList** | Informational list of the holder's *other* live/upcoming tickets. `ink1` rows, radius 12, `md` padding: title (`body`/`ink4`) + when (`caption`/`ink3`) + TicketStatusPill. **No tap target of any kind.** |
+| **TicketStatusPill** *(shared — see §22.12 R3)* | The canonical ticket-state pill, now used by both §8's list and this screen. Fully-rounded, `micro` w600, 0.4 letter-spacing, colour at 0.16 fill / 0.5 border. |
+
+*Shared Component Library additions (to fold into Design Foundations at its next
+revision):* **BucketQr**, **CredentialRing**, **CredentialAbsentBlock**,
+**CredentialSkeletonChip**. **TicketStatusPill** is promoted from a §8-local widget to
+a shared component — build note: it still lives at `lib/features/tickets/`; RF031
+MED-5's Rule-of-Three move to `lib/core/widgets/` is still owed.
+
+#### §22.6 States
+**Five primary-card states** (a pure function of hard signals off `my_tickets()` —
+ticket status, `is_live`, `starts_at`/`ends_at`, `gathering.status`; **no inference,
+DRL-1**):
+
+| State | When | Code? | Body | "Also in your bucket" |
+|---|---|---|---|---|
+| **READY** | ISSUED + gathering LIVE, or within the 2h doors-open lead | **Yes, 232dp** | lede under the code | **Suppressed** |
+| **UPCOMING** | ISSUED, window not open yet | **Yes, 168dp** ("present but quieter") | lede under the code | Shown |
+| **UPCOMING (window closed)** | ISSUED, gathering ENDED / CLOSED / CANCELLED | **No** | closed/cancelled lede | Shown |
+| **CHECKED-IN** | CHECKED_IN | **No** | `success` tick (44dp) + "You're in." | Shown |
+| **PENDING** | PAYMENT_PENDING · REFUND_QUEUED · a status this client version has not been taught | **No** | one context line; the pill carries the verdict | Shown |
+| **EMPTY** | the routed ticket is not in this caller's bucket | **No** | glyph + line + [Your tickets] | Shown (if any) |
+
+**Three credential-area sub-states** (inside READY / UPCOMING only):
+
+| Sub-state | Treatment |
+|---|---|
+| **Loading** | CredentialSkeletonChip — static, exact footprint, no motion, no text. Brightness is already raised (the code may arrive a frame later and the holder is already at the door). |
+| **Not available** (permanent) | CredentialAbsentBlock. Says the code is not available, confirms the ticket is real, gives the reference, and states plainly that the reference is **not** an entry code. **No retry** — nothing here is transient. |
+| **Unreachable** (transient) | CredentialUnreachableBlock + [Try again]. A 3G blip at a door must never render the permanent copy to someone holding a valid ticket. |
+
+**Screen-level states:** loading (a single static 380dp card-shaped `ink1` block — no
+spinner on blank) · read failure (glyph + line + [Try again]) · **offline** (see
+below) · **signed-out** (see below).
+
+- **Offline — first-class, and currently a gap.** There is no cached credential today
+  (SB-2), so offline degrades to the read-failure face. Two things must change: (1)
+  offline must be *named* as offline rather than wearing a generic failure line, and
+  (2) when SB-2 lands a cached credential, the screen must render it **with no
+  staleness ribbon** — §8/A-03's "Saved Xh ago" line is legal for the legacy static
+  per-ticket QR and is a **forbidden freshness channel** on a rotating bucket
+  credential (§22.11 R2). Copy in §22.7.
+- **Signed-out.** Today an anon deep link resolves to EMPTY — "We can't find that
+  ticket in your bucket", which is untrue and unhelpful. It needs its own state
+  (copy in §22.7). No login wall is being introduced: browsing stays open, but *your*
+  bucket is by definition yours.
+- **First-time vs returning:** identical. A credential screen that teaches on first
+  use is a credential screen that is slower at a door. Whatever the holder needs to
+  know is one sentence under the code, every time.
+
+#### §22.7 Content / copy
+| Slot | Copy | Note |
+|---|---|---|
+| READY lede | **"Raise this at the door."** | The whole instruction. Present tense, physical verb. |
+| UPCOMING lede | **"Not yet — raise this when you arrive."** | Says both the "no" and the "when". |
+| Window closed | **"This gathering has finished."** | |
+| Cancelled | **"This gathering was cancelled."** | Never "finished" — nothing happened. |
+| CHECKED-IN | **"You're in."** | Warm, past-the-door, present tense. |
+| PENDING | **"No entry code yet — this ticket is still being settled."** | |
+| PENDING (untaught status) | **"No entry code for this ticket."** | Claims nothing about a state this client cannot read. |
+| EMPTY | **"We can't find that ticket in your bucket."** + [Your tickets] | |
+| Credential absent | **"Your bucket code isn't available yet."** / **"Your ticket is confirmed. Keep this reference:"** / `TKT-…` / **"This is not an entry code."** | Stops there. **No copy on this screen may name an operational fallback that is not built** — the earlier "ask staff to look you up by name" was exactly that and was cut (RF037-1). |
+| Credential unreachable | **"Couldn't load your bucket code."** + [Try again] | |
+| Screen read failure | **"Can't load your bucket right now."** + [Try again] | |
+| **Offline (spec'd, to build)** | **"You're offline. Your bucket code needs a connection right now."** + [Try again] | Names the real cause. When SB-2 caching lands this becomes: show the cached code, and say **nothing at all** about how old it is. |
+| **Signed-out (spec'd, to build)** | **"Sign in to open your bucket."** + [Sign in] | |
+| List header | **"Also in your bucket"** | `caption`, `ink3`, 0.6 letter-spacing. |
+| Retry button | **"Try again"** — one label, everywhere | The screen currently says "Retry" at screen level and "Try again" inside the card. Pick "Try again": warmer, and one label for one action. |
+
+**Voice check:** no hype, no exclamation, no "Oops", no scolding about screenshots, no
+promise about timing. The screen never says the code *will* work — the server decides
+admission and the phone must not assert a verdict it cannot make.
+
+#### §22.8 Colour logic
+| Element | Token | Why |
+|---|---|---|
+| Screen + app bar | `midnight` | base |
+| Card / rows / blocks | `ink1` surface, `ink2` border | raised surface grammar |
+| Code chip | **`ink5` field, `ink0` modules** | the one light surface in ZUKA — logged in the Bible Deviations Register |
+| CredentialRing | **`ink4`, alpha 0.10 → 0.32** | **RULED — see §22.12 R1.** Neutral = general/information. Not gold, not coral, not green. |
+| CHECKED-IN tick | `success` | confirmation — never `liveCoral` |
+| Pill: PAYMENT_PENDING | **`emberGold`** | **RULED — restore A-03, §22.12 R3** |
+| Pill: ISSUED / CHECKED_IN | `success` | a ticket is not a live state |
+| Pill: REFUND_QUEUED | `warning` | a genuine exception: money in, ticket not delivered |
+| Pill: untaught status | `ink3` outline / `ink4` label | no state claimed |
+| Live-now marker | `liveCoral` | **only** for "the gathering is live right now", and never colour-alone (§22.12 R3, coral grammar) |
+| Lede text | `ink5` in READY, `ink4` in UPCOMING | the quieting between the two states is carried by type colour + code size, not by a different layout |
+
+**Nothing on this screen is coloured decoratively.** If an element does not carry a
+state, it is neutral.
+
+#### §22.9 Type & spacing
+- Grid: `ZukaSpacing` 8px scale. Screen padding `lg` (24). Header → code `lg`. Code →
+  lede `md` (16). Card → "Also in your bucket" `xl` (32). EMPTY block `xxl` (48)
+  vertical.
+- Type: title `h3` · lede/rows `body` (16, the accessibility floor) · sub-lines
+  `caption` (14) · pill `micro` (12) · `ticket_ref` in `data` (Space Mono) — codes are
+  exactly what Space Mono is for.
+- **Contrast fix (RULED):** *"This is not an entry code."* currently renders in `ink3`
+  at `caption` — the **lowest-contrast ink at the smallest size on the single most
+  load-bearing safety line on the screen** (`ink3` on `ink1` is ≈3.2:1, below the 4.5:1
+  floor). Raise it to **`ink4` minimum**, and it must not be the smallest text in that
+  block. Inverted hierarchy on a safety line is a defect, not a style.
+- **Tap targets ≥48dp.** The only interactive elements are: back, [Try again], [Your
+  tickets], [Sign in]. Stock `OutlinedButton` height is under the floor — the developer
+  must pin it.
+
+#### §22.10 Motion
+| Moment | Motion | Tier |
+|---|---|---|
+| **CredentialRing breath** | constant-rate loop, **2400ms**, `ink4` alpha ramp, `reverse: true`; reduce-motion renders a static frame | **T2** |
+| **Code arrival** | **none.** The code paints instantly at full contrast | T0 |
+| Skeleton chip | none — static | T0 |
+| Everything else | screen-level defaults (§9) | T0/T1 |
+
+Two rows to fold into the Foundations *per-surface transition map* at its next
+revision (appended here, not edited in): the ring row above, and an explicit
+carve-out — **§8's `ZukaMotion.settle` "ticket/QR reveal" does NOT apply to the bucket
+credential.** The settle reveal is right for the legacy per-ticket QRCard; on the
+bucket credential the code's opacity must never be animated (a camera can catch a
+mid-fade frame at reduced contrast) and the holder is often already at the gate. If
+arrival motion is ever wanted here, it animates the chip, never the code.
+
+The ring is the **only** motion on this screen, and it is legitimate under the Motion
+law: it is a liveness marker (T2) that distinguishes a live app render from a
+screenshot at a glance — a small, real anti-replay social cue for a gate operator.
+
+#### §22.11 UX rules (non-negotiable — a developer must honour these)
+1. **Exactly one path paints a QR:** a real, server-issued credential string that
+   passes the shape gate. Every other path renders **words**, never a symbol. A
+   placeholder that looks like a code is a code someone will try to scan.
+2. **Rotation cadence is never a channel.** No countdown, no "next code in…", no
+   freshness indicator, no as-of/staleness time, no manual refresh affordance, and no
+   pull-to-refresh on this screen. Any invisible re-read (e.g. on app resume) must be
+   unobservable to the holder.
+3. **The ring is constant.** One colour, one rate, one period — identical in every
+   state, for every Person, on every device, compile-time. It must never be
+   parameterised, derived, or varied at runtime (§22.12 R2).
+4. **Never a selector.** "Also in your bucket" has no `InkWell`, no `GestureDetector`,
+   no `onTap`. The holder never picks a ticket — an affordance here would teach exactly
+   the wallet-searching habit the Smart Bucket exists to delete.
+5. **"Also in your bucket" is suppressed in READY.** In READY the phone is held out to
+   (or handed to) a gate operator who is not a trusted party; "which other gatherings
+   does this person attend" is Community-Graph data and the door is not where it should
+   be legible. It stays on the Tickets tab and in every other state.
+6. **No dead QR, ever.** EMPTY, PENDING, CHECKED-IN and a closed window show no code. A
+   code that returns RED at the door is worse than no code.
+7. **The loading placeholder never resembles a code** and never animates.
+8. **The screen never asserts admission.** It says what is true (status, time,
+   "raise this at the door"), never "this will get you in".
+9. **FLAG_SECURE is unconditional** for the whole screen and reference-counted, and it
+   engages in *every* state — including the ones with no code, because every state shows
+   the holder's gathering titles, which do not belong in a recents thumbnail either.
+   Max brightness is scoped to where a code can actually show (battery, 2GB Android,
+   night venue).
+10. **Nothing may be added to this screen** that is not the credential, the identity of
+    the gathering it belongs to, or the truth about why there is no code. No upsell, no
+    vendor strip, no recommendations, no share button.
+
+#### §22.12 Rulings on the open divergences
+**R1 — the CredentialRing must not be `emberGold`. RULED: neutral `ink4`.**
+The ratified colour law reserves gold for *energy / starting-soon / primary action*. A
+credential ring is not an action. The decisive case is UPCOMING: the same gold ring
+paints around a code whose own lede says *"Not yet"* — gold there says "act now" while
+the words say "don't". Rejected alternatives, with reasons worth keeping: **coral**
+(reserved for the gathering being live; the ring is not about the gathering);
+**`success` green** (would read as *"valid"* — the phone would be asserting an
+admission verdict only the server can make; see R8/UX rule 8); **gold only in READY,
+neutral in UPCOMING** (a state-varying ring is a second thing to read, and invites
+exactly the "the ring means something about my code" interpretation the no-freshness
+rule exists to prevent). Neutral, always, at the existing 0.10→0.32 alpha ramp: the
+ring means *"this is a live credential surface"* and nothing else. This restores a hard
+colour law — **not** a founder reversal.
+
+**R2 — the ring's period should be a named motion token. RULED: add one; keep the
+value constant.**
+The security property is that the period is a **fixed compile-time constant, identical
+everywhere** — a token is exactly that, so tokenising costs nothing and buys the rule a
+home. Add to `ZukaMotion` as a **T2** token, suggested name **`credentialBreath` =
+2400ms**, carrying this sentence in the token file: *"Constant by contract. Identical in
+every state, for every Person, on every device. Never parameterise, derive, or vary this
+at runtime — a varying rate leaks rotation cadence."* Explicitly **not** `settle`:
+`settle` is a 400ms one-shot reveal for the §8 ticket QR; this is a 2400ms loop with a
+different job, and §22.10 rules that `settle` does not apply to the bucket credential at
+all. Reduce-motion continues to render a static frame.
+
+**R3 — the TicketStatusPill (A-03 divergence, RF031 MED-1, now entrenched).**
+The pill is now the shared, two-screen canonical widget, so this must be settled rather
+than carried again. What it **should** be:
+
+| Ticket state | A-03 (ratified 2026-07-18) | Shipped F037 | **Ruling** |
+|---|---|---|---|
+| PAYMENT_PENDING | `emberGold` · "Waiting for payment" | `warning` · "Payment processing" | **Restore A-03.** Nothing is wrong — the money is in flight awaiting the Person's own MoMo prompt. That is *energy / your action*, which is gold; `warning` says "something is broken" about a normal state. Two ratified places already say gold (A-03 and the shared **TicketStatusBanner**), and §18 CR-1 records that `warning` and `emberGold` are near-indistinguishable anyway — so the divergence bought no legibility and cost the semantic. |
+| ISSUED | `success` · "You're going" | `success` · "Ticket ready" | **Restore the A-03 label.** ZUKA is participation infrastructure: the pill states the *Person's* state, not the artefact's inventory status. "Ticket ready" is a system talking about itself. |
+| CHECKED_IN | `success` · "You were in" | `success` · "Checked in" | **Restore A-03's words, tensed off a hard signal:** **"You're in"** while the gathering has not ended, **"You were in"** once it has. A-03's past tense was designed for the EARLIER group and is wrong on a row for a gathering happening right now. Both readings are hard signals the row already carries — no inference. |
+| REFUND_QUEUED | *(not covered — postdates A-03)* | `warning` · "Refund pending" | **Ratify as shipped.** This *is* a genuine exception (paid, undelivered, a human processing it), so `warning` is correct here and now carries a distinct job from PENDING's gold. Copy stays "refund" — never credit, balance, or wallet. |
+| untaught status | *(not covered)* | `ink3` · **"—"** | **Change: neutral pill reading "Status unavailable"** (`ink3` border / `ink4` label). A bare dash is not a label — a screen reader announces nothing, and a sighted Person reads a glyph with no meaning. Say the honest thing in words. |
+
+On the credential card specifically: **suppress the header pill in CHECKED-IN.** The
+card body already carries the tick and "You're in."; a second copy of the same fact in
+the header is duplicated hierarchy (and would clash in tense). The pill stays in every
+other card state and in every "Also in your bucket" row.
+
+Because the shipped pill reverses a ratified founder decision, **restoring A-03 is the
+default and needs only confirmation; keeping the shipped labels would be the reversal**
+and would require an explicit A-03 amendment. Both are logged as a founder call in Open
+Questions. **Adjacent and still open (RF031 MED-2):** the live state is carried by a bare
+6dp coral dot *inside* the state chip — colour alone, no text carrier. Recommendation:
+use A-03's separate coral **LIVE** pill in list rows (there is room), and drop the dot
+entirely from the credential card header, where the card's whole state and lede already
+say the door is open now.
+
+#### §22.13 Open questions & dependencies
+All five are registered in *Open Questions & Backend Dependencies* (2026-07-25 rows):
+the two founder calls above (pill labels/colour; coral grammar), the missing
+`checked_in_at` for the CHECKED-IN state, the missing SIGNED-OUT state, and the
+offline/SB-2 cache with its no-staleness-ribbon forward guard.
+
+One further design note for whoever builds SB-2 (the lock-screen widget): every rule in
+§22.11 travels with the credential. A widget that shows a code on a lock screen inherits
+the reveal discipline, the no-freshness rule, and the constant ring — and it cannot
+inherit FLAG_SECURE, which is a `zuka-security` question, not a design one.
+
+#### §22.14 Changelog
+- **2026-07-25** — Section created (retro design pass, closes RF037-8). Specified the
+  five card states, three credential sub-states, copy, colour, type/spacing, motion and
+  ten UX rules of the shipped screen. **Ruled:** CredentialRing → neutral `ink4`, not
+  `emberGold` (R1); ring period → a named T2 `ZukaMotion` token, value stays constant,
+  and `settle` explicitly does not apply to the bucket QR (R2); TicketStatusPill →
+  restore A-03 colour + labels, ratify REFUND_QUEUED as shipped, replace the "—" with
+  words, suppress the pill on the CHECKED-IN card (R3). **Also ruled:** the "This is not
+  an entry code" safety line must clear the contrast floor; one retry label. **Logged:**
+  the light QR chip as a Bible deviation (Midnight base); five open items, two of them
+  founder calls.
