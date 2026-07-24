@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/zuka_colors.dart';
+import 'template_depth.dart';
 import 'template_fill.dart';
 import 'template_spec.dart';
 
@@ -15,24 +16,24 @@ typedef TemplatePalette = ({Color background, Color foreground, Color accent});
 /// LIVE pill owns it. No palette below may return coral in any role, and
 /// [TemplateRenderer] asserts that in debug.
 TemplatePalette paletteFor(String name) => switch (name) {
-      'emberGold' => (
-          background: ZukaColors.emberGold,
-          foreground: ZukaColors.midnight,
-          accent: ZukaColors.midnight,
-        ),
-      'kampalaForest' => (
-          background: ZukaColors.kampalaForest,
-          foreground: ZukaColors.ink5,
-          accent: ZukaColors.emberGold,
-        ),
-      // 'midnight' and any unknown palette fall back to the default, most
-      // versatile style — an unknown name must never render a broken surface.
-      _ => (
-          background: ZukaColors.midnight,
-          foreground: ZukaColors.ink5,
-          accent: ZukaColors.emberGold,
-        ),
-    };
+  'emberGold' => (
+    background: ZukaColors.emberGold,
+    foreground: ZukaColors.midnight,
+    accent: ZukaColors.midnight,
+  ),
+  'kampalaForest' => (
+    background: ZukaColors.kampalaForest,
+    foreground: ZukaColors.ink5,
+    accent: ZukaColors.emberGold,
+  ),
+  // 'midnight' and any unknown palette fall back to the default, most
+  // versatile style — an unknown name must never render a broken surface.
+  _ => (
+    background: ZukaColors.midnight,
+    foreground: ZukaColors.ink5,
+    accent: ZukaColors.emberGold,
+  ),
+};
 
 /// Renders `spec ⊕ fill ⊕ data` to native widgets on-device (ADR-037 Option A).
 ///
@@ -71,51 +72,72 @@ class TemplateRenderer extends StatelessWidget {
       'A-09 law violated: palette "${spec.palette}" puts coral on a poster.',
     );
 
-    final isTicket = spec.layout.startsWith('ticket.');
+    // Guardrail (Constitution §4): depth must never lower body-text contrast below
+    // WCAG AA. Trips in debug for any palette whose foreground/background pairing
+    // is unreadable — the seeded styles all pass with headroom.
+    assert(
+      ZukaTemplateDepth.meetsBodyContrast(
+        palette.foreground,
+        palette.background,
+      ),
+      'Palette "${spec.palette}" fails the 4.5:1 body-contrast floor '
+      '(${ZukaTemplateDepth.contrastRatio(palette.foreground, palette.background).toStringAsFixed(2)}:1).',
+    );
 
-    return AspectRatio(
-      aspectRatio: isTicket ? 5 / 2 : 4 / 5,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: palette.background,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (imageUrl != null)
-              Image.network(
-                imageUrl!,
-                fit: BoxFit.cover,
-                // A failed photo must degrade to the photo-less design, never to
-                // a broken-image box (Africa-first: the photo is an enhancement).
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(16), // md, 8px grid
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  for (final slot in spec.slots)
-                    if (slot.kind == 'text')
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4), // xs
-                        child: Text(
-                          resolveSlot(spec, fill, data, slot.id) ?? '',
-                          style: TextStyle(
-                            color: palette.foreground,
-                            fontSize: slot.id == 'title' ? 26 : 14,
-                            fontWeight: slot.id == 'title'
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                ],
-              ),
+    final isTicket = spec.layout.startsWith('ticket.');
+    final tier = ZukaTemplateDepth.resolveTier(context);
+    final radius = BorderRadius.circular(12);
+
+    // RepaintBoundary: a scrolling feed/list must never repaint these gradients.
+    return RepaintBoundary(
+      child: AspectRatio(
+        aspectRatio: isTicket ? 5 / 2 : 4 / 5,
+        child: ClipRRect(
+          borderRadius: radius,
+          child: DecoratedBox(
+            decoration: ZukaTemplateDepth.decorationFor(
+              palette,
+              tier,
+              radius: radius,
             ),
-          ],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (imageUrl != null)
+                  Image.network(
+                    imageUrl!,
+                    fit: BoxFit.cover,
+                    // A failed photo must degrade to the photo-less design, never to
+                    // a broken-image box (Africa-first: the photo is an enhancement).
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(16), // md, 8px grid
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      for (final slot in spec.slots)
+                        if (slot.kind == 'text')
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4), // xs
+                            child: Text(
+                              resolveSlot(spec, fill, data, slot.id) ?? '',
+                              style: TextStyle(
+                                color: palette.foreground,
+                                fontSize: slot.id == 'title' ? 26 : 14,
+                                fontWeight: slot.id == 'title'
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
