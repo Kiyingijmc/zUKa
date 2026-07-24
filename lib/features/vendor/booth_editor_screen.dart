@@ -292,11 +292,10 @@ class _BoothEditorScreenState extends ConsumerState<BoothEditorScreen> {
       for (var i = 0; i < _rows.length; i++)
         _draftFromRow(_rows[i], kind).toItemJson(i),
     ];
-    // A new lineage: a blank new booth, a duplicate, or an edit whose name changed
-    // (save is name-keyed — a renamed edit forks a new lineage server-side).
-    final isNewLineage = args.booth == null ||
-        args.duplicate ||
-        _nameCtrl.text.trim() != args.booth!.name;
+    // A new lineage: a blank new booth or an explicit Duplicate. An edit NEVER
+    // forks — the name is read-only once a booth exists (rename = Duplicate, see
+    // _coreBand / RF035-1), so a re-save always supersedes the same lineage.
+    final isNewLineage = args.booth == null || args.duplicate;
 
     setState(() {
       _saving = true;
@@ -444,8 +443,21 @@ class _BoothEditorScreenState extends ConsumerState<BoothEditorScreen> {
           hint: 'e.g. Mama Aisha Kitchen',
           error: _nameError,
           maxLength: 80,
+          // The name is the lineage key server-side: changing it on an existing
+          // booth would FORK a new lineage (a silent duplicate + a plan-cap slot),
+          // not rename in place. So the name is fixed once a booth exists; a
+          // different name is the explicit Duplicate path. (RF035-1)
+          enabled: !_args!.isEditingExisting,
           onChanged: (_) => _markDirty(),
         ),
+        if (_args!.isEditingExisting) ...[
+          const SizedBox(height: ZukaSpacing.xs),
+          Text(
+            'The name stays put once a booth exists. Want a different name? '
+            'Duplicate this booth instead.',
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
         const SizedBox(height: ZukaSpacing.md),
         if (_categoryLocked)
           CategorySelector(

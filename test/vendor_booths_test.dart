@@ -402,5 +402,27 @@ void main() {
       expect(find.byType(BoothEditorScreen), findsOneWidget);
       expect(find.text('Give your booth a name.'), findsOneWidget);
     });
+
+    testWidgets('Edit → name is fixed (rename would fork; use Duplicate) — RF035-1',
+        (t) async {
+      await _pumpBooths(
+        t,
+        FakeBoothsRepo()..booths = [_booth(name: 'Mama Aisha Kitchen')],
+      );
+      // Tap the booth card to open it in EDIT mode.
+      await t.tap(find.text('Mama Aisha Kitchen'));
+      await t.pumpAndSettle();
+
+      expect(find.byType(BoothEditorScreen), findsOneWidget);
+      // The read-only-name affordance renders only when editing an existing booth.
+      expect(find.textContaining('Duplicate this booth instead'), findsOneWidget);
+      // The name field itself is disabled — a rename would fork a duplicate
+      // lineage server-side (save is name-keyed), so it is fixed once a booth
+      // exists. This guards RF035-1 from silently returning.
+      final nameField = t.widget<TextField>(
+        find.widgetWithText(TextField, 'Mama Aisha Kitchen'),
+      );
+      expect(nameField.enabled, isFalse);
+    });
   });
 }
