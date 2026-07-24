@@ -75,6 +75,12 @@ implementation target is Flutter — the T1 renderer already exists.
 
 ## Follow-up resolutions (2026-07-24, founder-directed recommendations)
 
+> **RATIFIED by the founder 2026-07-24: R1, R2, R3, R4 are all ACCEPTED as written.**
+> R3 (depth) is codified as Constitution §4 "Depth as Light" + the `ZukaTemplateDepth`
+> renderer foundation. R1/R2/R4 are the chosen approach for the T2 build plan
+> (`docs/superpowers/plans/2026-07-24-resource-templates-t2-ticket-classes.md`). The
+> "OPEN — founder still owes" list above is hereby CLOSED. A-21 is BUILD-READY.
+
 Founder confirmed `other → vendor` (propagated through ADR-037 §9/§O4, the spec §4b, and
 this plan) and asked for professional recommendations on the remaining open items.
 
