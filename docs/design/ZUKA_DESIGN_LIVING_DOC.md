@@ -22,6 +22,7 @@ the spec of record.
 | Dynamic Action Matrix | DRAFTED | 2026-07-04 | §3 |
 | Saved · Following (secondary) | REVIEWED (RFDES02) | 2026-07-11 | §4 |
 | Go Live — Organiser Sign-in → Create → Publish → Live | DRAFTED | 2026-07-19 (F018 §5B Type multi-select amendment) | §5 |
+| Reset password (organiser · emailed code) | BUILT (F036) | 2026-07-24 | §5A-R |
 | Ticket Tiers — Organiser editor (Tickets step) | BUILT (F006) | 2026-07-13 | §5E |
 | Tier amendment after go-live (organiser · "Your gatherings" → Edit tickets) | BUILD-READY (F017) | 2026-07-19 | §5E-A |
 | Gathering Detail (the 3-tap launchpad) | BUILT (F008) — reader + FREE claim & tier-select live; PAID path deferred | 2026-07-16 | §6 |
@@ -818,8 +819,12 @@ Publish and Go Live are TWO real RPCs but ONE primary intent for the organiser:
 discoverable, not yet live) for organisers scheduling ahead. Rationale below.
 
 **4. SCREEN INVENTORY**
-- **§5A Sign-in** — email + password, one primary button. Minimal (A-minimal,
-  founder-confirmed): sign-in only, no reset/provisioning UI.
+- **§5A Sign-in** — email + password, one primary button, plus two secondary
+  escapes: sign-UP (§5D) and password reset (§5A-R). The original A-minimal
+  "sign-in only, no reset/provisioning UI" gate was lifted by F003 (§5D) and
+  F036 (§5A-R).
+- **§5A-R Reset password (F036)** — three steps behind one screen: email → code
+  → new password. Emailed CODE, never a deep link. (Detailed spec below.)
 - **§5B Create Gathering** — one scrollable form, six fields, one primary button.
 - **§5C Ready (single-gathering)** — the just-created DRAFT with the Go-Live
   actions and a plain summary. Not a "my gatherings" list (out of scope).
@@ -836,8 +841,11 @@ FeedItem / StatusPill / CityPulseStrip unchanged.
 **6. STRUCTURE (per screen)**
 - **§5A Sign-in:** logo mark → one line of context (*"Sign in to host on ZUKA"*)
   → email field → password field (show/hide toggle) → **[Sign in]** primary →
-  FormBanner slot above the fields for auth/offline errors. Nothing else — no
-  "create account", no "forgot password" in this pass.
+  FormBanner slot above the fields for auth/offline errors → a right-aligned
+  *"Forgot password?"* link directly under the password field (§5A-R, F036) →
+  *"New here? Create an account"* under the primary (§5D, F003). The banner slot
+  is also where §5A-R's success confirmation lands on return (`FormBanner.success`
+  — the same slot, never the error tone).
 - **§5B Create:** single vertical stack, top→bottom in `create_gathering` param
   order so the mental model matches the write: **Title** (ZukaTextField) → **Medium**
   (ChoiceSelector: Physical · Digital · Hybrid) → **Venue** (VenuePicker; hidden
@@ -1033,7 +1041,8 @@ semantic creation surface, so copy uses **gathering**, not the consumer-facing
 F003 lets a real first-time host create their own account and be provisioned a
 Person — retiring the dev seed. Scope stays hard-gated (ADR-027): one sign-up
 screen mapped to Supabase Auth + `register_person`, nothing more. No profile edit,
-no avatar, no password reset, no OAuth.*
+no avatar, no OAuth. (F003's "no password reset" scope note is RETIRED — reset
+shipped as its own surface in F036; see §5A-R.)*
 
 - **PURPOSE.** Turn "I want to host" into a real, self-provisioned organiser
   identity in one short screen — then drop them straight into Create (§5B).
@@ -1116,6 +1125,105 @@ no avatar, no password reset, no OAuth.*
   - No PII beyond name + email + consent; no phone (separately-gated verification,
     Vol 08 Ch10); text-first, low-memory, 10s timeout → honest offline.
 
+**§5A-R — RESET PASSWORD (organiser · emailed code · F036)**
+
+*The recovery path for a host who cannot get in. F003 gave people a way to create
+an account; without this, forgetting the password is a permanent lockout — not an
+edge case. Client-only: no migration, no new RPC, no new dependency. It consumes
+Supabase Auth (`resetPasswordForEmail` → `verifyOTP(recovery)` → `updateUser`)
+the same way §5A/§5D consume it.*
+
+- **PURPOSE.** Turn "I'm locked out" back into a working sign-in, in three short
+  steps, without ever telling a stranger whether an email is registered.
+
+- **A CODE, NOT A DEEP LINK — the load-bearing decision.** Kampala reality: the
+  reset email is routinely opened on a *different device* than the one signing in
+  (a cybercafé desktop, a borrowed laptop, a shared phone). A deep link only works
+  where it is tapped; a 6-digit code crosses devices by being read out or retyped.
+  This is the same Africa-first reasoning that makes offline and SMS first-class,
+  applied to account recovery. A deep-link reset was considered and rejected.
+
+- **ENTRY / EXIT.** A right-aligned *"Forgot password?"* link under §5A's password
+  field → §5A-R (pushed). On success it pops back to **§5A** with a
+  `FormBanner.success`: *"Password changed. Sign in with your new one."* It does
+  NOT route into the app: the flow signs its own recovery session out (below), so
+  the host re-enters with the password they just chose — which is also how they
+  find out it took.
+
+- **STRUCTURE — three steps, ONE screen.** `email → code → new password` as
+  in-screen steps, not three routes. The steps share state that must not be lost
+  between them (the email the code was issued for, the resend cooldown, and after
+  step 2 a live recovery session); a route stack makes it far too easy to strand
+  someone half-way with a verified code and no way back to it.
+  | Step | Field | Primary | Secondary |
+  |---|---|---|---|
+  | 1 email | ZukaTextField (email kbd) | **[Send code]** | — |
+  | 2 code | ZukaTextField (numeric, 6, digits-only) | **[Check code]** | *Send another code* (cooldown-gated) |
+  | 3 password | ZukaTextField (show/hide) | **[Set new password]** | — |
+  Back from step 2 returns to step 1 (retyping a mistyped address is the commonest
+  real recovery). Back from step 3 leaves the flow — the code is already spent, so
+  offering step 2 again would be a dead action.
+
+- **NON-ENUMERATION (the invariant of this surface).** Step 1 shows **one string
+  for both outcomes** — *"If that email has a ZUKA account, we've sent it a 6-digit
+  code. It expires in about an hour."* — and advances to step 2 either way.
+  `resetPasswordForEmail` answers identically for a known and an unknown address
+  and the client preserves that: no provider text is ever echoed, and the resend
+  cooldown starts after **every** send attempt, registered or not, so the cooldown
+  itself cannot be read as a signal. Step 2 collapses *wrong code*, *expired code*,
+  *already-used code* and *code issued for another email* into a single message —
+  distinctions an attacker would pay for and a legitimate user cannot act on
+  differently.
+
+- **RESEND COOLDOWN.** 60s (matching GoTrue's own per-email send interval), shown
+  as a live countdown in the button label — *"Send another code in 43s"* — and the
+  button is disabled for its duration, so a dead affordance is never unexplained.
+  When the server's own rate limit answers anyway, its `Retry-After` seconds are
+  adopted verbatim and surfaced as *"Too many requests — wait Xs and try again."*,
+  never the raw *"For security purposes…"* sentence.
+
+- **THE RECOVERY SESSION (shared-device posture).** `verifyOTP` mints a real
+  authenticated session. Both exits dispose of it: on success `setNewPassword`
+  signs out after the password is set, and on the **abandon** path (a verified code
+  with no new password) the screen's `dispose` signs out too. Leaving a logged-in
+  organiser on a borrowed device is precisely the outcome the code-not-deep-link
+  posture exists to avoid. A failing sign-out is swallowed — the password IS
+  changed by then, and reporting failure would push the host to re-run a reset they
+  do not need.
+
+- **STATES (every one reachable).** form (per step) · submitting (button loading,
+  field disabled) · sent-confirmation (the generic banner) · validation-error
+  (field-level: unparseable email, empty code, password < 8) · bad-or-expired-code
+  (one message, as a field error next to the thing the user can fix) ·
+  cooldown (countdown label, disabled resend) · rate-limited (friendly wait) ·
+  expired-recovery-session (*"That code expired — start again."*) ·
+  same-password · weak-password · offline (per step, calm info tint, typed values
+  kept) · success (pop → §5A confirmation banner).
+
+- **COLOUR LOGIC.** Primary buttons `emberGold`. `error` red for field errors,
+  `info` for offline, `success` green for the §5A confirmation banner only. **No
+  `liveCoral` anywhere on §5A-R** — coral belongs to `go_live` alone.
+
+- **UX RULES (F036).**
+  - Never reveal whether an email is registered — see NON-ENUMERATION above. Do
+    not "improve" the step-1 copy into a confirmation that an account exists.
+  - One in-flight call at a time; no network fires on a client-invalid field.
+  - Offline reuses `AuthRepository`'s existing `SocketException`/`TimeoutException`
+    mapping — the same calm copy §5A/§5D already use, per step.
+  - No new backend throttle table. Supabase's built-in email rate limit is the
+    server-side control; the client cooldown is a UX + symmetry measure on top of
+    it, not a security boundary in its own right.
+
+- **OPEN QUESTIONS.**
+  - **Residual GoTrue-level oracle.** GoTrue does not mail an unknown address, so
+    its *per-email* limit may only trip for real accounts. The unconditional client
+    cooldown keeps that off the screen in normal use, but it is a client-side
+    mitigation of a server-side property — not a fix. No client change can close
+    it; closing it properly is a GoTrue/back-office concern.
+  - **Code length + expiry are GoTrue defaults** (6 digits, ~1 hour), stated in the
+    copy rather than configured by ZUKA. If the hosted project changes either, the
+    step-1 copy must change with it.
+
 **13. CHANGELOG**
 - *2026-07-07:* Section created for Flutter F002 — the 60-second Go Live organiser
   flow (Sacred Proof #1). Drafted §5A sign-in, §5B create form (mapped 1:1 to the
@@ -1130,6 +1238,14 @@ no avatar, no password reset, no OAuth.*
   (local immediate provision vs hosted confirm-then-provision, both via the same
   idempotent RPC). Resolves the §5 Person-id-resolution + Person-provisioning open
   questions below. No coral on §5D — coral stays reserved for `go_live`.
+- *2026-07-24 (F036):* Added **§5A-R Reset password** — the emailed-CODE recovery
+  path off §5A. Retires F003's "no password reset" scope note in §5D and the §5A
+  "no forgot password in this pass" structure note. Records the code-not-deep-link
+  ruling (cross-device Kampala reality), the non-enumeration invariant (one string
+  for both outcomes; one message for wrong-and-expired), the 60s resend cooldown
+  started after every send, and the shared-device recovery-session disposal on both
+  the success and the abandon path. Client-only — no migration, no new RPC, no new
+  dependency. No coral on §5A-R.
 - *2026-07-13 (F006):* Added **§5E Ticket tiers (organiser editor)** — the
   create-side surface that fills the attendee-side TierRow/PriceText already
   specced in §6. A "Tickets" pane inside the Go-Live flow at `GoLivePhase.ready`

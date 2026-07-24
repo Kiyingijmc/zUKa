@@ -1,14 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
 
-/// The minimal organiser identity surface (A-minimal, founder-confirmed F002):
-/// native Supabase Auth **sign-IN only**. No sign-up, no password reset, no
-/// Person provisioning — those need a migration + zuka-security and are the
-/// logged F003 candidate. The three Go-Live RPCs all resolve the caller via
+/// The organiser identity surface. Started as A-minimal sign-IN only (F002),
+/// gained self-serve sign-UP (F003, §5D) and now the OTP-code password reset
+/// (F036, §5A-R). The three Go-Live RPCs all resolve the caller via
 /// `person.auth_user_id = auth.uid()`, so after sign-in we must also resolve the
 /// caller's own `person.id` (returned by the `person_select_own` RLS policy).
 ///
@@ -184,6 +184,219 @@ class AuthRepository {
     );
   }
 
+  // ── §5A-R · password reset by emailed CODE (F036) ────────────────────────
+  //
+  // A typed 6-digit code, NOT a deep link. Kampala reality: the reset email is
+  // routinely opened on a different device (a cybercafé desktop, a shared phone)
+  // than the one signing in, and a deep link only works where it is tapped. A
+  // code crosses devices by being read aloud or retyped.
+  //
+  // Three legs, one intent: [requestPasswordReset] → [verifyRecoveryCode] →
+  // [setNewPassword]. The middle leg leaves a real (recovery) auth session
+  // behind — see [setNewPassword] and [discardRecoverySession] for how that
+  // session is disposed of on both the success and the abandon path.
+
+  /// The client-side floor between two reset-code sends (§5A-R).
+  ///
+  /// Matches GoTrue's own default per-email send interval, deliberately: the
+  /// resend button stays disabled for this long after **every** send attempt,
+  /// registered email or not. That is what keeps the server's 429 off the
+  /// screen in normal use — and with it the one place where GoTrue's behaviour
+  /// *does* differ by existence (an unknown email is never mailed, so it never
+  /// trips the per-email limit). The server's own [AuthFailure.retryAfter] wins
+  /// whenever it asks for longer.
+  static const resendCooldown = Duration(seconds: 60);
+
+  /// The single message for every failed code check. One string, one const —
+  /// so "wrong code", "expired code", "already used", and "wrong email" cannot
+  /// drift apart into an oracle.
+  static const badCodeMessage =
+      'That code didn’t work — check it, or ask for a new one.';
+
+  /// Step 1: ask Supabase to email a recovery code to [email].
+  ///
+  /// **Never reveals whether [email] is registered.** `resetPasswordForEmail`
+  /// answers identically for a known and an unknown address, and this method
+  /// preserves that — the only failures it raises (transport, rate limit,
+  /// server error) are true regardless of whether an account exists. The caller
+  /// shows one confirmation for both cases.
+  Future<void> requestPasswordReset(String email) async {
+    try {
+      await _supabase.auth
+          .resetPasswordForEmail(email.trim())
+          .timeout(ZukaRpcClient.kDefaultRpcTimeout);
+    } on AuthException catch (e) {
+      throw resetSendFailure(e);
+    } on SocketException {
+      throw const AuthFailure(
+        'You’re offline — reconnect to reset your password.',
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const AuthFailure(
+        'The network is slow right now — try again in a moment.',
+        isNetwork: true,
+      );
+    }
+  }
+
+  /// Step 2: exchange the typed [code] for a recovery session.
+  ///
+  /// Every rejection — wrong code, expired code, already-consumed code, code
+  /// issued for a different email — surfaces the SAME [badCodeMessage]. The
+  /// distinctions are exactly what an attacker would pay for and exactly what a
+  /// legitimate user cannot act on differently: in both cases the answer is
+  /// "retype it or ask for a new one".
+  Future<void> verifyRecoveryCode(String email, String code) async {
+    final AuthResponse res;
+    try {
+      res = await _supabase.auth
+          .verifyOTP(
+            type: OtpType.recovery,
+            email: email.trim(),
+            token: code.trim(),
+          )
+          .timeout(ZukaRpcClient.kDefaultRpcTimeout);
+    } on AuthException catch (e) {
+      throw verifyFailure(e);
+    } on SocketException {
+      throw const AuthFailure(
+        'You’re offline — reconnect to check your code.',
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const AuthFailure(
+        'The network is slow right now — try again in a moment.',
+        isNetwork: true,
+      );
+    }
+    // A 200 with no session is not a success we can build on — the next leg
+    // would have nothing to authenticate with. Same generic copy.
+    if (res.session == null) throw const AuthFailure(badCodeMessage);
+  }
+
+  /// Step 3: set the new password on the recovery session from
+  /// [verifyRecoveryCode], then **sign the recovery session out**.
+  ///
+  /// The sign-out is the point, not a tidy-up. `verifyOTP` leaves a fully
+  /// authenticated session behind; this flow exists precisely because the
+  /// device in hand may be shared (the cybercafé case), so the reset must not
+  /// silently hand that device a logged-in organiser. The user re-enters with
+  /// the password they just chose — which also proves to them that it works.
+  ///
+  /// A failing sign-out is swallowed: the password IS changed by then, and
+  /// reporting failure would push the user to re-run a reset they do not need.
+  Future<void> setNewPassword(String password) async {
+    // No recovery session → the code was never verified, or it aged out while
+    // the user was typing. Honest, actionable, and not a password error.
+    if (_supabase.auth.currentSession == null) {
+      throw const AuthFailure('That code expired — start again.');
+    }
+    try {
+      await _supabase.auth
+          .updateUser(UserAttributes(password: password))
+          .timeout(ZukaRpcClient.kDefaultRpcTimeout);
+    } on AuthException catch (e) {
+      throw newPasswordFailure(e);
+    } on SocketException {
+      throw const AuthFailure(
+        'You’re offline — reconnect to set your new password.',
+        isNetwork: true,
+      );
+    } on TimeoutException {
+      throw const AuthFailure(
+        'The network is slow right now — try again in a moment.',
+        isNetwork: true,
+      );
+    }
+    await discardRecoverySession();
+  }
+
+  /// Drop any session this flow created. Called on success by [setNewPassword]
+  /// and on the ABANDON path by the screen (a verified code with no new
+  /// password set must not leave a live session on a shared device). Quiet by
+  /// design — see [setNewPassword].
+  Future<void> discardRecoverySession() async {
+    try {
+      await _supabase.auth.signOut();
+    } catch (_) {
+      // Best-effort. gotrue clears local storage even on a failed remote call;
+      // surfacing this would report a failure the user cannot act on.
+    }
+  }
+
+  /// How long GoTrue says to wait, or null when [e] is not a rate limit.
+  ///
+  /// Split out (with the two mappers below) so the load-bearing logic is
+  /// reachable by a test without a network — the RF003B-F1 lesson: a guard that
+  /// only exists inside a method every fake overrides ships untested.
+  @visibleForTesting
+  static Duration? rateLimitWait(AuthException e) {
+    final raw = e.message.toLowerCase();
+    final isLimit = e.statusCode == '429' ||
+        (e.code?.contains('rate_limit') ?? false) ||
+        raw.contains('rate limit') ||
+        raw.contains('only request this after');
+    if (!isLimit) return null;
+    // "For security purposes, you can only request this after 47 seconds."
+    final m = RegExp(r'(\d+)\s*second').firstMatch(raw);
+    final secs = m == null ? null : int.tryParse(m.group(1)!);
+    return Duration(seconds: secs ?? resendCooldown.inSeconds);
+  }
+
+  /// Map a send-the-code failure. Rate limits become a friendly wait — never
+  /// the raw provider sentence — and carry [AuthFailure.retryAfter] so the
+  /// screen's countdown can adopt the server's number instead of guessing.
+  @visibleForTesting
+  static AuthFailure resetSendFailure(AuthException e) {
+    final wait = rateLimitWait(e);
+    if (wait != null) {
+      return AuthFailure(
+        'Too many requests — wait ${wait.inSeconds}s and try again.',
+        retryAfter: wait,
+      );
+    }
+    return const AuthFailure('Couldn’t send the code — try again.');
+  }
+
+  /// Map a check-the-code failure. Every non-rate-limit shape collapses to
+  /// [badCodeMessage]; a rate limit is surfaced as a wait because it is a
+  /// different, actionable thing and is not existence-dependent.
+  @visibleForTesting
+  static AuthFailure verifyFailure(AuthException e) {
+    final wait = rateLimitWait(e);
+    if (wait != null) {
+      return AuthFailure(
+        'Too many tries — wait ${wait.inSeconds}s and try again.',
+        retryAfter: wait,
+      );
+    }
+    return const AuthFailure(badCodeMessage);
+  }
+
+  /// Map a set-the-password failure. "Same as your old one" is checked BEFORE
+  /// the weak-password branch — GoTrue's `same_password` message also contains
+  /// the word "password", and telling someone to pick a *stronger* one when the
+  /// real complaint is *different* sends them round in circles.
+  @visibleForTesting
+  static AuthFailure newPasswordFailure(AuthException e) {
+    final raw = e.message.toLowerCase();
+    if (e.code == 'same_password' || raw.contains('should be different')) {
+      return const AuthFailure('Pick a password you haven’t used here before.');
+    }
+    if (raw.contains('password')) {
+      return const AuthFailure('Pick a stronger password (8+ characters).');
+    }
+    final wait = rateLimitWait(e);
+    if (wait != null) {
+      return AuthFailure(
+        'Too many requests — wait ${wait.inSeconds}s and try again.',
+        retryAfter: wait,
+      );
+    }
+    return const AuthFailure('Couldn’t set your new password — try again.');
+  }
+
   Future<void> signOut() => _supabase.auth.signOut();
 
   /// `person_select_own` RLS returns exactly the caller's own row. Bounded by the
@@ -229,9 +442,14 @@ class PendingRegistration {
 /// A user-safe auth failure (mirrors [ZukaRpcException]'s shape for the RPC
 /// side, so screens handle both the same way).
 class AuthFailure implements Exception {
-  const AuthFailure(this.userMessage, {this.isNetwork = false});
+  const AuthFailure(this.userMessage, {this.isNetwork = false, this.retryAfter});
   final String userMessage;
   final bool isNetwork;
+
+  /// How long the caller must wait before retrying — set ONLY on a rate-limit
+  /// failure (§5A-R), null on every other. Lets the reset screen's cooldown
+  /// adopt the server's own number rather than guessing a second one.
+  final Duration? retryAfter;
 
   @override
   String toString() => 'AuthFailure(network: $isNetwork, "$userMessage")';

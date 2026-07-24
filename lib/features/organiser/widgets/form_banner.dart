@@ -9,14 +9,28 @@ import '../../../core/theme/zuka_typography.dart';
 /// "reconnect" is not "you did something wrong". Uses the SYSTEM `error`/`info`
 /// tokens, never `liveCoral` (§10).
 class FormBanner extends StatelessWidget {
-  const FormBanner({super.key, required this.message, this.offline = false});
+  const FormBanner({super.key, required this.message, this.offline = false})
+      : _success = false;
+
+  /// A completed-action confirmation in the same slot (§5A-R: "password
+  /// changed"). A separate CONSTRUCTOR rather than a third flag so no call site
+  /// can ask for offline-and-success at once, and so the 15 existing
+  /// `FormBanner(...)` uses keep their exact signature.
+  const FormBanner.success({super.key, required this.message})
+      : offline = false,
+        _success = true;
 
   final String message;
   final bool offline;
+  final bool _success;
 
   @override
   Widget build(BuildContext context) {
-    final accent = offline ? ZukaColors.info : ZukaColors.error;
+    final accent = _success
+        ? ZukaColors.success
+        : offline
+            ? ZukaColors.info
+            : ZukaColors.error;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: ZukaSpacing.md),
@@ -30,7 +44,11 @@ class FormBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            offline ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+            _success
+                ? Icons.check_circle_outline_rounded
+                : offline
+                    ? Icons.wifi_off_rounded
+                    : Icons.error_outline_rounded,
             size: 18,
             color: accent,
           ),

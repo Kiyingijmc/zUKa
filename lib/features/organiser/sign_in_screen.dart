@@ -6,16 +6,18 @@ import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
 import 'auth_repository.dart';
+import 'forgot_password_screen.dart';
 import 'organiser_providers.dart';
 import 'sign_up_screen.dart';
 import 'widgets/form_banner.dart';
 import 'widgets/form_fields.dart';
 import 'widgets/zuka_button.dart';
 
-/// §5A — organiser sign-IN. Email + password, one primary button, and (F003) a
-/// secondary route to self-serve sign-UP (§5D). Owns its own submit state so the
-/// button spins and the banner shows on THIS screen; on success the session
-/// provider flips and the host gate routes on.
+/// §5A — organiser sign-IN. Email + password, one primary button, a secondary
+/// route to self-serve sign-UP (§5D, F003), and a reset-by-code escape hatch
+/// (§5A-R, F036). Owns its own submit state so the button spins and the banner
+/// shows on THIS screen; on success the session provider flips and the host gate
+/// routes on.
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
 
@@ -30,6 +32,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _submitting = false;
   String? _error;
   bool _offline = false;
+
+  /// Set when §5A-R pops having actually changed the password. A success banner,
+  /// not an error one — it shares the slot but never the tone.
+  String? _success;
 
   @override
   void dispose() {
@@ -64,6 +70,21 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _submitting = false;
       _error = message;
       _offline = offline;
+      _success = null; // a fresh failure retires the stale confirmation
+    });
+  }
+
+  /// §5A-R (F036). The reset flow signs its own recovery session out on success,
+  /// so the user lands back here and signs in with the password they just chose
+  /// — which is also how they find out it took.
+  Future<void> _openReset() async {
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const ForgotPasswordScreen()),
+    );
+    if (!mounted || done != ForgotPasswordScreen.resetCompleted) return;
+    setState(() {
+      _error = null;
+      _success = 'Password changed. Sign in with your new one.';
     });
   }
 
@@ -102,6 +123,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               const SizedBox(height: ZukaSpacing.xl),
               if (_error != null)
                 FormBanner(message: _error!, offline: _offline),
+              if (_success != null) FormBanner.success(message: _success!),
               ZukaTextField(
                 label: 'Email',
                 controller: _email,
@@ -124,7 +146,20 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
-              const SizedBox(height: ZukaSpacing.xl),
+              // Sits with the password field it rescues, not down in the
+              // secondary-link stack — a locked-out organiser looks here.
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _submitting ? null : _openReset,
+                  child: Text(
+                    'Forgot password?',
+                    style:
+                        ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: ZukaSpacing.md),
               ZukaButton(
                 label: 'Sign in',
                 loading: _submitting,
