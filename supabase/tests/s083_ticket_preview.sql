@@ -74,6 +74,25 @@ BEGIN
   END;
 END $$;
 
+-- 7 · gathering_detail projects tier_class + seats_per_unit into each tier (anon path)
+DO $$
+DECLARE v_g UUID; v_org UUID; r RECORD; t0 JSONB;
+BEGIN
+  INSERT INTO public.person (display_name) VALUES ('s083 §7 organiser') RETURNING id INTO v_org;
+  INSERT INTO public.gathering (organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_types)
+  VALUES (v_org,'s083 §7 gathering', now()+interval '1 day', now()+interval '1 day 3 hours','PUBLISHED',true,ARRAY['music'])
+  RETURNING id INTO v_g;
+  INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx, seats_per_unit)
+  VALUES (v_g,'Table of 8',800000,8);
+
+  SELECT * INTO r FROM public.gathering_detail(v_g);
+  t0 := r.tiers->0;
+  ASSERT t0 ? 'tier_class',     'gathering_detail tiers missing tier_class';
+  ASSERT t0 ? 'seats_per_unit', 'gathering_detail tiers missing seats_per_unit';
+  ASSERT t0->>'tier_class' = 'table',     format('expected table, got %s', t0->>'tier_class');
+  ASSERT (t0->>'seats_per_unit')::int = 8, 'seats_per_unit not projected';
+END $$;
+
 -- 6 · one active ticket_preview per class, all deeplink-QR, all no-coral
 DO $$
 DECLARE n INT;
