@@ -1,0 +1,25 @@
+# Coverage oracle: every id here must be referenced by >=1 register row.
+# Derived by hand from the Counsel Clearance Dossier (document-shaped matters only).
+CL-DPPA-01
+CL-DPPA-02
+CL-DPPA-03
+CL-DPPA-04
+CL-DPPA-05
+CL-DPPA-06
+CL-DPPA-07
+CL-DPPA-08
+CL-DPPA-14
+CL-NPS-01
+CL-NPS-06
+CL-NPS-09
+CL-CONSUMER-01
+CL-CONSUMER-02
+CL-CONSUMER-04
+CL-CONSUMER-05
+CL-CONSUMER-07
+CL-CONSUMER-08
+CL-IP-04
+CL-IP-05
+CL-TAX-01
+CL-STRAT-05
+CL-STRAT-06
