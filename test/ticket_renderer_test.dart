@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuka/core/theme/zuka_colors.dart';
 import 'package:zuka/features/templates/template_spec.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:zuka/features/templates/ticket_renderer.dart';
 
 TemplateSpec _spec(String cls) => TemplateSpec.fromJson({
@@ -83,5 +84,19 @@ void main() {
     ));
     expect(t.takeException(), isNull);
     expect(find.text('Open in ZUKA'), findsOneWidget);
+  });
+
+  testWidgets('T3: a magnet url renders a real scannable QR (not the placeholder)', (t) async {
+    await t.pumpWidget(_host(TicketRenderer(
+      spec: _spec('ordinary'), data: _data(), seatsPerUnit: 1,
+      deepLinkUrl: 'https://zuka.ug/g/ZKA_GATH_1',
+    )));
+    expect(find.byType(PrettyQrView), findsOneWidget);
+    expect(find.text('Open in ZUKA'), findsOneWidget); // still the magnet label, never entry
+  });
+
+  testWidgets('T3: no magnet url → the non-scannable placeholder, no PrettyQrView', (t) async {
+    await t.pumpWidget(_host(TicketRenderer(spec: _spec('ordinary'), data: _data(), seatsPerUnit: 1)));
+    expect(find.byType(PrettyQrView), findsNothing);
   });
 }

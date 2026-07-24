@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuka/core/theme/zuka_colors.dart';
 import 'package:zuka/features/templates/template_fill.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
 import 'package:zuka/features/templates/template_renderer.dart';
 import 'package:zuka/features/templates/template_spec.dart';
 
@@ -105,5 +106,21 @@ void main() {
       data: _data,
     )));
     expect(t.widget<AspectRatio>(find.byType(AspectRatio)).aspectRatio, 5 / 2);
+  });
+
+  testWidgets('T3: a poster with a magnet url + qr slot renders a corner QR', (t) async {
+    final spec = TemplateSpec.fromJson(const {
+      'layout': 'poster.4x5', 'palette': 'midnight',
+      'slots': [
+        {'id': 'title', 'kind': 'text', 'editable': true, 'source': 'fill|gathering.title'},
+        {'id': 'qr', 'kind': 'qr', 'editable': false, 'locked': true, 'painter': 'deeplink'},
+      ],
+      'brandLaw': {'noCoralOnPosters': true},
+    });
+    await t.pumpWidget(_host(TemplateRenderer(
+      spec: spec, fill: const TemplateFill({}),
+      data: const {'gathering.title': 'X'}, deepLinkUrl: 'https://zuka.ug/g/ZKA_GATH_1',
+    )));
+    expect(find.byType(PrettyQrView), findsOneWidget);
   });
 }
