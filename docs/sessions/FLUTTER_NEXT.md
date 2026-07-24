@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F033"
+last_session:   "F034"
 last_status:    "DONE"
 date:           "2026-07-23"
 next_mode:      "awaiting-promote"
-review_owed:    "RF033"
+review_owed:    "RF034"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F033 · 2026-07-22 · "vendor-hub-orders-c3"
+### Session F034 · 2026-07-23 · "vendor-feed-attendee-b1"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F033 -b session/F033
-  cd .claude/worktrees/F033
+  git worktree add .claude/worktrees/F034 -b session/F034
+  cd .claude/worktrees/F034
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,30 +162,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Vendor Hub Orders tab (C3) — live queue accept/ready/reject + manual-token collect (online)
+**Task title:** Attendee Vendor Feed (B1) — live-booth discovery screens on the existing `vendor_feed` RPC
 
-**Why it matters / what it unblocks:** The Orders tab in the F032/C1 hub shell (`lib/features/vendor/vendor_event_hub_screen.dart:83-88`) is currently an inert `_ComingSoonTab` placeholder; this wires it to the real `my_team_vendor_orders` read RPC (S076, DONE) and the existing S025 `accept_vendor_order`/`ready_vendor_order`/`reject_vendor_order`/`collect_vendor_order` write RPCs so a vendor team can actually run its live queue, ahead of the camera-scan dependency (C4).
+**Why it matters / what it unblocks:** The backend (`vendor_feed`, `supabase/migrations/20260708110002_fn_vendor_feed_console.sql:51`) has been live since S023 with zero Flutter consuming it — a checked-in attendee currently has no way to see booths at all. B1 closes that gap read-only, unblocking B2 (ordering) which depends on the same feed/listing screens.
 
 **Exact scope (what "doing this task" means):**
-- Add a `VendorOrder` model to `vendor_models.dart` mirroring `my_team_vendor_orders`'s row 1:1 (id, buyerDisplay, status, items, listedValueUgx, orderQrToken, placedAt, readyAt, collectedAt, terminalAt) — exact field names/types per `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` §"my_team_vendor_orders".
-- Add to `VendorRepository`: `listTeamOrders(gatheringId, {status})`, `acceptOrder(orderId)`, `readyOrder(orderId)`, `rejectOrder(orderId, {reasonCode})`, `collectOrder(orderQrToken)` — each a thin `ZukaRpcClient` wrapper over the named RPC with its exact existing param names (`p_gathering_id`, `p_status`, `p_order_id`, `p_reason`, `p_order_qr_token`); no new RPC, no signature invention.
-- Add providers mirroring the existing patterns in `vendor_providers.dart`: a `FutureProvider.autoDispose.family<List<VendorOrder>, String>` keyed by gatheringId for the read, and commit-once `NotifierProvider.autoDispose.family` controllers (same shape as `vendorToggleControllerProvider`) keyed by order id for accept/ready/reject, plus one for the manual-token collect action.
-- Replace the Orders `_ComingSoonTab` in `vendor_event_hub_screen.dart` with a real `_OrdersTab`: queue bucketed client-side by status (Placed/Preparing/Ready live, terminal states collapsed/separate), pull-to-refresh via provider invalidate (no polling/Realtime).
-- Per-row actions offer only the legal next transition for that row's status (Placed → Accept/Reject; Preparing → Ready/Reject) — never a button that can only fail server-side.
-- Reject flow is a picker over the four backend-legal reason codes (`sold_out`/`closing`/`cannot_fulfil`/`other`) — no free text ever reaches the RPC.
-- A separate manual pickup-token entry (text field + Collect button) wired to `collect_vendor_order(p_order_qr_token, ...)` — distinct from the per-row controls, since the RPC binds identity by token, not order id (anti-fraud, by design).
-- Error classifiers (one per RPC, same shape as `classifyRegisterError`/`classifyToggleError`) mapping every documented SQLSTATE off `fn_vendor_order.sql`: `42501` not-your-team, `23514`/check_violation wrong-status transition, `no_data_found`/`P0002`/`02000` order gone, collect's `23505` double-scan, collect's expired-window check_violation, plus network/timeout → "may have landed, re-check" copy (ADR-021, no auto-retry).
-- Money-blind rendering: `listedValueUgx` is the only figure shown, labelled as a listed value, never "paid"/"total charged".
+- New `lib/features/vendor/attendee/` (or equivalent attendee-scoped path — do not extend the existing organiser-facing `lib/features/vendor/vendor_repository.dart` / `vendor_providers.dart`, which are C-track live-dashboard code) with:
+  - A repository method calling `vendor_feed(p_gathering_id, p_limit, p_menu_item_limit)` via the existing Supabase RPC-call pattern (mirror `lib/features/vendor/vendor_repository.dart` conventions).
+  - Riverpod provider(s) exposing feed state (loading/empty/error/data) keyed by `gatheringId`.
+  - **Vendor feed screen**: list of booths for one gathering — company name, `logo_url`, `category_name`, `display_status` (LIVE/PAUSED/SOLD_OUT — status stays visible-but-labelled, never hidden), `location_text`. Empty state: "No vendors live yet" (RPC legitimately returns zero rows pre-gate or pre-vendor-checkin).
+  - **Vendor listing/detail screen**: one booth — full `menu_items` (from the same feed payload; RPC already caps at `menu_item_limit`, honor `menu_truncated` if surfaced), `display_status`, `location_text`. No "Order" CTA in this slice (B2 scope) — a disabled/absent action only, per spec §9.
+- Entry point: from a `HeldTicketStatus.checkedIn` ticket card (`lib/features/tickets/tickets_screen.dart` / `ticket_detail_screen.dart` pattern) and/or the live gathering detail once checked in (`lib/features/discovery/gathering_detail_screen.dart`). Not reachable from any other ticket state.
+- Handle the RPC's non-leaky gate: a caller without a CHECKED_IN ticket for that gathering gets zero rows — render this the same as "not checked in yet," not as an error.
+- go_router route(s) for the two new screens, following existing route registration conventions.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Menu tab (C2) and Orders-offline + camera scan (C4, blocked on the mobile_scanner capability/ADR) — untouched.
-- Any change to `my_team_vendor_orders`, `accept_vendor_order`, `ready_vendor_order`, `reject_vendor_order`, `collect_vendor_order`, or `expire_vendor_orders` — all pre-existing (S025/S076), read-only consumers here.
-- Sub-project B (buyer-side order placement / the buyer's own order-status screen showing the pickup token) — not built (`vendor-order-client-b2` still `inbox`); C3 assumes the buyer conveys the token out-of-app for now. Flag this as a known interim gap, don't solve it here.
-- Any change to the F009 console (`vendor_console_screen.dart`) or the hub's Status tab (`_StatusTab`).
-- Realtime/websocket push, background polling, or FCM notifications for order events.
-- `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` edits — `my_team_vendor_orders` is already documented (S076); only re-touch it if this session finds it inaccurate.
+- Order composer, `place_vendor_order`, cancel, pickup QR, "My order" status, `my_vendor_orders` RPC — all B2.
+- Any new backend RPC or migration — `vendor_feed` already exists and is unmodified by this session.
+- Vendor-side queue/dashboard (accept/ready/collect) — sub-project C.
+- In-app payment, refunds, or any money surface (payment-blind by design — spec §2/§8).
+- Sub-projects A, D, E.
+- High-fidelity visual polish beyond a functional, reviewable pass (zuka-designer does the design pass per DoD, not this build).
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 (vendor order fulfilment) · ADR-015 (append-only events, read-only here) · ADR-028 (Flutter conventions) · ADR-021 (no blind retry) · SOUL red line 4 (money-blind) · C spec `cab5355` / docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md §5/§7
+**Relevant Bible volume(s) / ADRs:** docs/superpowers/specs/2026-07-21-vendor-attendee-order-feed-design.md §4 (screens 1–2) + §9 (B1 scope); ADR-028 (Flutter conventions); SOUL red line 5 (zero-login discovery untouched — this is a separate, attendance-gated RPC).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -267,18 +266,15 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `VendorOrder` model added, matching the RPC's row shape exactly (no invented fields).
-- [ ] `VendorRepository` exposes the five wrapper methods, each calling the exact live RPC signature.
-- [ ] Orders `_ComingSoonTab` replaced by a real, wired `_OrdersTab`; Status/Menu tabs unchanged.
-- [ ] Queue buckets Placed/Preparing/Ready live, terminal orders visually separated, per the contract's documented live-first ordering.
-- [ ] Per-row buttons only ever offer a legal transition for that row's current status.
-- [ ] Manual pickup-token entry + Collect action wired to `collect_vendor_order`, separate from per-row controls.
-- [ ] Reject picker offers exactly the four backend-legal reason codes; no free-text path exists.
-- [ ] Error classifiers cover every documented SQLSTATE for accept/ready/reject/collect, including collect's double-scan (`23505`) and expired-window cases; network/timeout copy never implies a safe retry.
-- [ ] Only `listedValueUgx` is rendered as money; no "paid"/"total" language anywhere in the tab.
-- [ ] `flutter analyze` clean and `flutter test` green, with new tests for: status bucketing, per-row legal-transition gating, the reject reason picker, and each error classifier.
-- [ ] zuka-reviewer (ADR-028 conformance) and zuka-designer (pixels) gates run and named with verdict, per the `flutter_client` routing row in CLAUDE.md.
-- [ ] Session archived, `_INDEX.md` row added, `_BACKLOG.md` `vendor-hub-orders-c3` flipped to done, commit SHA(s) recorded and verified reachable from `main`.
+- [ ] Vendor feed screen renders live booths for a CHECKED_IN attendee's gathering via `vendor_feed`, showing company name, logo, category, display status, location.
+- [ ] Vendor listing/detail screen renders one booth's menu items from the same feed payload.
+- [ ] Entry point wired from a checked-in ticket (and/or live gathering detail) — unreachable otherwise.
+- [ ] Non-CHECKED_IN caller sees an honest "not checked in" empty state, not an error, matching the RPC's non-leaky zero-row behavior.
+- [ ] PAUSED/SOLD_OUT booths remain visible with their status labelled, never hidden.
+- [ ] No "Order" action present anywhere in this slice.
+- [ ] `flutter analyze` clean and `flutter test` full suite green on the changed code.
+- [ ] zuka-reviewer: ADR-028 conformance pass.
+- [ ] zuka-designer: visual/UX pass on the two new screens appended to `ZUKA_DESIGN_LIVING_DOC.md`.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -431,14 +427,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F033-2026-07-22-vendor-hub-orders-c3.md
+   docs/sessions/archive/F034-2026-07-23-vendor-feed-attendee-b1.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F033 | 2026-07-22 | vendor-hub-orders-c3 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F034 | 2026-07-23 | vendor-feed-attendee-b1 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -452,12 +448,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-22-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-23-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-22-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-23-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -468,12 +464,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F033 — {{status}}
+SESSION F034 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF033
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF034
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
