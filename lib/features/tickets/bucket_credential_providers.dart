@@ -1,0 +1,32 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'bucket_credential_source.dart';
+
+// Hand-written Riverpod (ADR-028 §1 deviation-with-cause — build_runner is
+// unusable in this WSL2 env, same as the other feature providers).
+
+/// The credential seam, injected. **This is the one line that changes when
+/// `get_bucket_credential()` lands**: swap [UnbuiltBucketCredentialSource] for a
+/// repository that calls the RPC through `ZukaRpcClient`. Nothing above it —
+/// the state machine, the QR widget, the screen's five states — moves.
+///
+/// Tests override this to prove both halves: a fulfilled source renders a real
+/// code, an unfulfilled one degrades honestly rather than drawing a fake.
+final bucketCredentialSourceProvider = Provider<BucketCredentialSource>(
+  (ref) => const UnbuiltBucketCredentialSource(),
+);
+
+/// The presented credential for the caller's own bucket.
+///
+/// `autoDispose` on purpose: a credential is a live, rotating thing and must not
+/// outlive the screen showing it in memory. It takes no arguments and can only
+/// ever resolve the caller's own bucket (the RPC binds identity via
+/// `auth.uid()`), so there is no id to pass and no one else's bucket to ask for.
+/// Shape-checked on the way through ([assertWellFormedBucketCredential]) so a
+/// malformed server string can never reach the painter — it degrades into the
+/// same honest not-available state as no credential at all.
+final bucketCredentialProvider = FutureProvider.autoDispose<String>(
+  (ref) async => assertWellFormedBucketCredential(
+    await ref.watch(bucketCredentialSourceProvider).fetch(),
+  ),
+);

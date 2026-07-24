@@ -3,9 +3,15 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../../core/theme/zuka_colors.dart';
 
-/// The ONE widget that renders a scannable QR — the single seam that touches
-/// `pretty_qr_code` (ADR-034 addendum). Every template's deep-link magnet renders
-/// through this, so the QR-painter dependency is swappable without a codebase sweep.
+/// The ONE widget that renders a scannable **magnet** QR (ADR-034 addendum).
+/// Every template's deep-link magnet renders through this.
+///
+/// It is no longer the codebase's only `pretty_qr_code` call site: F037 added
+/// `features/tickets/bucket_qr.dart` for the Smart Bucket credential, which is a
+/// different security surface with different render settings (square modules for
+/// a denser payload). Swapping the QR painter now means touching **two** files —
+/// deliberately, because collapsing them would let a magnet and a credential
+/// share a code path.
 ///
 /// It paints dark modules on a **light chip** (QR contrast is non-negotiable — the
 /// templates are dark, so the code sits on an ink5 field like a real paper ticket QR).

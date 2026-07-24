@@ -1,25 +1,75 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/platform/screen_brightness.dart';
+import '../../core/platform/secure_window.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
+import '../discovery/widgets/feed_time.dart' show gatheringWhenLabel;
+import 'bucket_context.dart';
+import 'bucket_credential_providers.dart';
+import 'bucket_credential_source.dart';
+import 'bucket_qr.dart';
+import 'my_tickets_providers.dart';
+import 'my_tickets_repository.dart';
+import 'ticket_status_pill.dart';
 
-/// §9.5 — `/tickets/:ticketId`, registered NOW so that the later
-/// `zuka://payment-return?tx_ref=…` deep link (§7 PendingMeter) and the §8
-/// state-driven ticket view (PENDING → PendingMeter · ISSUED → QRCard) land
-/// WITHOUT a router change. This session renders an honest placeholder ONLY —
-/// the PendingMeter / QRCard renders are the §7/§8 builds (blocked on S028/S029/
-/// ADR-030). We must not scaffold anything a ticket/QR surface would carry
-/// (reveal-discipline, CONCEPT_Smart_Bucket_Reconciliation §8): no token, no QR,
-/// no state machine here — just the truth that this screen is not built yet.
-class TicketDetailScreen extends StatelessWidget {
+/// §9.5 / Smart Bucket design §3.4 — `/tickets/:ticketId`, the **holder face of
+/// the Smart Bucket**. Replaces the deliberate placeholder this route carried
+/// while there was nothing honest to show.
+///
+/// Three rules shape everything below, and none of them is cosmetic:
+///
+///  1. **The holder never picks a ticket.** One bucket, one code; the server
+///     disambiguates by the scanner session's gathering. The route names the
+///     primary ticket; everything else is an informational list with no tap.
+///  2. **DRL-1 — rule-based only.** The card state is a pure function of hard
+///     signals off `my_tickets()` (status, `is_live`, `starts_at`/`ends_at`).
+///     No inference, no prediction, no scoring, and the screen never initiates.
+///  3. **Reveal discipline.** The credential string comes from one seam
+///     ([bucketCredentialSourceProvider]) and is never synthesised here. Where
+///     the seam cannot deliver, the screen says so — it does not draw a code
+///     that would return RED at the door.
+///
+/// It is also a security surface: FLAG_SECURE on entry (a photographed
+/// credential is the replay attack the device binding exists to defeat, and
+/// blocking screenshots costs nothing on top), and the window is driven to full
+/// brightness so a cheap gate camera can read it in Kampala daylight.
+class TicketDetailScreen extends ConsumerStatefulWidget {
   const TicketDetailScreen({super.key, required this.ticketId});
 
   final String ticketId;
 
   @override
+  ConsumerState<TicketDetailScreen> createState() => _TicketDetailScreenState();
+}
+
+class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Unconditional on entry, not per-state: the state can change under us while
+    // the screen is mounted (a check-in arrives, a payment settles), and a
+    // credential surface that only *sometimes* blocks screenshots is one that
+    // fails exactly when it matters. Every state also shows the holder's
+    // gathering titles, which do not belong in a recents thumbnail either.
+    // It is reference-counted, so a pushed child screen cannot un-secure this
+    // one. Brightness is deliberately NOT here — it belongs to `_CredentialArea`,
+    // which only mounts where a code can be shown.
+    SecureWindow.enable();
+  }
+
+  @override
+  void dispose() {
+    SecureWindow.disable();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final async = ref.watch(myTicketsListProvider);
     return Scaffold(
       backgroundColor: ZukaColors.midnight,
       appBar: AppBar(
@@ -28,7 +78,7 @@ class TicketDetailScreen extends StatelessWidget {
         iconTheme: const IconThemeData(color: ZukaColors.ink4),
         // Back within the Tickets branch → /tickets. If this route was the
         // cold deep-link target, the shell's back-stack rules (§9.6) still
-        // land Pulse beneath — never an app-exit.
+        // land Pulse beneath — never an app-exit. Unchanged from the placeholder.
         leading: context.canPop()
             ? IconButton(
                 icon: const Icon(Icons.arrow_back),
@@ -37,34 +87,568 @@ class TicketDetailScreen extends StatelessWidget {
             : null,
       ),
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(ZukaSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+        child: async.when(
+          loading: () => const _BucketSkeleton(),
+          error: (_, _) => _BucketError(
+            onRetry: () => ref.invalidate(myTicketsListProvider),
+          ),
+          data: (tickets) => _BucketBody(
+            bucket: resolveBucketContext(
+              ticketId: widget.ticketId,
+              tickets: tickets,
+              now: DateTime.now(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The resolved render. One primary card, then the informational list.
+class _BucketBody extends StatelessWidget {
+  const _BucketBody({required this.bucket});
+
+  final BucketContext bucket;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(ZukaSpacing.lg),
+      children: [
+        switch (bucket.state) {
+          BucketCardState.empty => const _BucketEmpty(),
+          BucketCardState.checkedIn => _CheckedInCard(ticket: bucket.primary!),
+          BucketCardState.pending => _PendingCard(ticket: bucket.primary!),
+          BucketCardState.ready ||
+          BucketCardState.upcoming =>
+            _CredentialCard(bucket: bucket),
+        },
+        // Suppressed in READY — the one state where the phone is held out to,
+        // or handed to, a gate operator who is not a trusted party. The rows are
+        // all this same Person's (owner-scoped `my_tickets()`, no cross-Person
+        // leak), but "which other gatherings does this person attend" is
+        // Community-Graph data and the door is not where it should be legible.
+        // It stays on the Tickets tab and in every other state, so nothing is
+        // lost (zuka-security F037, MED).
+        if (bucket.alsoInBucket.isNotEmpty &&
+            bucket.state != BucketCardState.ready) ...[
+          const SizedBox(height: ZukaSpacing.xl),
+          _AlsoInYourBucket(tickets: bucket.alsoInBucket),
+        ],
+      ],
+    );
+  }
+}
+
+/// READY and UPCOMING — the two states that offer a code. UPCOMING is the same
+/// card, quieter (design §3.4: "QR present but quieter"), because a ticket for
+/// next Friday is a real held credential, just not one to raise yet.
+class _CredentialCard extends StatelessWidget {
+  const _CredentialCard({required this.bucket});
+
+  final BucketContext bucket;
+
+  @override
+  Widget build(BuildContext context) {
+    final ticket = bucket.primary!;
+    final ready = bucket.state == BucketCardState.ready;
+    final when = gatheringWhenLabel(ticket.startsAt, ticket.endsAt);
+
+    // The one line of copy that tells the holder what to do. It states only what
+    // is true from hard signals — never a prediction, never an instruction the
+    // screen initiated. A cancelled gathering gets its own line: it is closed
+    // like an ended one, but nothing happened, so it must never read "finished".
+    final String lede;
+    if (ready) {
+      lede = 'Raise this at the door.';
+    } else if (bucket.gatheringCancelled) {
+      lede = 'This gathering was cancelled.';
+    } else if (bucket.windowClosed) {
+      lede = 'This gathering has finished.';
+    } else {
+      lede = 'Not yet — raise this when you arrive.';
+    }
+
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardHeader(ticket: ticket, when: when),
+          const SizedBox(height: ZukaSpacing.lg),
+          if (bucket.offersCredential)
+            Center(
+              child: _CredentialArea(
+                ticketRef: ticket.ticketRef,
+                quiet: !ready,
+              ),
+            ),
+          if (bucket.offersCredential) const SizedBox(height: ZukaSpacing.md),
+          Text(
+            lede,
+            textAlign: TextAlign.center,
+            style: ZukaTypography.body.copyWith(
+              color: ready ? ZukaColors.ink5 : ZukaColors.ink4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The credential itself, or the honest truth that there isn't one.
+///
+/// Watches the seam. There is exactly one path to a rendered QR — real string in,
+/// real code out — and every other path renders words, never a symbol.
+///
+/// It also owns the **brightness** override rather than the screen: this widget
+/// mounts only where a code is offered, so EMPTY, PENDING, CHECKED-IN and a
+/// closed window no longer burn `BRIGHTNESS_OVERRIDE_FULL` on a 2GB Android at a
+/// night gathering for nothing (zuka-security F037, LOW). It is still boosted
+/// across this widget's own loading and failure branches — that is deliberate:
+/// the code may arrive a frame later and the holder is already at the door.
+/// FLAG_SECURE stays at the screen level and stays unconditional.
+class _CredentialArea extends ConsumerStatefulWidget {
+  const _CredentialArea({required this.ticketRef, required this.quiet});
+
+  /// Shown in place of a code when none can be produced. It is a real,
+  /// server-issued reference the holder already has; it is NOT a credential and
+  /// nothing here pretends it opens a door.
+  final String ticketRef;
+
+  /// UPCOMING renders the same code, smaller — quieter, not different.
+  final bool quiet;
+
+  @override
+  ConsumerState<_CredentialArea> createState() => _CredentialAreaState();
+}
+
+class _CredentialAreaState extends ConsumerState<_CredentialArea> {
+  @override
+  void initState() {
+    super.initState();
+    ScreenBrightness.boost();
+  }
+
+  @override
+  void dispose() {
+    ScreenBrightness.restore();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = widget.quiet ? 168.0 : 232.0;
+    return ref.watch(bucketCredentialProvider).when(
+          data: (credential) => BucketShimmer(
+            child: BucketQr(credential: credential, size: size),
+          ),
+          // A static chip, never a spinner on blank (Africa-first §1 STATES) and
+          // never a shimmering fake QR — a placeholder that looks like a code is
+          // a code someone will try to scan.
+          loading: () => Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: ZukaColors.ink1,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: ZukaColors.ink2),
+            ),
+          ),
+          // Two very different failures wear different faces. "Not built yet" is
+          // a statement of fact with no retry to offer; a network failure at a
+          // door is transient and MUST offer one — rendering the permanent copy
+          // for a 3G timeout would strand someone holding a valid ticket
+          // (zuka-security F037, MED).
+          error: (e, _) => e is BucketCredentialUnavailable
+              ? _CredentialUnavailable(ticketRef: widget.ticketRef)
+              : _CredentialUnreachable(
+                  onRetry: () => ref.invalidate(bucketCredentialProvider),
+                ),
+        );
+  }
+}
+
+/// The not-yet-available treatment. Deliberately wordy and deliberately
+/// symbol-free: the failure mode this guards against is a holder who believes a
+/// drawn rectangle will admit them.
+class _CredentialUnavailable extends StatelessWidget {
+  const _CredentialUnavailable({required this.ticketRef});
+
+  final String ticketRef;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(ZukaSpacing.lg),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ZukaColors.ink2),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Not a QR glyph: this state exists to stop a holder believing a drawn
+          // rectangle will admit them, and a code-shaped icon works against that
+          // even at 32px (zuka-security F037, LOW).
+          const Icon(Icons.info_outline, size: 32, color: ZukaColors.ink3),
+          const SizedBox(height: ZukaSpacing.sm),
+          Text(
+            "Your bucket code isn't available yet.",
+            textAlign: TextAlign.center,
+            style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+          ),
+          if (ticketRef.isNotEmpty) ...[
+            const SizedBox(height: ZukaSpacing.sm),
+            Text(
+              'Your ticket is confirmed. Keep this reference:',
+              textAlign: TextAlign.center,
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+            ),
+            const SizedBox(height: ZukaSpacing.xs),
+            Text(
+              ticketRef,
+              textAlign: TextAlign.center,
+              style: ZukaTypography.data.copyWith(color: ZukaColors.ink4),
+            ),
+            const SizedBox(height: ZukaSpacing.sm),
+            // Said out loud, because otherwise a holder with no code will show
+            // whatever is on the screen and staff trained by that behaviour will
+            // start accepting a string anyone can type. `ticket_ref` is not a
+            // secret and there is no lookup-by-ref admission path
+            // (zuka-security F037, MED).
+            Text(
+              'This is not an entry code. Ask staff to look you up by name.',
+              textAlign: TextAlign.center,
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink3),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The credential read failed for a reason that may pass — a 3G timeout, a
+/// flaky moment at the door. Unlike [_CredentialUnavailable] this offers a
+/// retry, because the thing it describes is temporary.
+class _CredentialUnreachable extends StatelessWidget {
+  const _CredentialUnreachable({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(ZukaSpacing.lg),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ZukaColors.ink2),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.wifi_off_rounded, size: 32, color: ZukaColors.ink3),
+          const SizedBox(height: ZukaSpacing.sm),
+          Text(
+            "Couldn't load your bucket code.",
+            textAlign: TextAlign.center,
+            style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+          ),
+          const SizedBox(height: ZukaSpacing.md),
+          OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+        ],
+      ),
+    );
+  }
+}
+
+/// CHECKED-IN — already through. A dimmed confirmation, no code: re-presenting a
+/// bucket that has already admitted is an AMBER at the door, not a second entry,
+/// so offering the code here would only invite a confusing scan.
+class _CheckedInCard extends StatelessWidget {
+  const _CheckedInCard({required this.ticket});
+
+  final HeldTicket ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardHeader(
+            ticket: ticket,
+            when: gatheringWhenLabel(ticket.startsAt, ticket.endsAt),
+          ),
+          const SizedBox(height: ZukaSpacing.lg),
+          const Icon(Icons.check_circle_outline,
+              size: 44, color: ZukaColors.success),
+          const SizedBox(height: ZukaSpacing.sm),
+          Text(
+            "You're in.",
+            textAlign: TextAlign.center,
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// PENDING — PAYMENT_PENDING / REFUND_QUEUED / an untaught status. The existing
+/// pill carries the whole truth (it already distinguishes a processing payment
+/// from an owed refund), so this card adds context, not a second verdict. The
+/// §7 bounded-poll PendingMeter is a later build; the pill is the honest
+/// lightweight stand-in until it lands.
+class _PendingCard extends StatelessWidget {
+  const _PendingCard({required this.ticket});
+
+  final HeldTicket ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardHeader(
+            ticket: ticket,
+            when: gatheringWhenLabel(ticket.startsAt, ticket.endsAt),
+          ),
+          const SizedBox(height: ZukaSpacing.lg),
+          Text(
+            // `unknown` is a status this client version has not been taught, so
+            // it must not be described as "being settled" — that would be a
+            // claim about a state we cannot read. The pill's `—` already says
+            // the honest thing; this line just declines to add to it.
+            ticket.kind == HeldTicketStatus.unknown
+                ? 'No entry code for this ticket.'
+                : 'No entry code yet — this ticket is still being settled.',
+            textAlign: TextAlign.center,
+            style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// EMPTY — the routed ticket is not in this caller's bucket (wrong id, a stale
+/// deep link, a ticket that left the held set). **No prominent QR** by ruling.
+class _BucketEmpty extends StatelessWidget {
+  const _BucketEmpty();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: ZukaSpacing.xxl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.confirmation_number_outlined,
+              size: 40, color: ZukaColors.ink3),
+          const SizedBox(height: ZukaSpacing.md),
+          Text(
+            "We can't find that ticket in your bucket.",
+            textAlign: TextAlign.center,
+            style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+          ),
+          const SizedBox(height: ZukaSpacing.lg),
+          OutlinedButton(
+            onPressed: () => context.go('/tickets'),
+            child: const Text('Your tickets'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// **Informational, never a selector** (design §3.4). Deliberately built from
+/// plain containers with no `InkWell`, no `GestureDetector`, no `onTap`: the
+/// holder does not choose a bucket, and an affordance here would teach exactly
+/// the wallet-searching habit the Smart Bucket exists to remove.
+class _AlsoInYourBucket extends StatelessWidget {
+  const _AlsoInYourBucket({required this.tickets});
+
+  static const listKey = Key('also-in-your-bucket');
+
+  final List<HeldTicket> tickets;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: listKey,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Also in your bucket',
+          style: ZukaTypography.caption.copyWith(
+            color: ZukaColors.ink3,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: ZukaSpacing.sm),
+        for (final t in tickets) ...[
+          Container(
+            padding: const EdgeInsets.all(ZukaSpacing.md),
+            margin: const EdgeInsets.only(bottom: ZukaSpacing.sm),
+            decoration: BoxDecoration(
+              color: ZukaColors.ink1,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.pending_outlined,
-                  size: 40,
-                  color: ZukaColors.ink3,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.gatheringTitle,
+                        style: ZukaTypography.body
+                            .copyWith(color: ZukaColors.ink4),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (gatheringWhenLabel(t.startsAt, t.endsAt).isNotEmpty)
+                        Text(
+                          gatheringWhenLabel(t.startsAt, t.endsAt),
+                          style: ZukaTypography.caption
+                              .copyWith(color: ZukaColors.ink3),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: ZukaSpacing.md),
-                Text(
-                  'This ticket screen arrives with ticketing.',
-                  textAlign: TextAlign.center,
-                  style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
-                ),
-                const SizedBox(height: ZukaSpacing.sm),
-                // ticket_ref shown in SpaceMono (§8 idiom) so the route wiring is
-                // visibly reaching the right ticket — the only "state" here.
-                Text(
-                  ticketId,
-                  textAlign: TextAlign.center,
-                  style: ZukaTypography.data.copyWith(color: ZukaColors.ink3),
-                ),
+                const SizedBox(width: ZukaSpacing.sm),
+                TicketStatusPill(ticket: t),
               ],
             ),
           ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Title · venue · when · status — the shared head of every primary card, so the
+/// holder always knows which gathering the code below belongs to.
+class _CardHeader extends StatelessWidget {
+  const _CardHeader({required this.ticket, required this.when});
+
+  final HeldTicket ticket;
+  final String when;
+
+  @override
+  Widget build(BuildContext context) {
+    final subtitle = [
+      if (ticket.venueName != null && ticket.venueName!.isNotEmpty)
+        ticket.venueName!,
+      if (when.isNotEmpty) when,
+    ].join('  ·  ');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                ticket.gatheringTitle,
+                style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: ZukaSpacing.sm),
+            TicketStatusPill(ticket: ticket),
+          ],
+        ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: ZukaSpacing.xs),
+          Text(
+            subtitle,
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(ZukaSpacing.lg),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ZukaColors.ink2),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Loading — the shape of the card, static. Same discipline as the tickets list:
+/// no spinner on blank, no shimmer over the whole surface.
+class _BucketSkeleton extends StatelessWidget {
+  const _BucketSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(ZukaSpacing.lg),
+      children: [
+        Container(
+          height: 380,
+          decoration: BoxDecoration(
+            color: ZukaColors.ink1,
+            borderRadius: BorderRadius.circular(16),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Read failure — never a fake empty bucket. A credential that failed to load is
+/// not the same as no credential, and at a door that distinction is everything.
+class _BucketError extends StatelessWidget {
+  const _BucketError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(ZukaSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.wifi_off_rounded, size: 40, color: ZukaColors.ink3),
+            const SizedBox(height: ZukaSpacing.md),
+            Text(
+              "Can't load your bucket right now.\nCheck your connection and try again.",
+              textAlign: TextAlign.center,
+              style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+            ),
+            const SizedBox(height: ZukaSpacing.lg),
+            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+          ],
         ),
       ),
     );

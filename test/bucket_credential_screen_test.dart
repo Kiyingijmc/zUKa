@@ -1,0 +1,696 @@
+// F037 · SB-1 — the Smart Bucket credential screen (`/tickets/:ticketId`).
+//
+// Two layers, both without a device or a backend:
+//   1. `resolveBucketContext` — the DRL-1 rule-based state machine, a pure
+//      function, so all five states + the window edges are exhaustively provable.
+//   2. The screen — that each state renders what it claims, that the "Also in
+//      your bucket" list is genuinely non-interactive, that there is no
+//      countdown/refresh affordance anywhere, that FLAG_SECURE and the
+//      brightness override are driven on entry and released on exit, and — the
+//      load-bearing one — that an UNFULFILLED credential seam degrades honestly
+//      instead of drawing a code that would return RED at a real door.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:zuka/core/motion.dart';
+import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
+import 'package:zuka/core/theme/zuka_theme.dart';
+import 'package:zuka/features/tickets/bucket_context.dart';
+import 'package:zuka/features/tickets/bucket_credential_providers.dart';
+import 'package:zuka/features/tickets/bucket_credential_source.dart';
+import 'package:zuka/features/tickets/bucket_qr.dart';
+import 'package:zuka/features/tickets/my_tickets_providers.dart';
+import 'package:zuka/features/tickets/my_tickets_repository.dart';
+import 'package:zuka/features/tickets/ticket_detail_screen.dart';
+
+const _secureChannel = MethodChannel('africa.zuka.zuka/secure_window');
+const _brightnessChannel = MethodChannel('africa.zuka.zuka/screen_brightness');
+
+final _now = DateTime(2026, 7, 25, 20);
+
+HeldTicket _t({
+  String id = 'tk-1',
+  String status = 'ISSUED',
+  String title = 'Nyege Nyege Warm-Up',
+  bool isLive = false,
+  DateTime? startsAt,
+  DateTime? endsAt,
+  String ref = 'ZKA-TKT-0001',
+  String? gatheringStatus,
+}) =>
+    HeldTicket(
+      ticketId: id,
+      ticketRef: ref,
+      status: status,
+      gatheringId: 'g-$id',
+      gatheringTitle: title,
+      venueName: 'National Theatre',
+      startsAt: startsAt,
+      endsAt: endsAt,
+      gatheringStatus: gatheringStatus ?? (isLive ? 'LIVE' : 'PUBLISHED'),
+      isLive: isLive,
+    );
+
+/// A seam that DELIVERS — the future in which `get_bucket_credential()` exists.
+class _FulfilledSource implements BucketCredentialSource {
+  const _FulfilledSource();
+  @override
+  Future<String> fetch() async => 'ZUKA:BKT:v1:bref-abc:nonce-123:sig-deadbeef';
+}
+
+/// The seam as it actually is today: `get_bucket_credential()` is not built.
+class _UnfulfilledSource implements BucketCredentialSource {
+  const _UnfulfilledSource();
+  @override
+  Future<String> fetch() async =>
+      throw const BucketCredentialUnavailable('not built');
+}
+
+/// A seam that fails for a reason that may pass (3G at the door), NOT because
+/// the RPC is missing — the screen must offer a retry for this one.
+class _UnreachableSource implements BucketCredentialSource {
+  const _UnreachableSource();
+  @override
+  Future<String> fetch() async =>
+      throw const ZukaRpcException(userMessage: 'offline', isNetwork: true);
+}
+
+/// A seam that returns a string the server should never have produced. The shape
+/// check must turn it into the honest unavailable state — never a painted code.
+class _MalformedSource implements BucketCredentialSource {
+  const _MalformedSource();
+  @override
+  Future<String> fetch() async => 'not-a-bucket-credential';
+}
+
+/// Records both native channels so the security + brightness edges are
+/// observable. Returns the call log for each.
+({List<MethodCall> secure, List<MethodCall> bright}) _mockChannels() {
+  final secure = <MethodCall>[];
+  final bright = <MethodCall>[];
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(_secureChannel, (c) async {
+    secure.add(c);
+    return null;
+  });
+  messenger.setMockMethodCallHandler(_brightnessChannel, (c) async {
+    bright.add(c);
+    return null;
+  });
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(_secureChannel, null);
+    messenger.setMockMethodCallHandler(_brightnessChannel, null);
+  });
+  return (secure: secure, bright: bright);
+}
+
+Widget _app({
+  required String ticketId,
+  required List<HeldTicket> tickets,
+  BucketCredentialSource source = const _FulfilledSource(),
+  bool readFails = false,
+}) =>
+    ProviderScope(
+      overrides: [
+        myTicketsListProvider.overrideWith((ref) async {
+          if (readFails) {
+            throw const ZukaRpcException(userMessage: 'offline');
+          }
+          return tickets;
+        }),
+        bucketCredentialSourceProvider.overrideWithValue(source),
+      ],
+      child: MaterialApp.router(
+        theme: ZukaTheme.dark,
+        routerConfig: GoRouter(
+          initialLocation: '/tickets/$ticketId',
+          routes: [
+            GoRoute(
+              path: '/tickets',
+              builder: (_, _) => const Scaffold(body: Text('tickets root')),
+              routes: [
+                GoRoute(
+                  path: ':ticketId',
+                  builder: (_, s) =>
+                      TicketDetailScreen(ticketId: s.pathParameters['ticketId']!),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+/// Pumps past the `my_tickets()` future + the credential future without
+/// `pumpAndSettle` (the shimmer is an infinite controller by design).
+Future<void> _settle(WidgetTester t) async {
+  for (var i = 0; i < 8; i++) {
+    await t.pump(const Duration(milliseconds: 10));
+  }
+}
+
+void main() {
+  setUp(() => zukaReduceMotion = true);
+  tearDown(() => zukaReduceMotion = false);
+
+  group('resolveBucketContext — DRL-1 rules, pure function', () {
+    test('READY: ISSUED + the gathering is LIVE', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now.subtract(const Duration(hours: 1)))],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.ready);
+      expect(c.offersCredential, isTrue);
+    });
+
+    test('READY: ISSUED + inside the doors-open lead, not yet LIVE', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [_t(startsAt: _now.add(const Duration(minutes: 30)))],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.ready);
+    });
+
+    test('UPCOMING: ISSUED but the doors-open lead has not begun', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [
+          _t(startsAt: _now.add(kBucketDoorsOpenLead + const Duration(minutes: 1)))
+        ],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.upcoming);
+      expect(c.windowClosed, isFalse);
+      // A quieter code, but still a code — the ticket is real and held.
+      expect(c.offersCredential, isTrue);
+    });
+
+    test('UPCOMING + windowClosed: an ISSUED ticket whose gathering has ended '
+        'offers NO code (a dead QR returns RED — the EMPTY ruling generalises)',
+        () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [
+          _t(
+            startsAt: _now.subtract(const Duration(days: 2)),
+            endsAt: _now.subtract(const Duration(days: 2))
+                .add(const Duration(hours: 3)),
+          )
+        ],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.upcoming);
+      expect(c.windowClosed, isTrue);
+      expect(c.offersCredential, isFalse);
+    });
+
+    test('a CANCELLED gathering never offers a code, even inside the '
+        'doors-open lead — the hard status beats the clock', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [
+          _t(
+            startsAt: _now.add(const Duration(minutes: 30)),
+            gatheringStatus: 'CANCELLED',
+          )
+        ],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.upcoming);
+      expect(c.offersCredential, isFalse);
+      expect(c.gatheringCancelled, isTrue);
+    });
+
+    test('an ENDED/CLOSED gathering is closed by status alone, whatever its '
+        'times say', () {
+      for (final s in ['ENDED', 'CLOSED']) {
+        final c = resolveBucketContext(
+          ticketId: 'tk-1',
+          // Times that would otherwise read as "starting in 30 minutes".
+          tickets: [
+            _t(startsAt: _now.add(const Duration(minutes: 30)), gatheringStatus: s)
+          ],
+          now: _now,
+        );
+        expect(c.offersCredential, isFalse, reason: s);
+        expect(c.windowClosed, isTrue, reason: s);
+        expect(c.gatheringCancelled, isFalse, reason: s);
+      }
+    });
+
+    test('CHECKED-IN: status wins over every time signal', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'CHECKED_IN', isLive: true, startsAt: _now)],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.checkedIn);
+      expect(c.offersCredential, isFalse);
+    });
+
+    test('PENDING: PAYMENT_PENDING, REFUND_QUEUED and an untaught status all '
+        'collapse to the not-admitting state — never a bucket QR', () {
+      for (final s in ['PAYMENT_PENDING', 'REFUND_QUEUED', 'SOME_FUTURE_STATE']) {
+        final c = resolveBucketContext(
+          ticketId: 'tk-1',
+          tickets: [_t(status: s, isLive: true, startsAt: _now)],
+          now: _now,
+        );
+        expect(c.state, BucketCardState.pending, reason: s);
+        expect(c.offersCredential, isFalse, reason: s);
+      }
+    });
+
+    test('EMPTY: the routed ticket is not in this caller\'s rows', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-missing',
+        tickets: [_t(id: 'tk-1', startsAt: _now)],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.empty);
+      expect(c.primary, isNull);
+      expect(c.offersCredential, isFalse);
+    });
+
+    test('never claims the door is open on unknown times', () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [_t(startsAt: null, endsAt: null)],
+        now: _now,
+      );
+      expect(c.state, BucketCardState.upcoming);
+      // Unknown times must not be read as "finished" either.
+      expect(c.windowClosed, isFalse);
+    });
+
+    test('"Also in your bucket" excludes the primary and finished gatherings',
+        () {
+      final c = resolveBucketContext(
+        ticketId: 'tk-1',
+        tickets: [
+          _t(id: 'tk-1', startsAt: _now),
+          _t(id: 'tk-2', title: 'Later', startsAt: _now.add(const Duration(days: 3))),
+          _t(
+            id: 'tk-3',
+            title: 'Long over',
+            startsAt: _now.subtract(const Duration(days: 9)),
+            endsAt: _now.subtract(const Duration(days: 9))
+                .add(const Duration(hours: 2)),
+          ),
+        ],
+        now: _now,
+      );
+      expect(c.alsoInBucket.map((t) => t.ticketId), ['tk-2']);
+    });
+  });
+
+  group('the screen — five states off my_tickets()', () {
+    testWidgets('READY renders a real code from the seam', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.byType(BucketQr), findsOneWidget);
+      expect(find.byType(PrettyQrView), findsOneWidget);
+      expect(find.text('Raise this at the door.'), findsOneWidget);
+    });
+
+    testWidgets('UPCOMING renders the same code, quieter', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(startsAt: _now.add(const Duration(days: 4)))],
+      ));
+      await _settle(t);
+
+      expect(find.byType(BucketQr), findsOneWidget);
+      expect(find.text('Not yet — raise this when you arrive.'), findsOneWidget);
+    });
+
+    testWidgets('a CANCELLED gathering says so — never "finished", because '
+        'nothing happened', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [
+          _t(
+            startsAt: _now.add(const Duration(minutes: 30)),
+            gatheringStatus: 'CANCELLED',
+          )
+        ],
+      ));
+      await _settle(t);
+
+      expect(find.text('This gathering was cancelled.'), findsOneWidget);
+      expect(find.text('This gathering has finished.'), findsNothing);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    testWidgets('CHECKED-IN confirms, and offers no code', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'CHECKED_IN', isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.text("You're in."), findsOneWidget);
+      expect(find.text('Checked in'), findsOneWidget); // the shared status pill
+      expect(find.byType(BucketQr), findsNothing);
+      expect(find.byType(PrettyQrView), findsNothing);
+    });
+
+    testWidgets('PENDING wears the existing status pill and offers no code',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'PAYMENT_PENDING', startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.text('Payment processing'), findsOneWidget);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    testWidgets('REFUND_QUEUED reads as an owed refund, still no code',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'REFUND_QUEUED', startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.text('Refund pending'), findsOneWidget);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    testWidgets('an UNTAUGHT status declines to describe itself — no code, and '
+        'no claim about a state this client cannot read', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'SOME_FUTURE_STATE', startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.text('No entry code for this ticket.'), findsOneWidget);
+      expect(find.textContaining('still being settled'), findsNothing);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    testWidgets('EMPTY shows no prominent QR', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-gone',
+        tickets: [_t(id: 'tk-1', startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.textContaining("can't find that ticket"), findsOneWidget);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    testWidgets('a read failure is never a fake empty bucket', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(ticketId: 'tk-1', tickets: [], readFails: true));
+      await _settle(t);
+
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+  });
+
+  group('reveal discipline — the seam is the ONLY source of a credential', () {
+    testWidgets('an UNFULFILLED seam degrades honestly: no QR, no fabricated '
+        'credential, no crash', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+        source: const _UnfulfilledSource(),
+      ));
+      await _settle(t);
+
+      // The load-bearing assertion: nothing scannable is drawn.
+      expect(find.byType(BucketQr), findsNothing);
+      expect(find.byType(PrettyQrView), findsNothing);
+      expect(t.takeException(), isNull);
+      // And the screen says so, rather than looking broken.
+      expect(find.textContaining("bucket code isn't available yet"),
+          findsOneWidget);
+      // The ticket_ref shown instead is a real server-issued reference, and the
+      // copy never claims it admits anyone.
+      expect(find.text('ZKA-TKT-0001'), findsOneWidget);
+      // …and says out loud that the reference is not a way in, so nobody trains
+      // gate staff to accept a string anyone can type.
+      expect(find.textContaining('not an entry code'), findsOneWidget);
+    });
+
+    testWidgets('a MALFORMED server string is refused by the shape check and '
+        'never painted', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+        source: const _MalformedSource(),
+      ));
+      await _settle(t);
+
+      expect(find.byType(BucketQr), findsNothing);
+      expect(find.byType(PrettyQrView), findsNothing);
+      expect(t.takeException(), isNull);
+      expect(find.textContaining("bucket code isn't available yet"),
+          findsOneWidget);
+    });
+
+    testWidgets('a TRANSIENT failure offers a retry — "not built" does not',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+        source: const _UnreachableSource(),
+      ));
+      await _settle(t);
+
+      expect(find.byType(BucketQr), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.textContaining("bucket code isn't available yet"),
+          findsNothing);
+    });
+
+    testWidgets('the rendered code is EXACTLY the seam\'s string — the screen '
+        'never derives or pads credential content', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      final qr = t.widget<BucketQr>(find.byType(BucketQr));
+      expect(qr.credential, 'ZUKA:BKT:v1:bref-abc:nonce-123:sig-deadbeef');
+    });
+  });
+
+  group('rotation cadence must not become a channel (design §3.2 / §6)', () {
+    // The shimmer period is a single top-level const consumed unconditionally by
+    // `BucketShimmer`, which takes no parameter but its child — so the rate
+    // cannot vary by bucket, by Person, or by state. These assertions pin the
+    // observable half: the constant itself, and the absence of every affordance
+    // that would leak freshness.
+    test('the period is one constant for every bucket', () {
+      expect(kBucketShimmerPeriod, const Duration(milliseconds: 2400));
+    });
+
+    testWidgets('no countdown, no next-rotation time, no refresh affordance',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.byType(BucketShimmer), findsOneWidget);
+      expect(find.byIcon(Icons.refresh), findsNothing);
+      expect(find.byIcon(Icons.autorenew), findsNothing);
+      for (final word in [
+        'Refresh',
+        'Expires',
+        'expires',
+        'Rotates',
+        'rotates',
+        'seconds',
+        'Valid for',
+      ]) {
+        expect(find.textContaining(word), findsNothing, reason: word);
+      }
+    });
+
+    testWidgets('the shimmer runs at a constant rate and never mutates the code',
+        (t) async {
+      zukaReduceMotion = false; // exercise the real repeating controller
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      final before = t.widget<BucketQr>(find.byType(BucketQr)).credential;
+      await t.pump(kBucketShimmerPeriod);
+      await t.pump(kBucketShimmerPeriod);
+      final after = t.widget<BucketQr>(find.byType(BucketQr)).credential;
+
+      // Three periods of animation change nothing about what is presented — the
+      // shimmer is cosmetic, and rotation is a SERVER event, not a client timer.
+      expect(after, before);
+      expect(t.takeException(), isNull);
+
+      // Unmount before the test ends so the repeating controller is disposed
+      // rather than tripping the framework's active-ticker assertion.
+      await t.pumpWidget(const MaterialApp(home: Scaffold()));
+    });
+  });
+
+  group('"Also in your bucket" is informational, never a selector', () {
+    testWidgets('lists the other live/upcoming tickets with NO tap affordance',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        // An UPCOMING primary — READY deliberately suppresses the list (below).
+        ticketId: 'tk-1',
+        tickets: [
+          _t(id: 'tk-1', startsAt: _now.add(const Duration(days: 5))),
+          _t(id: 'tk-2', title: 'Kampala Sundowner', startsAt: _now.add(const Duration(days: 2))),
+        ],
+      ));
+      await _settle(t);
+
+      expect(find.text('Also in your bucket'), findsOneWidget);
+      expect(find.text('Kampala Sundowner'), findsOneWidget);
+
+      // The holder never picks a ticket: no gesture surface anywhere in the list.
+      final list = find.byKey(const Key('also-in-your-bucket'));
+      expect(list, findsOneWidget);
+      expect(find.descendant(of: list, matching: find.byType(InkWell)),
+          findsNothing);
+      expect(find.descendant(of: list, matching: find.byType(GestureDetector)),
+          findsNothing);
+      expect(find.descendant(of: list, matching: find.byType(ButtonStyleButton)),
+          findsNothing);
+    });
+
+    testWidgets('absent when there is nothing else to mention', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(find.text('Also in your bucket'), findsNothing);
+    });
+
+    testWidgets('SUPPRESSED in READY — the one state where the phone is held '
+        'out to an untrusted gate operator', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [
+          _t(id: 'tk-1', isLive: true, startsAt: _now),
+          _t(id: 'tk-2', title: 'Kampala Sundowner', startsAt: _now.add(const Duration(days: 2))),
+        ],
+      ));
+      await _settle(t);
+
+      // The code IS shown…
+      expect(find.byType(BucketQr), findsOneWidget);
+      // …and the other gathering's title is NOT legible beneath it.
+      expect(find.text('Also in your bucket'), findsNothing);
+      expect(find.text('Kampala Sundowner'), findsNothing);
+    });
+  });
+
+  group('security surface', () {
+    testWidgets('FLAG_SECURE is set on entry and released on exit', (t) async {
+      final calls = _mockChannels();
+
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(
+        calls.secure.any(
+            (c) => c.method == 'setSecure' && (c.arguments as Map)['secure'] == true),
+        isTrue,
+        reason: 'a credential surface must block screenshots while shown',
+      );
+
+      // Leave the screen — the reference count returns to 0 and the flag clears,
+      // so the rest of the app is not left permanently un-screenshottable.
+      await t.pumpWidget(const MaterialApp(home: Scaffold()));
+      await _settle(t);
+
+      expect(
+        calls.secure.any((c) =>
+            c.method == 'setSecure' && (c.arguments as Map)['secure'] == false),
+        isTrue,
+      );
+    });
+
+    testWidgets('brightness is driven to max on entry and restored on exit',
+        (t) async {
+      final calls = _mockChannels();
+
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+
+      expect(
+        calls.bright.any((c) =>
+            c.method == 'setMaxBrightness' && (c.arguments as Map)['max'] == true),
+        isTrue,
+      );
+
+      await t.pumpWidget(const MaterialApp(home: Scaffold()));
+      await _settle(t);
+
+      expect(
+        calls.bright.any((c) =>
+            c.method == 'setMaxBrightness' && (c.arguments as Map)['max'] == false),
+        isTrue,
+      );
+    });
+
+    testWidgets('FLAG_SECURE engages even in EMPTY — the state can change while '
+        'mounted, so protection is not conditional on it; brightness does NOT, '
+        'because there is no code to read', (t) async {
+      final calls = _mockChannels();
+
+      await t.pumpWidget(_app(ticketId: 'tk-gone', tickets: []));
+      await _settle(t);
+
+      expect(calls.secure.isNotEmpty, isTrue);
+      // Africa-first battery discipline: BRIGHTNESS_OVERRIDE_FULL is burned only
+      // where a camera actually has something to read.
+      expect(calls.bright, isEmpty);
+    });
+  });
+}

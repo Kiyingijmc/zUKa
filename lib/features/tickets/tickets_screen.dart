@@ -8,6 +8,7 @@ import '../../core/theme/zuka_typography.dart';
 import '../discovery/widgets/feed_time.dart' show gatheringWhenLabel;
 import 'my_tickets_providers.dart';
 import 'my_tickets_repository.dart';
+import 'ticket_status_pill.dart';
 
 /// §8 / §9.4 — the Tickets branch root (`/tickets`, branch 1 of the Two-Doors
 /// shell). Renders the caller's held tickets from `my_tickets()` (S029). Viewing
@@ -159,8 +160,8 @@ class _TicketsList extends StatelessWidget {
   }
 }
 
-/// One held ticket. Tapping opens the ticket detail route (`/tickets/:id`, an
-/// honest placeholder today — the rich QR face is a later session).
+/// One held ticket. Tapping opens the ticket detail route (`/tickets/:id`) —
+/// the Smart Bucket credential screen since F037.
 class _TicketCard extends StatelessWidget {
   const _TicketCard({required this.ticket});
   final HeldTicket ticket;
@@ -198,7 +199,7 @@ class _TicketCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: ZukaSpacing.sm),
-                  _TicketStatusPill(ticket: ticket),
+                  TicketStatusPill(ticket: ticket),
                 ],
               ),
               if (subtitle.isNotEmpty) ...[
@@ -256,70 +257,6 @@ class _TicketCard extends StatelessWidget {
   }
 }
 
-/// The status label a held ticket wears. Colour-as-Information, honouring the
-/// hard token rules: [ZukaColors.liveCoral] means LIVE-now and nothing else (the
-/// live dot rides on top when the gathering is live); a PAYMENT_PENDING ticket
-/// wears [ZukaColors.warning] (caution, not gold); an ISSUED/CHECKED_IN ticket
-/// wears [ZukaColors.success] (confirmation, never coral).
-class _TicketStatusPill extends StatelessWidget {
-  const _TicketStatusPill({required this.ticket});
-  final HeldTicket ticket;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, colour) = switch (ticket.kind) {
-      HeldTicketStatus.pending => ('Payment processing', ZukaColors.warning),
-      HeldTicketStatus.issued => ('Ticket ready', ZukaColors.success),
-      HeldTicketStatus.checkedIn => ('Checked in', ZukaColors.success),
-      // S030 REFUND_QUEUED — the buyer paid, the ticket could not be delivered,
-      // a human is processing the refund. It MUST read as an owed refund, never
-      // a dash: the RPC contract makes this a legal condition, and the copy says
-      // *refund* — never credit, balance, or wallet (the wallet is frozen).
-      HeldTicketStatus.refundQueued => ('Refund pending', ZukaColors.warning),
-      HeldTicketStatus.unknown => ('—', ZukaColors.ink3),
-    };
-    // The gathering being LIVE right now is a separate fact from the ticket's
-    // status; the coral dot marks it (FDES-02), never recolouring the pill. Only
-    // a ticket that actually admits wears it — a PAYMENT_PENDING or refund-owed
-    // ticket must never imply entry.
-    final showLive = ticket.isLive &&
-        (ticket.kind == HeldTicketStatus.issued ||
-            ticket.kind == HeldTicketStatus.checkedIn);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ZukaSpacing.sm,
-        vertical: ZukaSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: colour.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: colour.withValues(alpha: 0.5)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showLive) ...[
-            Container(
-              width: 6,
-              height: 6,
-              decoration: const BoxDecoration(
-                color: ZukaColors.liveCoral,
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: ZukaSpacing.xs),
-          ],
-          Text(
-            label,
-            style: ZukaTypography.micro.copyWith(
-              color: colour,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+// The status pill moved to `ticket_status_pill.dart` (F037) so the Smart Bucket
+// credential screen renders the identical treatment for its PENDING state
+// instead of a second, drifting copy of the same colour rules.

@@ -15,6 +15,7 @@ import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_repository.dart';
+import 'package:zuka/features/tickets/ticket_detail_screen.dart';
 
 /// Feed with enough rows to scroll (for the state-preservation test).
 CityPulseSnapshot _feed() => CityPulseSnapshot(
@@ -210,12 +211,15 @@ void main() {
     await tester.pumpWidget(_app(initialLocation: '/tickets/ZKA-abc'));
     await tester.pumpAndSettle();
 
-    // The route resolves to the honest placeholder (no QR, no token — §7/§8
-    // renders are later) and carries the id through.
-    expect(find.text('ZKA-abc'), findsOneWidget);
+    // The route resolves to the Smart Bucket credential screen (F037 — it was an
+    // honest placeholder until then) and carries the id through. These are
+    // shell/route tests, so they assert the ROUTE landed and the parameter
+    // arrived; the screen's own five states are owned by
+    // bucket_credential_screen_test.
+    expect(find.byType(TicketDetailScreen), findsOneWidget);
     expect(
-      find.text('This ticket screen arrives with ticketing.'),
-      findsOneWidget,
+      tester.widget<TicketDetailScreen>(find.byType(TicketDetailScreen)).ticketId,
+      'ZKA-abc',
     );
   });
 
@@ -254,7 +258,7 @@ void main() {
     // The full named §4 flow, as ONE cold-launch sequence.
     await tester.pumpWidget(_app(initialLocation: '/tickets/ZKA-abc'));
     await tester.pumpAndSettle();
-    expect(find.text('ZKA-abc'), findsOneWidget);
+    expect(find.byType(TicketDetailScreen), findsOneWidget);
 
     // Back #1: the Tickets branch navigator pops the detail → /tickets root.
     var popped = await tester.binding.handlePopRoute();
@@ -307,13 +311,13 @@ void main() {
     // a constant false leaves the detail on screen and reddens this test.
     await tester.pumpWidget(_app(initialLocation: '/tickets/ZKA-abc'));
     await tester.pumpAndSettle();
-    expect(find.text('ZKA-abc'), findsOneWidget);
+    expect(find.byType(TicketDetailScreen), findsOneWidget);
 
     // Tickets is already the active tab (branch 1); re-tap it.
     await tester.tap(find.text('Tickets'));
     await tester.pumpAndSettle();
 
-    expect(find.text('ZKA-abc'), findsNothing);
+    expect(find.byType(TicketDetailScreen), findsNothing);
     expect(
       find.text('No tickets yet — find something for tonight.'),
       findsOneWidget,

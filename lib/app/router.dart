@@ -81,9 +81,9 @@ GoRouter buildRouter({String initialLocation = '/'}) {
             ],
           ),
           // Branch 1 — Tickets. The list root plus the state-driven single
-          // ticket. `/tickets/:ticketId` is registered now (honest placeholder
-          // only) so `zuka://payment-return` and the §7/§8 renders land later
-          // WITHOUT a router change (§9.5).
+          // ticket. `/tickets/:ticketId` is the Smart Bucket credential screen
+          // (F037) — the placeholder it was registered with in §9.5 is gone, and
+          // `zuka://payment-return` still lands here without a router change.
           StatefulShellBranch(
             routes: [
               GoRoute(
