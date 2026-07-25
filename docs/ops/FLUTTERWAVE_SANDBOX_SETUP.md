@@ -1,0 +1,143 @@
+# Flutterwave Sandbox — acquisition & wiring runbook
+
+```
+Status:   ACTIVE runbook (founder-executed; steps 1–2 cannot be done by an agent)
+Created:  2026-07-25
+Target:   zuka-staging (project ref `iixtyhipzmusuguwgraw`, eu-west-2) — NOT local, NOT prod
+Scope:    TEST MODE ONLY. No real money moves. This runbook does not touch the
+          counsel gate: `FeatureFlags.paidTicketingEnabled` stays `false` in the
+          shipped client regardless of anything here.
+```
+
+## Why this exists
+
+Three pieces of already-built work are blocked on the absence of a Flutterwave
+sandbox, and no amount of local testing can unblock them:
+
+| Blocked | Why only a sandbox closes it |
+|---|---|
+| `vendor-fee-direct-stk-activation` (VS-4) | backlog row states it outright: "CANNOT build safely without a Flutterwave SANDBOX". Arms the dormant `payment_verified` promotion — the only non-forgeable anti-dodge signal |
+| `vendor-bundled-webhook-branch` (VS-2b) | needs a verified `ZKA-BND-` webhook round-trip against real Flutterwave payloads |
+| webhook field-shape flag | `flutterwave-webhook/index.ts` carries a standing **FIELD NAMES UNVERIFIED** flag; `parseChargeCompletedPayload` is written against *documented* shape, never an observed one. S033 / `CONCEPT_NotificationPipeline` both defer to "a real sandbox transaction" |
+
+Deno is **not installed on this machine** and CI runs no Deno tests, so every
+Edge Function in the payment path is currently executed by *nothing*. A sandbox
+is the first environment in which this code has ever run.
+
+## Step 1 — Get the account and test keys (FOUNDER ONLY)
+
+An agent cannot do this: it needs your identity and business details.
+
+1. Sign up / sign in at the Flutterwave dashboard.
+2. Flip the dashboard's **test/live toggle** (top right) to **test mode**.
+3. **Settings → API Keys** (Developers section) → copy the test keys. Test
+   credentials are prefixed `FLWPUBK_TEST-` / `FLWSECK_TEST-`.
+4. ZUKA only ever needs the **secret** key server-side. The public key is not
+   used by this integration (checkout is initiated server-to-server, not by the
+   client) — do not put any Flutterwave key in the Flutter app.
+
+**Expected but unconfirmed:** test keys are normally issued on signup without
+full business verification (KYC gates *live* keys). If Flutterwave demands
+verification before releasing test keys, that becomes a founder/KYC task and
+this runbook stalls at step 1 — record it in the backlog row rather than
+working around it.
+
+## Step 2 — Invent and record the webhook secret hash (FOUNDER ONLY)
+
+`verif-hash` is **not** an HMAC — Flutterwave echoes back verbatim whatever
+static string you set in the dashboard, and `verify.ts` does a constant-time
+string compare. So:
+
+1. Generate a long random string (e.g. `openssl rand -hex 32`).
+2. Dashboard → **Settings → Webhooks** → paste it as the secret hash.
+3. Set the webhook URL to:
+   `https://iixtyhipzmusuguwgraw.supabase.co/functions/v1/flutterwave-webhook`
+   (`verify_jwt = false` is already set for this function in `config.toml` —
+   Flutterwave cannot present a Supabase JWT, so auth is the hash alone.)
+4. Keep the string only in the dashboard and in Supabase secrets. It must never
+   reach the repo, a commit, or a log line.
+
+## Step 3 — Wire the secrets into zuka-staging
+
+```bash
+supabase secrets set \
+  FLW_SECRET_KEY='FLWSECK_TEST-...' \
+  FLW_SECRET_HASH='<the string from step 2>' \
+  FLW_CHECKOUT_REDIRECT_URL='https://zukaapp.com/checkout/return' \
+  --project-ref iixtyhipzmusuguwgraw
+```
+
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected by the platform —
+do not set them by hand.
+
+> **Open item before this step is correct:** `initiate-flutterwave-payment`
+> currently defaults `FLW_CHECKOUT_REDIRECT_URL` to `https://zuka.app/checkout/return`
+> and builds a fallback customer email at `@zuka.app`. **ZUKA does not own
+> `zuka.app`.** Setting the secret explicitly (as above) overrides the redirect
+> default, but the synthetic-email fallback is still hardcoded. See "Known
+> defects" below — this is a money-path edit and is awaiting founder go-ahead.
+
+## Step 4 — Deploy the two functions to staging
+
+```bash
+supabase functions deploy flutterwave-webhook --project-ref iixtyhipzmusuguwgraw
+supabase functions deploy initiate-flutterwave-payment --project-ref iixtyhipzmusuguwgraw
+```
+
+## Step 5 — The first sandbox transaction (the whole point)
+
+In test mode, Ugandan mobile-money charges **auto-authorise after a few seconds**
+and then fire the webhook — no phone or SIM needed. Drive one purchase end to
+end and capture the results:
+
+1. Create a paid Gathering + tier on staging; call `initiate_ticket_purchase`
+   to mint a `PAYMENT_PENDING` ticket with a `tx_ref`.
+2. Call `initiate-flutterwave-payment`; open the returned `data.link`.
+3. Pay with test mobile money (MTN or AIRTEL, UGX).
+4. **Capture the raw `charge.completed` webhook body** (from the function logs —
+   redact PII before it goes anywhere near the repo).
+
+### What that one transaction must prove
+
+- [ ] `verif-hash` header arrives and matches → `verifySignature` returns true
+- [ ] the `charge.completed` body **matches `parseChargeCompletedPayload`'s
+      expected shape**. If it 500s with "did not match the expected field shape",
+      that is the UNVERIFIED flag firing exactly as designed — fix the parser
+      against the observed body, then re-run
+- [ ] the server-side `/v3/transactions/{id}/verify` re-check returns the shape
+      the code expects
+- [ ] `confirm_ticket_payment` applies **once**; a replayed webhook is idempotent
+      and does not double-issue
+- [ ] amount + currency equality holds (UGX, integer minor units)
+
+Only when all five are ticked should the UNVERIFIED flag be struck from
+`flutterwave-webhook/index.ts` and `CONCEPT_NotificationPipeline`.
+
+## Known defects this runbook is working around
+
+1. **`zuka.app` is not ours.** Two references in
+   `initiate-flutterwave-payment/index.ts`: the `FLW_CHECKOUT_REDIRECT_URL`
+   default and the `${person.id}@zuka.app` synthetic customer email sent to
+   Flutterwave. Same class as the `privacy@zuka.ug` defect fixed in `a4860ac`.
+   The email one is the sharper of the two — a customer identifier on a
+   stranger's domain, handed to a payment processor. **Money-path change; not
+   made unilaterally (CLAUDE.md §6).**
+2. **Nothing here is covered by an automated test.** Deno is absent locally and
+   CI runs no Deno tests (`ci-runs-no-deno-tests-github`). The step-5 checklist
+   is a manual substitute for a test suite, not an equal to one.
+
+## What this does NOT unblock
+
+- **Paid ticketing going live.** `paidTicketingEnabled` is a counsel gate, not a
+  technical one. A working sandbox does not move it.
+- **ADR-026 Alt-A subaccount split** (S084) — still unbuilt and separately
+  gated. Sandbox charges therefore route to ZUKA's own test account, which is
+  fine in *test* mode but is exactly the aggregator posture that must not ship.
+- The VS stack's **counsel clearance** (`vendor-settlement-counsel-dppa-clearance`).
+
+## Sources
+
+- [Flutterwave live and test environments](https://flutterwave.com/mu/support/integrations/flutterwave-live-and-test-environments)
+- [Getting your API keys](https://flutterwave.com/us/support/my-account/getting-your-api-keys)
+- [Uganda Mobile Money (v3)](https://developer.flutterwave.com/v3.0/docs/uganda)
+- [Flutterwave API docs](https://developer.flutterwave.com/) — v3 remains current; no announced deprecation
