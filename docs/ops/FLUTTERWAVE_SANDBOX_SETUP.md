@@ -97,9 +97,32 @@ end and capture the results:
 4. **Capture the raw `charge.completed` webhook body** (from the function logs —
    redact PII before it goes anywhere near the repo).
 
+### ⚠️ Check this FIRST — which signature scheme actually arrives
+
+Flutterwave documents **two** webhook verification mechanisms tied to the same
+dashboard secret hash:
+
+| Header | Value | Our support |
+|---|---|---|
+| `verif-hash` | the secret hash echoed back **verbatim** — plain string compare | **implemented** (`verify.ts`, constant-time compare) |
+| `flutterwave-signature` | **HMAC-SHA256(secretHash, rawBody)**, base64 | **not implemented** |
+
+`verify.ts` deliberately implements only the first (an S007 decision, documented
+in its header as "v3 = static hash, HMAC is the v4 mechanism"). Current
+Flutterwave docs describe the HMAC/`flutterwave-signature` form prominently, so
+**which header a newly-created 2026 test account actually sends is unverified.**
+
+If only `flutterwave-signature` arrives, every webhook is rejected 401 and no
+payment ever confirms. That is a **fail-closed** failure — loud and safe, not a
+silent mis-credit — but it blocks the whole flow until `verifySignature` gains an
+HMAC branch. `index.ts` already reads the raw body before parsing, so adding one
+is small. **Log the full set of received headers on the first webhook and decide
+from evidence.** Note the HMAC form is the stronger of the two: a static
+`verif-hash` is effectively a bearer token, replayable by anyone who observes it.
+
 ### What that one transaction must prove
 
-- [ ] `verif-hash` header arrives and matches → `verifySignature` returns true
+- [ ] a recognised signature header arrives and verifies (see the check above)
 - [ ] the `charge.completed` body **matches `parseChargeCompletedPayload`'s
       expected shape**. If it 500s with "did not match the expected field shape",
       that is the UNVERIFIED flag firing exactly as designed — fix the parser
