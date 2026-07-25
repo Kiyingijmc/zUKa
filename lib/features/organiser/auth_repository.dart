@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
@@ -404,8 +405,32 @@ class AuthRepository {
       coldStartSignOutTimeout,
       onTimeout: () {},
     );
+    // Fire-and-forget by nature (a breadcrumb is buffered locally, not sent):
+    // telemetry must never delay the boot path or fail it. An uninitialised
+    // Sentry hub — widget tests, a DSN-less local build — makes it a no-op.
+    Sentry.addBreadcrumb(coldStartRecoveryDiscardBreadcrumb());
     return true;
   }
+
+  /// The breadcrumb left when the cold-start guard above actually fires
+  /// (RF038-2). Both RF036's and F038's severity reasoning — "the window is
+  /// short, it is the user's own phone, incidence is low" — is an assumption
+  /// nobody has measured. Without this the guard is invisible: it can fire for
+  /// months and no one learns whether the low-severity framing holds or
+  /// undercounts a real pattern worth hardening further.
+  ///
+  /// A pure factory, `@visibleForTesting`, for the same reason
+  /// `bucketShapeFailureHint` is one (RF037-3/B): the property that matters is
+  /// what it does NOT carry — no email, no uid, no access token, no `data` map
+  /// at all — and that must be pinnable by a test without a live Sentry hub. It
+  /// carries one fixed sentence and nothing else, so it is low-cardinality and
+  /// PII-free by construction rather than by review.
+  @visibleForTesting
+  static Breadcrumb coldStartRecoveryDiscardBreadcrumb() => Breadcrumb(
+        level: SentryLevel.info,
+        category: 'auth',
+        message: 'cold-start: discarded incomplete recovery session',
+      );
 
   /// How long GoTrue says to wait, or null when [e] is not a rate limit.
   ///

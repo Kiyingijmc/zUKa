@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/core/rpc/rpc_providers.dart';
 import 'package:zuka/features/organiser/auth_repository.dart';
@@ -210,6 +211,24 @@ void main() {
 
       expect(await AuthRepository(c).discardIncompleteRecoverySession(),
           isFalse);
+    });
+
+    test('the fired-guard breadcrumb carries nothing identifying (RF038-2)',
+        () {
+      // The guard is silent by design, so field incidence is unmeasurable
+      // without this breadcrumb — and a breadcrumb on an auth path is exactly
+      // where an email or a uid would get added "just to debug it once".
+      // Pinned as a pure factory (not by reading a live hub, whose widget-test
+      // wiring is unreliable — the RF037-3/B precedent).
+      final b = AuthRepository.coldStartRecoveryDiscardBreadcrumb();
+
+      expect(b.category, 'auth');
+      expect(b.level, SentryLevel.info);
+      expect(b.message, 'cold-start: discarded incomplete recovery session');
+      // The teeth: an identifier in a log is an identifier in someone's hands.
+      // No `data` map AT ALL is the strongest form of that guarantee — adding
+      // one fails here rather than shipping quietly.
+      expect(b.data, anyOf(isNull, isEmpty));
     });
   });
 
