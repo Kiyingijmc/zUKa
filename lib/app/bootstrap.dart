@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/motion.dart';
 import '../core/theme/zuka_theme.dart';
+import '../features/organiser/auth_repository.dart';
 import '../features/organiser/poster/poster_service.dart';
 import 'env.dart';
 import 'router.dart';
@@ -41,6 +42,17 @@ Future<void> bootstrap() async {
         // ignore: deprecated_member_use
         anonKey: Env.supabaseAnonKey,
       );
+      // §5A-R cold-start guard (F038, RF036 MED-1). `Supabase.initialize` has
+      // just restored whatever session was persisted. If that session came from
+      // a password-reset code verification whose new password was never set —
+      // the app was process-killed inside that window, so the screen's abandon
+      // path never ran — drop it HERE, before the first frame and before
+      // `OrganiserSession.build()` can resolve it into a signed-in organiser.
+      // Awaited (not fire-and-forget) for that ordering; internally bounded so a
+      // dead network cannot hold the boot (AuthRepository.coldStartSignOutTimeout).
+      // A normal persisted session is untouched.
+      await AuthRepository(Supabase.instance.client)
+          .discardIncompleteRecoverySession();
       // A-08 (F024, caveat a): recover a poster pick interrupted by an Android
       // MainActivity kill mid-pick. Fire-and-forget — best-effort and Android-only;
       // it must never delay or fail the boot path. Any recovered image is parked

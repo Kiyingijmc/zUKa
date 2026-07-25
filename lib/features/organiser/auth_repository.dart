@@ -62,7 +62,7 @@ class AuthRepository {
       }
       // May be null (valid auth account, no Person yet). NOT an error here — the
       // session orchestrator decides whether it can provision one.
-      return await _resolvePersonId(uid);
+      return await resolvePersonId(uid);
     } on AuthException catch (e) {
       // Bad credentials / disabled / etc. — never echo the raw provider text.
       final msg = e.statusCode == '400' || e.statusCode == '401'
@@ -151,11 +151,17 @@ class AuthRepository {
   /// cold-start when supabase_flutter restored a persisted session). Any failure
   /// (timeout, offline, RLS/5xx) degrades to null so the host gate falls back to
   /// the sign-in screen rather than hanging its loader forever (RF002-F1).
+  ///
+  /// A restored RECOVERY session never resolves an organiser (RF036 MED-1) — see
+  /// [isRecoverySession]. [bootstrap] already signs that session out before the
+  /// app runs; this second check is what makes the invariant structural rather
+  /// than dependent on that sign-out having finished in time.
   Future<String?> resolveCurrentPersonId() async {
+    if (isRecoverySession) return null;
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return null;
     try {
-      return await _resolvePersonId(uid);
+      return await resolvePersonId(uid);
     } catch (_) {
       return null;
     }
@@ -325,6 +331,82 @@ class AuthRepository {
     }
   }
 
+  // ── §5A-R cold-start guard (F038) ─────────────────────────────────────────
+  //
+  // [discardRecoverySession] above closes the GRACEFUL abandon path — the screen
+  // calls it from `dispose`. `dispose` does not run on an OS process-kill, so a
+  // kill inside the seconds-long verify→set-password window leaves the recovery
+  // session verifyOTP minted sitting in supabase_flutter's persisted storage.
+  // Next launch restores it and, before this guard, [resolveCurrentPersonId]
+  // turned it into a signed-in organiser (RF036 MED-1).
+
+  /// How long the cold-start sign-out may hold the boot path.
+  ///
+  /// [discardRecoverySession] delegates to gotrue's `signOut()`, which clears
+  /// local storage first and *then* best-effort revokes server-side. On a 3G tail
+  /// or a dead uplink that second leg can hang for the HTTP client's own (long)
+  /// default, and this runs before the first frame — Africa-first says a boot may
+  /// not wait on the network. Bounded here; the local clear has already happened,
+  /// and [resolveCurrentPersonId]'s own [isRecoverySession] check means
+  /// correctness never depended on this completing anyway.
+  static const coldStartSignOutTimeout = Duration(seconds: 4);
+
+  /// Whether the CURRENT session was minted by a password-recovery verification
+  /// rather than a real sign-in.
+  ///
+  /// **Why AMR and not an auth event.** The obvious candidate is
+  /// `AuthChangeEvent.passwordRecovery` — but that event is emitted by
+  /// [GoTrueClient.verifyOTP] at the moment the code is exchanged. A cold start
+  /// does not re-verify anything: supabase_flutter calls
+  /// `GoTrueClient.recoverSession(json)` on the persisted blob, which never
+  /// re-emits it. The event is therefore unavailable to exactly the path that
+  /// needs it, and a listener registered in [bootstrap] would see nothing.
+  ///
+  /// What DOES survive the restore is the session itself, and GoTrue stamps every
+  /// access token with an `amr` (authentication-method-reference) claim recording
+  /// how the session was obtained. A recovery verification stamps
+  /// [AMRMethod.recovery]; a password sign-in or sign-up stamps
+  /// [AMRMethod.password] / [AMRMethod.emailSignUp]. We read it through gotrue's
+  /// own [GoTrueMFAApi.getAuthenticatorAssuranceLevel], which is a synchronous,
+  /// purely local decode of the stored access token — no network, safe on boot —
+  /// so the claim shape stays the library's problem, not ours.
+  ///
+  /// `any`, not "the last entry": a token refresh appends its own AMR entry, so a
+  /// recovery session that lived long enough to refresh must still read as one.
+  ///
+  /// **Fails OPEN.** Anything unexpected — no session, a token we cannot decode, a
+  /// method string this gotrue version does not model — answers `false`. A false
+  /// negative costs the RF036 window (short, on the user's own phone); a false
+  /// positive would sign every organiser out at every cold start. Given the app
+  /// only ever mints sessions three ways (sign-in, sign-up, recovery), the
+  /// blacklist is also the narrower and safer shape than whitelisting.
+  bool get isRecoverySession {
+    if (_supabase.auth.currentSession == null) return false;
+    try {
+      final aal = _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      return aal.currentAuthenticationMethods
+          .any((m) => m.method == AMRMethod.recovery);
+    } catch (_) {
+      return false; // undecodable token → not our call to sign anyone out
+    }
+  }
+
+  /// Cold-start guard: if the session supabase_flutter just restored is an
+  /// abandoned recovery session, sign it out. Returns whether it fired.
+  ///
+  /// Called once from [bootstrap], between `Supabase.initialize` and `runApp`, so
+  /// no widget — and no [OrganiserSession] build — ever observes the session.
+  /// A normal persisted session is left completely alone: the signed-in organiser
+  /// still skips the sign-in screen on cold start.
+  Future<bool> discardIncompleteRecoverySession() async {
+    if (!isRecoverySession) return false;
+    await discardRecoverySession().timeout(
+      coldStartSignOutTimeout,
+      onTimeout: () {},
+    );
+    return true;
+  }
+
   /// How long GoTrue says to wait, or null when [e] is not a rate limit.
   ///
   /// Split out (with the two mappers below) so the load-bearing logic is
@@ -403,7 +485,14 @@ class AuthRepository {
   /// same 10s ceiling as the RPC wrapper (RF002-F1) so a reachable-but-wedged
   /// gateway can never hang sign-in or cold-start on this identity-path read — the
   /// timeout throws `TimeoutException`, which `signIn` maps to an offline failure.
-  Future<String?> _resolvePersonId(String uid) async {
+  ///
+  /// `@visibleForTesting` + overridable ON PURPOSE (F038): it is the ONLY network
+  /// leg of [resolveCurrentPersonId], so stubbing just this one lets a test run
+  /// the REAL cold-start method — including the RF036 MED-1 recovery guard — end
+  /// to end against real gotrue, instead of a fake that re-implements the guard
+  /// and then believes itself (the RF003B-F1 lesson).
+  @visibleForTesting
+  Future<String?> resolvePersonId(String uid) async {
     final row = await _supabase
         .from('person')
         .select('id')
