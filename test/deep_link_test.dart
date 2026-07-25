@@ -5,7 +5,7 @@ void main() {
   const id = 'ZKA_GATH_abc-123';
 
   test('zukaGatheringUrl builds the https universal-link magnet (any camera)', () {
-    expect(zukaGatheringUrl(id), 'https://zuka.ug/g/$id');
+    expect(zukaGatheringUrl(id), 'https://zukaapp.com/g/$id');
   });
 
   test('zukaGatheringScheme builds the zuka:// app link (already routed)', () {

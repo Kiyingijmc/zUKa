@@ -119,7 +119,7 @@ void main() {
     });
     await t.pumpWidget(_host(TemplateRenderer(
       spec: spec, fill: const TemplateFill({}),
-      data: const {'gathering.title': 'X'}, deepLinkUrl: 'https://zuka.ug/g/ZKA_GATH_1',
+      data: const {'gathering.title': 'X'}, deepLinkUrl: 'https://zukaapp.com/g/ZKA_GATH_1',
     )));
     expect(find.byType(PrettyQrView), findsOneWidget);
   });

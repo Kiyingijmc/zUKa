@@ -12,10 +12,11 @@
 ///   (`lib/app/router.dart`); used for in-app shares where the app is known present.
 library;
 
-/// The universal-link web base — the ONE place to change when the domain is confirmed.
-/// The domain association (AASA / assetlinks.json on this host) is an ops/deploy
+/// The universal-link web base. CONFIRMED 2026-07-25: `zukaapp.com` is registered
+/// (Cloudflare, held through 2027-07-25) — `zuka.ug` was unavailable. The domain
+/// association (AASA / assetlinks.json on this host) is still an ops/deploy
 /// dependency; the QR is correct-by-construction and goes fully live once it is wired.
-const String kZukaWebBase = 'https://zuka.ug';
+const String kZukaWebBase = 'https://zukaapp.com';
 
 String _requireId(String gatheringId) {
   final id = gatheringId.trim();
@@ -25,7 +26,7 @@ String _requireId(String gatheringId) {
   return id;
 }
 
-/// The https magnet — what a QR encodes. `https://zuka.ug/g/<id>`.
+/// The https magnet — what a QR encodes. `https://zukaapp.com/g/<id>`.
 String zukaGatheringUrl(String gatheringId) => '$kZukaWebBase/g/${_requireId(gatheringId)}';
 
 /// The `zuka://g/<id>` app-scheme link (already resolved by the `/g/:id` route).

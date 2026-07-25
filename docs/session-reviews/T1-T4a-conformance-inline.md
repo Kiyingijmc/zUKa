@@ -24,5 +24,5 @@ review; treat accordingly.
 ## Still OWED (founder/device-gated — I cannot do these)
 - **`/code-review ultra`** on merged T1–T4a — the independent multi-agent review; founder-triggered/billed.
 - **zuka-designer live-device pass** — the four ticket looks + the poster hero + the T4a sheet need a real 2GB-Android render (WSL2-gated; code-level design conformance was not completed because the agent was cap-blocked).
-- **`zuka.ug` universal-link ops** — `assetlinks.json` (needs the release signing SHA-256, secret) + AASA + the Android https intent-filter + a web store-redirect; makes the T3 magnet fully live for non-app scanners.
+- **`zukaapp.com` universal-link ops** (domain registered 2026-07-25) — `assetlinks.json` (needs the release signing SHA-256, secret) + AASA + the Android https intent-filter + a web store-redirect; makes the T3 magnet fully live for non-app scanners.
 - **T4b** — designed + legal/security-cleared-with-fixes; build gated on an ADR + counsel (B1–B3) + two founder decisions (C3 trust signal, H3 edge-vs-bytecap).

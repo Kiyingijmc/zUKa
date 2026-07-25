@@ -21,9 +21,12 @@ import '../../core/theme/zuka_typography.dart';
 class DataRightsScreen extends StatelessWidget {
   const DataRightsScreen({super.key});
 
-  /// Interim support channel for data-rights requests. Placeholder pending the
+  /// Interim support channel for data-rights requests. On a domain ZUKA owns
+  /// (zukaapp.com, registered 2026-07-25) — the previous `zuka.ug` address was on a
+  /// domain owned by a THIRD PARTY, so any request sent to it left ZUKA entirely.
+  /// Mailbox routing is a founder/ops action; the wording stays interim pending the
   /// counsel review of ZUKA's data-rights process (CLAUDE.md §8).
-  static const supportEmail = 'privacy@zuka.ug';
+  static const supportEmail = 'privacy@zukaapp.com';
 
   @override
   Widget build(BuildContext context) {

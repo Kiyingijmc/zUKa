@@ -202,9 +202,10 @@ in-repo-painter option). Founder-confirmed 2026-07-25.
   magnet QR through that seam, so the painter is swappable without a codebase sweep.
 - **`pubspec.lock` committed** at adoption (supply-chain discipline, per Tier 1's precedent).
 
-**Scope note:** the QR encodes the **https universal link** (`https://zuka.ug/g/<id>`),
-so any camera funnels a non-app scanner toward the app/store. The universal-link domain
-association (AASA / `assetlinks.json` on `zuka.ug` + a web store-redirect page) is an
+**Scope note:** the QR encodes the **https universal link** (`https://zukaapp.com/g/<id>`
+— domain confirmed 2026-07-25; `zuka.ug` was unavailable), so any camera funnels a non-app
+scanner toward the app/store. The universal-link domain
+association (AASA / `assetlinks.json` on `zukaapp.com` + a web store-redirect page) is an
 **ops/deploy dependency**, founder-side — the QR is correct-by-construction now and fully
 resolves for non-app users once the domain is wired. The `zuka://g/<id>` app scheme
 (already routed) covers the app-installed case regardless.
