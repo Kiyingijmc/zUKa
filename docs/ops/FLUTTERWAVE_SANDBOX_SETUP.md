@@ -70,12 +70,12 @@ supabase secrets set \
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are injected by the platform —
 do not set them by hand.
 
-> **Open item before this step is correct:** `initiate-flutterwave-payment`
-> currently defaults `FLW_CHECKOUT_REDIRECT_URL` to `https://zuka.app/checkout/return`
-> and builds a fallback customer email at `@zuka.app`. **ZUKA does not own
-> `zuka.app`.** Setting the secret explicitly (as above) overrides the redirect
-> default, but the synthetic-email fallback is still hardcoded. See "Known
-> defects" below — this is a money-path edit and is awaiting founder go-ahead.
+> **Resolved 2026-07-26 (founder-directed):** `initiate-flutterwave-payment`
+> previously defaulted `FLW_CHECKOUT_REDIRECT_URL` to
+> `https://zuka.app/checkout/return` and built its fallback customer email at
+> `@zuka.app` — a domain ZUKA has never owned. Both now name `zukaapp.com`.
+> Setting the secret explicitly (as above) is still preferred; the default is a
+> safety net, not the configuration.
 
 ## Step 4 — Deploy the two functions to staging
 
@@ -115,13 +115,14 @@ Only when all five are ticked should the UNVERIFIED flag be struck from
 
 ## Known defects this runbook is working around
 
-1. **`zuka.app` is not ours.** Two references in
-   `initiate-flutterwave-payment/index.ts`: the `FLW_CHECKOUT_REDIRECT_URL`
-   default and the `${person.id}@zuka.app` synthetic customer email sent to
-   Flutterwave. Same class as the `privacy@zuka.ug` defect fixed in `a4860ac`.
-   The email one is the sharper of the two — a customer identifier on a
-   stranger's domain, handed to a payment processor. **Money-path change; not
-   made unilaterally (CLAUDE.md §6).**
+1. **`zuka.app` on the unmerged branches.** Fixed on `main`, but the same two
+   references still exist in every live worktree's copy of
+   `initiate-flutterwave-payment/index.ts` (F038, S079, S081, VS-1/2/3/integ)
+   — and **`initiate-vendor-fee-payment/index.ts` on VS-2 and VS-integ carries
+   the identical defect** (its own redirect default + synthetic email), which
+   `main` cannot fix because the function only exists on those branches. Any of
+   those branches merging without a rebase **reintroduces `zuka.app` into the
+   money path.** Re-check after each VS merge.
 2. **Nothing here is covered by an automated test.** Deno is absent locally and
    CI runs no Deno tests (`ci-runs-no-deno-tests-github`). The step-5 checklist
    is a manual substitute for a test suite, not an equal to one.

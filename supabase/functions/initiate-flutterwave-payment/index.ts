@@ -32,8 +32,11 @@ import { createClient } from "jsr:@supabase/supabase-js@2";
 const FLW_SECRET_KEY = Deno.env.get("FLW_SECRET_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// zukaapp.com is ZUKA's registered domain (2026-07-25). The previous default
+// named `zuka.app`, which ZUKA has never owned — a post-payment redirect (and
+// the synthetic customer email below) pointing at a third party's host.
 const FLW_CHECKOUT_REDIRECT_URL =
-  Deno.env.get("FLW_CHECKOUT_REDIRECT_URL") ?? "https://zuka.app/checkout/return";
+  Deno.env.get("FLW_CHECKOUT_REDIRECT_URL") ?? "https://zukaapp.com/checkout/return";
 
 interface TicketRow {
   id: string;
@@ -116,7 +119,11 @@ Deno.serve(async (req: Request) => {
   // flag (S007 zuka-legal pass): this is personal data reaching a third-party
   // processor. Minimal fields only; no extra profile data forwarded.
   const { data: authUser } = await adminClient.auth.admin.getUserById(userData.user.id);
-  const email = authUser?.user?.email ?? `${personRow.id}@zuka.app`;
+  // Synthetic fallback when the Person has no auth email. MUST stay on a domain
+  // ZUKA owns: this value is handed to Flutterwave as the customer email, so a
+  // receipt sent to it on an unowned domain would deliver a person's payment
+  // details to whoever runs that domain (DPPA 2019).
+  const email = authUser?.user?.email ?? `${personRow.id}@zukaapp.com`;
   const phone = authUser?.user?.phone ?? "";
 
   const flwRes = await fetch("https://api.flutterwave.com/v3/payments", {

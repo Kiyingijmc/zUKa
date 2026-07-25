@@ -775,7 +775,7 @@ A verifiable digital credential issued to any identity with:
     "trust_score": 0.84,
     "verification_tier": "standard"
   },
-  "verification_url": "https://zuka.app/trust/verify/[token]",
+  "verification_url": "https://zukaapp.com/trust/verify/[token]",
   "qr_code": "[QR encoding of verification_url]"
 }
 ```
