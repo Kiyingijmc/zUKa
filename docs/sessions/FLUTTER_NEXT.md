@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F037"
+last_session:   "F038"
 last_status:    "DONE"
-date:           "2026-07-25"
+date:           "2026-07-26"
 next_mode:      "awaiting-promote"
-review_owed:    "RF037"
+review_owed:    "RF038"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F037 · 2026-07-25 · "smart-bucket-credential-screen-sb-1"
+### Session F038 · 2026-07-25 · "recovery-session-coldstart-signout-guard"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F037 -b session/F037
-  cd .claude/worktrees/F037
+  git worktree add .claude/worktrees/F038 -b session/F038
+  cd .claude/worktrees/F038
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,36 +162,24 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Smart Bucket credential screen shell — rule-based state machine over `my_tickets()`, credential fetch isolated behind a swap-in seam
+**Task title:** Cold-start guard: sign out incomplete GoTrue recovery sessions
 
-**Why it matters / what it unblocks:** Replaces the deliberate `ticket_detail_screen.dart` placeholder with the real DRL-1 holder face of Context Fusion — the screen every other SB-1/SB-2 slice (lock-screen widget, gate flow) hangs off. `get_bucket_credential()` itself is not yet built (see TASK note 1), so this session delivers everything buildable now and leaves one named, testable seam for the RPC once its backend chain lands.
+**Why it matters / what it unblocks:** Closes RF036 MED-1: a process-kill in the verify→set-password window of the F036 reset flow leaves a live GoTrue recovery session on disk; today's cold start (organiser_providers.dart `OrganiserSession.build()`) resolves any persisted session into an authenticated organiser identity with no check that it's an abandoned recovery session.
 
 **Exact scope (what "doing this task" means):**
-- **Premise check first (blocking):** grep `supabase/migrations/` for `get_bucket_credential` — as of 2026-07-25 it does not exist. `person_bucket` + `ensure_person_bucket()` are built (S079/merged), but `get_bucket_credential(p_device_pubkey)` needs `smart-bucket-device-key-registration-sb` (S081, status `PLANNED`, not built) and is itself still an `inbox` (unpromoted) backlog row. Do not fabricate the RPC call or synthesize a plausible bucket string client-side. Record the confirmed gap and proceed per the scope below.
-- Replace `lib/features/tickets/ticket_detail_screen.dart` at its existing route (`/tickets/:ticketId`) with the credential screen, keeping the current back-stack/app-bar contract (`context.canPop()` idiom already there).
-- Build a rule-based context resolver, DRL-1 only (no inference, never initiates), over `public.my_tickets()` (`supabase/migrations/20260713100004_fn_my_tickets_refund_queued_visible.sql:26`, already `authenticated`-granted, returns `status`/`gathering_status`/`is_live`/`starts_at`/`ends_at` per ticket) that classifies the routed ticket into exactly one primary-card state:
-  - READY — `status='ISSUED'` and the gathering is live or within its check-in window.
-  - CHECKED-IN — `status='CHECKED_IN'`.
-  - UPCOMING — `status='ISSUED'` and the gathering has not opened its check-in window.
-  - PENDING — `status IN ('PAYMENT_PENDING','REFUND_QUEUED')`.
-  - EMPTY — no matching row (or ticket not found for this caller).
-- Holder never picks a ticket: the screen reads exactly one ticket (from the route) as primary. Any of the caller's other `my_tickets()` rows for upcoming/live gatherings render as an "Also in your bucket" list — informational only, no tap-to-select, no navigation to another bucket.
-- READY/UPCOMING render a QR using the already-adopted `pretty_qr_code` package (`pubspec.yaml:78`, ADR-034 addendum) via a **new** small widget following the `PrettyQrView.data` pattern in `lib/features/templates/deep_link_qr.dart` — do not reuse `DeepLinkQr` itself, whose docstring scopes it to magnet URLs only ("the access QR is Smart-Bucket-only (ADR-036)"). Cosmetic constant-rate shimmer only, reusing the existing shimmer primitive in `lib/core/motion.dart` (as used by `feed_skeleton.dart`) — no countdown, no refresh affordance, no next-rotation time.
-- Auto max-brightness on entry, restored on exit/dispose (new platform call if none exists — check `lib/core/platform/` first for a reusable pattern before adding one).
-- FLAG_SECURE via the existing `SecureWindow.enable()`/`disable()` utility (`lib/core/platform/secure_window.dart`) in `initState`/`dispose` — no new dependency, matches the scanner screens' existing usage.
-- Isolate the credential-string source behind one named seam (e.g. an injected `BucketCredentialSource` with a single `Future<String> fetch()` method) whose only implementation today throws/returns not-yet-available; the screen must render a clean, honest not-yet-available treatment (not a broken QR) when the seam is unfulfilled, so the state machine and UI are fully testable now and wiring the real RPC later touches one file.
-- PENDING renders using the existing pending-status treatment already in `lib/features/tickets/tickets_screen.dart` (`_TicketStatusPill` idiom) — not a bucket QR. Building the full bounded-poll PendingMeter component is OUT of scope (see below); note the swap-in as a carry.
-- EMPTY shows no prominent QR (a dead QR that could return RED is confusing) — reuse `_TicketsEmpty`-style empty-state treatment for visual consistency.
+- In `lib/app/bootstrap.dart`, after `Supabase.initialize` restores any persisted session (and before `OrganiserSession.build()` can consume it), detect whether the restored session originated from OTP recovery (`AuthChangeEvent.passwordRecovery`) and never completed a password change.
+- Verify during implementation whether GoTrue actually fires `AuthChangeEvent.passwordRecovery` on cold-start session *restore* (vs. only on live `verifyOTP(type: OtpType.recovery)`); if restore does not re-emit the event, design the detection off whatever signal GoTrue does expose on the restored session/user (e.g. `onAuthStateChange`'s initial event, session/user metadata) — do not assume the event fires without checking.
+- When an incomplete recovery session is detected at cold start, sign it out via the existing `AuthRepository.discardRecoverySession()` idiom (already used by `forgot_password_screen.dart`'s `dispose()` abandon path) before `organiser_providers.dart`'s `OrganiserSession.build()` / `resolveCurrentPersonId()` runs, so the app renders sign-in, not the organiser flow.
+- Leave normal (non-recovery) persisted sessions untouched — the existing "cold start skips sign-in for a signed-in organiser" behavior must not regress.
+- Add test coverage in `test/` that simulates: (a) cold start with a persisted incomplete-recovery session → ends up signed out; (b) cold start with a normal persisted session → organiser identity still resolves. Reuse the `SupabaseClient(..., authOptions: AuthClientOptions(autoRefreshToken: false))` idiom from `test/organiser_password_reset_test.dart` to avoid leaking refresh timers.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Wiring the real `get_bucket_credential()` RPC call — it doesn't exist yet; tracked by the unpromoted `smart-bucket-get-credential-rpc-sb` backlog row (needs S081 first).
-- The device keypair / signing / nonce-rotation logic (Phase B backend, not this session's concern — the screen only renders whatever string the seam returns).
-- Building the full PendingMeter bounded-poll component (§7 living-doc spec, designed but unbuilt in Flutter) — this session reuses the existing lightweight pending-status pill only.
-- The Smart Bucket lock-screen widget (SB-2), matching engine, manifest re-key, or any backend/SQL change.
-- Any change to `my_tickets()`'s signature or returned columns.
-- Multi-body / structured-group (`seats_per_unit`/`admits_count`) rendering — not surfaced by `my_tickets()` today.
+- The graceful abandon path (`ForgotPasswordScreen.dispose()` calling `discardRecoverySession()`) — already shipped and tested by F036; not being changed.
+- Any new persisted (SharedPreferences/secure-storage) flag for "mid-recovery" state — the fix should rely on GoTrue's own session/event data, not invent app-side persistence.
+- Any other auth flow (scanner session, sign-up, normal sign-in) — scope is strictly the organiser password-recovery cold-start path.
+- Building a general-purpose `onAuthStateChange` observer/architecture beyond what this one guard needs.
 
-**Relevant Bible volume(s) / ADRs:** ZukaBibleV4 Vol 14 Ch 4–8 (Ticketing/Smart Bucket); ADR-028 (Flutter structure); ADR-034 addendum (pretty_qr_code); ADR-036 (device-binding crypto boundary, Phase B); `docs/superpowers/specs/2026-07-23-smart-bucket-credential-design.md` §3.4/§4; `docs/sessions/archive/S079-...` hand-off (Watch-outs: "SB-1 client needs get_bucket_credential").
+**Relevant Bible volume(s) / ADRs:** docs/flutter/ (ADR-028 Flutter engineering reference); docs/session-reviews/RF036.md (MED-1 finding, source of this carry item)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -273,15 +261,11 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Premise check performed and recorded: `get_bucket_credential()` confirmed absent (or present, if backend landed since) via a live grep, cited by file/absence — not assumed from the backlog text.
-- [ ] `ticket_detail_screen.dart` replaced at the same route; existing back-stack behavior (pop vs no-pop) unchanged.
-- [ ] All 5 states (READY, CHECKED-IN, UPCOMING, PENDING, EMPTY) render correctly off `my_tickets()` data in widget tests, including the "Also in your bucket" list being non-interactive.
-- [ ] QR widget uses `pretty_qr_code` (not a new QR package), FLAG_SECURE verified via `SecureWindow` reference counting, shimmer verified constant-rate (no countdown/refresh element present — asserted by a widget test, not just visual).
-- [ ] Credential-source seam is a single named, mockable interface; a widget test proves the screen degrades honestly (no fabricated QR content) when the seam is unfulfilled.
-- [ ] `flutter analyze` clean; full `flutter test` green (grep the full log, not `| tail`).
-- [ ] `zuka-security` review of the screen (reveal-discipline, FLAG_SECURE, no client-side credential fabrication) — verdict recorded.
-- [ ] `zuka-reviewer` ADR-028 conformance check (routing, state-mgmt idiom) — verdict recorded.
-- [ ] No out-of-scope files modified (no SQL/migration changes).
+- [ ] App cold start with a persisted, incomplete (no password set) recovery session results in a signed-out state — sign-in screen shown, organiser flow not entered.
+- [ ] App cold start with a normal (non-recovery) persisted session still resolves the organiser identity unchanged — no regression to the existing skip-sign-in cold start proof.
+- [ ] New test(s) added covering both scenarios above; full existing `test/organiser_password_reset_test.dart` suite still passes.
+- [ ] `flutter analyze` clean and full `flutter test` suite green (grep full output, not `| tail`).
+- [ ] Implementation reuses `AuthRepository.discardRecoverySession()` (or its underlying `signOut()`) rather than adding a new sign-out call site.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -434,14 +418,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F037-2026-07-25-smart-bucket-credential-screen-sb-1.md
+   docs/sessions/archive/F038-2026-07-25-recovery-session-coldstart-signout-guard.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F037 | 2026-07-25 | smart-bucket-credential-screen-sb-1 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F038 | 2026-07-25 | recovery-session-coldstart-signout-guard | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -471,12 +455,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F037 — {{status}}
+SESSION F038 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF037
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF038
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
