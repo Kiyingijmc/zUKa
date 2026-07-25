@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F036"
+last_session:   "F037"
 last_status:    "DONE"
-date:           "2026-07-24"
+date:           "2026-07-25"
 next_mode:      "awaiting-promote"
-review_owed:    "RF036"
+review_owed:    "RF037"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F036 · 2026-07-24 · "hosting-password-reset-otp"
+### Session F037 · 2026-07-25 · "smart-bucket-credential-screen-sb-1"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F036 -b session/F036
-  cd .claude/worktrees/F036
+  git worktree add .claude/worktrees/F037 -b session/F037
+  cd .claude/worktrees/F037
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,32 +162,36 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** §5A "Forgot password?" → OTP-code reset flow (request → verify → set new password)
+**Task title:** Smart Bucket credential screen shell — rule-based state machine over `my_tickets()`, credential fetch isolated behind a swap-in seam
 
-**Why it matters / what it unblocks:** Hosting users have no recovery path today if they forget their password — a real lockout, not an edge case. A code (not a deep-link) matches ZUKA's cybercafé/shared-device reality where the reset email may be opened on a different device than the one signing in.
+**Why it matters / what it unblocks:** Replaces the deliberate `ticket_detail_screen.dart` placeholder with the real DRL-1 holder face of Context Fusion — the screen every other SB-1/SB-2 slice (lock-screen widget, gate flow) hangs off. `get_bucket_credential()` itself is not yet built (see TASK note 1), so this session delivers everything buildable now and leaves one named, testable seam for the RPC once its backend chain lands.
 
 **Exact scope (what "doing this task" means):**
-- Add a "Forgot password?" `TextButton` to `SignInScreen` (§5A), navigating to a new forgot-password flow (email entry → code entry → new password).
-- Extend `AuthRepository` with three methods, reusing its existing `AuthFailure`/`isNetwork` offline-mapping pattern (no new exception type):
-  - `requestPasswordReset(email)` → `supabase.auth.resetPasswordForEmail(email)`
-  - `verifyRecoveryCode(email, code)` → `supabase.auth.verifyOTP(type: OtpType.recovery, email: email, token: code)`
-  - `setNewPassword(password)` → `supabase.auth.updateUser(UserAttributes(password: password))` on the resulting recovery session
-- Email-entry step: on submit, always show the same generic "if an account exists, we sent a code" confirmation regardless of whether the email is registered — no enumeration leak, matching `resetPasswordForEmail`'s own non-leaking semantics.
-- Code-entry step: numeric code input + verify action; invalid or expired code shows one generic retryable error (does not reveal which part failed).
-- Resend-cooldown: resend action disabled with a visible countdown after each send; when Supabase's own rate-limit error comes back, map it to the same friendly "wait Xs" copy rather than a raw error string.
-- New-password step: on successful verify, collect + submit a new password via `updateUser`; success returns to `SignInScreen` with a confirmation banner.
-- Offline handling at every step: reuse `AuthRepository`'s existing `SocketException`/`TimeoutException` → offline-copy mapping.
-- zuka-security auth-surface glance on the new methods + screens before merge (per the backlog item's own spec §3 note).
+- **Premise check first (blocking):** grep `supabase/migrations/` for `get_bucket_credential` — as of 2026-07-25 it does not exist. `person_bucket` + `ensure_person_bucket()` are built (S079/merged), but `get_bucket_credential(p_device_pubkey)` needs `smart-bucket-device-key-registration-sb` (S081, status `PLANNED`, not built) and is itself still an `inbox` (unpromoted) backlog row. Do not fabricate the RPC call or synthesize a plausible bucket string client-side. Record the confirmed gap and proceed per the scope below.
+- Replace `lib/features/tickets/ticket_detail_screen.dart` at its existing route (`/tickets/:ticketId`) with the credential screen, keeping the current back-stack/app-bar contract (`context.canPop()` idiom already there).
+- Build a rule-based context resolver, DRL-1 only (no inference, never initiates), over `public.my_tickets()` (`supabase/migrations/20260713100004_fn_my_tickets_refund_queued_visible.sql:26`, already `authenticated`-granted, returns `status`/`gathering_status`/`is_live`/`starts_at`/`ends_at` per ticket) that classifies the routed ticket into exactly one primary-card state:
+  - READY — `status='ISSUED'` and the gathering is live or within its check-in window.
+  - CHECKED-IN — `status='CHECKED_IN'`.
+  - UPCOMING — `status='ISSUED'` and the gathering has not opened its check-in window.
+  - PENDING — `status IN ('PAYMENT_PENDING','REFUND_QUEUED')`.
+  - EMPTY — no matching row (or ticket not found for this caller).
+- Holder never picks a ticket: the screen reads exactly one ticket (from the route) as primary. Any of the caller's other `my_tickets()` rows for upcoming/live gatherings render as an "Also in your bucket" list — informational only, no tap-to-select, no navigation to another bucket.
+- READY/UPCOMING render a QR using the already-adopted `pretty_qr_code` package (`pubspec.yaml:78`, ADR-034 addendum) via a **new** small widget following the `PrettyQrView.data` pattern in `lib/features/templates/deep_link_qr.dart` — do not reuse `DeepLinkQr` itself, whose docstring scopes it to magnet URLs only ("the access QR is Smart-Bucket-only (ADR-036)"). Cosmetic constant-rate shimmer only, reusing the existing shimmer primitive in `lib/core/motion.dart` (as used by `feed_skeleton.dart`) — no countdown, no refresh affordance, no next-rotation time.
+- Auto max-brightness on entry, restored on exit/dispose (new platform call if none exists — check `lib/core/platform/` first for a reusable pattern before adding one).
+- FLAG_SECURE via the existing `SecureWindow.enable()`/`disable()` utility (`lib/core/platform/secure_window.dart`) in `initState`/`dispose` — no new dependency, matches the scanner screens' existing usage.
+- Isolate the credential-string source behind one named seam (e.g. an injected `BucketCredentialSource` with a single `Future<String> fetch()` method) whose only implementation today throws/returns not-yet-available; the screen must render a clean, honest not-yet-available treatment (not a broken QR) when the seam is unfulfilled, so the state machine and UI are fully testable now and wiring the real RPC later touches one file.
+- PENDING renders using the existing pending-status treatment already in `lib/features/tickets/tickets_screen.dart` (`_TicketStatusPill` idiom) — not a bucket QR. Building the full bounded-poll PendingMeter component is OUT of scope (see below); note the swap-in as a carry.
+- EMPTY shows no prominent QR (a dead QR that could return RED is confusing) — reuse `_TicketsEmpty`-style empty-state treatment for visual consistency.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- OAuth/social login — not requested, no ADR for it.
-- Deep-link-based reset — explicitly rejected in favor of a typed code (cross-device reality).
-- A new backend rate-limit/throttle table — only build one if Supabase's built-in email rate-limit proves insufficient in testing; default to relying on it.
-- Full §5A/§5D visual redesign — this session defines only the states needed for the flow (email/code/new-password/offline/expired/cooldown); a separate zuka-designer pass is not a prerequisite since the backlog idea already specifies the states.
-- Account lockout policy beyond respecting Supabase's existing limits.
-- Changes to the sign-up (§5D) flow itself, beyond removing its now-stale "no password reset" scope note.
+- Wiring the real `get_bucket_credential()` RPC call — it doesn't exist yet; tracked by the unpromoted `smart-bucket-get-credential-rpc-sb` backlog row (needs S081 first).
+- The device keypair / signing / nonce-rotation logic (Phase B backend, not this session's concern — the screen only renders whatever string the seam returns).
+- Building the full PendingMeter bounded-poll component (§7 living-doc spec, designed but unbuilt in Flutter) — this session reuses the existing lightweight pending-status pill only.
+- The Smart Bucket lock-screen widget (SB-2), matching engine, manifest re-key, or any backend/SQL change.
+- Any change to `my_tickets()`'s signature or returned columns.
+- Multi-body / structured-group (`seats_per_unit`/`admits_count`) rendering — not surfaced by `my_tickets()` today.
 
-**Relevant Bible volume(s) / ADRs:** ADR-010 (Person, not User); DPPA 2019 standing flag (email is personal data — CLAUDE.md §8); no stack/ADR change (supabase_flutter already provides the needed auth methods)
+**Relevant Bible volume(s) / ADRs:** ZukaBibleV4 Vol 14 Ch 4–8 (Ticketing/Smart Bucket); ADR-028 (Flutter structure); ADR-034 addendum (pretty_qr_code); ADR-036 (device-binding crypto boundary, Phase B); `docs/superpowers/specs/2026-07-23-smart-bucket-credential-design.md` §3.4/§4; `docs/sessions/archive/S079-...` hand-off (Watch-outs: "SB-1 client needs get_bucket_credential").
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -269,16 +273,15 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] "Forgot password?" link added to `SignInScreen`, navigates to the new flow
-- [ ] `AuthRepository` extended with `requestPasswordReset`/`verifyRecoveryCode`/`setNewPassword`, reusing the existing `AuthFailure`/`isNetwork` pattern
-- [ ] Email-entry step never reveals whether an email is registered (same confirmation copy either way)
-- [ ] Code-entry step handles invalid/expired code with one generic retryable error
-- [ ] Resend-cooldown implemented client-side with countdown; Supabase rate-limit errors mapped to friendly copy, not raw
-- [ ] New-password step completes `updateUser` and returns to sign-in with a success banner
-- [ ] Offline state at each step reuses the existing offline-copy mapping (verified, not assumed, by reading `auth_repository.dart`)
-- [ ] `flutter analyze` and `flutter test` green on changed/added files
-- [ ] zuka-security auth-surface glance completed with no unresolved HIGH findings
-- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md`'s §5D "no password reset" note updated to reflect the new capability
+- [ ] Premise check performed and recorded: `get_bucket_credential()` confirmed absent (or present, if backend landed since) via a live grep, cited by file/absence — not assumed from the backlog text.
+- [ ] `ticket_detail_screen.dart` replaced at the same route; existing back-stack behavior (pop vs no-pop) unchanged.
+- [ ] All 5 states (READY, CHECKED-IN, UPCOMING, PENDING, EMPTY) render correctly off `my_tickets()` data in widget tests, including the "Also in your bucket" list being non-interactive.
+- [ ] QR widget uses `pretty_qr_code` (not a new QR package), FLAG_SECURE verified via `SecureWindow` reference counting, shimmer verified constant-rate (no countdown/refresh element present — asserted by a widget test, not just visual).
+- [ ] Credential-source seam is a single named, mockable interface; a widget test proves the screen degrades honestly (no fabricated QR content) when the seam is unfulfilled.
+- [ ] `flutter analyze` clean; full `flutter test` green (grep the full log, not `| tail`).
+- [ ] `zuka-security` review of the screen (reveal-discipline, FLAG_SECURE, no client-side credential fabrication) — verdict recorded.
+- [ ] `zuka-reviewer` ADR-028 conformance check (routing, state-mgmt idiom) — verdict recorded.
+- [ ] No out-of-scope files modified (no SQL/migration changes).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -431,14 +434,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F036-2026-07-24-hosting-password-reset-otp.md
+   docs/sessions/archive/F037-2026-07-25-smart-bucket-credential-screen-sb-1.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F036 | 2026-07-24 | hosting-password-reset-otp | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F037 | 2026-07-25 | smart-bucket-credential-screen-sb-1 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -452,12 +455,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-24-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-25-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-24-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-25-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -468,12 +471,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F036 — {{status}}
+SESSION F037 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF036
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF037
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
