@@ -15,9 +15,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/core/motion.dart';
 import 'package:zuka/core/rpc/zuka_rpc_exception.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
+import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/tickets/bucket_context.dart';
 import 'package:zuka/features/tickets/bucket_credential_providers.dart';
@@ -95,6 +97,36 @@ class _StubSession extends OrganiserSession {
   Future<String?> build() async => 'person-1';
 }
 
+/// A seam that COUNTS its fetches, so a test can prove the credential re-resolves
+/// on a session change rather than serving a stale one (RF037-5).
+class _CountingSource implements BucketCredentialSource {
+  int calls = 0;
+  @override
+  Future<String> fetch() async {
+    calls++;
+    return 'ZUKA:BKT:v1:bref-$calls:nonce-x:sig-y';
+  }
+}
+
+/// A throwaway client (`autoRefreshToken: false` avoids GoTrue's leaking refresh
+/// timer). Only [AuthRepository.hasAuthSession] is exercised — the screen's
+/// discriminator between a signed-out holder and a genuinely-missing ticket
+/// (RF037-A); nothing else on the repository is reached from this screen.
+final _dummy = SupabaseClient(
+  'http://localhost',
+  'k',
+  authOptions: const AuthClientOptions(autoRefreshToken: false),
+);
+
+class _FakeAuth extends AuthRepository {
+  _FakeAuth({required bool signedIn})
+      : _signedIn = signedIn,
+        super(_dummy);
+  final bool _signedIn;
+  @override
+  bool get hasAuthSession => _signedIn;
+}
+
 /// Records both native channels so the security + brightness edges are
 /// observable. Returns the call log for each.
 ({List<MethodCall> secure, List<MethodCall> bright}) _mockChannels() {
@@ -122,10 +154,18 @@ Widget _app({
   required List<HeldTicket> tickets,
   BucketCredentialSource source = const _FulfilledSource(),
   bool readFails = false,
+  // Signed-OUT by default is false, so every existing state test keeps its
+  // signed-IN reading (RF037-A discriminates the two EMPTY causes on this).
+  bool signedOut = false,
   // When given, the held set is read from this provider instead of `tickets`,
   // so a test can change it WHILE the screen is mounted (a check-in arriving at
   // the gate) rather than only across a fresh pump.
   StateProvider<List<HeldTicket>>? live,
+  // A NON-reactive read of the held set: the override calls this each time it
+  // recomputes but never watches it, so a test can change the underlying data
+  // and prove that only an explicit re-read (the resume handler) picks it up
+  // (RF037-6).
+  List<HeldTicket> Function()? readTickets,
 }) =>
     ProviderScope(
       overrides: [
@@ -133,10 +173,12 @@ Widget _app({
           if (readFails) {
             throw const ZukaRpcException(userMessage: 'offline');
           }
+          if (readTickets != null) return readTickets();
           return live != null ? ref.watch(live) : tickets;
         }),
         bucketCredentialSourceProvider.overrideWithValue(source),
         organiserSessionProvider.overrideWith(_StubSession.new),
+        authRepositoryProvider.overrideWithValue(_FakeAuth(signedIn: !signedOut)),
       ],
       child: MaterialApp.router(
         theme: ZukaTheme.dark,
@@ -521,7 +563,7 @@ void main() {
       await _settle(t);
 
       final qr = t.widget<BucketQr>(find.byType(BucketQr));
-      expect(qr.credential, 'ZUKA:BKT:v1:bref-abc:nonce-123:sig-deadbeef');
+      expect(qr.credential.value, 'ZUKA:BKT:v1:bref-abc:nonce-123:sig-deadbeef');
     });
   });
 
@@ -575,10 +617,10 @@ void main() {
       ));
       await _settle(t);
 
-      final before = t.widget<BucketQr>(find.byType(BucketQr)).credential;
+      final before = t.widget<BucketQr>(find.byType(BucketQr)).credential.value;
       await t.pump(kBucketShimmerPeriod);
       await t.pump(kBucketShimmerPeriod);
-      final after = t.widget<BucketQr>(find.byType(BucketQr)).credential;
+      final after = t.widget<BucketQr>(find.byType(BucketQr)).credential.value;
 
       // Three periods of animation change nothing about what is presented — the
       // shimmer is cosmetic, and rotation is a SERVER event, not a client timer.
@@ -764,6 +806,114 @@ void main() {
       // Africa-first battery discipline: BRIGHTNESS_OVERRIDE_FULL is burned only
       // where a camera actually has something to read.
       expect(calls.bright, isEmpty);
+    });
+  });
+
+  group('signed-out holder — never told a paid ticket is not theirs (RF037-A)',
+      () {
+    testWidgets('a signed-out deep link shows the sign-in state, not EMPTY',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        // The anon gate returns [] for a signed-out caller — the same input
+        // that used to resolve, falsely, to "we can't find that ticket".
+        ticketId: 'tk-1',
+        tickets: const [],
+        signedOut: true,
+      ));
+      await _settle(t);
+
+      // §22.7: an honest state with a real way forward.
+      expect(find.text('Sign in to open your bucket.'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      // NOT the false EMPTY assertion — we never looked in a bucket.
+      expect(find.textContaining("can't find that ticket"), findsNothing);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    testWidgets('a signed-IN holder with a genuinely-missing ticket still gets '
+        'EMPTY — the discriminator cuts both ways', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-gone',
+        tickets: [_t(id: 'tk-1', startsAt: _now)], // signed in, routed one absent
+      ));
+      await _settle(t);
+
+      expect(find.textContaining("can't find that ticket"), findsOneWidget);
+      expect(find.text('Sign in to open your bucket.'), findsNothing);
+    });
+  });
+
+  group('behavioural remediation teeth (RF037-B)', () {
+    testWidgets('RF037-6 · a foreground resume re-reads the bucket, picking up a '
+        'check-in that arrived while backgrounded', (t) async {
+      _mockChannels();
+      var backing = <HeldTicket>[_t(isLive: true, startsAt: _now)]; // READY
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: const [],
+        readTickets: () => backing, // read, NOT watched
+      ));
+      await _settle(t);
+      expect(find.byType(BucketQr), findsOneWidget);
+
+      // A check-in lands server-side while the app is backgrounded. The provider
+      // does not watch it, so the screen must NOT change on its own…
+      backing = [_t(status: 'CHECKED_IN', isLive: true, startsAt: _now)];
+      await _settle(t);
+      expect(find.text("You're in."), findsNothing,
+          reason: 'no reactive channel — a re-read is required');
+
+      // …until the app returns to the foreground, when didChangeAppLifecycleState
+      // invalidates my_tickets and the new state renders.
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(t);
+      expect(find.text("You're in."), findsOneWidget);
+      expect(find.byType(BucketQr), findsNothing);
+    });
+
+    test('RF037-3 · the shape-failure telemetry carries reason + length and '
+        'NEVER the credential string', () {
+      // The load-bearing invariant of the telemetry: a credential in a log is a
+      // credential in someone's hands, so the payload must reveal only WHY it was
+      // refused and HOW LONG it was — never the string itself. Pinned as a pure
+      // function so it holds without a live Sentry hub. (That an event actually
+      // fires is exercised by the malformed-degradation path above; asserting it
+      // needs a real Sentry hub, whose widget-test wiring is unreliable — the
+      // credential-never-leaks half is the one that matters, and it is pinned
+      // here.)
+      const secret = 'ZUKX:leaked-value-that-must-never-reach-a-log-0123456789';
+      final hint = bucketShapeFailureHint(secret);
+      expect(hint['reason'], 'prefix/length');
+      expect(hint['length'], secret.length);
+      expect(hint.containsValue(secret), isFalse);
+      expect(hint.values.join(' '), isNot(contains(secret)));
+    });
+
+    testWidgets('RF037-5 · a session change recomputes the credential rather '
+        'than serving the prior Person\'s string', (t) async {
+      _mockChannels();
+      final source = _CountingSource();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+        source: source,
+      ));
+      await _settle(t);
+      expect(find.byType(BucketQr), findsOneWidget);
+      expect(source.calls, 1, reason: 'fetched once for the first Person');
+
+      // The Person session changes while a listener is still mounted. Because
+      // bucketCredentialProvider WATCHES the session, it must recompute and
+      // re-fetch — never serve the cached string of the previous identity.
+      ProviderScope.containerOf(
+        t.element(find.byType(TicketDetailScreen)),
+        listen: false,
+      ).invalidate(organiserSessionProvider);
+      await _settle(t);
+
+      expect(source.calls, 2, reason: 'a session change re-fetched the credential');
     });
   });
 }

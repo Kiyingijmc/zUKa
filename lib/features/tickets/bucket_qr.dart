@@ -3,6 +3,7 @@ import 'package:pretty_qr_code/pretty_qr_code.dart';
 
 import '../../core/motion.dart';
 import '../../core/theme/zuka_colors.dart';
+import 'bucket_credential_source.dart';
 
 /// Renders a Smart Bucket credential as a scannable code.
 ///
@@ -29,10 +30,12 @@ class BucketQr extends StatelessWidget {
     this.padding = 12,
   });
 
-  /// The server-issued `ZUKA:BKT:v1:…` string, verbatim. This widget never
-  /// constructs, pads, or derives credential content — it only paints what the
-  /// seam handed it.
-  final String credential;
+  /// The server-issued credential, verbatim. Typed as [ValidatedBucketCredential]
+  /// — NOT a bare `String` — so this widget can ONLY ever be handed a value that
+  /// has passed [assertWellFormedBucketCredential]. It never constructs, pads, or
+  /// derives credential content; it only paints what the gated seam produced, and
+  /// the compiler now guarantees an ungated string cannot reach it (RF037-C).
+  final ValidatedBucketCredential credential;
 
   final double size;
   final double padding;
@@ -49,7 +52,7 @@ class BucketQr extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(padding),
           child: PrettyQrView.data(
-            data: credential,
+            data: credential.value,
             // Medium EC. The credential is longer than a magnet URL, so the
             // symbol is denser; at this on-screen size M scans reliably while
             // keeping modules fat enough for a cheap gate camera at arm's length.

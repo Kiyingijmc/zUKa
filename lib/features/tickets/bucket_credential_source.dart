@@ -18,6 +18,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 /// Raised when no credential can be produced. Carries a [reason] for logs, never
@@ -101,7 +102,12 @@ const int kBucketCredentialMaxLength = 512;
 ///
 /// **The credential itself NEVER reaches the sink** — only the reason and the
 /// length. A credential in a log is a credential in someone's hands.
-String assertWellFormedBucketCredential(String raw) {
+///
+/// Returns a [ValidatedBucketCredential] rather than a bare `String`: that token
+/// is the ONLY thing [BucketQr] paints, so the shape gate is enforced by the
+/// compiler at every call site — present and future — not by a convention that
+/// holds only while there is one honest caller (RF037-C).
+ValidatedBucketCredential assertWellFormedBucketCredential(String raw) {
   if (!raw.startsWith(kBucketCredentialPrefix) ||
       raw.length <= kBucketCredentialPrefix.length ||
       raw.length > kBucketCredentialMaxLength) {
@@ -113,9 +119,34 @@ String assertWellFormedBucketCredential(String raw) {
     // (widget tests, a DSN-less build) makes it a no-op by design.
     unawaited(Sentry.captureException(
       failure,
-      hint: Hint.withMap({'reason': 'prefix/length', 'length': raw.length}),
+      hint: Hint.withMap(bucketShapeFailureHint(raw)),
     ));
     throw failure;
   }
-  return raw;
+  return ValidatedBucketCredential._(raw);
+}
+
+/// The telemetry payload for a refused shape, extracted so a test can pin the
+/// one property that matters most: the credential string itself NEVER enters it
+/// — only the reason and the length (a credential in a log is a credential in
+/// someone's hands). A pure function precisely so that invariant holds without a
+/// live Sentry hub (RF037-3/B).
+@visibleForTesting
+Map<String, dynamic> bucketShapeFailureHint(String raw) =>
+    {'reason': 'prefix/length', 'length': raw.length};
+
+/// A bucket credential that has PASSED [assertWellFormedBucketCredential].
+///
+/// The constructor is private to this library, so the ONLY way to obtain one is
+/// through the shape gate above. [BucketQr] accepts nothing else — which is what
+/// makes "only a well-formed, server-issued string is ever painted" a property
+/// the compiler enforces rather than a convention with one honest caller. It
+/// matters most for the declared fast-follow (SB-2): a lock-screen renderer will
+/// paint from locally-cached material OUTSIDE the provider that runs the gate
+/// today, and a rule that travels only as a docstring does not travel (RF037-C).
+class ValidatedBucketCredential {
+  const ValidatedBucketCredential._(this.value);
+
+  /// The verbatim server-issued `ZUKA:BKT:v1:…` string, safe to paint.
+  final String value;
 }

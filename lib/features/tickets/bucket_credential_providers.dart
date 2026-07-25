@@ -32,11 +32,22 @@ final bucketCredentialSourceProvider = Provider<BucketCredentialSource>(
 /// a sign-out → sign-in while this provider still has a listener must recompute
 /// rather than serve the previous Person's string from cache. `autoDispose`
 /// makes that window narrow; watching the session closes it (RF037-5).
-final bucketCredentialProvider = FutureProvider.autoDispose<String>(
+final bucketCredentialProvider =
+    FutureProvider.autoDispose<ValidatedBucketCredential>(
   (ref) async {
     // Awaited, not read: on a cold open the person id may not have resolved yet,
     // and the credential is only ever the *current* Person's.
-    await ref.watch(organiserSessionProvider.future);
+    final personId = await ref.watch(organiserSessionProvider.future);
+    // Never call the `authenticated`-only credential source for an anon caller.
+    // A null-Person read would `42501` server-side and escalate to a
+    // `Sentry.captureException` on EVERY anon read (`zuka_rpc_client.dart`) — an
+    // anon-triggerable flood from a provider whose whole job is one string. Its
+    // sibling `myTicketsListProvider` guards the identical way, and this composes
+    // with the screen's signed-out state: a signed-out holder is shown the
+    // sign-in path, never a silent failed credential fetch (RF037-E).
+    if (personId == null) {
+      throw const BucketCredentialUnavailable('signed out');
+    }
     return assertWellFormedBucketCredential(
       await ref.watch(bucketCredentialSourceProvider).fetch(),
     );

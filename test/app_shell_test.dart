@@ -7,11 +7,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/app/router.dart';
 import 'package:zuka/core/theme/zuka_colors.dart';
 import 'package:zuka/core/theme/zuka_theme.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/discovery/models.dart';
+import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_repository.dart';
@@ -58,11 +60,33 @@ class _FakeSession extends OrganiserSession {
   Future<String?> build() async => _personId;
 }
 
+/// Since F037 the credential screen (`/tickets/:id`) reads
+/// `authRepositoryProvider.hasAuthSession` to split the two EMPTY causes
+/// (signed-out vs genuinely-missing). Without an override the real repository
+/// would touch an uninitialised Supabase and crash any deep-link route test;
+/// `hasAuthSession` mirrors `personId` here (a resolved Person implies a session).
+final _dummy = SupabaseClient(
+  'http://localhost',
+  'k',
+  authOptions: const AuthClientOptions(autoRefreshToken: false),
+);
+
+class _FakeAuth extends AuthRepository {
+  _FakeAuth({required bool signedIn})
+      : _signedIn = signedIn,
+        super(_dummy);
+  final bool _signedIn;
+  @override
+  bool get hasAuthSession => _signedIn;
+}
+
 Widget _app({String initialLocation = '/', String? personId}) {
   return ProviderScope(
     overrides: [
       cityPulseControllerProvider.overrideWith(() => _FakeController(_feed())),
       organiserSessionProvider.overrideWith(() => _FakeSession(personId)),
+      authRepositoryProvider
+          .overrideWithValue(_FakeAuth(signedIn: personId != null)),
       // Since F031 the Tickets tab renders a real `my_tickets()` read. These are
       // shell/route tests (chrome, branches, back-stack) — the list's own auth
       // branching is owned by my_tickets_list_test — so pin it to "no tickets"

@@ -7,7 +7,9 @@ import '../../core/platform/secure_window.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
+import '../account/account_sheet.dart';
 import '../discovery/widgets/feed_time.dart' show gatheringWhenLabel;
+import '../organiser/organiser_providers.dart';
 import 'bucket_context.dart';
 import 'bucket_credential_providers.dart';
 import 'bucket_credential_source.dart';
@@ -114,13 +116,27 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen>
           error: (_, _) => _BucketError(
             onRetry: () => ref.invalidate(myTicketsListProvider),
           ),
-          data: (tickets) => _BucketBody(
-            bucket: resolveBucketContext(
+          data: (tickets) {
+            final bucket = resolveBucketContext(
               ticketId: widget.ticketId,
               tickets: tickets,
               now: DateTime.now(),
-            ),
-          ),
+            );
+            // EMPTY has two very different causes and collapsing them lies to a
+            // Person holding a paid ticket. A signed-OUT holder (session expired
+            // on a shared 2GB phone, or a gathering-day push followed while
+            // signed out) reaches EMPTY because `my_tickets` returned `[]` at
+            // the anon gate — we never looked in a bucket, so "we can't find
+            // that ticket in your bucket" is false. Split them on the SAME
+            // discriminator `my_tickets_providers` uses, and offer the way out
+            // it never did (RF037-A · §22.6/§22.7). A signed-IN holder with a
+            // genuinely-missing ticket still gets EMPTY.
+            if (bucket.state == BucketCardState.empty &&
+                !ref.watch(authRepositoryProvider).hasAuthSession) {
+              return const _BucketSignedOut();
+            }
+            return _BucketBody(bucket: bucket);
+          },
         ),
       ),
     );
@@ -505,6 +521,50 @@ class _BucketEmpty extends StatelessWidget {
           OutlinedButton(
             onPressed: () => context.go('/tickets'),
             child: const Text('Your tickets'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// SIGNED-OUT on a route that names a specific ticket. **Not EMPTY** — we never
+/// looked in a bucket, so the screen must not tell a holder their ticket "isn't
+/// in your bucket" (§22.6/§22.7 · RF037-A). One honest line and a real way
+/// forward: the same lazy [showAccountSheet] the claim flow uses, which flips the
+/// Person session and pops `true`. A [ConsumerWidget] so a successful sign-in can
+/// re-read the bucket in place rather than stranding the holder on this state.
+class _BucketSignedOut extends ConsumerWidget {
+  const _BucketSignedOut();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: ZukaSpacing.xxl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.lock_outline, size: 40, color: ZukaColors.ink3),
+          const SizedBox(height: ZukaSpacing.md),
+          Text(
+            'Sign in to open your bucket.',
+            textAlign: TextAlign.center,
+            style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
+          ),
+          const SizedBox(height: ZukaSpacing.lg),
+          SizedBox(
+            // ≥48dp tap target — a stock OutlinedButton is 36dp tall
+            // (WCAG 2.5.5; other screens pin it the same way).
+            height: 48,
+            child: OutlinedButton(
+              onPressed: () async {
+                final signedIn = await showAccountSheet(context);
+                // On success the session flips; re-read so the routed ticket
+                // resolves to its real state instead of staying signed-out.
+                if (signedIn == true) ref.invalidate(myTicketsListProvider);
+              },
+              child: const Text('Sign in'),
+            ),
           ),
         ],
       ),
