@@ -1,7 +1,15 @@
 # ZUKA — Counsel Clearance Dossier
 
-**Version:** v1.2  ·  **Date:** 2026-07-24  ·  **Jurisdiction:** Uganda (primary)
+**Version:** v1.3  ·  **Date:** 2026-07-26  ·  **Jurisdiction:** Uganda (primary)
 **Prepared by:** ZUKA (Kiyingi James, founder), with automated drafting assistance.
+
+> **v1.3 changelog.** Incorporation tranche: CL-STRAT-02 gains Q6–Q10 (objects clause,
+> holding-out, narrowing cost, statutory officers, entity form); new matter **CL-IP-06**
+> (ZUKA trade mark — search before name reservation); CL-NPS-06 refreshed for refund
+> posture X; briefing-order tranches added; non-discharge rule added. Matter count
+> **56 → 57**. Facts verified against extracted official texts (Companies Act 2012,
+> Companies Regulations 2023, SMC Form 1, URSB model SMC articles, URSB TM First
+> Schedule, BoU NPS FAQ, OBRS FAQ) — see the briefing pack's annex for pinpoints.
 
 > **v1.2 changelog.** Adds **Part H — matters surfaced while designing the Legal
 > Document System (LDS)**: `CL-LDS-01` (AML/CFT accountable-person status),
@@ -72,7 +80,16 @@ operated by a single founder and is, at the date of this document, pre-launch.
 1. **Deployment status.** ZUKA appears to be **pre-hosted-deploy** — `/home/kiyingijmc/zuka/docs/architecture/ZUKA_AUTH_HARDENING_CHECKLIST.md` lists "blocking before hosted deploy" items all unticked, and paid ticketing sits behind a `const false` flag (`/home/kiyingijmc/zuka/lib/core/config/feature_flags.dart`). Several matters below are flagged "already non-compliant *if* live" — the founder must confirm whether any real (non-founder) user data has been processed.
 2. **Corporate entity.** No incorporation document exists anywhere in the repo (see CL-STRAT-02). Every contract, registration and licence question below depends on knowing *who the legal person is*.
 
-**Matters where ZUKA's built behaviour may ALREADY be non-compliant (not merely unclear) — counsel should read these first:**
+**Briefing order — ask these first.** Brief and obtain rulings in this order; Tranche 1 is
+one conversation, and its rulings change what Tranche 2 must be asked:
+
+- **Tranche 1 (entity, objects, money posture, marks):** CL-STRAT-02 (incl. Q6–Q10) ·
+  CL-NPS-01 · CL-STRAT-01 · CL-IP-06. Delivered as the CL-STRAT-02 briefing pack
+  (`docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md`).
+- **Tranche 2 (unlocked by Tranche 1):** CL-DPPA-01 · CL-DPPA-02 · CL-NPS-09 · CL-TAX-01 ·
+  CL-TAX-02 · CL-CONSUMER-05 · CL-STRAT-06 — then the remainder of this dossier.
+
+**Matters where ZUKA's built behaviour may ALREADY be non-compliant (not merely unclear) — counsel should read these first **once the entity is known**:**
 CL-DPPA-01 · CL-DPPA-02 · CL-DPPA-03 · CL-DPPA-06 · CL-DPPA-07 · CL-DPPA-10 · CL-CONSUMER-01 · CL-CONSUMER-02 · CL-TAX-01
 
 ---
@@ -84,6 +101,11 @@ CL-DPPA-01 · CL-DPPA-02 · CL-DPPA-03 · CL-DPPA-06 · CL-DPPA-07 · CL-DPPA-10
 All 57 matters (Parts A–H). BLOCKS-LAUNCH items are the founder's triage of what should be
 resolved before any real user data is processed or any paid transaction is taken;
 counsel may re-prioritise. Detail for each is in the matter blocks that follow.
+
+Completing incorporation discharges **CL-STRAT-02 only**: it downgrades no other matter's
+priority, unblocks no Part A item, and does not change the paid-ticketing gate —
+`paidTicketingEnabled` flips only on a written CL-NPS-01 + CL-NPS-09 ruling plus a built
+organiser subaccount split (ADR-026).
 
 
 | ID | Title | Part | Priority | Blocks |
@@ -1617,6 +1639,7 @@ response. Cite the matter ID in each row.
 | v1.0 | 2026-07-24 | Initial compilation: 53 matters across Parts A–G, drawn from the backlog counsel gates, ADRs, concept and design specs, and the DPPA retention register. |
 | v1.1 | 2026-07-24 | CL-NPS-04 updated: VS-2 Channel A now built (dark, unmerged, `zuka-security` PASS); added two questions on the new HELD / unapplied-payment reconciliation state (hold-vs-refund duty; double-payment obligation). Matter count unchanged (53). |
 | v1.2 | 2026-07-24 | Added **Part H** (3 matters surfaced during the LDS design): CL-LDS-01 (AML/CFT accountable-person status), CL-LDS-02 (attendee image rights), CL-LDS-03 (chargeback loss allocation). Cross-referenced by the LDS register. Matter count **53 → 56**. No existing matter altered. |
+| v1.3 | 2026-07-26 | Incorporation tranche: CL-STRAT-02 Q6–Q10; new CL-IP-06 (trade mark); CL-NPS-06 refund-posture-X update; CL-LDS-03 pointer; briefing-order tranches; non-discharge rule. Matter count **56 → 57**. |
 
 ---
 
