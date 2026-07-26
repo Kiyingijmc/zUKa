@@ -1010,8 +1010,8 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **Question(s) for counsel:**
   1. Run (or direct) a URSB availability/conflict search for the ZUKA word mark and logo
      before the company-name reservation is filed — a conflicting registered mark can
-     ground a petition against the company name itself. Search is UGX 25,000 via URSB IP
-     Online (`iponline.ursb.go.ug`).
+     reportedly ground a petition against the company name itself (practitioner guidance —
+     counsel to confirm). Search is UGX 25,000 via URSB IP Online (`iponline.ursb.go.ug`).
   2. Are Nice classes 41 (entertainment/events) and 42 (software/SaaS) the right classes
      for an events-discovery + ticketing platform, and is multi-class filing available or
      is it one application per class?
