@@ -173,14 +173,46 @@ taken from the **laws.africa consolidated copy** (free download via ULII, presen
 the Laws.Africa Legislation Collection, `www.laws.africa`). Counsel should **spot-check
 the pinpoints against the Gazette text** before relying on them.
 
-**Source locations.** Official public documents; source PDFs are deliberately not
-committed to this repository. OBRS (name check, incorporation, ISIC activity pick):
-`https://obrs.ursb.go.ug` (URSB OBRS FAQ). URSB IP Online, for the trade-mark search:
-`iponline.ursb.go.ug`; URSB intellectual-property fees: `ursb.go.ug/intellectual-property-fees/`
-(dossier CL-IP-06). The remaining sources are identified by document in the Source column
-above — Companies Act 2012 consolidated text, Companies Regulations 2023, URSB SMC Form 1,
-URSB model SMC articles, URSB trade-mark First Schedule, BoU NPS FAQ — and their published
-originals govern over the extracted copies used here.
+### Sources
+
+Official/primary first; practitioner sources marked **(secondary)**. Source PDFs are
+deliberately not committed to this repository — the published originals govern over the
+extracted copies used here.
+
+- **F1–F4 — Companies Act 2012 (consolidated text):**
+  - https://commons.laws.africa/akn/ug/act/2012/1/eng@2012-09-18.pdf (laws.africa PDF — the copy actually extracted)
+  - https://ulii.org/akn/ug/act/2012/1/eng@2015-07-01 (ULII)
+- **F5, F6 — The Companies Regulations 2023 (URSB):**
+  - https://ursb.go.ug/wp-content/uploads/2026/02/The-Companies-Regulations-2023.pdf
+  - Companies (Single Member) Regulations 2016, SI 72/2016: https://ulii.org/akn/ug/act/si/2016/72/eng@2016-11-18
+- **F7 — SMC Form 1 (nominee + alternate nomination, URSB):**
+  - https://ursb.go.ug/wp-content/uploads/2025/01/notice-of-nomination-of-nominee-director-and-alternate-nominee-director-by-single-member-1639049007.pdf
+  - (secondary) https://www.lawyers-uganda.com/registering-a-single-member-company-in-uganda-new-developments-in-the-law/
+  - (secondary) https://ugandalawblog.wordpress.com/2021/04/30/an-introduction-to-the-single-member-company-in-uganda/
+- **F8, F9 — BoU NPS FAQ + NPS Act 2020:**
+  - https://bou.or.ug/uploads/Frequently_asked_Questions_on_the_NPS_ACT_2020_and_the_NPS_Regulations_2021_5818aec7f5.pdf
+  - https://ulii.org/en/akn/ug/act/2020/15/eng@2023-12-31
+- **F10 — URSB trademark fees:**
+  - https://ursb.go.ug/wp-content/uploads/2025/01/Fees-TM.pdf (First Schedule, Regulation 3)
+  - https://ursb.go.ug/intellectual-property-fees/
+- **F11 — Trademarks Act 2010 + search-before-reserve practice:**
+  - https://ulii.org/akn/ug/act/2010/17/eng@2010-09-03
+  - (secondary) https://bowmanslaw.com/insights/protecting-business-identity-against-passing-off-and-other-abuses/
+- **F12 — URSB model SMC articles:**
+  - https://ursb.go.ug/wp-content/uploads/2025/01/single-member-company-articles-1661926020.pdf
+- **F13 — URSB company fees + OBRS practitioner timeline:**
+  - https://ursb.go.ug/business-company-and-document-registration-fees/
+  - (secondary) https://robertconsulting.uk/how-to-register-a-single-member-company-smc-in-uganda-in-10-easy-steps-on-the-obrs-at-ursb/
+- **F14 — Beneficial ownership (Companies (Amendment) Act 2022):**
+  - (secondary) https://www.ey.com/en_gl/technical/tax-alerts/uganda-mandates-all-companies-to-file-beneficial-owner-s-informa
+  - (secondary) https://www.dlapiperafrica.com/en/uganda/insights/2023/beneficial-ownership-in-Uganda-.html
+- **F15 — Trademark pipeline (conflicting sources):**
+  - (secondary) https://www.worldtrademarkreview.com/global-guide/the-wtr-yearbook/2020/article/uganda (70–90 days unopposed)
+  - (secondary) https://globaladvisoryexperts.com/how-to-register-a-trademark-in-uganda/ (9–18 months)
+
+**Also referenced in this pack:** OBRS itself, for the name check, incorporation filing
+and ISIC business-activity pick — `https://obrs.ursb.go.ug` (URSB OBRS FAQ); and URSB IP
+Online, for the trade-mark search at §5 step 1 — `iponline.ursb.go.ug` (dossier CL-IP-06).
 
 ## 5. Founder sequencing checklist (pre- and post-ruling)
 
