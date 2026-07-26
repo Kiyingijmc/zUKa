@@ -633,6 +633,15 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **Why it matters:** This is the one place ZUKA acknowledges a buyer's money was taken for something undeliverable. An undefined deadline plus an unnamed owner is a real consumer and regulatory exposure the moment paid ticketing runs.
 - **Evidence:** `/home/kiyingijmc/zuka/supabase/migrations/20260713100000_ticket_status_refund_queued.sql:5-23` · `/home/kiyingijmc/zuka/supabase/migrations/20260713100003_fn_mark_ticket_refund_executed.sql:7-38` · `/home/kiyingijmc/zuka/docs/session-reviews/RS033.md:78`
 
+- **Update (2026-07-26) — refund posture X supersedes the description above.** The refund
+  engine design (spec `2026-07-26-zuka-refund-engine-design.md`) locked posture decision
+  **X: "ZUKA fronts, then recovers"** — ZUKA advances the buyer's refund from its own funds
+  and recovers from the organiser, carrying a receivable in the interim. Any statement in
+  this matter that refund money "never moves through ZUKA" is stale as of that date. New
+  question for counsel: is fronting-then-recovering defensible as short-term credit ZUKA
+  extends to the organiser (not custody/aggregation under the NPS Act 2020), and does it
+  change the answer to any question above? Brief together with CL-STRAT-02 Q6.
+
 Verify with qualified Ugandan legal counsel before proceeding.
 
 ---
@@ -1556,6 +1565,8 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **ZUKA's current position:** No chargeback or payment-dispute policy exists in either the dossier or the product. Paid ticketing is currently behind a `const false` flag and the subaccount split is unbuilt, so no real reversal has occurred — but the policy must exist before the first paid sale. The design reserves `LDS-M-01` for it.
 - **Why it matters:** Chargebacks are the one money flow where the loss lands on *somebody* by default; leaving the allocation unwritten means it lands on ZUKA (or on a dispute with the organiser) by accident rather than by design. It also sits directly on the merchant-of-record question that `CL-NPS-09` leaves open.
 - **Evidence:** `docs/legal/lds/LDS_REGISTER.md` (LDS-M-01) · `CL-NPS-06` (REFUND_QUEUED payable) · `CL-NPS-09` (merchant of record) · `lib/core/config/feature_flags.dart` (`paidTicketingEnabled = const false`).
+
+- **See also:** CL-NPS-06 Update (2026-07-26) — refund posture X ("ZUKA fronts, then recovers") predates any chargeback policy and constrains its loss-allocation answers.
 
 Verify with qualified Ugandan legal counsel before proceeding.
 
