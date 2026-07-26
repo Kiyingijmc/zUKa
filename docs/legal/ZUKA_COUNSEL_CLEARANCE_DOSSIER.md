@@ -81,7 +81,7 @@ CL-DPPA-01 · CL-DPPA-02 · CL-DPPA-03 · CL-DPPA-06 · CL-DPPA-07 · CL-DPPA-10
 
 ## Executive matter table
 
-All 56 matters (Parts A–H). BLOCKS-LAUNCH items are the founder's triage of what should be
+All 57 matters (Parts A–H). BLOCKS-LAUNCH items are the founder's triage of what should be
 resolved before any real user data is processed or any paid transaction is taken;
 counsel may re-prioritise. Detail for each is in the matter blocks that follow.
 
@@ -122,6 +122,7 @@ counsel may re-prioritise. Detail for each is in the matter blocks that follow.
 | CL-IP-03 | Mode 2 audio fingerprinting (ACRCloud/AudD) | D | ADVISORY | streaming Mode 2 |
 | CL-IP-04 | User-uploaded posters + templates: rights, takedown, licensing | D | BLOCKS-SCALE | ADR-037 T4 · A-08 |
 | CL-IP-05 | Intermediary liability, moderation and child-safety reporting | D | BLOCKS-LAUNCH | public listings |
+| CL-IP-06 | Trade mark: ZUKA word mark and logo | D | ADVISORY (start now — longest external lead time) | brand protection; company-name choice |
 | CL-CONSUMER-01 | Price shown ≠ price charged (mid-checkout `amend_tier`) | E | BLOCKS-LAUNCH | paid-flag ON |
 | CL-CONSUMER-02 | No refund/cancellation policy; no organiser-cancellation path | E | BLOCKS-LAUNCH | first paid sale |
 | CL-CONSUMER-03 | Fee disclosure before commit | E | BLOCKS-LAUNCH | paid-flag ON |
@@ -952,6 +953,50 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **ZUKA's current position:** A three-layer moderation model (automated, community reporting, human review) is constitutionalised in Vol 23 Ch 2 but **not built** — there is no reporting flow, no moderation queue and no takedown mechanism in the client today. Child safety is a SOUL red line.
 - **Why it matters:** Public listings created by third parties go live at launch. Without a takedown route and a legal-process procedure, the first bad listing or first police request is handled ad hoc.
 - **Evidence:** `/home/kiyingijmc/zuka/docs/architecture/bible-v4/23_Legal_Compliance_Monetization.md` Ch 2, Ch 3 · `/home/kiyingijmc/zuka/SOUL.md:47-48`
+
+Verify with qualified Ugandan legal counsel before proceeding.
+
+---
+
+
+> **COUNSEL RULING** — _to be completed by counsel_
+>
+> - **Ruling:**
+> - **Required action:**
+> - **Deadline / trigger:**
+> - **Advocate:**
+> - **Date:**
+
+### CL-IP-06 — Trade mark: the ZUKA word mark and logo
+- **Part:** D Content & IP
+- **Priority:** ADVISORY — but **start now**: the external pipeline is the longest in this
+  dossier (sources conflict: 70–90 days unopposed vs 9–18 months; opposition window alone
+  is 60 days from Gazette advertisement), and public use of the brand is already accruing
+  (23-file brand asset system in `assets/brand/`; `zukaapp.com` registered 2026-07-25).
+- **Question(s) for counsel:**
+  1. Run (or direct) a URSB availability/conflict search for the ZUKA word mark and logo
+     before the company-name reservation is filed — a conflicting registered mark can
+     ground a petition against the company name itself. Search is UGX 25,000 via URSB IP
+     Online (`iponline.ursb.go.ug`).
+  2. Are Nice classes 41 (entertainment/events) and 42 (software/SaaS) the right classes
+     for an events-discovery + ticketing platform, and is multi-class filing available or
+     is it one application per class?
+  3. Confirm that URSB company-name reservation/registration confers **no** trade-mark
+     rights (Trademarks Act 2010 ss.34–35 — no infringement action for unregistered marks;
+     passing-off preserved), and what interim exposure unregistered use carries.
+  4. Should the applications be filed now in the founder's name pre-incorporation, and what
+     assignment mechanics move them into the company later (ties CL-STRAT-02 Q4)?
+  5. Confirm fees and pipeline: national-applicant fees per the URSB First Schedule
+     (search 25,000 · application 50,000/class · advertisement 100,000 · certificate
+     100,000 ≈ UGX 275,000/class before agent fees) and the realistic filing-to-certificate
+     duration.
+- **ZUKA's current position:** No trade-mark search or filing exists anywhere in the repo;
+  the mark is in public use (brand assets, domain). The company-name step of incorporation
+  is the *wrong* instrument for brand protection and must not be mistaken for it.
+- **Why it matters:** If ZUKA is already taken in classes 41/42, the founder should learn
+  that before the app ships and while the company name is still changeable.
+- **Evidence:** `assets/brand/` (23 files) · `zukaapp.com` registration (2026-07-25) ·
+  URSB IP fee schedule (`ursb.go.ug/intellectual-property-fees/`) · Trademarks Act 2010.
 
 Verify with qualified Ugandan legal counsel before proceeding.
 
