@@ -38,7 +38,7 @@ text, not legally settled for ZUKA's facts.
 | F4 | Name reservation: **30 days**, registrar may extend to max **60** (s.36(1)); registrar may refuse undesirable names (s.36(2)) | Act text | confirmed |
 | F5 | **Companies Regulations 2023 preserve the 2016 SMC Regulations** ("incorporation of a single member company shall be in accordance with the Companies (Single Member) Regulations, 2016"); SI 72/2016 listed as retained | Companies Regulations 2023 | confirmed |
 | F6 | **Re-registration path exists both ways** between private ltd and SMC (2023 Regs regs 18–19, Form 9 + certificate) — an SMC is convertible, not a dead end | Companies Regulations 2023 | confirmed |
-| F7 | SMC Form 1 (Reg. 6): nominee director + alternate nominee director named at incorporation with **consent wording "in case of death of the single member"** — dormant succession machinery, not co-managers. Fields: name, physical address, sex, occupation, age | URSB SMC Form 1 | confirmed |
+| F7 | SMC Form 1 (Reg. 6): nominee director + alternate nominee director named at incorporation with **consent wording "in case of death of the single member"** — on the form's face succession machinery dormant until death (whether officer-status duties attach while the member is alive is open — Q-a). Fields: name, physical address, sex, occupation, age | URSB SMC Form 1 | confirmed |
 | F8 | NPS licence applicants "must be incorporated as limited liability companies in Uganda with a **minimum of two shareholders**" | BoU NPS FAQ (official) | confirmed |
 | F9 | NPS applicants must show business **objects related to delivery of payment services** — the objects clause is a licence *enabler*; the licensing *trigger* is conduct (NPS Act s.10), not objects wording | BoU NPS FAQ · NPS Act 2020 | confirmed |
 | F10 | URSB TM fees are **two-tier**: Foreign (US$) vs National (Shs) columns — national applicants pay Shs only (search 25,000 · application 50,000/class · advertisement 100,000 · certificate 100,000 ≈ **UGX 275k/class**) | URSB TM First Schedule + IP fees page | confirmed (fee rows); per-class arithmetic ours |
@@ -48,12 +48,14 @@ text, not legally settled for ZUKA's facts.
 | F14 | Beneficial-owner register: notice within **14 days** of creation; default fine reported UGX 500,000/day on company and "every officer in default" | Companies (Amendment) Act 2022 via EY/DLA summaries | confirmed (duty) / likely (quantum) |
 | F15 | TM pipeline duration **conflicts across sources** (70–90 days unopposed vs 9–18 months); honest range 3–18 months; opposition window 60 days from Gazette | WTR vs commercial guides | conflicting — counsel/URSB question |
 
-**Corrections to the pasted traps:** Trap 1's premise is partly inverted (objects
-don't create licensing exposure; their absence blocks a future licence application;
-the OBRS ISIC business-activity pick is the de-facto objects statement regardless).
-Trap 2's "9–18 months" is unconfirmed (F15). Trap 3 is confirmed but the nominees are
-death-triggered successors, not active officers (F7). Trap 4 stands. Trap 5 stands and
-is reinforced by repo state.
+**Corrections to the pasted traps:** Trap 1's premise is partly inverted (the NPS Act's
+licensing trigger is conduct, not objects wording; whether payment-flavoured objects
+create other exposure is open — Q7/Q-c; their absence blocks a future licence
+application; the OBRS ISIC business-activity pick is the de-facto objects statement
+regardless). Trap 2's "9–18 months" is unconfirmed (F15). Trap 3 is confirmed but per
+Form 1's wording the nominees appear to be death-triggered successors (F7;
+officer-status while the member is alive is open — Q-a). Trap 4 stands. Trap 5 stands
+and is reinforced by repo state.
 
 **Open counsel questions (survive the extraction):**
 Q-a nominee/alternate as "officer in default" for F14 fines while member alive;
