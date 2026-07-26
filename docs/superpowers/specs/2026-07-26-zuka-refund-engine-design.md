@@ -1,7 +1,7 @@
 # ZUKA Refund Engine — Design
 
 - **Date:** 2026-07-26
-- **Status:** Design (brainstorm output) — NOT yet a build. Dark/inert; gated on the same rails as S084.
+- **Status:** Design (brainstorm output) — NOT yet a build. Dark/inert; gated on the same rails as S084. **⚠ Flutterwave research (2026-07-26) returned findings that force a state-machine revision + a new money-posture decision — see §15. §3/§5/§7 are provisional pending that decision.**
 - **Origin:** `refund-no-custody-mechanics-adr026` backlog carry (surfaced by the S084 organiser-subaccount-split plan-gate legal pre-read).
 - **Authority touched:** ADR-026 (+ COLLECTION-ADDENDUM-S065) · Bible Vol 14 Ch 10 (refund rules) / Ch 3 (ticket lifecycle) / Ch 15 (event registry) · ADR-014 (revocation is human) · ADR-015 (append-only events) · ADR-016 (Supabase-first) · CLAUDE.md §5 (money posture, three-axis readiness) / §8 (DPPA).
 
@@ -200,16 +200,51 @@ These are Trust-OS intelligence; **DRL-1 forbids trust scoring / predictions on 
   defining the mechanics; it does not clear the flag.
 - **Depends on S084** (the subaccount split + `organiser_subaccount` table) being present — the engine
   reverses the split it creates.
-- **Research gates (verify against real Flutterwave docs, never assume — same discipline as the split):**
-  1. Does FW's refund API support refunding a **split/subaccount transaction**, and does it debit the
-     organiser subaccount? (Determines how often A3 hits the reversal vs. obligation path.)
-  2. FW subaccount **settlement/withdrawal timing** (powers pro-feature 1) and whether settlement delay
-     is configurable at the rail (pro-feature 2).
-  3. FW **chargeback/dispute webhook** shape (pro-feature 4).
-  4. Whether a FW refund returns the original **processing fee** (fixes the fee-gap accounting in §5).
 
-## 14 · Next step
+## 14 · Flutterwave research findings (2026-07-26, zuka-researcher)
 
-Per the brainstorming flow: on approval of this spec, invoke `writing-plans` to produce the
-implementation plan. The build itself remains gated behind S084 landing + the Flutterwave research gates
-above.
+Sourced from Flutterwave help-center / blog / dev-community (the `developer.flutterwave.com` reference
+pages were unfetchable; endpoint field names remain UNVERIFIED-pending-FW-confirmation). Version note:
+v3 is what ZUKA posts today; a *newly created* account is provisioned on **v4** (OAuth, cannot mix with
+v3) — refund/split/settlement semantics are similar but confirm v4 field names.
+
+| Gate | Finding | Confidence |
+|---|---|---|
+| 1 · split refund | Refund is by transaction id (`POST /v3/transactions/{id}/refund`, optional `amount` → partial). **On a split txn FW debits the organiser subaccount/PSA wallet; if its balance is insufficient it AUTO-FALLS-BACK to debiting ZUKA's MAIN wallet** (FW dev-community). So the reversal rarely "fails" — **ZUKA fronts the shortfall.** | Med (community, not spec page) — **confirm in writing** |
+| 2 · settlement timing | Uganda: MoMo payouts **instant**, local settlement ~T+1. A settlement-delay knob exists only as **merchant-level Manual Settlement**, which parks funds in a **ZUKA-controlled payout balance = custody** (collides with non-aggregator). **No documented per-subaccount rail-level hold.** | High on timing; Med-Low on the knob |
+| 3 · webhooks | FW emits distinguishable **refund** vs **chargeback** webhooks (`verif-hash` auth) — but both are **OFF by default; must ask FW to enable.** Chargeback on a split txn debits **ZUKA's main account**, not the organiser. Payload field names UNVERIFIED. | Med-High |
+| 4 · fee on refund | FW **keeps** the ~3% processing fee on refund; **no separate reversal fee.** Which leg eats the un-returned fee on a split refund is **undocumented.** | High on fee-kept; Low on leg |
+| extra | **No documented rail idempotency key** for refunds → ZUKA-side exactly-once (tx_ref+refund_ref + lock + ledger) is correct, not a rail guarantee. MoMo refunds are **async, 1–7 days.** Partial refunds supported. | Med |
+
+## 15 · REQUIRED design change + open posture decision (blocks writing-plans)
+
+The research overturns the §3 premise. The spec assumed *reversal fails → `REFUND_OWED` (organiser owes
+the **buyer**)*. FW's actual behavior: when the organiser subaccount is empty — **the common case, because
+Uganda MoMo settles instantly** — FW **auto-debits ZUKA's main wallet** to fund the refund. So:
+
+- The buyer is made whole **by ZUKA fronting the cash**, and `REFUND_OWED` reframes from *organiser→buyer*
+  to **organiser→ZUKA** (ZUKA already paid; the organiser now owes ZUKA). Recover it via the
+  **VS-style commission-debt receivable** (an already-counsel-framed ZUKA B2B receivable), or net it
+  against the organiser's future ticket settlements.
+- **Money-posture flag:** ZUKA's main wallet fronting buyer refunds looks like custody/aggregation
+  (SOUL #4 / NPS Act). It may still be defensible as *short-term credit ZUKA extends to the organiser and
+  recovers* (the VS commission-debt frame counsel has seen) — **but this is a qualified-Ugandan-counsel
+  question, not a build decision.**
+
+**Open decision for the founder (reshapes §3 state machine + §5 ledger):**
+- **X — Embrace "ZUKA fronts, then recovers"** (recommended): buyer always instantly whole; `REFUND_OWED`
+  = organiser→ZUKA receivable reusing the VS debt machinery. Best buyer trust; needs counsel on the
+  fronting posture.
+- **Y — Attempt to disable the main-wallet fallback** so a reversal genuinely fails → true organiser→buyer
+  obligation. UNVERIFIED that FW allows disabling it; worse buyer UX (waiting). 
+
+Also revise: §7.1 window is **narrow** (MoMo instant → fast path is the exception); §7.2 FW-held buffer is
+**not a documented capability** (only ZUKA-custody Manual Settlement) — treat as unavailable; §7.4 requires
+FW to **enable** refund+chargeback webhooks and reconciles against **ZUKA main-wallet** debits; §5 fee-gap
+leg + the main-wallet-fallback debit must be re-derived from the **actual FW refund record**, never assumed.
+
+## 16 · Next step
+
+`writing-plans` is **held** pending the §15 posture decision (X vs Y) — it reshapes the state machine and
+ledger the plan would encode. Once decided (and counsel-noted), fold the resolution here, then plan. Build
+remains gated behind S084 landing + written FW-support confirmation of the §14 items.
