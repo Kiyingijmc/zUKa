@@ -71,7 +71,7 @@ LDS-M-01 | internal | TRIGGERED | paid-flag-ON                        | DRAFT | 
 # --- Employee / contractor ---
 LDS-E-01 | corporate | TRIGGERED | first-hire                          | DRAFT | true  | CL-STRAT-02 | -
 # --- Corporate (founder/counsel-produced; register tracks) ---
-LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01,CL-NPS-01,CL-IP-06 | docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md
+LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01,CL-NPS-01,CL-IP-06,CL-NPS-06 | docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md
 LDS-C-02 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02 | -
 # --- Dormant (reserved, no drafting) ---
 LDS-X-01 | person | DORMANT | wallet-thaw                            | DRAFT | false | CL-NPS-07 | -

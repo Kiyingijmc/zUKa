@@ -68,7 +68,7 @@ is consistent with a technology-facilitation objects statement and with the
 non-aggregator posture at all (newest, sharpest question — dossier CL-NPS-06 is stale
 on it);
 Q-f SMC vs two-shareholder private ltd as the opening entity form, given F6/F8 and the
-mandatory public "SMC LTD" name suffix.
+reportedly mandatory public "SMC LTD" name suffix (practitioner sources, unverified).
 
 ## 3. Deliverables
 
@@ -77,10 +77,10 @@ mandatory public "SMC LTD" name suffix.
 The Tranche-1 document the advocate receives first. Sections:
 
 1. **Posture wrapper** (LDS_DRAFTING_STANDARD §1 verbatim) + scope statement:
-   Tranche 1 = CL-STRAT-02 (incl. new Q6–Q10) · CL-NPS-01 · CL-STRAT-01 · CL-IP-06,
-   briefed as one conversation.
+   Tranche 1 = CL-STRAT-02 (incl. new Q6–Q10) · CL-NPS-01 · CL-STRAT-01 · CL-IP-06 ·
+   CL-NPS-06 (refund-posture update), briefed as one conversation.
 2. **Entity-form decision memo** — SMC vs two-shareholder private ltd decision table:
-   F8 two-shareholder rule; "SMC LTD" public suffix on every contract/Gazette entry;
+   F8 two-shareholder rule; reportedly mandatory "SMC LTD" public suffix (unverified);
    F7 nominee mechanics; F6 conversion path and its cost/timing. ZUKA's *leaning*
    stated (facts favour weighing two-shareholder ltd seriously despite solo-founder
    identity), decision explicitly reserved for counsel + founder.
@@ -117,7 +117,8 @@ The Tranche-1 document the advocate receives first. Sections:
   (F11), pipeline range (F15), interim unregistered-use exposure, file-now-in-founder-
   name + assignment mechanics (ties CL-STRAT-02 Q4).
 - New subsection under "Read these first": **"Briefing order — ask these first"**
-  (Tranche 1 = CL-STRAT-02 + CL-NPS-01 + CL-STRAT-01 + CL-IP-06; Tranche 2 =
+  (Tranche 1 = CL-STRAT-02 + CL-NPS-01 + CL-STRAT-01 + CL-IP-06 + CL-NPS-06
+  (refund-posture update); Tranche 2 =
   CL-DPPA-01, CL-DPPA-02, CL-NPS-09, CL-TAX-01/02, CL-CONSUMER-05, CL-STRAT-06);
   retitle the existing non-compliant list "…once the entity is known."
 - **CL-NPS-06 refresh** for refund posture X (and a pointer from CL-LDS-03): the
