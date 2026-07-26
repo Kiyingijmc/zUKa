@@ -511,6 +511,8 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **ZUKA's current position:** ADR-026 is **ACCEPTED on product direction (Alt A) with the compliance gate explicitly left OPEN**. ZUKA's constitution (SOUL red line 4) forbids sitting in the buyer→seller flow. Alt B (collect-then-pay-out) is rejected by default and would need written counsel sign-off. Free/RSVP ticketing ships unblocked; paid ticketing is gated on organiser subaccount onboarding, which is unbuilt.
 - **Why it matters:** This is the single question the whole revenue model rests on. Ticketing commission is Stage-1 revenue in Vol 23 Ch 7; without an answer, paid ticketing cannot launch. Operating as an unlicensed aggregator is an offence with penalties and capital requirements ZUKA cannot carry.
 - **Evidence:** `/home/kiyingijmc/zuka/docs/architecture/ADR-026.md` (Disposition, Decision §1–§3, Compliance check) · `/home/kiyingijmc/zuka/SOUL.md:37-40` · `/home/kiyingijmc/zuka/docs/architecture/bible-v4/14_Ticketing_Commerce.md` Ch 13
+- **Brief jointly with:** CL-STRAT-02 Q6–Q10 and CL-STRAT-01 — the entity's stated objects
+  and the PSP-licensing question are the same conversation (Tranche 1, see "Briefing order").
 
 Verify with qualified Ugandan legal counsel before proceeding.
 
@@ -1291,6 +1293,8 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **ZUKA's current position:** ZUKA is architected specifically to **avoid** needing a licence: SOUL red line 4 forbids sitting in the buyer→seller flow, the wallet is frozen, vendor money is vendor-direct, and ADR-026 chose organiser-direct splits over collect-then-pay-out for exactly this reason. The concept documents state the position bluntly: "a solo pre-launch startup cannot carry that. This is non-negotiable **until/unless Zuka deliberately pursues that licence as a much later strategic step**." That sentence is the origin of this question. The founder's position is explicitly **not now** — the ask is to know the shape of the door, not to open it.
 - **Why it matters:** Every architectural constraint in Part B exists to stay outside the licensing perimeter. Those constraints cost real product capability (no wallet, no in-app vendor payment, no escrow, no resale settlement). Knowing the threshold, capital and lead time converts a permanent constraint into a **dated strategic choice** — and tells ZUKA which features are permanently off the table versus merely deferred.
 - **Evidence:** `/home/kiyingijmc/zuka/docs/concepts/CONCEPT_In_Event_Vendor_Marketplace.md:793-805` · `/home/kiyingijmc/zuka/SOUL.md:37-40` · `/home/kiyingijmc/zuka/docs/architecture/ADR-026.md` (Alt B, Consequences) · `/home/kiyingijmc/zuka/docs/architecture/bible-v4/23_Legal_Compliance_Monetization.md` Ch 6
+- **Brief jointly with:** CL-STRAT-02 Q6–Q10 and CL-NPS-01 — the entity's stated objects
+  and the PSP-licensing question are the same conversation (Tranche 1, see "Briefing order").
 
 ---
 
@@ -1312,6 +1316,35 @@ Verify with qualified Ugandan legal counsel before proceeding.
   3. What personal liability does a solo founder carry, pre-incorporation, for the data-protection, payments, tax and consumer obligations above?
   4. Who owns the intellectual property in the codebase and brand today, and what assignment is needed to move it into the company?
   5. Are there any foreign-investment, licensing or sector-registration requirements for an online platform operating in Uganda?
+  6. **Objects clause.** Given ZUKA's model — event discovery, ticketing facilitation, a
+     platform fee on paid tickets, no custody of buyer→organiser funds (ADR-026 Alt-A) —
+     **but** refund posture X (locked 2026-07-26: ZUKA fronts buyer refunds from its own
+     funds and recovers from the organiser), what should the memorandum's objects recite —
+     or should objects be omitted entirely, as s.7(1)(c) Companies Act 2012 permits — so the
+     public record neither contradicts the non-aggregator posture nor misdescribes the
+     refund-fronting activity?
+  7. **Holding-out.** Does reciting payment-flavoured objects ("payment services", "money
+     transfer", "e-wallet", "financial services") — or selecting a payment-adjacent ISIC
+     activity on OBRS — itself create licensing, holding-out, or regulatory-classification
+     exposure under the NPS Act 2020, absent licensable conduct? (We found no published
+     BoU/FIA doctrine either way; the licensing trigger in the Act is conduct.)
+  8. **Cost of narrowing.** If objects are stated narrowly or omitted, what are the
+     mechanics, cost and timeline of later alteration by special resolution under s.10 —
+     whose permitted grounds are enumerated — should ZUKA ever pursue CL-STRAT-01 (PSP
+     licence) or CL-STRAT-03 (wallet thaw)? Note the BoU NPS FAQ requires a licence
+     applicant's objects to include delivery of payment services.
+  9. **Statutory officers (single-member company).** Confirm the nominee-director +
+     alternate-nominee-director requirements (SMC Form 1, Reg. 6, SI 72/2016 — consent
+     wording is "in case of death of the single member"), who is disqualified (not the
+     member, not the secretary), what consent/disclosure documents each signs, and whether a
+     nominee or alternate is an "officer" for any default-fine purpose (e.g. the
+     beneficial-ownership daily default fine) while the single member is alive.
+  10. **Entity form.** Single-member company vs private company with two shareholders —
+     given (i) the BoU NPS FAQ's requirement that licence applicants be limited liability
+     companies with a minimum of two shareholders, (ii) the mandatory public "SMC LTD" name
+     suffix, (iii) the re-registration path both ways in the Companies Regulations 2023
+     (regs 18–19, Form 9) — which form should ZUKA open with, and what does each cost the
+     founder in control, complexity and later conversion?
 - **ZUKA's current position:** The repo identifies a **solo founder** and contains no incorporation, share, or IP-assignment document. Every registration and contract obligation in this dossier presupposes a legal person that may not yet exist.
 - **Why it matters:** This is logically prior to almost every other matter here — registration, DPAs, licences, tax registration and terms of service all need a counterparty.
 - **Evidence:** `/home/kiyingijmc/zuka/SOUL.md:21` · `/home/kiyingijmc/zuka/CLAUDE.md` (header) · absence of any corporate document in the repository
