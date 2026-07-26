@@ -36,21 +36,29 @@ on it are set out below; the fact numbers are the annex in §4.
 
 | Factor | Single-member company (SMC) | Private company, two shareholders | Fact |
 |---|---|---|---|
-| Future NPS licence eligibility | BoU's published FAQ says licence applicants "must be incorporated as limited liability companies in Uganda with a **minimum of two shareholders**" — on its face an SMC does not meet the entry condition and would have to convert first | Meets the stated shareholder-count condition on day one | F8 |
-| Public name suffix | The "SMC LTD" suffix is carried on the register and, in practice, on every contract, invoice and Gazette entry — the single-member status is public and permanent while the form lasts | Ordinary "LTD" suffix; ownership concentration is not announced in the name | F6 (form), F8 (context) |
+| Future NPS licence eligibility | BoU's published FAQ says licence applicants "must be incorporated as limited liability companies in Uganda with a **minimum of two shareholders**" — on its face an SMC does not meet the entry condition and would have to convert first | Meets the stated shareholder-count condition on day one | F8 (entry condition) · F6 (the conversion route) |
+| Public name suffix | Ugandan practitioner sources report a mandatory **"SMC LTD" / "Single Member Company Limited"** name suffix, carried on the register and, in practice, on every contract, invoice and Gazette entry — so single-member status is **public while the form lasts** (convertible per F6). The regulation text behind the suffix was **not read in this sweep** — see the provenance note below | Ordinary "LTD" suffix; ownership concentration is not announced in the name | (secondary, unverified — provenance note below) |
 | Statutory officers the founder must recruit | A **nominee director and an alternate nominee director** must be named at incorporation on SMC Form 1 (Reg. 6). The consent wording is "in case of death of the single member" — this is dormant succession machinery, not co-management. Fields captured: name, physical address, sex, occupation, age | A second shareholder (and the board composition counsel advises) — a live relationship, not a dormant one | F7 |
 | Reversibility | Re-registration exists **both ways** between private limited company and SMC under the Companies Regulations 2023 (regs 18–19, Form 9 + certificate) — an SMC is convertible, not a dead end. Cost, timing and any interruption to contracts in the company's name are a counsel question | Same path available in the other direction if the founder later wants sole ownership | F6 |
-| Founder control | Sole member; control is undiluted; the nominees hold no governance role while the member is alive | Requires a second shareholder — control depends entirely on the share split, and any protective arrangement is itself a drafting matter for counsel, not something ZUKA proposes here | F7, F6 |
-| Incorporation cost and lead time | Same fee schedule and same OBRS route for both forms: UGX 105,000 registration at capital ≤ 5M, plus UGX 35,000 name reservation; end-to-end ≈ 2–5 working days on practitioner report | Same | F13 |
+| Founder control | Sole member; control is undiluted; the nominees hold no governance role while the member is alive | Requires a second shareholder — control depends entirely on the share split, and any protective arrangement is itself a drafting matter for counsel, not something ZUKA proposes here | F7 (nominee dormancy); the rest is definitional of each form |
+| Incorporation cost and lead time | URSB fee schedule and OBRS route as recorded in F13: UGX 105,000 registration at capital ≤ 5M, plus UGX 35,000 name reservation; end-to-end ≈ 2–5 working days | F13 records no form-specific difference — counsel to confirm none applies | F13 (fees confirmed; the 2–5 day timeline is a practitioner report, not official) |
 | Preserved regime | The Companies Regulations 2023 preserve the 2016 SMC Regulations ("incorporation of a single member company shall be in accordance with the Companies (Single Member) Regulations, 2016"; SI 72/2016 listed as retained), so the SMC route is live, not superseded | n/a | F5 |
+
+**Provenance note — the "SMC LTD" suffix.** That row is the one row in the table with no
+primary-source fact number behind it. It rests on two Ugandan practitioner write-ups
+(confidence: *likely*) — `lawyers-uganda.com` and `ugandalawblog.wordpress.com`, both
+listed under F7 in §4 — and the sweep did **not** read the regulation text imposing the
+suffix. Counsel to confirm against the Companies (Single Member) Regulations 2016,
+SI 72/2016. If the suffix is not in fact mandatory, this consideration falls away.
 
 **ZUKA's leaning.** The verified facts make the two-shareholder form worth serious
 weighing despite the solo-founder identity. The weighting is F8 against F6: the only
 verified regulatory door that entity form closes is the NPS licence entry condition, and
 while F6 shows that door can be reopened by conversion, ZUKA has not costed that
 conversion and CL-STRAT-01 (whether ZUKA ever pursues a PSP licence) is unruled. The
-"SMC LTD" suffix is a second, softer consideration: it publishes the company's
-single-member character to every counterparty for as long as the form lasts.
+"SMC LTD" suffix is a second, softer consideration — it publishes the company's
+single-member character to every counterparty for as long as the form lasts — and it
+carries less weight than F8 precisely because it is unverified (provenance note above).
 
 **This is not ZUKA's decision to record.** Entity form is counsel's advice and the
 founder's call, per dossier CL-STRAT-02 Q10 — which asks which form ZUKA should open with
@@ -63,9 +71,10 @@ this section is a conclusion; it is the fact set the ruling should be made again
 
 - **Gathering discovery.** Any Person can browse Gatherings without logging in; a
   zero-login discovery path is a constitutional MVP proof (CLAUDE.md §5).
-- **Ticketing facilitation.** ZUKA issues tickets for a Gathering on the organiser's
-  behalf. Free/RSVP ticketing ships; paid ticketing is gated behind a `const false`
-  feature flag and an unbuilt organiser subaccount split (§7).
+- **Ticketing facilitation.** ZUKA issues tickets for a Gathering (ticketing facilitation
+  — whose contract the ticket is remains an open Tranche-2 question: CL-CONSUMER-05 /
+  `[[TICKET_CONTRACT_ROLE]]`). Free/RSVP ticketing ships; paid ticketing is gated behind a
+  `const false` feature flag and an unbuilt organiser subaccount split (§7).
 - **A platform fee on paid tickets.** ZUKA's revenue leg, taken at settlement.
 - **Refund posture X.** Locked 2026-07-26: **ZUKA fronts the buyer's refund from its own
   funds and recovers from the organiser**, carrying a receivable in the interim
@@ -216,7 +225,8 @@ Online, for the trade-mark search at §5 step 1 — `iponline.ursb.go.ug` (dossi
 
 ## 5. Founder sequencing checklist (pre- and post-ruling)
 
-1. TM classes 41/42 search — URSB IP Online, UGX 25,000 — **before** name reservation (F11).
+1. TM classes 41/42 (assumed; CL-IP-06 Q2 asks counsel to confirm) search — URSB IP
+   Online, UGX 25,000 (F10) — **before** name reservation (F11).
 2. Identify nominee director + alternate; obtain written consents (Form 1 fields: name,
    physical address, sex, occupation, age) — **before** filing reservation (30-day clock,
    extendable to 60 for special reasons, F4).
@@ -224,7 +234,8 @@ Online, for the trade-mark search at §5 step 1 — `iponline.ursb.go.ug` (dossi
 4. Incorporate on OBRS (UGX 105,000 at ≤ 5M capital; ≈ 2–5 working days, F13).
 5. Beneficial-owner register + registrar notice within 14 days (F14).
 6. Re-papering chain in the company's name: PDPO registration → URA TIN/VAT/EFRIS →
-   Flutterwave merchant account → UCC sender ID.
+   Flutterwave merchant account → UCC sender ID (sequence per dossier CL-STRAT-02 and the
+   LDS design spec §8.1 — counsel to confirm order).
 
 ## 6. Questions for counsel
 
