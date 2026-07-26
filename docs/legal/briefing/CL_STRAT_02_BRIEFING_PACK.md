@@ -1,0 +1,224 @@
+# CL-STRAT-02 Counsel Briefing Pack — Entity, Objects, Money Posture, Marks (Tranche 1)
+
+> ZUKA's own preparatory work product; not legal advice; no instrument in force until
+> counsel clears it.
+
+**Version:** 1.0 · **Date:** 2026-07-26 · **Dossier:** v1.3 · **LDS row:** LDS-C-01
+
+## 1. Scope — one conversation
+
+This pack briefs **Tranche 1** of the Counsel Clearance Dossier (v1.3, "Briefing order"):
+**CL-STRAT-02** (corporate form, contracting entity, founder liability — including its new
+Q6–Q10) · **CL-NPS-01** (does the organiser-direct subaccount split avoid PSP licensing?) ·
+**CL-STRAT-01** (does ZUKA ever pursue a PSP/aggregator licence?) · **CL-IP-06** (the ZUKA
+trade mark). These four are one conversation: the entity's form, its stated objects, the
+payment-licensing perimeter and the brand's registrability answer each other. Rulings here
+change what Tranche 2 (CL-DPPA-01 · CL-DPPA-02 · CL-NPS-09 · CL-TAX-01/02 ·
+CL-CONSUMER-05 · CL-STRAT-06) must be asked.
+
+ZUKA is a Kampala-built platform for discovering Gatherings and buying tickets to them,
+run today by a solo founder. Nothing is incorporated: the repository contains no
+incorporation, share or intellectual-property-assignment document, so the counterparty to
+every contract, registration and licence question in the dossier does not yet exist
+(dossier CL-STRAT-02, "ZUKA's current position"). That is the gap this conversation
+closes — and only that gap (§7).
+
+Read this pack alongside the dossier itself. Where a question is stated here it is a
+pointer to the dossier's matter block, not a replacement for it.
+
+## 2. Entity form — the decision we need first
+
+Every other question in this pack (objects wording, who holds the Flutterwave merchant
+account, in whose name the trade mark is filed) presupposes an answer to one prior
+question: **single-member company (SMC) or private company limited by shares with two
+shareholders?** Dossier CL-STRAT-02 Q10 puts it to counsel. The verified facts that bear
+on it are set out below; the fact numbers are the annex in §4.
+
+| Factor | Single-member company (SMC) | Private company, two shareholders | Fact |
+|---|---|---|---|
+| Future NPS licence eligibility | BoU's published FAQ says licence applicants "must be incorporated as limited liability companies in Uganda with a **minimum of two shareholders**" — on its face an SMC does not meet the entry condition and would have to convert first | Meets the stated shareholder-count condition on day one | F8 |
+| Public name suffix | The "SMC LTD" suffix is carried on the register and, in practice, on every contract, invoice and Gazette entry — the single-member status is public and permanent while the form lasts | Ordinary "LTD" suffix; ownership concentration is not announced in the name | F6 (form), F8 (context) |
+| Statutory officers the founder must recruit | A **nominee director and an alternate nominee director** must be named at incorporation on SMC Form 1 (Reg. 6). The consent wording is "in case of death of the single member" — this is dormant succession machinery, not co-management. Fields captured: name, physical address, sex, occupation, age | A second shareholder (and the board composition counsel advises) — a live relationship, not a dormant one | F7 |
+| Reversibility | Re-registration exists **both ways** between private limited company and SMC under the Companies Regulations 2023 (regs 18–19, Form 9 + certificate) — an SMC is convertible, not a dead end. Cost, timing and any interruption to contracts in the company's name are a counsel question | Same path available in the other direction if the founder later wants sole ownership | F6 |
+| Founder control | Sole member; control is undiluted; the nominees hold no governance role while the member is alive | Requires a second shareholder — control depends entirely on the share split, and any protective arrangement is itself a drafting matter for counsel, not something ZUKA proposes here | F7, F6 |
+| Incorporation cost and lead time | Same fee schedule and same OBRS route for both forms: UGX 105,000 registration at capital ≤ 5M, plus UGX 35,000 name reservation; end-to-end ≈ 2–5 working days on practitioner report | Same | F13 |
+| Preserved regime | The Companies Regulations 2023 preserve the 2016 SMC Regulations ("incorporation of a single member company shall be in accordance with the Companies (Single Member) Regulations, 2016"; SI 72/2016 listed as retained), so the SMC route is live, not superseded | n/a | F5 |
+
+**ZUKA's leaning.** The verified facts make the two-shareholder form worth serious
+weighing despite the solo-founder identity. The weighting is F8 against F6: the only
+verified regulatory door that entity form closes is the NPS licence entry condition, and
+while F6 shows that door can be reopened by conversion, ZUKA has not costed that
+conversion and CL-STRAT-01 (whether ZUKA ever pursues a PSP licence) is unruled. The
+"SMC LTD" suffix is a second, softer consideration: it publishes the company's
+single-member character to every counterparty for as long as the form lasts.
+
+**This is not ZUKA's decision to record.** Entity form is counsel's advice and the
+founder's call, per dossier CL-STRAT-02 Q10 — which asks which form ZUKA should open with
+and what each costs the founder in control, complexity and later conversion. Nothing in
+this section is a conclusion; it is the fact set the ruling should be made against.
+
+## 3. Objects — constraints, not drafting
+
+### What ZUKA does today
+
+- **Gathering discovery.** Any Person can browse Gatherings without logging in; a
+  zero-login discovery path is a constitutional MVP proof (CLAUDE.md §5).
+- **Ticketing facilitation.** ZUKA issues tickets for a Gathering on the organiser's
+  behalf. Free/RSVP ticketing ships; paid ticketing is gated behind a `const false`
+  feature flag and an unbuilt organiser subaccount split (§7).
+- **A platform fee on paid tickets.** ZUKA's revenue leg, taken at settlement.
+- **Refund posture X.** Locked 2026-07-26: **ZUKA fronts the buyer's refund from its own
+  funds and recovers from the organiser**, carrying a receivable in the interim
+  (dossier CL-NPS-06, "Update (2026-07-26)"). Any earlier ZUKA statement that refund
+  money "never moves through ZUKA" is stale as of that date, and the dossier says so.
+
+### What any objects wording must stay consistent with
+
+- **ADR-026 Alt-A (accepted 2026-07-04).** Ticket revenue settles directly into the
+  organiser's own Flutterwave subaccount; ZUKA takes only its platform-fee leg and never
+  holds organiser funds. The compliance gate on that ADR is explicitly still open pending
+  counsel (CL-NPS-01).
+- **SOUL red line 4 / CLAUDE.md §5 — the money posture.** SOUL's fourth immutable red line
+  states that ZUKA does not sit in the buyer→seller money flow where doing so would make
+  it a payment aggregator under Uganda's NPS Act 2020: payments go through Flutterwave,
+  vendor order money is vendor-direct, and the ZUKA Wallet stays frozen pending regulatory
+  clearance. CLAUDE.md §5 carries the same rule as an operating constraint on every build.
+
+Refund posture X sits in visible tension with both of those, which is why Q-e (§6)
+exists and why CL-NPS-06 must be briefed with this section.
+
+### The legal degrees of freedom
+
+- **Objects are optional.** The memorandum "may also state the objects" — s.7(1)(c),
+  Companies Act 2012 (F1). Omission is a lawful choice, not an oversight.
+- **External ultra vires is defanged.** Third parties have no duty to enquire into
+  capacity or limits — s.53 (F3). The exposure created by narrow objects is therefore
+  internal and forward-looking, not a risk that counterparties can exploit.
+- **Later alteration is costed.** Stated objects are alterable only by special resolution
+  on enumerated grounds — s.10 (F2). Narrowing now has a real later cost.
+- **Objects are a licence enabler.** BoU's NPS FAQ requires a licence applicant to show
+  business objects related to delivery of payment services; the licensing *trigger*,
+  however, is conduct under NPS Act 2020 s.10, not objects wording (F9). Absence of
+  objects blocks a future application; presence of objects does not by itself licence or
+  expose. This inverts the common assumption.
+- **The model SMC articles carry no objects clause** — objects live in the memorandum,
+  where F1 makes them optional (F12).
+- **OBRS makes a de-facto objects statement regardless.** Incorporation requires picking
+  an ISIC business activity on OBRS. Whatever the memorandum says or omits, that pick is
+  on the public record as ZUKA's stated activity — so "omit the objects" does not mean
+  "say nothing publicly about what the company does" (annex, corrections note).
+
+### The questions — dossier CL-STRAT-02 Q6, Q7, Q8, verbatim
+
+> 6. **Objects clause.** Given ZUKA's model — event discovery, ticketing facilitation, a
+>    platform fee on paid tickets, no custody of buyer→organiser funds (ADR-026 Alt-A) —
+>    **but** refund posture X (locked 2026-07-26: ZUKA fronts buyer refunds from its own
+>    funds and recovers from the organiser), what should the memorandum's objects recite —
+>    or should objects be omitted entirely, as s.7(1)(c) Companies Act 2012 permits — so the
+>    public record neither contradicts the non-aggregator posture nor misdescribes the
+>    refund-fronting activity?
+>
+> 7. **Holding-out.** Does reciting payment-flavoured objects ("payment services", "money
+>    transfer", "e-wallet", "financial services") — or selecting a payment-adjacent ISIC
+>    activity on OBRS — itself create licensing, holding-out, or regulatory-classification
+>    exposure under the NPS Act 2020, absent licensable conduct? (We found no published
+>    BoU/FIA doctrine either way; the licensing trigger in the Act is conduct.)
+>
+> 8. **Cost of narrowing.** If objects are stated narrowly or omitted, what are the
+>    mechanics, cost and timeline of later alteration by special resolution under s.10 —
+>    whose permitted grounds are enumerated — should ZUKA ever pursue CL-STRAT-01 (PSP
+>    licence) or CL-STRAT-03 (wallet thaw)? Note the BoU NPS FAQ requires a licence
+>    applicant's objects to include delivery of payment services.
+
+ZUKA proposes **no wording**. This section states the activity, the constraints and the
+facts; the memorandum is counsel's instrument to draft.
+
+## 4. Verified-facts annex
+
+Primary-source extraction performed 2026-07-26 against the official documents named in the
+Source column. Each fact carries its source; **all remain subject to counsel confirmation.**
+
+| # | Fact | Source | Status |
+|---|------|--------|--------|
+| F1 | Objects clause is **optional**: memorandum "may also state the objects" — s.7(1)(c) | Companies Act 2012 consolidated text | confirmed |
+| F2 | Stated objects are alterable only by **special resolution on enumerated grounds** (s.10) — narrowing now has a real later cost | Act text | confirmed |
+| F3 | Third parties have **no duty to enquire** into capacity/limits (s.53); ultra vires defanged externally | Act text | confirmed |
+| F4 | Name reservation: **30 days**, registrar may extend to max **60** (s.36(1)); registrar may refuse undesirable names (s.36(2)) | Act text | confirmed |
+| F5 | **Companies Regulations 2023 preserve the 2016 SMC Regulations** ("incorporation of a single member company shall be in accordance with the Companies (Single Member) Regulations, 2016"); SI 72/2016 listed as retained | Companies Regulations 2023 | confirmed |
+| F6 | **Re-registration path exists both ways** between private ltd and SMC (2023 Regs regs 18–19, Form 9 + certificate) — an SMC is convertible, not a dead end | Companies Regulations 2023 | confirmed |
+| F7 | SMC Form 1 (Reg. 6): nominee director + alternate nominee director named at incorporation with **consent wording "in case of death of the single member"** — dormant succession machinery, not co-managers. Fields: name, physical address, sex, occupation, age | URSB SMC Form 1 | confirmed |
+| F8 | NPS licence applicants "must be incorporated as limited liability companies in Uganda with a **minimum of two shareholders**" | BoU NPS FAQ (official) | confirmed |
+| F9 | NPS applicants must show business **objects related to delivery of payment services** — the objects clause is a licence *enabler*; the licensing *trigger* is conduct (NPS Act s.10), not objects wording | BoU NPS FAQ · NPS Act 2020 | confirmed |
+| F10 | URSB TM fees are **two-tier**: Foreign (US$) vs National (Shs) columns — national applicants pay Shs only (search 25,000 · application 50,000/class · advertisement 100,000 · certificate 100,000 ≈ **UGX 275k/class**) | URSB TM First Schedule + IP fees page | confirmed (fee rows); per-class arithmetic ours |
+| F11 | A registered/reserved company name confers **no trademark rights** (Trademarks Act 2010 ss.34–35); practitioners advise TM search **before** name reservation | Trademarks Act (cited) · Bowmans | confirmed (substance) |
+| F12 | URSB model SMC articles contain **no objects clause** (objects live in the memorandum, where they are optional per F1) | URSB model SMC articles | confirmed (absence) |
+| F13 | Company registration UGX 105,000 (capital ≤ 5M) + name reservation UGX 35,000; OBRS end-to-end ≈ 2–5 working days (practitioner report) | URSB fee schedule · practitioner guides | confirmed (fees) / likely (timeline) |
+| F14 | Beneficial-owner register: notice within **14 days** of creation; default fine reported UGX 500,000/day on company and "every officer in default" | Companies (Amendment) Act 2022 via EY/DLA summaries | confirmed (duty) / likely (quantum) |
+| F15 | TM pipeline duration **conflicts across sources** (70–90 days unopposed vs 9–18 months); honest range 3–18 months; opposition window 60 days from Gazette | WTR vs commercial guides | conflicting — counsel/URSB question |
+
+**Corrections to the pasted traps.** These facts corrected five externally-supplied
+"incorporation traps" the founder received before this extraction. Trap 1's premise is
+partly inverted (objects don't create licensing exposure; their absence blocks a future
+licence application; the OBRS ISIC business-activity pick is the de-facto objects
+statement regardless). Trap 2's "9–18 months" is unconfirmed (F15). Trap 3 is confirmed
+but the nominees are death-triggered successors, not active officers (F7). Trap 4 stands.
+Trap 5 stands and is reinforced by repo state.
+
+**Caveat 1 — what "confirmed" means.** "Confirmed" means the proposition was **read
+verbatim in the official text**, not that it is legally settled for ZUKA's facts. Every
+row is an input to counsel's own verification, never a conclusion ZUKA has reached.
+
+**Caveat 2 — Companies Act pinpoints.** The Companies Act 2012 section numbers above are
+taken from the **laws.africa consolidated copy** (free download via ULII, presented with
+the Laws.Africa Legislation Collection, `www.laws.africa`). Counsel should **spot-check
+the pinpoints against the Gazette text** before relying on them.
+
+**Source locations.** Official public documents; source PDFs are deliberately not
+committed to this repository. OBRS (name check, incorporation, ISIC activity pick):
+`https://obrs.ursb.go.ug` (URSB OBRS FAQ). URSB IP Online, for the trade-mark search:
+`iponline.ursb.go.ug`; URSB intellectual-property fees: `ursb.go.ug/intellectual-property-fees/`
+(dossier CL-IP-06). The remaining sources are identified by document in the Source column
+above — Companies Act 2012 consolidated text, Companies Regulations 2023, URSB SMC Form 1,
+URSB model SMC articles, URSB trade-mark First Schedule, BoU NPS FAQ — and their published
+originals govern over the extracted copies used here.
+
+## 5. Founder sequencing checklist (pre- and post-ruling)
+
+1. TM classes 41/42 search — URSB IP Online, UGX 25,000 — **before** name reservation (F11).
+2. Identify nominee director + alternate; obtain written consents (Form 1 fields: name,
+   physical address, sex, occupation, age) — **before** filing reservation (30-day clock,
+   extendable to 60 for special reasons, F4).
+3. Reserve name (UGX 35,000). Note "SMC LTD" suffix if the SMC route is chosen.
+4. Incorporate on OBRS (UGX 105,000 at ≤ 5M capital; ≈ 2–5 working days, F13).
+5. Beneficial-owner register + registrar notice within 14 days (F14).
+6. Re-papering chain in the company's name: PDPO registration → URA TIN/VAT/EFRIS →
+   Flutterwave merchant account → UCC sender ID.
+
+## 6. Questions for counsel
+
+Six questions survived the primary-source extraction — the facts could not answer them,
+so counsel must:
+
+- **Q-a** nominee/alternate as "officer in default" for F14 fines while member alive;
+- **Q-b** the reported 49% single-holder cap for NPS licensees (unverified, single source);
+- **Q-c** whether payment-adjacent objects/ISIC picks are ever used by BoU/FIA as a
+  classification signal (no published doctrine found — absence of evidence only);
+- **Q-d** multi-class TM filing availability;
+- **Q-e** whether refund posture X ("ZUKA fronts, then recovers", locked 2026-07-26)
+  is consistent with a technology-facilitation objects statement and with the
+  non-aggregator posture at all (newest, sharpest question — dossier CL-NPS-06 is stale
+  on it);
+- **Q-f** SMC vs two-shareholder private ltd as the opening entity form, given F6/F8 and the
+  mandatory public "SMC LTD" name suffix.
+
+These sit alongside, and do not replace, the dossier's own numbered questions: **Q6–Q10
+are stated in full under CL-STRAT-02 in the Counsel Clearance Dossier v1.3**
+(`docs/legal/ZUKA_COUNSEL_CLEARANCE_DOSSIER.md`), together with CL-NPS-01, CL-STRAT-01 and
+CL-IP-06 — the other three Tranche-1 matters.
+
+## 7. What this does NOT change
+
+Completing incorporation discharges CL-STRAT-02 only. Every Part A BLOCKS-LAUNCH matter
+stays blocking. `paidTicketingEnabled` remains `const false` and flips only on a written
+CL-NPS-01 + CL-NPS-09 ruling plus a built organiser subaccount split (ADR-026). The
+wallet stays frozen. The certificate of incorporation is not clearance.
