@@ -1,7 +1,7 @@
 # ZUKA Refund Engine — Design
 
 - **Date:** 2026-07-26
-- **Status:** Design (brainstorm output) — NOT yet a build. Dark/inert; gated on the same rails as S084. **⚠ Flutterwave research (2026-07-26) returned findings that force a state-machine revision + a new money-posture decision — see §15. §3/§5/§7 are provisional pending that decision.**
+- **Status:** Design (brainstorm output) — NOT yet a build. Dark/inert; gated on the same rails as S084. **Flutterwave research folded (§14); §15 posture decision = X (ZUKA-fronts-then-recovers) LOCKED 2026-07-26. §3/§5 reflect X. Proceeding to `writing-plans`. New counsel gate: the ZUKA-fronting posture (§15) needs Ugandan-counsel blessing before paid-flag-ON — sharpens S084 gate X6.**
 - **Origin:** `refund-no-custody-mechanics-adr026` backlog carry (surfaced by the S084 organiser-subaccount-split plan-gate legal pre-read).
 - **Authority touched:** ADR-026 (+ COLLECTION-ADDENDUM-S065) · Bible Vol 14 Ch 10 (refund rules) / Ch 3 (ticket lifecycle) / Ch 15 (event registry) · ADR-014 (revocation is human) · ADR-015 (append-only events) · ADR-016 (Supabase-first) · CLAUDE.md §5 (money posture, three-axis readiness) / §8 (DPPA).
 
@@ -231,12 +231,21 @@ Uganda MoMo settles instantly** — FW **auto-debits ZUKA's main wallet** to fun
   recovers* (the VS commission-debt frame counsel has seen) — **but this is a qualified-Ugandan-counsel
   question, not a build decision.**
 
-**Open decision for the founder (reshapes §3 state machine + §5 ledger):**
-- **X — Embrace "ZUKA fronts, then recovers"** (recommended): buyer always instantly whole; `REFUND_OWED`
-  = organiser→ZUKA receivable reusing the VS debt machinery. Best buyer trust; needs counsel on the
-  fronting posture.
-- **Y — Attempt to disable the main-wallet fallback** so a reversal genuinely fails → true organiser→buyer
-  obligation. UNVERIFIED that FW allows disabling it; worse buyer UX (waiting). 
+**DECISION = X (founder, 2026-07-26): Embrace "ZUKA fronts, then recovers."** Reframes §3/§5:
+- On refund, the buyer is made whole by FW (organiser subaccount first, ZUKA main-wallet fallback). The
+  ticket reaches **`REFUNDED`** on FW confirmation of the *buyer* refund — buyer is never left waiting.
+- **If ZUKA's main wallet was the fallback payer** (subaccount was short — the common MoMo-instant case),
+  the fronted amount opens an **organiser→ZUKA refund receivable** recorded on the **VS commission-debt
+  rails** (`commission_debt_ledger` / `settle_commission_debt`), *not* a ticket-blocking state. Recovered
+  by settlement or netted against the organiser's future ticket proceeds.
+- **`REFUND_OWED`** is therefore **superseded as a ticket state** — the "owed" lives in the receivable
+  ledger (organiser→ZUKA), not on the ticket. `REFUND_HELD` remains for genuine FW-refund failures
+  (MoMo recipient wallet closed/ported, ambiguous status).
+- **Rejected Y** (disable the main-wallet fallback): unverified FW even allows it, and it makes the buyer
+  wait — worse trust.
+- **New counsel gate (sharpens S084 X6):** ZUKA's main wallet fronting buyer refunds must be blessed by
+  qualified Ugandan counsel against SOUL #4 / NPS Act — likely defensible as the same short-term ZUKA→
+  organiser receivable frame counsel already saw for VS commission debt, but not a build decision.
 
 Also revise: §7.1 window is **narrow** (MoMo instant → fast path is the exception); §7.2 FW-held buffer is
 **not a documented capability** (only ZUKA-custody Manual Settlement) — treat as unavailable; §7.4 requires
