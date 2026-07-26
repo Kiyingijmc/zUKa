@@ -43,7 +43,7 @@ operated by a single founder and is, at the date of this document, pre-launch.
 
 ## How to use this document
 
-- Matters are grouped into **Parts A–G** by subject. Each matter has a stable
+- Matters are grouped into **Parts A–H** by subject. Each matter has a stable
   identifier (for example `CL-DPPA-03`) so that questions, replies and follow-up
   actions can all cite the same handle over the life of the engagement.
 - Each matter is presented as: **Question(s) for counsel → ZUKA's current position
@@ -84,7 +84,8 @@ operated by a single founder and is, at the date of this document, pre-launch.
 one conversation, and its rulings change what Tranche 2 must be asked:
 
 - **Tranche 1 (entity, objects, money posture, marks):** CL-STRAT-02 (incl. Q6–Q10) ·
-  CL-NPS-01 · CL-STRAT-01 · CL-IP-06. Delivered as the CL-STRAT-02 briefing pack
+  CL-NPS-01 · CL-STRAT-01 · CL-IP-06 · CL-NPS-06 (its 2026-07-26 refund-posture update).
+  Delivered as the CL-STRAT-02 briefing pack
   (`docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md`).
 - **Tranche 2 (unlocked by Tranche 1):** CL-DPPA-01 · CL-DPPA-02 · CL-NPS-09 · CL-TAX-01 ·
   CL-TAX-02 · CL-CONSUMER-05 · CL-STRAT-06 — then the remainder of this dossier.
@@ -99,13 +100,15 @@ CL-DPPA-01 · CL-DPPA-02 · CL-DPPA-03 · CL-DPPA-06 · CL-DPPA-07 · CL-DPPA-10
 ## Executive matter table
 
 All 57 matters (Parts A–H). BLOCKS-LAUNCH items are the founder's triage of what should be
-resolved before any real user data is processed or any paid transaction is taken;
+resolved before any real personal data is processed or any paid transaction is taken;
 counsel may re-prioritise. Detail for each is in the matter blocks that follow.
 
 Completing incorporation discharges **CL-STRAT-02 only**: it downgrades no other matter's
 priority, unblocks no Part A item, and does not change the paid-ticketing gate —
 `paidTicketingEnabled` flips only on a written CL-NPS-01 + CL-NPS-09 ruling plus a built
-organiser subaccount split (ADR-026).
+organiser subaccount split (ADR-026) — and those are necessary, not sufficient: other
+matters also block paid-flag ON (CL-NPS-02, CL-CONSUMER-01, CL-CONSUMER-03) and first
+paid sale (CL-NPS-06, CL-CONSUMER-02).
 
 
 | ID | Title | Part | Priority | Blocks |
@@ -1392,7 +1395,7 @@ Verify with qualified Ugandan legal counsel before proceeding.
   3. What personal liability does a solo founder carry, pre-incorporation, for the data-protection, payments, tax and consumer obligations above?
   4. Who owns the intellectual property in the codebase and brand today, and what assignment is needed to move it into the company?
   5. Are there any foreign-investment, licensing or sector-registration requirements for an online platform operating in Uganda?
-  6. **Objects clause.** Given ZUKA's model — event discovery, ticketing facilitation, a
+  6. **Objects clause.** Given ZUKA's model — Gathering (event) discovery, ticketing facilitation, a
      platform fee on paid tickets, no custody of buyer→organiser funds (ADR-026 Alt-A) —
      **but** refund posture X (locked 2026-07-26: ZUKA fronts buyer refunds from its own
      funds and recovers from the organiser), what should the memorandum's objects recite —
@@ -1417,13 +1420,14 @@ Verify with qualified Ugandan legal counsel before proceeding.
      beneficial-ownership daily default fine) while the single member is alive.
   10. **Entity form.** Single-member company vs private company with two shareholders —
      given (i) the BoU NPS FAQ's requirement that licence applicants be limited liability
-     companies with a minimum of two shareholders, (ii) the mandatory public "SMC LTD" name
-     suffix, (iii) the re-registration path both ways in the Companies Regulations 2023
+     companies with a minimum of two shareholders, (ii) the reportedly mandatory public
+     "SMC LTD" name suffix (practitioner sources, unverified — see the briefing pack §2
+     provenance note), (iii) the re-registration path both ways in the Companies Regulations 2023
      (regs 18–19, Form 9) — which form should ZUKA open with, and what does each cost the
      founder in control, complexity and later conversion?
 - **ZUKA's current position:** The repo identifies a **solo founder** and contains no incorporation, share, or IP-assignment document. Every registration and contract obligation in this dossier presupposes a legal person that may not yet exist.
 - **Why it matters:** This is logically prior to almost every other matter here — registration, DPAs, licences, tax registration and terms of service all need a counterparty.
-- **Evidence:** `/home/kiyingijmc/zuka/SOUL.md:21` · `/home/kiyingijmc/zuka/CLAUDE.md` (header) · absence of any corporate document in the repository
+- **Evidence:** `/home/kiyingijmc/zuka/SOUL.md:21` · `/home/kiyingijmc/zuka/CLAUDE.md` (header) · absence of any corporate document in the repository · briefing pack `docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md` (verified-facts annex F1–F15; its Caveat 2 applies — statutory pinpoints from the laws.africa consolidated copy, spot-check against the Gazette text).
 
 Verify with qualified Ugandan legal counsel before proceeding.
 
@@ -1588,7 +1592,7 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **Why it matters:** Chargebacks are the one money flow where the loss lands on *somebody* by default; leaving the allocation unwritten means it lands on ZUKA (or on a dispute with the organiser) by accident rather than by design. It also sits directly on the merchant-of-record question that `CL-NPS-09` leaves open.
 - **Evidence:** `docs/legal/lds/LDS_REGISTER.md` (LDS-M-01) · `CL-NPS-06` (REFUND_QUEUED payable) · `CL-NPS-09` (merchant of record) · `lib/core/config/feature_flags.dart` (`paidTicketingEnabled = const false`).
 
-- **See also:** CL-NPS-06 Update (2026-07-26) — refund posture X ("ZUKA fronts, then recovers") predates any chargeback policy and constrains its loss-allocation answers.
+- **See also:** CL-NPS-06 Update (2026-07-26) — refund posture X ("ZUKA fronts, then recovers") predates any chargeback policy and constrains its loss-allocation answers. Note also the Flutterwave research finding (refund-engine spec §14) that a chargeback on a split transaction debits ZUKA's main account, not the organiser — Q3's premise that organiser-settled funds are beyond ZUKA's reach is stale on that point.
 
 Verify with qualified Ugandan legal counsel before proceeding.
 

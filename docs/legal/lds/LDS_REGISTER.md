@@ -71,7 +71,7 @@ LDS-M-01 | internal | TRIGGERED | paid-flag-ON                        | DRAFT | 
 # --- Employee / contractor ---
 LDS-E-01 | corporate | TRIGGERED | first-hire                          | DRAFT | true  | CL-STRAT-02 | -
 # --- Corporate (founder/counsel-produced; register tracks) ---
-LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01 | docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md
+LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01,CL-NPS-01,CL-IP-06 | docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md
 LDS-C-02 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02 | -
 # --- Dormant (reserved, no drafting) ---
 LDS-X-01 | person | DORMANT | wallet-thaw                            | DRAFT | false | CL-NPS-07 | -
@@ -120,7 +120,7 @@ LDS-X-05 | person | TRIGGERED | regional-expansion                    | DRAFT | 
 | LDS-I-13 | Wind-down / data-exit plan |
 | LDS-M-01 | Chargeback / payment-dispute policy |
 | LDS-E-01 | Employee/contractor agreement + IP assignment + NDA |
-| LDS-C-01 | **Incorporation act**: MEMARTS, name reservation, statutory-officer consents — body: the CL-STRAT-02 briefing pack |
+| LDS-C-01 | **Incorporation act**: MEMARTS (advocate-drafted), name reservation, statutory-officer consents — the body path holds the preparatory counsel briefing pack, not the instruments themselves |
 | LDS-C-02 | **Founder IP assignment**: code, brand assets, marks, domain → the company |
 | LDS-X-01…05 | Dormant/reserved: wallet · secondary marketplace · streaming IP · B2B data export · regional expansion |
 
