@@ -42,6 +42,42 @@ verification before releasing test keys, that becomes a founder/KYC task and
 this runbook stalls at step 1 — record it in the backlog row rather than
 working around it.
 
+## ⚠️ Step 1b — WHICH API VERSION DID YOUR ACCOUNT ISSUE?
+
+**Observed 2026-07-26:** a newly created account offered only **Client ID,
+Client Secret, and Encryption Key** — those are **v4** credentials. No
+`FLWSECK_TEST-` static key was on offer.
+
+**This entire codebase is v3.** The difference is not cosmetic:
+
+| | v3 (what ZUKA implements) | v4 (what the new account issued) |
+|---|---|---|
+| Auth | static `Authorization: Bearer FLWSECK_TEST-…` | OAuth 2.0 client-credentials → bearer token, **600s expiry** |
+| Token endpoint | none | `https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token` |
+| Charge | `POST api.flutterwave.com/v3/payments` | different path + payload shape |
+| Verify | `GET /v3/transactions/{id}/verify` | different |
+| Webhook | `verif-hash`, plain string compare | `flutterwave-signature`, HMAC-SHA256 |
+| Encryption key | unused | encrypts card payloads (direct charge) |
+
+That last row resolves the earlier `verif-hash` vs `flutterwave-signature`
+question in the *worse* direction: on v4 it is HMAC, which `verify.ts` does not
+implement.
+
+**Before anything else, check the dashboard for a legacy/v3 API-keys section or
+an API-version toggle.** The answer picks one of two very different paths:
+
+- **Path A — the account can also issue v3 keys.** Use them. Zero code change;
+  every step below works as written. Strongly preferred.
+- **Path B — v4 only.** ZUKA's Flutterwave integration then needs a **v4
+  migration** before any sandbox transaction is possible at all: OAuth token
+  fetch + cache (600s TTL, refresh before expiry), rewritten charge and verify
+  calls, and an HMAC branch in `verify.ts`. Money-path work requiring
+  zuka-security — not a config change. Backlog: `flutterwave-v4-migration-oauth`.
+
+Do **not** paste a v4 Client Secret into `FLW_SECRET_KEY` as a workaround. The
+code would send it as a v3 static bearer token, every call would fail auth, and
+it would read as a credentials problem rather than a version problem.
+
 ## Step 2 — Invent and record the webhook secret hash (FOUNDER ONLY)
 
 `verif-hash` is **not** an HMAC — Flutterwave echoes back verbatim whatever
