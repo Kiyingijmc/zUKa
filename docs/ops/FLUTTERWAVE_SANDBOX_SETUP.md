@@ -74,6 +74,41 @@ an API-version toggle.** The answer picks one of two very different paths:
   calls, and an HMAC branch in `verify.ts`. Money-path work requiring
   zuka-security — not a config change. Backlog: `flutterwave-v4-migration-oauth`.
 
+### Path B was confirmed 2026-07-26 — and the research says DO NOT migrate yet
+
+Three findings, in descending order of decisiveness:
+
+1. **v4 has no hosted checkout.** Flutterwave's own engineering blog, answering
+   this exact question: *"v4 Checkout that supports payment link and hosted
+   collection is still in work. Coming out very soon. Please use the APIs
+   instead."* ZUKA's `initiate-flutterwave-payment` exists to return
+   `data.link` — a hosted page opened in the **external browser** per ADR-034
+   §7.2, because entering a MoMo PIN inside ZUKA's own chrome is the phishing
+   surface the project refuses to normalise. **v4 cannot express that flow
+   today.**
+2. **v4 is public beta.** Migrating the money path onto a beta API, pre-launch,
+   is a poor trade — especially when the paid flag is counsel-gated anyway and
+   nothing is shipping on it this quarter.
+3. **v3 is explicitly not going away.** *"There are currently no plans to
+   deprecate v3, and you can continue using it without interruption."*
+
+**Therefore the recommended action is to fix the ACCOUNT, not the code.** The v4
+announcement references a dashboard button *"Switch to v4 Live API Keys"*, which
+implies accounts carry both key sets with v4 as opt-in — so a v4-only view is
+anomalous and probably resolvable. Ask Flutterwave Uganda support
+(**+256 31 5100400**) whether this account can issue v3 keys, mentioning that
+signup was initially entered through a Nigeria-scoped funnel.
+
+**What v4 would look like when it IS the right move** (keep for later): mobile
+money becomes a **direct charge** — `POST /payment-methods` with
+`type: mobile_money`, `country_code: "256"`, `network: MTN|AIRTEL`,
+`phone_number` — returning `next_action: payment_instruction` for the customer
+to approve on their handset. Two notes for whoever picks this up: (a) the PIN is
+then entered in the **telco's own prompt**, which is arguably a *stronger*
+anti-phishing story than a hosted web page; and (b) this is precisely the direct
+STK that **VS-4** needs to arm `payment_verified`. So a future v4 migration and
+VS-4 should be planned as one piece of work, not two.
+
 Do **not** paste a v4 Client Secret into `FLW_SECRET_KEY` as a workaround. The
 code would send it as a v3 static bearer token, every call would fail auth, and
 it would read as a credentials problem rather than a version problem.
