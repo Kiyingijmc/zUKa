@@ -64,14 +64,14 @@ LDS-I-07 | internal | TRIGGERED | first-real-fee                      | DRAFT | 
 LDS-I-08 | internal | NOW       | -                                   | DRAFT | false | CL-IP-05,CL-STRAT-06 | -
 LDS-I-09 | internal | TRIGGERED | money-live                          | DRAFT | false | CL-LDS-01 | -
 LDS-I-10 | internal | TRIGGERED | hosted-deploy                       | DRAFT | false | CL-DPPA-06 | -
-LDS-I-11 | internal | ACT       | -                                   | DRAFT | false | CL-DPPA-01,CL-COMMS-01,CL-TAX-01,CL-TAX-02 | -
+LDS-I-11 | internal | ACT       | -                                   | DRAFT | false | CL-DPPA-01,CL-COMMS-01,CL-TAX-01,CL-TAX-02,CL-IP-06 | -
 LDS-I-12 | internal | TRIGGERED | scale                               | DRAFT | false | CL-STRAT-05 | -
 LDS-I-13 | internal | TRIGGERED | wind-down-contemplated              | DRAFT | false | CL-STRAT-02 | -
 LDS-M-01 | internal | TRIGGERED | paid-flag-ON                        | DRAFT | false | CL-LDS-03 | -
 # --- Employee / contractor ---
 LDS-E-01 | corporate | TRIGGERED | first-hire                          | DRAFT | true  | CL-STRAT-02 | -
 # --- Corporate (founder/counsel-produced; register tracks) ---
-LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01 | -
+LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01 | docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md
 LDS-C-02 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02 | -
 # --- Dormant (reserved, no drafting) ---
 LDS-X-01 | person | DORMANT | wallet-thaw                            | DRAFT | false | CL-NPS-07 | -
@@ -80,6 +80,51 @@ LDS-X-03 | person | DORMANT | streaming-build                        | DRAFT | f
 LDS-X-04 | internal | DORMANT | b2b-data-product-build                | DRAFT | false | CL-DPPA-13 | -
 LDS-X-05 | person | TRIGGERED | regional-expansion                    | DRAFT | false | CL-STRAT-04 | -
 ```
+
+## Instrument gloss (reading aid — the fenced block above is the machine truth)
+
+| lds_id | What it is |
+|---|---|
+| LDS-P-01 | Terms of Service |
+| LDS-P-02 | Privacy Notice |
+| LDS-P-06 | Sign-up consent + age copy |
+| LDS-P-0S | Plain summary (EN + Luganda) shown at sign-up |
+| LDS-P-03 | Refund & cancellation terms (standalone) |
+| LDS-P-04 | Ticket terms (role decided by counsel — see drafting standard §2) |
+| LDS-P-07 | Cookie/SDK tracking notice |
+| LDS-P-08 | SMS terms incl. STOP/HELP |
+| LDS-P-09 | Fee disclosure |
+| LDS-P-10 | Notice-and-takedown + repeat-infringer policy |
+| LDS-P-11 | Attendee image-rights clause + door signage copy |
+| LDS-O-01 | Organiser terms |
+| LDS-O-02 | Organiser payout/settlement terms |
+| LDS-O-03 | Organiser cancellation/refund obligations |
+| LDS-V-01 | Vendor onboarding terms |
+| LDS-V-02 | Vendor per-event terms |
+| LDS-V-03 | Vendor credential-fee terms |
+| LDS-V-04 | Vendor settlement / anti-dodge terms |
+| LDS-V-05 | Vendor fingerprint (VS-1) data-subject notice |
+| LDS-V-06 | Vendor fingerprint removal route |
+| LDS-N-01 | Venue listing terms + verified-badge disclaimer |
+| LDS-R-01 | Scanner-operator undertaking |
+| LDS-D-00 | ZUKA controller-side DPA / processing-instructions addendum |
+| LDS-D-09 | Organiser data roles & sharing arrangement |
+| LDS-I-0A | DPPA ops annex (ROPA · retention · breach runbook) |
+| LDS-I-04 | DPIA/PIA templates |
+| LDS-I-07 | EFRIS receipt template |
+| LDS-I-08 | Law-enforcement / legal-process response procedure |
+| LDS-I-09 | AML/CFT & suspicious-activity posture |
+| LDS-I-10 | Information Security Policy |
+| LDS-I-11 | Registrations & licences register (PDPO · UCC sender ID · URA TIN/VAT/EFRIS · URSB · **trade mark**) |
+| LDS-I-12 | Insurance register |
+| LDS-I-13 | Wind-down / data-exit plan |
+| LDS-M-01 | Chargeback / payment-dispute policy |
+| LDS-E-01 | Employee/contractor agreement + IP assignment + NDA |
+| LDS-C-01 | **Incorporation act**: MEMARTS, name reservation, statutory-officer consents — body: the CL-STRAT-02 briefing pack |
+| LDS-C-02 | **Founder IP assignment**: code, brand assets, marks, domain → the company |
+| LDS-X-01…05 | Dormant/reserved: wallet · secondary marketplace · streaming IP · B2B data export · regional expansion |
+
+Titles derive from the LDS design spec (`docs/superpowers/specs/2026-07-24-legal-document-system-design.md` §7–§8); if a title and that spec ever disagree, the spec wins and this table is corrected.
 
 ## New matters introduced by this register
 
