@@ -172,4 +172,61 @@ BEGIN
     RAISE NOTICE '[9] PASS helper ACLs locked';
 END $t$;
 
+-- [10]/[11] admit-code exposure audit (Task 4). Audit findings (2026-07-27,
+-- against this DB): `anon` holds NO grant on public.ticket at all — neither
+-- in information_schema.role_table_grants nor column_privileges — so any
+-- anon SELECT raises insufficient_privilege (the PASS path below, no
+-- migration needed for anon). `authenticated` holds one table-wide SELECT
+-- grant (all 28 columns incl. admit_code/admit_key), gated by exactly one
+-- RLS SELECT policy `ticket_select_own`:
+--   owner_id IN (SELECT person.id FROM person WHERE person.auth_user_id = auth.uid())
+-- i.e. STRICTLY owner-only (narrower than the spec's "owner-or-organiser" —
+-- organiser access, if any, must come through a separate SECURITY DEFINER
+-- RPC, not this raw grant). Since the row-gate already scopes the audience
+-- to no one but the owner, no column-scoped REVOKE migration is required:
+-- a non-owner authenticated caller reads 0 admit_code rows via RLS alone.
+-- No `20260727123000_admit_code_grants.sql` was created.
+
+-- [10] anon can never read admit columns (SET ROLE proof, not policy-reading)
+DO $t$
+DECLARE v_ok BOOLEAN := false;
+BEGIN
+    SET LOCAL ROLE anon;
+    BEGIN
+        PERFORM admit_code FROM public.ticket LIMIT 1;
+        v_ok := true;      -- a permission error is the PASS path
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_ok := false;
+    END;
+    RESET ROLE;
+    -- If anon holds NO ticket grant at all the SELECT errors (pass). If anon
+    -- holds a row-gated grant, the SELECT succeeds but must return 0 rows:
+    IF v_ok THEN
+        SET LOCAL ROLE anon;
+        IF EXISTS (SELECT 1 FROM public.ticket WHERE admit_code IS NOT NULL) THEN
+            RESET ROLE;
+            RAISE EXCEPTION '[10] FAIL: anon can read admit_code rows';
+        END IF;
+        RESET ROLE;
+    END IF;
+    RAISE NOTICE '[10] PASS anon blind to admit codes';
+END $t$;
+
+-- [11] an authenticated NON-owner cannot read another person''s admit_code
+DO $t$
+DECLARE v_stranger UUID := gen_random_uuid();
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', v_stranger::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    SET LOCAL ROLE authenticated;
+    IF EXISTS (SELECT 1 FROM public.ticket
+                WHERE gathering_id = current_setting('s090.gathering')::uuid
+                  AND admit_code IS NOT NULL) THEN
+        RESET ROLE;
+        RAISE EXCEPTION '[11] FAIL: a stranger reads another owner''s admit_code';
+    END IF;
+    RESET ROLE;
+    RAISE NOTICE '[11] PASS stranger blind to admit codes';
+END $t$;
+
 ROLLBACK;
