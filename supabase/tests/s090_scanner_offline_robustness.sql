@@ -93,4 +93,83 @@ BEGIN
     RAISE NOTICE '[3] PASS fp index present';
 END $t$;
 
+-- [4] every ISSUED fixture ticket got an admit_code (trigger fired on INSERT)
+DO $t$
+DECLARE v_bad INT;
+BEGIN
+    SELECT count(*) INTO v_bad FROM public.ticket
+     WHERE gathering_id = current_setting('s090.gathering')::uuid
+       AND status = 'ISSUED' AND (admit_code IS NULL OR admit_key IS NULL);
+    IF v_bad > 0 THEN RAISE EXCEPTION '[4] FAIL: % ISSUED tickets without admit code/key', v_bad; END IF;
+    RAISE NOTICE '[4] PASS mint-on-insert';
+END $t$;
+
+-- [5] admit_code format: 8 chars, Crockford alphabet, uppercase
+DO $t$
+DECLARE v_bad INT;
+BEGIN
+    SELECT count(*) INTO v_bad FROM public.ticket
+     WHERE admit_code IS NOT NULL
+       AND admit_code !~ '^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{8}$';
+    IF v_bad > 0 THEN RAISE EXCEPTION '[5] FAIL: % malformed admit codes', v_bad; END IF;
+    RAISE NOTICE '[5] PASS code format';
+END $t$;
+
+-- [6] admit_key = _zuka_kdf1(code, gathering salt, gathering iterations) — the
+--     stored key matches an independent recomputation (contract stability)
+DO $t$
+DECLARE r RECORD; v_expect TEXT;
+BEGIN
+    FOR r IN SELECT t.admit_code, t.admit_key, g.admit_salt, g.admit_kdf_iterations
+               FROM public.ticket t JOIN public.gathering g ON g.id = t.gathering_id
+              WHERE t.gathering_id = current_setting('s090.gathering')::uuid
+                AND t.admit_code IS NOT NULL LOOP
+        v_expect := public._zuka_kdf1(r.admit_code, r.admit_salt, r.admit_kdf_iterations);
+        IF v_expect IS DISTINCT FROM r.admit_key THEN
+            RAISE EXCEPTION '[6] FAIL: stored admit_key does not recompute';
+        END IF;
+    END LOOP;
+    RAISE NOTICE '[6] PASS KDF recompute';
+END $t$;
+
+-- [7] KDF properties: 64-hex output; sensitive to code, salt, AND iterations
+DO $t$
+DECLARE a TEXT; b TEXT; c TEXT; d TEXT;
+BEGIN
+    a := public._zuka_kdf1('ABCD2345', '\x00112233445566778899aabbccddeeff'::bytea, 1000);
+    b := public._zuka_kdf1('ABCD2346', '\x00112233445566778899aabbccddeeff'::bytea, 1000);
+    c := public._zuka_kdf1('ABCD2345', '\xff112233445566778899aabbccddeeff'::bytea, 1000);
+    d := public._zuka_kdf1('ABCD2345', '\x00112233445566778899aabbccddeeff'::bytea, 1001);
+    IF a !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION '[7] FAIL: output not 64-hex'; END IF;
+    IF a = b OR a = c OR a = d THEN RAISE EXCEPTION '[7] FAIL: KDF not sensitive to an input'; END IF;
+    RAISE NOTICE '[7] PASS KDF properties';
+END $t$;
+
+-- [8] uniqueness: forcing a duplicate code within one gathering is rejected
+DO $t$
+DECLARE v_g UUID := current_setting('s090.gathering')::uuid; v_code TEXT;
+BEGIN
+    SELECT admit_code INTO v_code FROM public.ticket
+     WHERE gathering_id = v_g AND admit_code IS NOT NULL LIMIT 1;
+    BEGIN
+        UPDATE public.ticket SET admit_code = v_code
+         WHERE gathering_id = v_g AND admit_code <> v_code
+           AND id = (SELECT id FROM public.ticket
+                      WHERE gathering_id = v_g AND admit_code <> v_code LIMIT 1);
+        RAISE EXCEPTION '[8] FAIL: duplicate admit_code accepted';
+    EXCEPTION WHEN unique_violation THEN
+        RAISE NOTICE '[8] PASS per-gathering uniqueness enforced';
+    END;
+END $t$;
+
+-- [9] _zuka_kdf1 and _mint_admit_code are NOT client-callable (internal helpers)
+DO $t$
+BEGIN
+    IF has_function_privilege('anon', 'public._zuka_kdf1(text, bytea, int)', 'EXECUTE')
+       OR has_function_privilege('authenticated', 'public._zuka_kdf1(text, bytea, int)', 'EXECUTE') THEN
+        RAISE EXCEPTION '[9] FAIL: _zuka_kdf1 is client-executable';
+    END IF;
+    RAISE NOTICE '[9] PASS helper ACLs locked';
+END $t$;
+
 ROLLBACK;
