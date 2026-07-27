@@ -297,4 +297,48 @@ BEGIN
     RAISE NOTICE '[15] PASS download ACL';
 END $t$;
 
+-- Fixture: a SECOND scanner session on the same gathering with an EXPLICIT
+-- non-null expiry, to positively verify session_expires_at propagation
+-- (manifest v2 field 5). create_scanner_session has no expiry param, so the
+-- expiry is set via direct UPDATE on the fixture row inside this same
+-- transaction (fixture-level surgery; the RPC not exposing expiry is a known
+-- gap, not fixed here). A different PIN is required — RS061-F2 rejects a PIN
+-- reused by an active session on the same gathering.
+DO $fix2$
+DECLARE v_sid2 UUID; v_mid2 UUID; v_exp TIMESTAMPTZ := now() + interval '3 hours';
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    v_sid2 := public.create_scanner_session(current_setting('s090.gathering')::uuid, '135790');
+    UPDATE public.scanner_session SET expires_at = v_exp WHERE id = v_sid2;
+    v_mid2 := public.generate_scanner_manifest(current_setting('s090.gathering')::uuid, v_sid2);
+    PERFORM set_config('s090.session2', v_sid2::text, false);
+    PERFORM set_config('s090.manifest2', v_mid2::text, false);
+    PERFORM set_config('s090.expiry2', v_exp::text, false);
+END $fix2$;
+
+-- [15b] a NON-NULL scanner_session.expires_at propagates into
+--       scanner_manifest.session_expires_at AND back out through
+--       download_scanner_manifest — closes the gap where a silently-dropped
+--       v_sess_exp (always NULL) would have passed [12]/[14] undetected,
+--       since the first fixture's session never set an expiry.
+DO $t$
+DECLARE v_want TIMESTAMPTZ; v_manifest_exp TIMESTAMPTZ; r RECORD;
+BEGIN
+    v_want := current_setting('s090.expiry2')::timestamptz;
+
+    SELECT session_expires_at INTO v_manifest_exp
+      FROM public.scanner_manifest WHERE id = current_setting('s090.manifest2')::uuid;
+    IF v_manifest_exp IS NULL OR v_manifest_exp <> v_want THEN
+        RAISE EXCEPTION '[15b] FAIL: manifest.session_expires_at % <> expected %', v_manifest_exp, v_want;
+    END IF;
+
+    SELECT * INTO r FROM public.download_scanner_manifest(
+        current_setting('s090.session2')::uuid, '135790');
+    IF r.session_expires_at IS NULL OR r.session_expires_at <> v_want THEN
+        RAISE EXCEPTION '[15b] FAIL: download session_expires_at % <> expected %', r.session_expires_at, v_want;
+    END IF;
+    RAISE NOTICE '[15b] PASS session_expires_at propagates end-to-end (non-null)';
+END $t$;
+
 ROLLBACK;
