@@ -341,4 +341,175 @@ BEGIN
     RAISE NOTICE '[15b] PASS session_expires_at propagates end-to-end (non-null)';
 END $t$;
 
+-- [16] sync-by-hash: a scan element carrying ONLY scan_hash admits (CONFIRMED)
+DO $t$
+DECLARE v_fp TEXT; r RECORD;
+BEGIN
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp,
+            'device_id', '11111111-1111-1111-1111-111111111111',
+            'journal_seq', 1))) LIMIT 1;
+    IF r.result::text <> 'CONFIRMED' THEN
+        RAISE EXCEPTION '[16] FAIL: hash-only scan gave %', r.result;
+    END IF;
+    IF (SELECT status FROM public.ticket WHERE ticket_ref = 'S090-SINGLE') <> 'CHECKED_IN' THEN
+        RAISE EXCEPTION '[16] FAIL: ticket not burned';
+    END IF;
+    RAISE NOTICE '[16] PASS sync-by-hash admit';
+END $t$;
+
+-- [17] journal idempotency: replaying (device_id, journal_seq) is DUPLICATE
+--      with NO side effects (version unchanged)
+DO $t$
+DECLARE v_fp TEXT; v_ver_before INT; v_ver_after INT; r RECORD;
+BEGIN
+    SELECT redeemed_token_fp, version INTO v_fp, v_ver_before
+      FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp,
+            'device_id', '11111111-1111-1111-1111-111111111111',
+            'journal_seq', 1))) LIMIT 1;
+    SELECT version INTO v_ver_after FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    IF r.result::text <> 'DUPLICATE' OR v_ver_after <> v_ver_before THEN
+        RAISE EXCEPTION '[17] FAIL: replay result % / version % -> %', r.result, v_ver_before, v_ver_after;
+    END IF;
+    RAISE NOTICE '[17] PASS journal replay idempotent';
+END $t$;
+
+-- [18] party accrual: 8-seat table admits 5 then 3; burns only at 8
+DO $t$
+DECLARE v_fp TEXT; v_status TEXT; v_admits INT; r RECORD;
+BEGIN
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp, 'admitted_n', 5,
+            'device_id', '11111111-1111-1111-1111-111111111111', 'journal_seq', 2))) LIMIT 1;
+    SELECT status, admits_count INTO v_status, v_admits
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    IF r.result::text <> 'CONFIRMED' OR v_status <> 'ISSUED' OR v_admits <> 5 THEN
+        RAISE EXCEPTION '[18a] FAIL: partial gave %/%/%', r.result, v_status, v_admits;
+    END IF;
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp, 'admitted_n', 3,
+            'device_id', '11111111-1111-1111-1111-111111111111', 'journal_seq', 3))) LIMIT 1;
+    SELECT status, admits_count INTO v_status, v_admits
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    IF v_status <> 'CHECKED_IN' OR v_admits <> 8 THEN
+        RAISE EXCEPTION '[18b] FAIL: close gave %/%', v_status, v_admits;
+    END IF;
+    -- partial emitted the audit event
+    IF NOT EXISTS (SELECT 1 FROM public.domain_events
+                    WHERE event_type = 'TicketPartiallyAdmitted') THEN
+        RAISE EXCEPTION '[18c] FAIL: no TicketPartiallyAdmitted event';
+    END IF;
+    RAISE NOTICE '[18] PASS party accrual + burn-at-full';
+END $t$;
+
+-- [19] over-ask is clamped + surfaced, never blocked (spec §8 / ADR-023 §13
+--      overrun posture): a fresh 4-seat table asked for 9 admits 4 and flags it
+DO $t$
+DECLARE v_fp TEXT; r RECORD; v_admits INT;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-TABLE4', gathering_id, owner_id,
+           'ISSUED', 'table', 100000, gen_random_uuid(), now(), 4
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    -- regenerate so the manifest knows it (not strictly needed by sync, which
+    -- reads the live ticket, but keeps the fixture honest)
+    PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
+    PERFORM public.generate_scanner_manifest(
+        current_setting('s090.gathering')::uuid, current_setting('s090.session')::uuid);
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-TABLE4';
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp, 'admitted_n', 9,
+            'device_id', '11111111-1111-1111-1111-111111111111', 'journal_seq', 4))) LIMIT 1;
+    SELECT admits_count INTO v_admits FROM public.ticket WHERE ticket_ref = 'S090-TABLE4';
+    IF r.result::text <> 'CONFIRMED' OR v_admits <> 4
+       OR COALESCE((r.details->>'over_admission')::boolean, false) = false THEN
+        RAISE EXCEPTION '[19] FAIL: over-ask gave % admits=% details=%', r.result, v_admits, r.details;
+    END IF;
+    RAISE NOTICE '[19] PASS over-ask clamped + surfaced';
+END $t$;
+
+-- [20] wave_in is RECORDED and touches no ticket
+DO $t$
+DECLARE r RECORD; v_burned_before INT; v_burned_after INT;
+BEGIN
+    SELECT count(*) INTO v_burned_before FROM public.ticket
+     WHERE gathering_id = current_setting('s090.gathering')::uuid AND status = 'CHECKED_IN';
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'event_kind', 'wave_in', 'admitted_n', 3,
+            'device_id', '11111111-1111-1111-1111-111111111111', 'journal_seq', 5))) LIMIT 1;
+    SELECT count(*) INTO v_burned_after FROM public.ticket
+     WHERE gathering_id = current_setting('s090.gathering')::uuid AND status = 'CHECKED_IN';
+    IF r.result::text <> 'RECORDED' OR v_burned_after <> v_burned_before THEN
+        RAISE EXCEPTION '[20] FAIL: wave_in gave % (burned % -> %)', r.result, v_burned_before, v_burned_after;
+    END IF;
+    RAISE NOTICE '[20] PASS wave_in recorded, no ticket touched';
+END $t$;
+
+-- [21] reversal is RECORDED, never auto-un-burns (ADR-014)
+DO $t$
+DECLARE r RECORD; v_status TEXT;
+BEGIN
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'event_kind', 'reversal',
+            'reversal_of_device', '11111111-1111-1111-1111-111111111111',
+            'reversal_of_seq', 1,
+            'device_id', '11111111-1111-1111-1111-111111111111', 'journal_seq', 6))) LIMIT 1;
+    SELECT status INTO v_status FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    IF r.result::text <> 'RECORDED' OR v_status <> 'CHECKED_IN' THEN
+        RAISE EXCEPTION '[21] FAIL: reversal gave % status %', r.result, v_status;
+    END IF;
+    RAISE NOTICE '[21] PASS reversal recorded, burn stands (human resolves)';
+END $t$;
+
+-- [22] legacy element shape (bare qr_token, no device) still works end-to-end
+DO $t$
+DECLARE v_tok TEXT; r RECORD;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-LEGACY', gathering_id, owner_id,
+           'ISSUED', 'standard', 10000, gen_random_uuid(), now(), 1
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token::text INTO v_tok FROM public.ticket WHERE ticket_ref = 'S090-LEGACY';
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object('qr_token', v_tok))) LIMIT 1;
+    IF r.result::text <> 'CONFIRMED' THEN
+        RAISE EXCEPTION '[22] FAIL: legacy element gave %', r.result;
+    END IF;
+    RAISE NOTICE '[22] PASS legacy element compatible';
+END $t$;
+
+-- [23] offline_scan_log journal columns persisted (device, seq, kind, sig seam)
+DO $t$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM public.offline_scan_log
+         WHERE device_id = '11111111-1111-1111-1111-111111111111'
+           AND journal_seq = 5 AND event_kind = 'wave_in'
+    ) THEN
+        RAISE EXCEPTION '[23] FAIL: journal columns not persisted';
+    END IF;
+    RAISE NOTICE '[23] PASS journal persistence';
+END $t$;
+
 ROLLBACK;
