@@ -610,4 +610,79 @@ BEGIN
     RAISE NOTICE '[26] PASS malformed event_kind rejected, batch continues';
 END $t$;
 
+-- [27] v_details per-iteration reset: a details-bearing element (over_admission)
+--      must not leak its details into a LATER same-batch element that itself
+--      carries none (final review — v_details was the only per-iteration
+--      output-shaping local NOT reset alongside v_token/v_scan_hash/v_claim_id/
+--      v_fp/v_scanned_at; the ALREADY_IN and redeemed-fp DUPLICATE/ALREADY_IN
+--      arms never assign v_details, so a stale value from a prior element
+--      would otherwise echo into both the returned row and this element's
+--      offline_scan_log.conflict_details).
+DO $t$
+DECLARE
+    v_fp_new      TEXT;
+    v_fp_old      TEXT;
+    v_r1          TEXT; v_r2 TEXT;
+    v_d1          JSONB; v_d2 JSONB;
+    v_log_details JSONB;
+BEGIN
+    -- Fresh 2-seat table for the details-bearing first element (over-ask).
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-BATCH27', gathering_id, owner_id,
+           'ISSUED', 'table', 50000, gen_random_uuid(), now(), 2
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp_new FROM public.ticket WHERE ticket_ref = 'S090-BATCH27';
+
+    -- S090-SINGLE was burned by fp back in [16]; its qr_token (and generated
+    -- qr_token_fp) is now NULL, but the burn recorded the same fp onto
+    -- redeemed_token_fp — recover it from there, exactly as a real client
+    -- would still hold the fp it scanned with.
+    SELECT redeemed_token_fp INTO v_fp_old FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    IF v_fp_old IS NULL THEN
+        RAISE EXCEPTION '[27] SETUP FAIL: S090-SINGLE not yet redeemed by prior assertions';
+    END IF;
+
+    -- ONE batch: [1] over-ask -> CONFIRMED with over_admission details,
+    -- [2] re-scan S090-SINGLE's redeemed fp via a fresh (device,seq) -> falls
+    -- through to the redeemed-fp branch -> DUPLICATE (S090's own prior
+    -- offline CONFIRMED is on record), an arm that never assigns v_details.
+    WITH ordered AS (
+        SELECT result::text AS result, details, row_number() OVER () AS rn
+          FROM public.sync_offline_scans(
+            current_setting('s090.session')::uuid, '654321',
+            jsonb_build_array(
+                jsonb_build_object('scan_hash', v_fp_new, 'admitted_n', 5,
+                    'device_id', '33333333-3333-3333-3333-333333333333', 'journal_seq', 200),
+                jsonb_build_object('scan_hash', v_fp_old,
+                    'device_id', '33333333-3333-3333-3333-333333333333', 'journal_seq', 201)
+            ))
+    )
+    SELECT (SELECT result  FROM ordered WHERE rn = 1),
+           (SELECT details FROM ordered WHERE rn = 1),
+           (SELECT result  FROM ordered WHERE rn = 2),
+           (SELECT details FROM ordered WHERE rn = 2)
+      INTO v_r1, v_d1, v_r2, v_d2;
+
+    IF v_r1 <> 'CONFIRMED' OR COALESCE((v_d1->>'over_admission')::boolean, false) <> true THEN
+        RAISE EXCEPTION '[27] SETUP FAIL: over-ask element gave % details %', v_r1, v_d1;
+    END IF;
+
+    IF v_r2 NOT IN ('DUPLICATE', 'ALREADY_IN') THEN
+        RAISE EXCEPTION '[27] FAIL: second element resolved unexpectedly: %', v_r2;
+    END IF;
+    IF v_d2 IS NOT NULL THEN
+        RAISE EXCEPTION '[27] FAIL: over_admission (or other) details leaked into second element''s returned details: %', v_d2;
+    END IF;
+
+    SELECT conflict_details INTO v_log_details
+      FROM public.offline_scan_log
+     WHERE device_id = '33333333-3333-3333-3333-333333333333' AND journal_seq = 201;
+    IF v_log_details IS NOT NULL THEN
+        RAISE EXCEPTION '[27] FAIL: leaked details persisted in offline_scan_log.conflict_details: %', v_log_details;
+    END IF;
+
+    RAISE NOTICE '[27] PASS v_details reset per-iteration (second element result=%, details=NULL)', v_r2;
+END $t$;
+
 ROLLBACK;

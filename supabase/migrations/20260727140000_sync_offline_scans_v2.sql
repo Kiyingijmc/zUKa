@@ -31,6 +31,9 @@
 --   M4 sig is length-capped (reject > 512 chars, not silently accepted) and
 --      reversal_of_device/reversal_of_seq are cast to uuid/bigint with
 --      degrade-to-NULL, never embedded as raw unvalidated client text.
+--      FINAL REVIEW: an oversized sig is also NULLed before either journal
+--      INSERT (claim or legacy tail) — malformed_sig rejects the element
+--      AND the oversized blob is never persisted, not merely un-trusted.
 
 ALTER TYPE public.sync_result ADD VALUE IF NOT EXISTS 'RECORDED';
 
@@ -217,10 +220,17 @@ BEGIN
         -- reset automatically between loop iterations — a stale v_token/
         -- v_scan_hash from a PRIOR element would otherwise leak into this
         -- element's echoed qr_token on the non-scan/malformed branches).
+        -- RS090 final review: v_details is in this same boat — restored from
+        -- the original S061 body. Without this reset, an ALREADY_IN (live
+        -- CHECKED_IN branch) or a redeemed-fp DUPLICATE/ALREADY_IN arm (none
+        -- of which assign v_details) would echo the PRIOR element's details
+        -- (e.g. a leaked over_admission) into both the returned row and this
+        -- element's offline_scan_log.conflict_details.
         v_token      := NULL;
         v_scan_hash  := NULL;
         v_claim_id   := NULL;
         v_fp         := NULL;
+        v_details    := NULL;
         v_scanned_at := v_now;   -- default for non-scan/malformed rows; the
                                   -- scan branch below overwrites with the
                                   -- clamped client time.
@@ -237,6 +247,11 @@ BEGIN
         ELSIF v_sig IS NOT NULL AND length(v_sig) > c_sig_maxlen THEN
             v_parse_ok := false;
             v_parse_reason := 'malformed_sig';
+            -- RS090 final review: the oversized value itself must not be
+            -- persisted (both the claim INSERT and the legacy tail INSERT
+            -- store v_sig verbatim) — reject the element AND null the local
+            -- so no oversized blob lands in offline_scan_log.sig.
+            v_sig := NULL;
         END IF;
 
         -- RS090 I2/I4: (device_id, journal_seq) idempotency is GATHERING-
