@@ -362,23 +362,29 @@ BEGIN
 END $t$;
 
 -- [17] journal idempotency: replaying (device_id, journal_seq) is DUPLICATE
---      with NO side effects (version unchanged)
+--      with NO side effects (version unchanged). RS090 I3: deliberately sends
+--      NO scan_hash/qr_token — if the journal short-circuit were removed this
+--      would fall through to TOKEN_NOT_FOUND (malformed_token), not
+--      accidentally pass via the old redeemed-fp fallback path (the original
+--      version of this assertion reused S090-SINGLE's own fp as scan_hash,
+--      which had no teeth: the S013 redeemed-fp path alone would also have
+--      resolved to DUPLICATE even with the journal check deleted).
 DO $t$
-DECLARE v_fp TEXT; v_ver_before INT; v_ver_after INT; r RECORD;
+DECLARE v_ver_before INT; v_ver_after INT; r RECORD;
 BEGIN
-    SELECT redeemed_token_fp, version INTO v_fp, v_ver_before
-      FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    SELECT version INTO v_ver_before FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
     SELECT * INTO r FROM public.sync_offline_scans(
         current_setting('s090.session')::uuid, '654321',
         jsonb_build_array(jsonb_build_object(
-            'scan_hash', v_fp,
             'device_id', '11111111-1111-1111-1111-111111111111',
             'journal_seq', 1))) LIMIT 1;
     SELECT version INTO v_ver_after FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
-    IF r.result::text <> 'DUPLICATE' OR v_ver_after <> v_ver_before THEN
-        RAISE EXCEPTION '[17] FAIL: replay result % / version % -> %', r.result, v_ver_before, v_ver_after;
+    IF r.result::text <> 'DUPLICATE' OR r.details->>'replay' <> 'true'
+       OR v_ver_after <> v_ver_before THEN
+        RAISE EXCEPTION '[17] FAIL: replay result % details % / version % -> %',
+            r.result, r.details, v_ver_before, v_ver_after;
     END IF;
-    RAISE NOTICE '[17] PASS journal replay idempotent';
+    RAISE NOTICE '[17] PASS journal replay idempotent (has teeth: no scan_hash sent)';
 END $t$;
 
 -- [18] party accrual: 8-seat table admits 5 then 3; burns only at 8
@@ -510,6 +516,98 @@ BEGIN
         RAISE EXCEPTION '[23] FAIL: journal columns not persisted';
     END IF;
     RAISE NOTICE '[23] PASS journal persistence';
+END $t$;
+
+-- [24] same-batch duplicate: ONE call carrying two IDENTICAL (device,seq)
+--      elements -> the second is DUPLICATE, single accrual (RS090 I4:
+--      claim-first two-phase journal write makes this race-safe even when
+--      the elements are processed back-to-back in one transaction)
+DO $t$
+DECLARE v_fp TEXT; v_admits INT; v_r1 TEXT; v_r2 TEXT;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-BATCHDUP', gathering_id, owner_id,
+           'ISSUED', 'table', 100000, gen_random_uuid(), now(), 8
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-BATCHDUP';
+
+    WITH ordered AS (
+        SELECT result::text AS result, row_number() OVER () AS rn
+          FROM public.sync_offline_scans(
+            current_setting('s090.session')::uuid, '654321',
+            jsonb_build_array(
+                jsonb_build_object('scan_hash', v_fp, 'admitted_n', 5,
+                    'device_id', '22222222-2222-2222-2222-222222222222', 'journal_seq', 100),
+                jsonb_build_object('scan_hash', v_fp, 'admitted_n', 5,
+                    'device_id', '22222222-2222-2222-2222-222222222222', 'journal_seq', 100)
+            ))
+    )
+    SELECT (SELECT result FROM ordered WHERE rn = 1),
+           (SELECT result FROM ordered WHERE rn = 2)
+      INTO v_r1, v_r2;
+
+    SELECT admits_count INTO v_admits FROM public.ticket WHERE ticket_ref = 'S090-BATCHDUP';
+    IF v_r1 <> 'CONFIRMED' OR v_r2 <> 'DUPLICATE' OR v_admits <> 5 THEN
+        RAISE EXCEPTION '[24] FAIL: same-batch dup gave %/% admits=%', v_r1, v_r2, v_admits;
+    END IF;
+    RAISE NOTICE '[24] PASS same-batch duplicate: single accrual (%/%, admits=%)', v_r1, v_r2, v_admits;
+END $t$;
+
+-- [25] cross-SESSION replay: the SAME (device,seq) as [16]/[17], replayed
+--      through a DIFFERENT scanner session on the SAME gathering -> still
+--      DUPLICATE (RS090 I2: idempotency is GATHERING-scoped, not session-
+--      scoped — a session boundary must never re-open a device's journal)
+DO $t$
+DECLARE r RECORD; v_status TEXT;
+BEGIN
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session2')::uuid, '135790',
+        jsonb_build_array(jsonb_build_object(
+            'device_id', '11111111-1111-1111-1111-111111111111',
+            'journal_seq', 1))) LIMIT 1;
+    SELECT status INTO v_status FROM public.ticket WHERE ticket_ref = 'S090-SINGLE';
+    IF r.result::text <> 'DUPLICATE' OR v_status <> 'CHECKED_IN' THEN
+        RAISE EXCEPTION '[25] FAIL: cross-session replay gave % status %', r.result, v_status;
+    END IF;
+    RAISE NOTICE '[25] PASS cross-session replay dedupe (gathering-scoped)';
+END $t$;
+
+-- [26] malformed event_kind: rejected per-element (TOKEN_NOT_FOUND), batch
+--      CONTINUES — a following valid element in the SAME call still CONFIRMs
+--      (RS090 I1: no batch abort on a bad event_kind — the old code would
+--      have 23514'd the whole batch on offline_scan_log's event_kind CHECK)
+DO $t$
+DECLARE v_fp2 TEXT; v_r1 TEXT; v_reason TEXT; v_r2 TEXT;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-BATCH2', gathering_id, owner_id,
+           'ISSUED', 'standard', 10000, gen_random_uuid(), now(), 1
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp2 FROM public.ticket WHERE ticket_ref = 'S090-BATCH2';
+
+    WITH ordered AS (
+        SELECT result::text AS result, details, row_number() OVER () AS rn
+          FROM public.sync_offline_scans(
+            current_setting('s090.session')::uuid, '654321',
+            jsonb_build_array(
+                jsonb_build_object('event_kind', 'bogus_kind'),
+                jsonb_build_object('scan_hash', v_fp2)
+            ))
+    )
+    SELECT (SELECT result FROM ordered WHERE rn = 1),
+           (SELECT details->>'reason' FROM ordered WHERE rn = 1),
+           (SELECT result FROM ordered WHERE rn = 2)
+      INTO v_r1, v_reason, v_r2;
+
+    IF v_r1 <> 'TOKEN_NOT_FOUND' OR v_reason <> 'malformed_event_kind' OR v_r2 <> 'CONFIRMED' THEN
+        RAISE EXCEPTION '[26] FAIL: malformed kind gave %/% ; second element gave %', v_r1, v_reason, v_r2;
+    END IF;
+    IF (SELECT status FROM public.ticket WHERE ticket_ref = 'S090-BATCH2') <> 'CHECKED_IN' THEN
+        RAISE EXCEPTION '[26] FAIL: second element ticket not burned';
+    END IF;
+    RAISE NOTICE '[26] PASS malformed event_kind rejected, batch continues';
 END $t$;
 
 ROLLBACK;
