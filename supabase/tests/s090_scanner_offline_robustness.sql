@@ -229,4 +229,72 @@ BEGIN
     RAISE NOTICE '[11] PASS stranger blind to admit codes';
 END $t$;
 
+-- Fixture: an unscoped scanner session + manifest for the s090 gathering.
+DO $fix$
+DECLARE v_sid UUID; v_mid UUID;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    v_sid := public.create_scanner_session(current_setting('s090.gathering')::uuid, '654321');
+    v_mid := public.generate_scanner_manifest(current_setting('s090.gathering')::uuid, v_sid);
+    PERFORM set_config('s090.session', v_sid::text, false);
+    PERFORM set_config('s090.manifest', v_mid::text, false);
+END $fix$;
+
+-- [12] v2 arrays are index-aligned with ticket_hashes and carry real values
+DO $t$
+DECLARE m RECORD;
+BEGIN
+    SELECT ticket_hashes, admit_keys, seats, kdf_salt, kdf_iterations, session_expires_at
+      INTO m FROM public.scanner_manifest
+     WHERE id = current_setting('s090.manifest')::uuid;
+    IF array_length(m.ticket_hashes,1) IS DISTINCT FROM array_length(m.admit_keys,1)
+       OR array_length(m.ticket_hashes,1) IS DISTINCT FROM array_length(m.seats,1) THEN
+        RAISE EXCEPTION '[12] FAIL: v2 arrays not aligned with ticket_hashes';
+    END IF;
+    IF m.kdf_salt !~ '^[0-9a-f]{32}$' OR m.kdf_iterations < 1000 THEN
+        RAISE EXCEPTION '[12] FAIL: kdf params missing/malformed';
+    END IF;
+    RAISE NOTICE '[12] PASS manifest v2 shape';
+END $t$;
+
+-- [13] the table ticket''s manifest entry carries seats_per_unit = 8 and the
+--      SAME index position holds its admit_key
+DO $t$
+DECLARE m RECORD; v_fp TEXT; v_key TEXT; v_idx INT;
+BEGIN
+    SELECT t.qr_token_fp, t.admit_key INTO v_fp, v_key
+      FROM public.ticket t WHERE t.ticket_ref = 'S090-TABLE';
+    SELECT ticket_hashes, admit_keys, seats INTO m
+      FROM public.scanner_manifest WHERE id = current_setting('s090.manifest')::uuid;
+    v_idx := array_position(m.ticket_hashes, v_fp);
+    IF v_idx IS NULL THEN RAISE EXCEPTION '[13] FAIL: table ticket not in manifest'; END IF;
+    IF m.seats[v_idx] <> 8 THEN RAISE EXCEPTION '[13] FAIL: seats[] misaligned'; END IF;
+    IF m.admit_keys[v_idx] <> v_key THEN RAISE EXCEPTION '[13] FAIL: admit_keys[] misaligned'; END IF;
+    RAISE NOTICE '[13] PASS index alignment';
+END $t$;
+
+-- [14] download_scanner_manifest returns the v2 fields on a valid PIN
+DO $t$
+DECLARE r RECORD;
+BEGIN
+    SELECT * INTO r FROM public.download_scanner_manifest(
+        current_setting('s090.session')::uuid, '654321');
+    IF r.admit_keys IS NULL OR r.seats IS NULL OR r.kdf_salt IS NULL
+       OR r.kdf_iterations IS NULL THEN
+        RAISE EXCEPTION '[14] FAIL: download missing v2 fields';
+    END IF;
+    RAISE NOTICE '[14] PASS download v2';
+END $t$;
+
+-- [15] download grants survived the DROP+recreate (auto-grant trap)
+DO $t$
+BEGIN
+    IF NOT has_function_privilege('anon', 'public.download_scanner_manifest(uuid, text)', 'EXECUTE')
+       OR NOT has_function_privilege('authenticated', 'public.download_scanner_manifest(uuid, text)', 'EXECUTE') THEN
+        RAISE EXCEPTION '[15] FAIL: download grants lost';
+    END IF;
+    RAISE NOTICE '[15] PASS download ACL';
+END $t$;
+
 ROLLBACK;
