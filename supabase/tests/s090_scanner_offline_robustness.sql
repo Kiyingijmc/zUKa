@@ -892,4 +892,69 @@ BEGIN
     RAISE NOTICE '[35] PASS wave_in admitted_n clamped to % (from 999999999)', v_stored;
 END $t$;
 
+-- [36] RS090-SEC2: manifest_expired is TRANSIENT — it must NOT permanently
+--      burn the (device,seq) journal slot the way MED-1's malformed-element
+--      fix already established for parse failures. First attempt against
+--      an expired manifest degrades to INVALID_STATE/manifest_expired and
+--      leaves the ticket ISSUED (same shape as [32], but with a FRESH
+--      (device,seq) this test owns end-to-end); once the organiser
+--      refreshes the manifest (valid_until pushed into the future), a
+--      REPLAY of the exact SAME (device,seq) must resolve CONFIRMED — not
+--      a false DUPLICATE — and burn the ticket. session2/manifest2 is
+--      already expired as of [32] (valid_until set to now()-1h there and
+--      never restored), so this reuses that state for the first half and
+--      then flips it forward for the second half.
+DO $t$
+DECLARE v_fp TEXT; v_status TEXT; r RECORD;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-EXPRETRY', gathering_id, owner_id,
+           'ISSUED', 'standard', 10000, gen_random_uuid(), now(), 1
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-EXPRETRY';
+
+    -- manifest2.valid_until is already in the past (set by [32]); confirm
+    -- that precondition rather than assuming it silently.
+    IF NOT EXISTS (
+        SELECT 1 FROM public.scanner_manifest
+         WHERE id = current_setting('s090.manifest2')::uuid AND valid_until <= now()
+    ) THEN
+        RAISE EXCEPTION '[36] SETUP FAIL: manifest2 not expired going into this assertion';
+    END IF;
+
+    -- First attempt: fresh (device,seq), expired manifest -> INVALID_STATE/
+    -- manifest_expired, ticket stays ISSUED (per-element degrade, N3 posture).
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session2')::uuid, '135790',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp,
+            'device_id', '88888888-8888-8888-8888-888888888888', 'journal_seq', 500))) LIMIT 1;
+    SELECT status INTO v_status FROM public.ticket WHERE ticket_ref = 'S090-EXPRETRY';
+    IF r.result::text <> 'INVALID_STATE' OR r.details->>'reason' <> 'manifest_expired'
+       OR v_status <> 'ISSUED' THEN
+        RAISE EXCEPTION '[36a] FAIL: expired-manifest first attempt gave %/% status %',
+            r.result, r.details, v_status;
+    END IF;
+
+    -- Organiser refreshes the manifest.
+    UPDATE public.scanner_manifest
+       SET valid_until = now() + interval '3 hours'
+     WHERE id = current_setting('s090.manifest2')::uuid;
+
+    -- Replay the EXACT SAME (device,seq): must be CONFIRMED (slot was
+    -- released, not burned by the transient rejection), never DUPLICATE.
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session2')::uuid, '135790',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp,
+            'device_id', '88888888-8888-8888-8888-888888888888', 'journal_seq', 500))) LIMIT 1;
+    SELECT status INTO v_status FROM public.ticket WHERE ticket_ref = 'S090-EXPRETRY';
+    IF r.result::text <> 'CONFIRMED' OR v_status <> 'CHECKED_IN' THEN
+        RAISE EXCEPTION '[36b] FAIL: corrected replay after manifest refresh gave % (ticket %), expected CONFIRMED/CHECKED_IN',
+            r.result, v_status;
+    END IF;
+    RAISE NOTICE '[36] PASS manifest_expired releases the journal slot: corrected replay of the SAME (device,seq) admits (was: permanent DUPLICATE)';
+END $t$;
+
 ROLLBACK;

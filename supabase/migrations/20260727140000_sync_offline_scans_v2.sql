@@ -186,6 +186,11 @@ DECLARE
     v_rev_device   UUID;
     v_rev_seq      BIGINT;
     c_sig_maxlen CONSTANT INT := 512;
+    -- RS090-SEC2: manifest_expired is a TRANSIENT/recoverable rejection
+    -- (organiser refreshes the manifest) — it must not permanently poison
+    -- a claimed (device,seq) journal slot the way a real ticket-state
+    -- verdict does.
+    v_release_claim BOOLEAN;
 BEGIN
     -- Real-key-only PIN gate (mirrors download): resolve session sans PIN; deny
     -- empty + no telemetry if it does not exist / is inactive.
@@ -284,6 +289,7 @@ BEGIN
         v_claim_id   := NULL;
         v_fp         := NULL;
         v_details    := NULL;
+        v_release_claim := false;
         v_scanned_at := v_now;   -- default for non-scan/malformed rows; the
                                   -- scan branch below overwrites with the
                                   -- clamped client time.
@@ -473,9 +479,20 @@ BEGIN
                         -- keep admitting fresh tickets against it. Per-
                         -- element degrade (N3 posture): the batch continues,
                         -- this ticket is simply not burned.
+                        --
+                        -- RS090-SEC2: this is a TRANSIENT rejection, unlike
+                        -- a real ticket-state verdict (expired/ALREADY_IN/
+                        -- etc.) — it is expected to be corrected in-band by
+                        -- an organiser refreshing the manifest, not by a
+                        -- human reversing a burn. Do NOT finalize the
+                        -- journal claim with this verdict (MED-1 precedent:
+                        -- a recoverable rejection must not consume the
+                        -- (device,seq) slot) — the common tail below
+                        -- releases it instead.
                         v_result  := 'INVALID_STATE';
                         v_details := jsonb_build_object(
                             'ticket_status', v_status, 'reason', 'manifest_expired');
+                        v_release_claim := true;
                     ELSIF v_status = 'ISSUED' THEN
                         -- A4 party accrual: bodies admitted vs seats_per_unit. Overrun
                         -- tolerated + surfaced (Vol 14 Ch 8 / spec §8 / ADR-023 §13),
@@ -614,6 +631,22 @@ BEGIN
                     END IF;
                 END IF;
             END IF;
+        END IF;
+
+        -- RS090-SEC2: manifest_expired released its claim above (v_release_
+        -- claim) because that verdict is TRANSIENT — an organiser refreshing
+        -- the manifest must let a corrected retry of the SAME (device,seq)
+        -- succeed, not read back a permanent DUPLICATE. Mirrors MED-1: null
+        -- device/seq and DELETE the claimed row so the unique-index slot is
+        -- free again, then fall through to the common tail's legacy (no
+        -- device/seq) INSERT below — THIS attempt is still recorded as an
+        -- audit row, just untracked for idempotency, exactly like a client
+        -- that never sent journal identity at all.
+        IF v_claim_id IS NOT NULL AND v_release_claim THEN
+            DELETE FROM public.offline_scan_log WHERE id = v_claim_id;
+            v_claim_id := NULL;
+            v_device   := NULL;
+            v_seq      := NULL;
         END IF;
 
         -- Common tail: finalize the journal row. A claimed row (device+seq

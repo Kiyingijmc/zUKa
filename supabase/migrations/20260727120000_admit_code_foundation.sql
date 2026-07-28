@@ -196,11 +196,29 @@ COMMENT ON TRIGGER ticket_mint_admit_code ON public.ticket IS
 -- equivalent backfill UPDATE separately (outside the migration, batched
 -- with a pause between batches) rather than relying on this loop alone —
 -- flagged on the gate agenda (task-8-report.md).
+-- RS090-SEC2: hard iteration cap. The loop's only planned exit is
+-- ROW_COUNT=0; a bug in that condition (or an unexpectedly-refilling
+-- source, e.g. a concurrent writer racing new ISSUED rows in ahead of the
+-- backfill faster than 500/iteration) would otherwise spin this migration
+-- forever unattended. 10,000 iterations x 500 rows = 5,000,000 tickets,
+-- far beyond any real backlog — hitting the cap means something is wrong,
+-- not that the backfill needs more headroom, so it RAISEs rather than
+-- silently truncating the backfill.
 DO $backfill$
 DECLARE
-    v_rows INT;
+    v_rows  INT;
+    v_iters INT := 0;
+    c_max_iters CONSTANT INT := 10000;
 BEGIN
     LOOP
+        v_iters := v_iters + 1;
+        IF v_iters > c_max_iters THEN
+            RAISE EXCEPTION
+                'admit_code backfill: exceeded % iterations (500 rows each) '
+                'without draining — aborting instead of spinning forever',
+                c_max_iters
+                USING ERRCODE = 'check_violation';
+        END IF;
         UPDATE public.ticket
            SET admit_code = NULL      -- no-op value change; fires the mint trigger
          WHERE id IN (

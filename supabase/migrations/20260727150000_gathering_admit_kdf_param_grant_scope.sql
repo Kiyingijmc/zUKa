@@ -1,4 +1,8 @@
 -- Migration: gathering_admit_kdf_param_grant_scope
+-- RS090-SEC2: `SELECT *` on public.gathering as `authenticated` now errors
+-- (permission denied); column-named selects and the SECURITY DEFINER RPCs
+-- are unaffected — any future PostgREST `select=*` on this table must name
+-- columns.
 -- Security gate finding HIGH-1 (RS090-SEC, 2026-07-28): 20260727120000 added
 -- gathering.admit_salt / gathering.admit_kdf_iterations (ADR-023 Addendum
 -- A2 — the ZUKA-KDF-1 parameters that turn an admit_code into its admit_key)
