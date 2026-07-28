@@ -16,9 +16,28 @@
 --   1. the existing `SELECT organiser_id ... FOR UPDATE` (already locks/
 --      validates the gathering row) is extended to also read ends_at;
 --   2. the INSERT gains an expires_at value:
---      COALESCE(gathering.ends_at, now() + 24h) + 6h grace.
+--      GREATEST(COALESCE(gathering.ends_at, now() + 24h) + 6h grace,
+--               now() + 12h floor)   -- see FOUNDER RATIFICATION below.
 -- Everything else — auth checks, PIN format, kind-scope validation, the
 -- RS061-F2 PIN-uniqueness check, the domain event — is byte-identical.
+--
+-- FOUNDER RATIFICATION (2026-07-28, S090, ADR-023 Addendum A §B / decision
+-- 7): the review round flagged that a bare `ends_at + 6h` makes a session
+-- for an ALREADY-ENDED gathering born expired — killing post-hoc
+-- reconciliation the morning after an event, and (separately) leaves a
+-- mis-set `ends_at` able to expire a gate mid-night if it undershoots the
+-- real event length. Fix: take the LATER of the event-derived bound and a
+-- creation-time floor —
+--   expires_at = GREATEST(COALESCE(ends_at, now()+24h) + 6h, now() + 12h)
+-- HIGH-3's actual requirement was "bounded at all" (a permanent session-id+
+-- PIN burn key), not "as short as possible" — a 12h creation-time floor is
+-- still a hard, finite bound, and it is what lets an organiser open a
+-- reconciliation session the morning after a Kampala event that overran its
+-- scheduled `ends_at`, or immediately after one that already ended. The
+-- event-derived branch (`ends_at + 6h`) still wins whenever the gathering
+-- legitimately runs long past the 12h floor (e.g. a multi-day festival
+-- gathering) — GREATEST never SHORTENS the event-derived bound, it only
+-- lifts a bound that would otherwise fall in the past or too-near-future.
 --
 -- Grants re-asserted per project convention even though CREATE OR REPLACE
 -- with an unchanged signature normally preserves ACLs.
@@ -127,13 +146,23 @@ BEGIN
         crypt(p_pin, gen_salt('bf', 10)),   -- S013: cost 6 -> 10
         true,
         p_authorized_kinds,
-        -- RS090-SEC HIGH-3(a): server-set, no client parameter. Bounds a
-        -- session id+PIN to a finite window instead of forever — a leaked
-        -- fp/admit_key is only useful until the event's end + a 6h grace
-        -- (late reconciliation, staff clock skew), never permanently.
-        -- gathering.ends_at is NOT NULL in this schema; the 24h fallback is
-        -- defense-in-depth only, never expected to fire.
-        COALESCE(v_gathering_ends_at, v_now + interval '24 hours') + interval '6 hours'
+        -- RS090-SEC HIGH-3(a), widened by the S090 founder ratification
+        -- (decision 7): server-set, no client parameter. Bounds a session
+        -- id+PIN to a finite window instead of forever — a leaked fp/
+        -- admit_key is only useful until the LATER of (event end + 6h
+        -- grace) and (creation + 12h floor), never permanently.
+        -- gathering.ends_at is NOT NULL in this schema; the 24h fallback
+        -- inside the COALESCE is defense-in-depth only, never expected to
+        -- fire. The outer GREATEST is what actually matters: without it, a
+        -- gathering whose ends_at has ALREADY PASSED (or is due very soon)
+        -- would mint a session that is born expired or expires mid-event,
+        -- blocking legitimate post-hoc reconciliation the morning after —
+        -- the 12h floor guarantees every session survives at least half a
+        -- day from creation regardless of how ends_at is set.
+        GREATEST(
+            COALESCE(v_gathering_ends_at, v_now + interval '24 hours') + interval '6 hours',
+            v_now + interval '12 hours'
+        )
     )
     RETURNING id INTO v_session_id;
 

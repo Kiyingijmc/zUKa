@@ -3,13 +3,27 @@
 -- Addendum A1/A2 (Crockford code, ZUKA-KDF-1 iterated-HMAC chain).
 -- Offline manifest hashing contract: see ADR-023 (frozen) + Addendum A.
 --
--- The human admission path: every ISSUED ticket carries an 8-char Crockford
+-- The human admission path: every ISSUED ticket carries a 12-char Crockford
 -- admit code (speakable, SMS-able) + its slow-KDF key (what manifests ship —
 -- a leaked manifest cannot be GPU-enumerated back to codes; spec V1).
 -- Mint = ticket trigger at the ISSUED transition, so EVERY issuance site
 -- (confirm_ticket_payment, claim_free_ticket, issue_pending_ticket, vendor
 -- credential, future paths) is covered without editing any of them.
 -- Forward-only.
+--
+-- FOUNDER RATIFICATION (2026-07-28, S090, ADR-023 Addendum A HIGH-2): the
+-- code widened 8 chars/40 bits -> 12 chars/60 bits. A 40-bit space is
+-- GPU-enumerable in minutes against a fast hash and was the reason ZUKA-KDF-1
+-- had to exist at all; 60 bits raises the SINGLE-target work to 2^60 KDF
+-- evaluations and, per ADR-023 Addendum A2's multi-target math, keeps even a
+-- 1000-entry manifest's first-hit expectation at ~2^50 evaluations — see
+-- `_mint_admit_code` below for the exact bit accounting and ADR-023.md
+-- Addendum A1/A2 for the ratified entropy statement. Display grouping is now
+-- `ZK-XXXX-XXXX-XXXX` (client formatting only; canonical form is the bare 12
+-- chars). This same migration re-mints any pre-existing 8-char code BEFORE
+-- tightening the CHECK (§5 below) so a staging/prod environment that already
+-- carries admit codes from an earlier cut of this (still-unshipped) file
+-- never has a live row violate the widened format.
 --
 -- RS090-SEC MED-3 (2026-07-28 remeasurement — the original "~100ms 2GB-
 -- Android" figure below was an unverified CLIENT-hardware estimate, never
@@ -53,17 +67,25 @@ COMMENT ON COLUMN public.gathering.admit_kdf_iterations IS
 -- ---------------------------------------------------------------------
 -- 2 · Ticket columns + per-gathering uniqueness
 -- ---------------------------------------------------------------------
+-- admit_code's format CHECK is deliberately NOT added here — it is added in
+-- §5 below, AFTER the mint function/trigger are (re)defined with the 12-char
+-- logic and after any pre-existing (shorter-format) codes have been re-minted
+-- through that trigger. Adding a 12-char CHECK at column-creation time would
+-- be fine for a brand-new environment, but would break re-minting on an
+-- environment that already ran an earlier (8-char) cut of this unshipped
+-- file, since the trigger's freshly-minted 12-char value would violate an
+-- 8-char CHECK still in force. See §5's header comment for the full ordering
+-- rationale (drop-old-CHECK -> remint -> add-new-CHECK).
 ALTER TABLE public.ticket
-    ADD COLUMN admit_code TEXT
-        CHECK (admit_code IS NULL OR admit_code ~ '^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{8}$');
+    ADD COLUMN admit_code TEXT;
 ALTER TABLE public.ticket
     ADD COLUMN admit_key TEXT
         CHECK (admit_key IS NULL OR admit_key ~ '^[0-9a-f]{64}$');
 
 COMMENT ON COLUMN public.ticket.admit_code IS
-    'Addendum A1 human admission code (8-char Crockford, stored uppercase). '
-    'Minted at ISSUED; unique per gathering; dies with the event. Display '
-    'form ZK-XXXX-XXXX is client formatting.';
+    'Addendum A1 human admission code (12-char Crockford, stored uppercase, '
+    '60 bits of entropy). Minted at ISSUED; unique per gathering; dies with '
+    'the event. Display form ZK-XXXX-XXXX-XXXX is client formatting.';
 COMMENT ON COLUMN public.ticket.admit_key IS
     'ZUKA-KDF-1(admit_code, gathering.admit_salt, gathering.admit_kdf_iterations) '
     '— the key manifests ship (Addendum A2/A3). Derivable from admit_code; '
@@ -135,12 +157,29 @@ BEGIN
 
     LOOP
         v_try := v_try + 1;
-        v_raw := extensions.gen_random_bytes(5);              -- 40 bits
-        v_num := (get_byte(v_raw,0)::bigint << 32) | (get_byte(v_raw,1)::bigint << 24)
-               | (get_byte(v_raw,2)::bigint << 16) | (get_byte(v_raw,3)::bigint << 8)
-               |  get_byte(v_raw,4)::bigint;
+        -- FOUNDER RATIFICATION (S090, ADR-023 Addendum A HIGH-2): 12 chars /
+        -- 60 bits (was 8 chars / 40 bits). We draw 8 random bytes (64 bits)
+        -- but consume only 60 of them: the top NIBBLE (high 4 bits) of
+        -- byte 0 is masked off with `& 15`, so v_num's maximum possible
+        -- value is 0x0FFFFFFFFFFFFFFF — always < 2^60 and always < the
+        -- signed-BIGINT sign bit (2^63), so no two's-complement/sign-
+        -- extension ambiguity ever enters the shift/mask arithmetic below.
+        -- The 60 consumed bits are: byte0's LOW nibble (4 bits) + all 8 bits
+        -- of bytes 1..7 (7*8 = 56 bits) = 60 bits total. Nothing is reused
+        -- and nothing beyond that top nibble is silently dropped — nibble
+        -- discard is a deliberate, documented design choice (keep v_num
+        -- provably non-negative), not an oversight.
+        v_raw := extensions.gen_random_bytes(8);
+        v_num := ((get_byte(v_raw,0) & 15)::bigint << 56)
+               |  (get_byte(v_raw,1)::bigint << 48) | (get_byte(v_raw,2)::bigint << 40)
+               |  (get_byte(v_raw,3)::bigint << 32) | (get_byte(v_raw,4)::bigint << 24)
+               |  (get_byte(v_raw,5)::bigint << 16) | (get_byte(v_raw,6)::bigint << 8)
+               |   get_byte(v_raw,7)::bigint;
+        -- 60 bits = twelve 5-bit Crockford digits (12 * 5 = 60), MSB-first —
+        -- same shift+mask+substr idiom as the previous 8-digit version, just
+        -- extended from `REVERSE 7..0` to `REVERSE 11..0`.
         v_code := '';
-        FOR v_i IN REVERSE 7..0 LOOP
+        FOR v_i IN REVERSE 11..0 LOOP
             v_code := v_code || substr(c_alphabet, (((v_num >> (v_i * 5)) & 31) + 1)::int, 1);
         END LOOP;
         EXIT WHEN NOT EXISTS (
@@ -148,7 +187,7 @@ BEGIN
              WHERE t.gathering_id = NEW.gathering_id AND t.admit_code = v_code
         );
         IF v_try >= 5 THEN
-            -- 2^40 space vs thousands of codes: this is unreachable in practice.
+            -- 2^60 space vs thousands of codes: this is unreachable in practice.
             -- The unique index is the backstop for the residual race.
             RAISE EXCEPTION 'admit_code mint: could not find a free code after 5 tries'
                 USING ERRCODE = 'check_violation';
@@ -176,8 +215,25 @@ COMMENT ON TRIGGER ticket_mint_admit_code ON public.ticket IS
     'claim), never the scan hot path.';
 
 -- ---------------------------------------------------------------------
--- 5 · Backfill: existing ISSUED tickets get codes (one-time, forward-only).
+-- 5 · Backfill + format CHECK: existing ISSUED tickets get (re-)minted
+--     12-char codes BEFORE the tightened CHECK is added (one-time,
+--     forward-only).
 -- ---------------------------------------------------------------------
+-- FOUNDER RATIFICATION (S090, ADR-023 Addendum A HIGH-2) ordering: because
+-- the CHECK format tightens 8 chars -> 12, it must NOT be in force while the
+-- mint trigger (now emitting 12-char codes, see §4 above) re-mints any
+-- pre-existing code — a 12-char value would violate an 8-char CHECK still on
+-- the table. So the order here is: (a) drop the old CHECK if present,
+-- (b) null out + re-mint through the trigger every admit_code that does NOT
+-- already match the new 12-char format (this is a SUPERSET of "backfill the
+-- never-minted": it covers both a genuinely-unminted ISSUED ticket
+-- (admit_code IS NULL — the only case reachable on THIS dev DB, which has 0
+-- pre-existing admit codes, confirmed 2026-07-28) and a pre-existing
+-- shorter-format code left by an earlier cut of this same unshipped
+-- migration), (c) add the new 12-char CHECK. Step (a)'s DROP is a no-op on a
+-- true first-apply (staging/prod, brand-new column, no CHECK ever existed);
+-- it only fires on the pathological re-apply-of-an-earlier-cut case.
+--
 -- RS090-SEC MED-3: chunked (was a single unbounded UPDATE across every
 -- ISSUED ticket). At ~45ms/ticket (this migration's honest remeasure, see
 -- header) a single-statement backfill over N ISSUED tickets holds its
@@ -204,6 +260,9 @@ COMMENT ON TRIGGER ticket_mint_admit_code ON public.ticket IS
 -- far beyond any real backlog — hitting the cap means something is wrong,
 -- not that the backfill needs more headroom, so it RAISEs rather than
 -- silently truncating the backfill.
+ALTER TABLE public.ticket
+    DROP CONSTRAINT IF EXISTS ticket_admit_code_check;
+
 DO $backfill$
 DECLARE
     v_rows  INT;
@@ -223,7 +282,9 @@ BEGIN
            SET admit_code = NULL      -- no-op value change; fires the mint trigger
          WHERE id IN (
             SELECT id FROM public.ticket
-             WHERE status = 'ISSUED' AND admit_code IS NULL
+             WHERE status = 'ISSUED'
+               AND (admit_code IS NULL
+                    OR admit_code !~ '^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{12}$')
              LIMIT 500
         );
         GET DIAGNOSTICS v_rows = ROW_COUNT;
@@ -231,3 +292,7 @@ BEGIN
     END LOOP;
 END;
 $backfill$;
+
+ALTER TABLE public.ticket
+    ADD CONSTRAINT ticket_admit_code_check
+        CHECK (admit_code IS NULL OR admit_code ~ '^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{12}$');

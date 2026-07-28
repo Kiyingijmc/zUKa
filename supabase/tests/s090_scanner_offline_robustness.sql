@@ -108,15 +108,31 @@ BEGIN
     RAISE NOTICE '[4] PASS mint-on-insert';
 END $t$;
 
--- [5] admit_code format: 8 chars, Crockford alphabet, uppercase
+-- [5] admit_code format: 12 chars (S090 founder ratification, ADR-023
+--     Addendum A HIGH-2: widened from 8), Crockford alphabet, uppercase.
+--     Two teeth: (a) every minted code actually conforms, AND (b) the CHECK
+--     constraint genuinely REJECTS a wrong-length/legacy 8-char code — a
+--     purely positive assertion over minted codes would pass even if the
+--     CHECK had silently been dropped, since the mint function alone always
+--     emits well-formed codes.
 DO $t$
-DECLARE v_bad INT;
+DECLARE v_bad INT; v_id UUID;
 BEGIN
     SELECT count(*) INTO v_bad FROM public.ticket
      WHERE admit_code IS NOT NULL
-       AND admit_code !~ '^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{8}$';
+       AND admit_code !~ '^[0-9ABCDEFGHJKMNPQRSTVWXYZ]{12}$';
     IF v_bad > 0 THEN RAISE EXCEPTION '[5] FAIL: % malformed admit codes', v_bad; END IF;
-    RAISE NOTICE '[5] PASS code format';
+
+    SELECT id INTO v_id FROM public.ticket
+     WHERE gathering_id = current_setting('s090.gathering')::uuid
+       AND admit_code IS NOT NULL LIMIT 1;
+    BEGIN
+        UPDATE public.ticket SET admit_code = 'ABCD2345' WHERE id = v_id;  -- legacy 8-char
+        RAISE EXCEPTION '[5] FAIL: CHECK accepted a legacy 8-char admit_code';
+    EXCEPTION WHEN check_violation THEN
+        NULL;  -- expected: the widened CHECK rejects the old format
+    END;
+    RAISE NOTICE '[5] PASS code format (12-char enforced, 8-char rejected)';
 END $t$;
 
 -- [6] admit_key = _zuka_kdf1(code, gathering salt, gathering iterations) — the
@@ -749,26 +765,93 @@ BEGIN
     RAISE NOTICE '[30] PASS organiser reads app-needed gathering columns (title=%, status=%)', v_title, v_status;
 END $t$;
 
--- [31] HIGH-3(a): a freshly-created scanner session now gets a server-set,
---      non-null expires_at bounded by gathering.ends_at + 6h grace
+-- [31] HIGH-3(a) + S090 founder ratification (decision 7): a freshly-created
+--      scanner session now gets a server-set, non-null expires_at bounded by
+--      GREATEST(COALESCE(ends_at, now()+24h) + 6h grace, now() + 12h floor)
 --      (20260727160000) — previously expires_at was ALWAYS NULL unless an
 --      organiser manually UPDATEd the row (no client path did), making the
---      A3/A4 expiry mitigation vacuous.
+--      A3/A4 expiry mitigation vacuous. Three sub-cases exercise BOTH
+--      branches of the GREATEST: (a) the suite's existing short gathering
+--      (ends_at = now+4h) falls under the 12h floor, so expires_at must be
+--      the floor, not a too-soon ends_at+6h; (b) a long-running gathering
+--      (ends_at = now+30h) has ends_at+6h > the floor, so the event-derived
+--      bound must win; (c) an ALREADY-ENDED gathering (ends_at = now-3h)
+--      is the exact bug scenario the ratification fixes — expires_at must
+--      land in the FUTURE (~now+12h), never a past timestamp that would
+--      make the reconciliation session born-expired.
+DO $fix3$
+DECLARE v_person UUID; v_g_long UUID; v_g_past UUID;
+BEGIN
+    SELECT id INTO v_person FROM public.person
+     WHERE auth_user_id = current_setting('s090.auth')::uuid;
+
+    INSERT INTO public.gathering (organiser_id, title, status, starts_at, ends_at,
+                                  is_discoverable, gathering_medium, gathering_types,
+                                  max_capacity)
+    VALUES (v_person, 'S090 Long Gathering', 'PUBLISHED', now() - interval '1 hour',
+            now() + interval '30 hours', true, 'physical', ARRAY['concert'], 500)
+    RETURNING id INTO v_g_long;
+
+    INSERT INTO public.gathering (organiser_id, title, status, starts_at, ends_at,
+                                  is_discoverable, gathering_medium, gathering_types,
+                                  max_capacity)
+    VALUES (v_person, 'S090 Ended Gathering', 'ENDED', now() - interval '5 hours',
+            now() - interval '3 hours', true, 'physical', ARRAY['concert'], 500)
+    RETURNING id INTO v_g_past;
+
+    PERFORM set_config('s090.gathering_long', v_g_long::text, false);
+    PERFORM set_config('s090.gathering_past', v_g_past::text, false);
+END $fix3$;
+
 DO $t$
-DECLARE v_sid3 UUID; v_exp TIMESTAMPTZ; v_ends TIMESTAMPTZ;
+DECLARE
+    v_sid3 UUID; v_exp TIMESTAMPTZ; v_ends TIMESTAMPTZ;
+    v_sid_long UUID; v_exp_long TIMESTAMPTZ; v_ends_long TIMESTAMPTZ;
+    v_sid_past UUID; v_exp_past TIMESTAMPTZ;
 BEGIN
     PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
     PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+
+    -- (a) short gathering (ends_at = now+4h): floor branch, expect ~now+12h
     v_sid3 := public.create_scanner_session(current_setting('s090.gathering')::uuid, '246810');
     SELECT expires_at INTO v_exp FROM public.scanner_session WHERE id = v_sid3;
     SELECT ends_at INTO v_ends FROM public.gathering WHERE id = current_setting('s090.gathering')::uuid;
     IF v_exp IS NULL THEN
         RAISE EXCEPTION '[31] FAIL: expires_at still NULL — A3/A4 expiry mitigation vacuous';
     END IF;
-    IF v_exp <> v_ends + interval '6 hours' THEN
-        RAISE EXCEPTION '[31] FAIL: expires_at % <> ends_at+6h (%)', v_exp, v_ends + interval '6 hours';
+    IF v_exp <> GREATEST(v_ends + interval '6 hours', now() + interval '12 hours') THEN
+        RAISE EXCEPTION '[31a] FAIL: expires_at % <> GREATEST(ends_at+6h, now+12h) (%)',
+            v_exp, GREATEST(v_ends + interval '6 hours', now() + interval '12 hours');
     END IF;
-    RAISE NOTICE '[31] PASS fresh session expires_at = ends_at + 6h grace (%)', v_exp;
+    IF v_exp <> now() + interval '12 hours' THEN
+        RAISE EXCEPTION '[31a] FAIL: short gathering should hit the 12h floor, got %', v_exp;
+    END IF;
+    RAISE NOTICE '[31a] PASS short-ending gathering floors to now+12h (%)', v_exp;
+
+    -- (b) long gathering (ends_at = now+30h): event-derived branch must win
+    v_sid_long := public.create_scanner_session(current_setting('s090.gathering_long')::uuid, '112233');
+    SELECT expires_at INTO v_exp_long FROM public.scanner_session WHERE id = v_sid_long;
+    SELECT ends_at INTO v_ends_long FROM public.gathering WHERE id = current_setting('s090.gathering_long')::uuid;
+    IF v_exp_long <> v_ends_long + interval '6 hours' THEN
+        RAISE EXCEPTION '[31b] FAIL: long gathering expected ends_at+6h (%), got %',
+            v_ends_long + interval '6 hours', v_exp_long;
+    END IF;
+    IF v_exp_long <= now() + interval '12 hours' THEN
+        RAISE EXCEPTION '[31b] FAIL: long gathering''s expiry did not exceed the 12h floor';
+    END IF;
+    RAISE NOTICE '[31b] PASS long-running gathering keeps ends_at+6h (%)', v_exp_long;
+
+    -- (c) already-ended gathering (ends_at = now-3h): the exact bug this
+    --     ratification fixes — must land in the FUTURE, never born expired.
+    v_sid_past := public.create_scanner_session(current_setting('s090.gathering_past')::uuid, '445566');
+    SELECT expires_at INTO v_exp_past FROM public.scanner_session WHERE id = v_sid_past;
+    IF v_exp_past <= now() THEN
+        RAISE EXCEPTION '[31c] FAIL: already-ended gathering minted a PAST/born-expired session (%)', v_exp_past;
+    END IF;
+    IF v_exp_past <> now() + interval '12 hours' THEN
+        RAISE EXCEPTION '[31c] FAIL: already-ended gathering expected floor now+12h, got %', v_exp_past;
+    END IF;
+    RAISE NOTICE '[31c] PASS already-ended gathering floors to now+12h, reconciliation window open (%)', v_exp_past;
 END $t$;
 
 -- [32] HIGH-3(b): an expired MANIFEST (valid_until <= now) blocks the
