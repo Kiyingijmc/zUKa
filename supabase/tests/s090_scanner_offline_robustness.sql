@@ -6,6 +6,10 @@
 --        20260727120000_admit_code_foundation.sql
 --        20260727130000_scanner_manifest_v2.sql
 --        20260727140000_sync_offline_scans_v2.sql
+--        20260727150000_gathering_admit_kdf_param_grant_scope.sql (RS090-SEC HIGH-1)
+--        20260727160000_scanner_session_server_expiry.sql (RS090-SEC HIGH-3(a))
+-- [28]-[35] below are the RS090-SEC (security-gate remediation, 2026-07-28)
+-- assertions: HIGH-1 (28-30), HIGH-3 (31-32), MED-1 (33), MED-4 (34-35).
 -- Authority: ADR-023 Addendum A · spec 2026-07-27-scanner-pro-offline-robustness
 -- Posture: demo-skeptic. Every assertion RAISE EXCEPTIONs on failure.
 -- CLEANUP: entire suite in ONE ROLLBACK transaction.
@@ -683,6 +687,209 @@ BEGIN
     END IF;
 
     RAISE NOTICE '[27] PASS v_details reset per-iteration (second element result=%, details=NULL)', v_r2;
+END $t$;
+
+-- =====================================================================
+-- RS090-SEC (security-gate PASS-WITH-FIXES remediation, 2026-07-28)
+-- =====================================================================
+
+-- [28] HIGH-1: authenticated cannot read gathering.admit_salt — the
+--      column-scoped grant (20260727150000) replaces the previous
+--      table-wide `GRANT SELECT ... TO authenticated` that, combined with
+--      policy `auth_select_all USING (true)`, let EVERY authenticated
+--      Person read the ZUKA-KDF-1 parameters for EVERY gathering.
+DO $t$
+DECLARE v_stranger UUID := gen_random_uuid();
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', v_stranger::text, true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    SET LOCAL ROLE authenticated;
+    BEGIN
+        PERFORM admit_salt FROM public.gathering LIMIT 1;
+        RESET ROLE;
+        RAISE EXCEPTION '[28] FAIL: authenticated can read gathering.admit_salt';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RESET ROLE;
+    END;
+    RAISE NOTICE '[28] PASS authenticated cannot read admit_salt (insufficient_privilege trapped)';
+END $t$;
+
+-- [29] HIGH-1: anon remains blind to the KDF params too (anon's existing
+--      column-scoped grant — id/is_discoverable/status — was already
+--      narrower than admit_salt/admit_kdf_iterations and is untouched by
+--      the HIGH-1 migration; this proves that, not just assumes it).
+DO $t$
+BEGIN
+    SET LOCAL ROLE anon;
+    BEGIN
+        PERFORM admit_kdf_iterations FROM public.gathering LIMIT 1;
+        RESET ROLE;
+        RAISE EXCEPTION '[29] FAIL: anon can read gathering.admit_kdf_iterations';
+    EXCEPTION WHEN insufficient_privilege THEN
+        RESET ROLE;
+    END;
+    RAISE NOTICE '[29] PASS anon still blind to KDF params';
+END $t$;
+
+-- [30] HIGH-1: the fix is not over-narrow — an ordinary authenticated
+--      Person (the s090 organiser) can still read the gathering columns
+--      the app needs (discovery/organiser dashboard path: title, status).
+DO $t$
+DECLARE v_title TEXT; v_status TEXT;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    SET LOCAL ROLE authenticated;
+    SELECT title, status INTO v_title, v_status
+      FROM public.gathering WHERE id = current_setting('s090.gathering')::uuid;
+    RESET ROLE;
+    IF v_title IS NULL OR v_status IS NULL THEN
+        RAISE EXCEPTION '[30] FAIL: organiser could not read title/status (grant too narrow)';
+    END IF;
+    RAISE NOTICE '[30] PASS organiser reads app-needed gathering columns (title=%, status=%)', v_title, v_status;
+END $t$;
+
+-- [31] HIGH-3(a): a freshly-created scanner session now gets a server-set,
+--      non-null expires_at bounded by gathering.ends_at + 6h grace
+--      (20260727160000) — previously expires_at was ALWAYS NULL unless an
+--      organiser manually UPDATEd the row (no client path did), making the
+--      A3/A4 expiry mitigation vacuous.
+DO $t$
+DECLARE v_sid3 UUID; v_exp TIMESTAMPTZ; v_ends TIMESTAMPTZ;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    v_sid3 := public.create_scanner_session(current_setting('s090.gathering')::uuid, '246810');
+    SELECT expires_at INTO v_exp FROM public.scanner_session WHERE id = v_sid3;
+    SELECT ends_at INTO v_ends FROM public.gathering WHERE id = current_setting('s090.gathering')::uuid;
+    IF v_exp IS NULL THEN
+        RAISE EXCEPTION '[31] FAIL: expires_at still NULL — A3/A4 expiry mitigation vacuous';
+    END IF;
+    IF v_exp <> v_ends + interval '6 hours' THEN
+        RAISE EXCEPTION '[31] FAIL: expires_at % <> ends_at+6h (%)', v_exp, v_ends + interval '6 hours';
+    END IF;
+    RAISE NOTICE '[31] PASS fresh session expires_at = ends_at + 6h grace (%)', v_exp;
+END $t$;
+
+-- [32] HIGH-3(b): an expired MANIFEST (valid_until <= now) blocks the
+--      offline BURN even while the SESSION itself is still active —
+--      INVALID_STATE/manifest_expired, ticket left ISSUED (per-element
+--      degrade, batch not aborted — N3 posture). Surgical expiry on
+--      session2's manifest (same pattern as [15b]); session2 already
+--      finished its role in earlier assertions ([25]) so this doesn't
+--      disturb anything upstream.
+DO $t$
+DECLARE v_fp TEXT; v_status TEXT; r RECORD;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-MANIFEXP', gathering_id, owner_id,
+           'ISSUED', 'standard', 10000, gen_random_uuid(), now(), 1
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-MANIFEXP';
+
+    UPDATE public.scanner_manifest
+       SET valid_until = now() - interval '1 hour'
+     WHERE id = current_setting('s090.manifest2')::uuid;
+
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session2')::uuid, '135790',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp,
+            'device_id', '44444444-4444-4444-4444-444444444444', 'journal_seq', 1))) LIMIT 1;
+
+    SELECT status INTO v_status FROM public.ticket WHERE ticket_ref = 'S090-MANIFEXP';
+    IF r.result::text <> 'INVALID_STATE' OR r.details->>'reason' <> 'manifest_expired'
+       OR v_status <> 'ISSUED' THEN
+        RAISE EXCEPTION '[32] FAIL: expired-manifest scan gave %/% status %', r.result, r.details, v_status;
+    END IF;
+    RAISE NOTICE '[32] PASS expired manifest blocks burn while session stays active';
+END $t$;
+
+-- [33] MED-1: a malformed element does NOT permanently burn its
+--      (device,seq) journal slot — the SAME (device,seq), corrected on
+--      retry, admits normally (CONFIRMED), not a false DUPLICATE. Proves
+--      the claim-INSERT is skipped for a parse failure and the audit row
+--      lands via the legacy (no device/seq) tail path instead.
+DO $t$
+DECLARE v_fp TEXT; v_r1 TEXT; v_r2 TEXT; v_status TEXT;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-RETRY', gathering_id, owner_id,
+           'ISSUED', 'standard', 10000, gen_random_uuid(), now(), 1
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-RETRY';
+
+    -- first attempt: malformed event_kind, carrying the SAME (device,seq)
+    -- the corrected retry below will reuse.
+    SELECT result::text INTO v_r1 FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'event_kind', 'bogus_kind', 'scan_hash', v_fp,
+            'device_id', '55555555-5555-5555-5555-555555555555', 'journal_seq', 300))) LIMIT 1;
+    IF v_r1 <> 'TOKEN_NOT_FOUND' THEN
+        RAISE EXCEPTION '[33] SETUP FAIL: malformed first attempt gave %', v_r1;
+    END IF;
+
+    -- corrected retry: SAME (device,seq), valid event_kind this time.
+    SELECT result::text INTO v_r2 FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp,
+            'device_id', '55555555-5555-5555-5555-555555555555', 'journal_seq', 300))) LIMIT 1;
+
+    SELECT status INTO v_status FROM public.ticket WHERE ticket_ref = 'S090-RETRY';
+    IF v_r2 <> 'CONFIRMED' OR v_status <> 'CHECKED_IN' THEN
+        RAISE EXCEPTION '[33] FAIL: corrected retry gave % (ticket %), expected CONFIRMED/CHECKED_IN', v_r2, v_status;
+    END IF;
+    RAISE NOTICE '[33] PASS malformed-then-corrected retry succeeds (journal slot stayed free)';
+END $t$;
+
+-- [34] MED-4: an out-of-set (and oversized) local_result degrades to
+--      'UNKNOWN' as stored — never aborts the element, matches the
+--      event_kind degrade posture.
+DO $t$
+DECLARE v_fp TEXT; v_stored TEXT;
+BEGIN
+    INSERT INTO public.ticket (ticket_ref, gathering_id, owner_id, status,
+                               ticket_type, price_ugx, qr_token, issued_at, seats_per_unit)
+    SELECT 'S090-LOCALRES', gathering_id, owner_id,
+           'ISSUED', 'standard', 10000, gen_random_uuid(), now(), 1
+      FROM public.ticket WHERE ticket_ref = 'S090-TABLE';
+    SELECT qr_token_fp INTO v_fp FROM public.ticket WHERE ticket_ref = 'S090-LOCALRES';
+
+    PERFORM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'scan_hash', v_fp, 'local_result', repeat('X', 5000),
+            'device_id', '66666666-6666-6666-6666-666666666666', 'journal_seq', 400)));
+
+    SELECT local_result INTO v_stored FROM public.offline_scan_log
+     WHERE device_id = '66666666-6666-6666-6666-666666666666' AND journal_seq = 400;
+    IF v_stored <> 'UNKNOWN' THEN
+        RAISE EXCEPTION '[34] FAIL: oversized/unknown local_result stored as % (want UNKNOWN)', v_stored;
+    END IF;
+    RAISE NOTICE '[34] PASS local_result degrades to UNKNOWN outside the documented set';
+END $t$;
+
+-- [35] MED-4: admitted_n on a non-scan (wave_in) element is clamped to a
+--      sane bound (GREATEST(1, LEAST(n, 1000))) rather than stored/echoed
+--      raw and unbounded.
+DO $t$
+DECLARE r RECORD; v_stored INT;
+BEGIN
+    SELECT * INTO r FROM public.sync_offline_scans(
+        current_setting('s090.session')::uuid, '654321',
+        jsonb_build_array(jsonb_build_object(
+            'event_kind', 'wave_in', 'admitted_n', 999999999,
+            'device_id', '77777777-7777-7777-7777-777777777777', 'journal_seq', 401))) LIMIT 1;
+    SELECT admitted_n INTO v_stored FROM public.offline_scan_log
+     WHERE device_id = '77777777-7777-7777-7777-777777777777' AND journal_seq = 401;
+    IF v_stored > 1000 OR r.details->>'count' <> v_stored::text THEN
+        RAISE EXCEPTION '[35] FAIL: wave_in admitted_n not clamped (stored=%, details=%)', v_stored, r.details;
+    END IF;
+    RAISE NOTICE '[35] PASS wave_in admitted_n clamped to % (from 999999999)', v_stored;
 END $t$;
 
 ROLLBACK;

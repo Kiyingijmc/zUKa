@@ -10,6 +10,27 @@
 -- (confirm_ticket_payment, claim_free_ticket, issue_pending_ticket, vendor
 -- credential, future paths) is covered without editing any of them.
 -- Forward-only.
+--
+-- RS090-SEC MED-3 (2026-07-28 remeasurement — the original "~100ms 2GB-
+-- Android" figure below was an unverified CLIENT-hardware estimate, never
+-- actually measured, presented next to a number that read as ratified. The
+-- honest number: `_zuka_kdf1` at 10,000 iterations measured on THIS dev DB
+-- (in-process clock_timestamp(), no client/network overhead) — cold (fresh
+-- backend, 5 runs): 36–51ms, avg ~44ms; warm (same backend, 10 runs):
+-- 35–81ms, avg ~50ms (WSL2 host under shared load — see the wide range).
+-- Call it ~45ms/ticket server-side on THIS machine. The 2GB-Android client
+-- figure remains a SEPARATE, still-unverified estimate — the security gate
+-- ratifies that number when Dart-side timing exists, not this migration.
+--
+-- RS090-SEC LOW-3: `service_role` deliberately RETAINS EXECUTE on both
+-- `_zuka_kdf1` and `_mint_admit_code` (confirmed via has_function_privilege,
+-- 2026-07-28: both `t` for service_role) even though neither REVOKE below
+-- names it — Supabase's own default-privilege bootstrap grants service_role
+-- EXECUTE on every public-schema function, and the mint TRIGGER fires under
+-- whatever role performs the ticket write, which for every current issuance
+-- path (webhook, claim, vendor credential) is `service_role`. This is NOT
+-- S050 (untested-privileged-RPC) drift — flagged here explicitly so a
+-- future audit doesn't mistake it for an omitted REVOKE.
 
 -- ---------------------------------------------------------------------
 -- 1 · Per-gathering KDF parameters
@@ -25,7 +46,9 @@ COMMENT ON COLUMN public.gathering.admit_salt IS
     'constant across manifests, so per-manifest salting adds nothing.';
 COMMENT ON COLUMN public.gathering.admit_kdf_iterations IS
     'ZUKA-KDF-1 iteration count used for this gathering''s admit keys. '
-    'Default 10000 (~100ms on a 2GB Android — security gate ratifies).';
+    'Default 10000 (~45ms measured server-side on the dev DB, RS090-SEC '
+    'MED-3 remeasurement 2026-07-28 — see migration header; the 2GB-Android '
+    'client target remains a separate unverified estimate).';
 
 -- ---------------------------------------------------------------------
 -- 2 · Ticket columns + per-gathering uniqueness
@@ -148,12 +171,45 @@ CREATE TRIGGER ticket_mint_admit_code
 
 COMMENT ON TRIGGER ticket_mint_admit_code ON public.ticket IS
     'Addendum A1: mint admit_code + admit_key at the ISSUED transition, at '
-    'every issuance site uniformly. ~100ms KDF cost lands on the issuance '
-    'path (webhook/claim), never the scan hot path.';
+    'every issuance site uniformly. ~45ms measured KDF cost (RS090-SEC '
+    'MED-3, see migration header) lands on the issuance path (webhook/'
+    'claim), never the scan hot path.';
 
 -- ---------------------------------------------------------------------
 -- 5 · Backfill: existing ISSUED tickets get codes (one-time, forward-only).
 -- ---------------------------------------------------------------------
-UPDATE public.ticket
-   SET admit_code = NULL      -- no-op value change; fires the mint trigger
- WHERE status = 'ISSUED' AND admit_code IS NULL;
+-- RS090-SEC MED-3: chunked (was a single unbounded UPDATE across every
+-- ISSUED ticket). At ~45ms/ticket (this migration's honest remeasure, see
+-- header) a single-statement backfill over N ISSUED tickets holds its
+-- row locks for roughly N x 45ms — e.g. ~45s for 1,000 tickets, ~7.5 min
+-- for 10,000. On THIS dev DB the backfill is a true no-op (0 pre-existing
+-- ISSUED tickets, confirmed 2026-07-27/28), so this chunking is
+-- precautionary hardening for the first environment that DOES carry a real
+-- ISSUED backlog (staging/production first-apply), not a fix for an
+-- observed problem here. Each iteration is bounded to 500 rows; because
+-- this migration file runs as a single script with no mid-file COMMIT
+-- (Postgres forbids COMMIT inside a DO block, and migrations here are not
+-- assumed to run each statement as its own auto-committing transaction),
+-- chunking bounds per-statement planner/lock-list overhead but does NOT
+-- release locks between batches within this one apply. If this migration
+-- is ever first-applied against a large real ISSUED backlog, run the
+-- equivalent backfill UPDATE separately (outside the migration, batched
+-- with a pause between batches) rather than relying on this loop alone —
+-- flagged on the gate agenda (task-8-report.md).
+DO $backfill$
+DECLARE
+    v_rows INT;
+BEGIN
+    LOOP
+        UPDATE public.ticket
+           SET admit_code = NULL      -- no-op value change; fires the mint trigger
+         WHERE id IN (
+            SELECT id FROM public.ticket
+             WHERE status = 'ISSUED' AND admit_code IS NULL
+             LIMIT 500
+        );
+        GET DIAGNOSTICS v_rows = ROW_COUNT;
+        EXIT WHEN v_rows = 0;
+    END LOOP;
+END;
+$backfill$;

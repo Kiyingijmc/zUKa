@@ -34,6 +34,38 @@
 --      FINAL REVIEW: an oversized sig is also NULLed before either journal
 --      INSERT (claim or legacy tail) — malformed_sig rejects the element
 --      AND the oversized blob is never persisted, not merely un-trusted.
+--
+-- REVIEW ROUND 2 (RS090-SEC, 2026-07-28 — security gate PASS-WITH-FIXES),
+-- folded into this same in-place edit (still unshipped):
+--   HIGH-3(b) the BURN path now also honours the session's MANIFEST expiry
+--      (scanner_manifest.valid_until), not just the session's own expiry —
+--      a session can outlive its manifest (S090-SEC HIGH-3(a) grace window
+--      exists precisely so late reconciliation of an ALREADY-SYNCED batch
+--      still works; it must not also let a STALE manifest keep admitting
+--      NEW tickets). A 'scan' element resolving to a live ISSUED ticket
+--      whose session's manifest has valid_until <= now() degrades to
+--      INVALID_STATE/manifest_expired instead of CONFIRMED — per-element,
+--      batch continues (N3 posture), no abort. wave_in/reversal RECORDED
+--      is unaffected (touches no ticket either way).
+--   MED-1 the claim INSERT no longer fires for a parse-invalid element
+--      (malformed event_kind / oversized sig): v_device/v_seq are nulled
+--      the moment v_parse_ok goes false, so the common tail's finalize
+--      falls through to the LEGACY (no device/seq) INSERT path — the
+--      (gathering_id, device_id, journal_seq) slot is never claimed by a
+--      malformed element, so a corrected retry with the SAME (device,seq)
+--      succeeds (CONFIRMED) instead of permanently reading back DUPLICATE.
+--      The replay-echo `details` also drops `original_result` (a probe
+--      that let a caller learn another element's server_result via replay
+--      without re-earning it) — keeps `replay`/`race` only.
+--   MED-4 `local_result` is validated against the documented set
+--      (ADMITTED/DENIED/UNKNOWN, matching offline_scan_log's original
+--      column comment) — anything else (including an oversized string)
+--      degrades to 'UNKNOWN', same posture as event_kind (never abort).
+--      `admitted_n` is clamped GREATEST(1, LEAST(n, 1000)) at parse time
+--      (covers the wave_in/reversal path, where no downstream seats-based
+--      bound exists) — applied uniformly, which also caps what a 'scan'
+--      element's raw request can leave in the audit log before the
+--      seats-based accrual logic independently re-derives the real amount.
 
 ALTER TYPE public.sync_result ADD VALUE IF NOT EXISTS 'RECORDED';
 
@@ -115,6 +147,7 @@ DECLARE
     v_session_kinds TEXT[];
     v_starts_at  TIMESTAMPTZ;
     v_capacity   INT;
+    v_manifest_valid_until TIMESTAMPTZ;  -- RS090-SEC HIGH-3(b)
     v_admitted   INT;
     v_scan       JSONB;
     v_token      TEXT;
@@ -188,7 +221,12 @@ BEGIN
 
     -- Cached capacity from the manifest; true admitted count from live data
     -- (authoritative). Overrun is tolerated, never blocked (Vol 14 Ch 8).
-    SELECT m.capacity_snapshot INTO v_capacity
+    -- RS090-SEC HIGH-3(b): also cache the manifest's own valid_until — the
+    -- BURN path gates on this in addition to the session's own expires_at
+    -- (a session can legitimately outlive its manifest during the A3/A4
+    -- grace window; that window is for reconciling ALREADY-scanned batches,
+    -- not for admitting fresh tickets against a stale manifest).
+    SELECT m.capacity_snapshot, m.valid_until INTO v_capacity, v_manifest_valid_until
       FROM public.scanner_manifest m WHERE m.scanner_session_id = p_session_id;
     SELECT count(*) INTO v_admitted
       FROM public.ticket WHERE gathering_id = v_gathering AND status = 'CHECKED_IN';
@@ -201,7 +239,13 @@ BEGIN
         EXCEPTION WHEN data_exception THEN v_device := NULL; END;
         BEGIN v_seq := (v_scan->>'journal_seq')::bigint;
         EXCEPTION WHEN data_exception THEN v_seq := NULL; END;
-        BEGIN v_adm_n := GREATEST(COALESCE((v_scan->>'admitted_n')::int, 1), 1);
+        -- RS090-SEC MED-4: clamp admitted_n at parse time, GREATEST(1,
+        -- LEAST(n, 1000)) — covers the wave_in/reversal path (no downstream
+        -- seats-based bound exists there) and incidentally caps what a
+        -- 'scan' element's raw request can leave in the audit log before
+        -- the seats-based accrual logic below independently re-derives the
+        -- real admitted amount.
+        BEGIN v_adm_n := GREATEST(1, LEAST(COALESCE((v_scan->>'admitted_n')::int, 1), 1000));
         EXCEPTION WHEN data_exception THEN v_adm_n := 1; END;
         v_sig  := v_scan->>'sig';
         BEGIN v_dkey := NULLIF(v_scan->>'device_key_id','')::uuid;
@@ -214,7 +258,16 @@ BEGIN
         EXCEPTION WHEN data_exception THEN v_rev_seq := NULL; END;
 
         -- RS090 M3: unify local_result default across every element kind.
+        -- RS090-SEC MED-4: validate against the documented set (matches
+        -- offline_scan_log's original column comment: "client's offline
+        -- decision: ADMITTED / DENIED / UNKNOWN") — anything else,
+        -- including an oversized string, degrades to 'UNKNOWN'. Same
+        -- posture as event_kind: this is an advisory audit echo, degrade
+        -- never abort.
         v_local := COALESCE(v_scan->>'local_result', 'UNKNOWN');
+        IF v_local NOT IN ('ADMITTED', 'DENIED', 'UNKNOWN') THEN
+            v_local := 'UNKNOWN';
+        END IF;
 
         -- Reset per-iteration output-shaping locals (PL/pgSQL locals are NOT
         -- reset automatically between loop iterations — a stale v_token/
@@ -254,6 +307,23 @@ BEGIN
             v_sig := NULL;
         END IF;
 
+        -- RS090-SEC MED-1: a parse-invalid element must NOT consume the
+        -- (device_id, journal_seq) journal slot — a single malformed
+        -- element (typo'd event_kind, an oversized sig on an otherwise-good
+        -- scan) would otherwise permanently burn that slot in the unique
+        -- index, and every future corrected retry with the SAME
+        -- (device,seq) would read back a false DUPLICATE forever. Null the
+        -- identity here so the claim block below is skipped entirely (its
+        -- guard is `v_device IS NOT NULL AND v_seq IS NOT NULL`) and the
+        -- common tail's finalize falls through to the LEGACY (no device/
+        -- seq) INSERT path — the audit row still records THIS attempt, just
+        -- untracked for idempotency, exactly like a client that never sent
+        -- journal identity at all.
+        IF NOT v_parse_ok THEN
+            v_device := NULL;
+            v_seq    := NULL;
+        END IF;
+
         -- RS090 I2/I4: (device_id, journal_seq) idempotency is GATHERING-
         -- scoped (ADR-023 Addendum A4) — a session boundary must never
         -- re-open a device's journal window. Two-phase claim: (a) cheap
@@ -268,10 +338,14 @@ BEGIN
                AND l.device_id = v_device AND l.journal_seq = v_seq
                AND l.server_result IS NOT NULL;
             IF FOUND THEN
+                -- RS090-SEC MED-1: do NOT echo the prior element's
+                -- server_result back to the caller — a replay is a
+                -- confirmation of duplication, not a channel for a caller
+                -- to probe what a DIFFERENT (possibly different-device)
+                -- submission of this (device,seq) actually resolved to.
                 qr_token := NULL;
                 result   := 'DUPLICATE';
-                details  := jsonb_build_object('replay', true,
-                                               'original_result', v_existing);
+                details  := jsonb_build_object('replay', true);
                 RETURN NEXT;
                 CONTINUE;
             END IF;
@@ -388,6 +462,20 @@ BEGIN
                         v_result  := 'INVALID_STATE';
                         v_details := jsonb_build_object(
                             'ticket_status', v_status, 'reason', 'expired', 'expires_at', v_expires);
+                    ELSIF v_status = 'ISSUED' AND v_manifest_valid_until IS NOT NULL
+                          AND v_manifest_valid_until <= v_now THEN
+                        -- RS090-SEC HIGH-3(b): the session's MANIFEST has
+                        -- expired. A session can legitimately outlive its
+                        -- manifest during the A3/A4 grace window (HIGH-3(a):
+                        -- expires_at = gathering.ends_at + 6h) — that window
+                        -- exists to reconcile a batch the client ALREADY
+                        -- scanned before the manifest went stale, not to
+                        -- keep admitting fresh tickets against it. Per-
+                        -- element degrade (N3 posture): the batch continues,
+                        -- this ticket is simply not burned.
+                        v_result  := 'INVALID_STATE';
+                        v_details := jsonb_build_object(
+                            'ticket_status', v_status, 'reason', 'manifest_expired');
                     ELSIF v_status = 'ISSUED' THEN
                         -- A4 party accrual: bodies admitted vs seats_per_unit. Overrun
                         -- tolerated + surfaced (Vol 14 Ch 8 / spec §8 / ADR-023 §13),
