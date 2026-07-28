@@ -1,7 +1,7 @@
 # ZUKA Refund Engine — Design
 
 - **Date:** 2026-07-26
-- **Status:** Design (brainstorm output) — NOT yet a build. Dark/inert; gated on the same rails as S084. **Flutterwave research folded (§14); §15 posture decision = X (ZUKA-fronts-then-recovers) LOCKED 2026-07-26. §3/§5 reflect X. Proceeding to `writing-plans`. New counsel gate: the ZUKA-fronting posture (§15) needs Ugandan-counsel blessing before paid-flag-ON — sharpens S084 gate X6.**
+- **Status:** Design — NOT yet a build. Dark/inert; gated on the same rails as S084. **Flutterwave research folded (§14); §15 posture decision = X (ZUKA-fronts-then-recovers) LOCKED 2026-07-26. Body revised to X 2026-07-27 (§2/§3/§5/§7 — the earlier "§3/§5 reflect X" claim predated the actual revision). Plan exists: `docs/superpowers/plans/2026-07-26-refund-engine.md` (R1 build-eligible now; R2/R4 FW-gated; R3 needs organiser surfaces). Counsel gate: the ZUKA-fronting posture (§15) needs Ugandan-counsel blessing before paid-flag-ON — sharpens S084 gate X6; wired into the CL-STRAT-02 briefing tranche as CL-NPS-06 Update (2026-07-26) + Q-e.**
 - **Origin:** `refund-no-custody-mechanics-adr026` backlog carry (surfaced by the S084 organiser-subaccount-split plan-gate legal pre-read).
 - **Authority touched:** ADR-026 (+ COLLECTION-ADDENDUM-S065) · Bible Vol 14 Ch 10 (refund rules) / Ch 3 (ticket lifecycle) / Ch 15 (event registry) · ADR-014 (revocation is human) · ADR-015 (append-only events) · ADR-016 (Supabase-first) · CLAUDE.md §5 (money posture, three-axis readiness) / §8 (DPPA).
 
@@ -29,35 +29,40 @@ must be re-founded on that reality, and (founder directive) with **no room for m
 
 | # | Decision | Value |
 |---|---|---|
-| Posture | **A — ZUKA orchestrates, organiser's funds pay.** ZUKA stays the buyer-facing refund surface and coordinates, but never custodies. | locked |
+| Posture | **X — ZUKA fronts, then recovers** (2026-07-26, §15 — supersedes brainstorm posture A). ZUKA stays the buyer-facing refund surface; FW debits the organiser subaccount first and falls back to ZUKA's main wallet; any fronted amount opens an **organiser→ZUKA receivable** on the VS commission-debt rails. Counsel gate before paid-flag-ON. | locked |
 | Fee rule | **Buyer always made whole** (full original FACE back). **Organiser bears** the Flutterwave processing/reversal fee gap (they caused the unwind — Rule 3 = refunds only on verified cancellation/organiser authorisation, so every refund is organiser-caused at MVP; no buyer change-of-mind). **ZUKA returns its own platform-fee leg** (no event delivered = no service; refunding its own earned fee is not custody). | locked |
 | Scope | The **refund engine** serving triggers **T1/T2/T3**; **T4 (buyer self-service change-of-mind) OUT** (Rule 3). | locked |
-| Mechanism | **Approach 3 — hybrid: reversal-first, obligation-fallback.** | locked |
+| Mechanism | **Approach 3 revised under X: reversal-first, fronting-fallback.** FW attempts the subaccount reversal; the main-wallet fallback (the common case — Uganda MoMo settles instantly) fronts the buyer and opens the receivable. The brainstorm's obligation-fallback (`REFUND_OWED` ticket state) is superseded (§15). | locked |
 | Pro tier | Build-eligible pro features **1–5** (§7). Trust-graded features are **dormant seams only** (§8). Partial refunds **deferred** (§9). | locked |
 
 ## 3 · State machine
+
+*(Revised to posture X, 2026-07-27 — supersedes the brainstorm machine that carried `REFUND_OWED`.)*
 
 ```
 T1 (payment verifies, gathering terminal):  PAYMENT_PENDING ─┐
 T2/T3 (organiser cancels / authorises):      ISSUED ──────────┤
                                                               ▼
                                                         REFUND_QUEUED
-                                                     (attempt FW reversal)
-                                          success ┌─────┴─────┐ fail / unsupported
-                                                  ▼           ▼
-                                              REFUNDED    REFUND_OWED   ← new
-                                             (terminal)  (organiser payable, tracked+escalated)
-                                                  ▲           │ organiser settles
-                                                  └───────────┘
-        any transition ─(anything that does not cleanly reconcile)→ REFUND_HELD  ← new
-                        REFUND_HELD → (human resolves, ADR-014) → REFUNDED | REFUND_OWED
+                                        (FW refund: organiser subaccount first,
+                                         ZUKA main-wallet fallback = fronting)
+                              FW-confirmed ┌─────┴─────┐ ambiguous / FW-refund failure
+                              buyer refund ▼           ▼ (MoMo wallet closed/ported, …)
+                                       REFUNDED    REFUND_HELD  ← new
+                                      (terminal)   (frozen for a human, ADR-014)
+                                           ▲           │ human resolves
+                                           └───────────┴─→ REFUND_QUEUED (re-attempt)
+
+  side-effect, not a ticket state: if ZUKA's main wallet fronted any amount, an
+  organiser→ZUKA receivable opens on the VS commission-debt rails, recovered by
+  settlement or netted against future ticket proceeds (§15).
 ```
 
-- **`REFUND_OWED`** (new): reversal could not pull the money back (organiser already withdrew, or FW
-  doesn't support the split-refund) → recorded as a **tracked organiser→buyer payable**, never a silent
-  drop. Escalated (§7.3) until settled.
-- **`REFUND_HELD`** (new): money state is ambiguous → frozen for a human. Mirrors the proven VS
-  settlement `HELD` pattern. Systems flag, people act (ADR-014).
+- **`REFUND_OWED` — superseded (§15, decision X).** FW's main-wallet fallback means the buyer is made
+  whole immediately; the "owed" is organiser→**ZUKA** and lives in the **receivable ledger**, not on the
+  ticket. The ticket itself only ever ends `REFUNDED` or waits in `REFUND_HELD`.
+- **`REFUND_HELD`** (new): money state is ambiguous or the FW buyer-refund genuinely failed → frozen for
+  a human. Mirrors the proven VS settlement `HELD` pattern. Systems flag, people act (ADR-014).
 - **`CHECKED_IN` tickets are not refundable** by the engine (attendance rendered) — organiser discretion only, out of scope.
 
 ## 4 · Components (trigger-agnostic engine)
@@ -71,8 +76,10 @@ T2/T3 (organiser cancels / authorises):      ISSUED ─────────�
    result. Delivered via the **Outbox/pgmq** pattern for exactly-once (§7.3).
 3. **`mark_ticket_refund_executed(ticket_id, refund_ref)`** (exists) — records a *confirmed* FW reversal
    → `REFUNDED` + `TicketRefundExecuted`.
-4. **`record_refund_owed(ticket_id, …)`** (new) — on reversal failure, writes the `ticket_refund_ledger`
-   payable and moves the ticket to `REFUND_OWED`. Emits `TicketRefundOwed`.
+4. **`settle_ticket_refund(ticket_id, refund_ref, legs…)`** (new, X — replaces the brainstorm's
+   `record_refund_owed`) — on FW confirmation writes the balancing ledger row, opens the organiser→ZUKA
+   receivable when `zuka_fronted > 0` (VS commission-debt rails), sets `REFUNDED`, emits
+   `TicketRefundExecuted`. (`mark_ticket_refund_executed` is superseded/extended by this.)
 5. **`hold_ticket_refund(ticket_id, reason)`** (new) — quarantine to `REFUND_HELD` + `TicketRefundHeld`.
 6. **Escalation + reconciliation `pg_cron` sweeps** (§7.3, §7.5).
 
@@ -94,9 +101,14 @@ buyer_refunded (= original FACE)  ==  organiser_debited (organiser_leg + fw_fee_
 - **Buyer** receives the full original FACE.
 - **Organiser** is debited their leg **plus** the non-recoverable FW fee gap (bears the charges).
 - **ZUKA** returns its own platform-fee leg (its own revenue — not custody).
+- **Fronting (X):** the equation records *who owes what*; a separate `zuka_fronted` column records *who
+  actually funded* the organiser leg. When FW's main-wallet fallback fired, `zuka_fronted > 0` and the
+  same amount opens the organiser→ZUKA receivable (§15). All legs — including the fee gap and which
+  wallet FW actually debited — are **re-derived from the actual FW refund record**, never assumed (§15).
 
 The reversal Edge Function calls Flutterwave with an **idempotency key** derived from `tx_ref` +
-`refund_ref`, so a retried/duplicated call can never double-refund.
+`refund_ref`, so a retried/duplicated call can never double-refund. (§14: FW documents no rail-side
+idempotency for refunds — exactly-once is ZUKA's own lock+ledger discipline, not a rail guarantee.)
 
 ## 6 · Money-safety invariants (the backbone — all testable)
 
@@ -105,9 +117,10 @@ The reversal Edge Function calls Flutterwave with an **idempotency key** derived
    and no-ops. (s018 concurrency-harness discipline.)
 2. **Amount integrity.** Refund amount == the charged amount from the event store; never
    client/organiser-supplied. Over/under-refund is not expressible.
-3. **Never-lost.** Every `REFUND_QUEUED` reaches `REFUNDED`, or sits visibly in `REFUND_OWED`/`REFUND_HELD`
-   with an active escalation. No silent drop; fully reconstructable from the append-only events
-   (`PaidTicketRefundQueued → TicketRefundExecuted | TicketRefundOwed | TicketRefundHeld`).
+3. **Never-lost.** Every `REFUND_QUEUED` reaches `REFUNDED`, or sits visibly in `REFUND_HELD` with an
+   active escalation; every ZUKA-fronted shilling sits visibly in the organiser→ZUKA receivable until
+   recovered. No silent drop; fully reconstructable from the append-only events
+   (`PaidTicketRefundQueued → TicketRefundExecuted | TicketRefundHeld`, + the receivable ledger rows).
 4. **Reconciliation against Flutterwave.** A `REFUNDED` state must correspond to a *confirmed FW refund*.
    A reconciliation sweep compares the ledger against FW's actual refund records; any divergence →
    `REFUND_HELD`. We never mark REFUNDED on optimism — only on FW confirmation.
@@ -123,19 +136,25 @@ The reversal Edge Function calls Flutterwave with an **idempotency key** derived
 
 ## 7 · Pro features (build-eligible now)
 
-1. **Settlement-timing-aware routing.** The engine knows Flutterwave's subaccount settlement schedule.
-   A refund inside FW's pre-settlement window is a *guaranteed-recoverable* reversal (money still at FW,
-   organiser hasn't withdrawn) → fast path. Past it → obligation + attempt. The reversal-vs-owed route
-   becomes *predicted*, not discovered on failure.
-2. **Optional FW-held refund buffer.** ZUKA may request Flutterwave to delay organiser settlement by a
-   short window (T+N) **at the rail** — refunds in that window are always clean reversals. FW holds the
-   float, **not ZUKA** → stays non-aggregator. Tunable knob, conservative default.
+1. **Settlement-timing-aware routing.** *(Revised per §15: the window is **narrow** — Uganda MoMo settles
+   instantly, so the pre-settlement fast path is the exception; default-assume fronting.)* The engine
+   knows Flutterwave's settlement schedule; a refund inside the pre-settlement window is a clean
+   subaccount reversal → fast path. Past it, the route is *predicted* fronting (organiser subaccount
+   short → main-wallet fallback → receivable), not discovered on failure.
+2. **Optional FW-held refund buffer.** *(Revised per §15: **treat as unavailable** — FW documents no
+   per-subaccount rail-level hold; the only documented knob is merchant-level Manual Settlement, which
+   parks funds in a ZUKA-controlled balance = custody, colliding with the non-aggregator posture. Do not
+   build; revisit only on written FW confirmation of a rail-side hold. Discipline: a rail-side toggle is
+   acceptable, ZUKA custody never — ADR-026 Alt-B was REJECTED.)*
 3. **Exactly-once outbox delivery to FW.** The FW refund call routes through the existing **Outbox +
    pgmq** pattern, not a bare in-transaction fetch — exactly-once even across a crash mid-call, with
    retry + dedupe. Crash-safe money movement.
-4. **Chargeback/dispute reconciliation.** Ingest FW chargeback/dispute webhooks into the *same*
-   `ticket_refund_ledger` — ZUKA's books match FW even when a buyer disputes via their bank around ZUKA.
-   A forced refund is still a refund.
+4. **Chargeback/dispute reconciliation.** *(Revised per §15: refund + chargeback webhooks are **OFF by
+   default — FW must enable them** for the account; a chargeback on a split txn debits **ZUKA's main
+   wallet**, so reconciliation runs against ZUKA-main-wallet debits, not the organiser leg.)* Ingest FW
+   chargeback/dispute webhooks into the *same* `ticket_refund_ledger` — ZUKA's books match FW even when
+   a buyer disputes via their bank around ZUKA. A forced refund is still a refund (and still opens the
+   organiser→ZUKA receivable).
 5. **Continuous three-way reconciliation.** ZUKA ledger ↔ FW settlement report ↔ domain events; drift →
    `REFUND_HELD` + alert. Finance-grade, not just a nightly pass.
 
@@ -187,7 +206,9 @@ These are Trust-OS intelligence; **DRL-1 forbids trust scoring / predictions on 
 - Exactly-once: two concurrent refund attempts on one ticket → one `REFUNDED`, one no-op (s018 harness).
 - Amount integrity: refund amount is the event-store charge; a forged/mismatched amount → `REFUND_HELD`.
 - Ledger balances to the penny; an unbalanced row → `REFUND_HELD`, never a partial write.
-- Reversal success → `REFUNDED` + `TicketRefundExecuted`; reversal fail → `REFUND_OWED` + `TicketRefundOwed`.
+- FW-confirmed refund → `REFUNDED` + `TicketRefundExecuted`; fronted amount > 0 → the organiser→ZUKA
+  receivable accrual appears for exactly that amount; ambiguous/failed FW refund → `REFUND_HELD` +
+  `TicketRefundHeld` (no `REFUND_OWED` — superseded, §15).
 - Fault-isolated mass refund: N tickets, one made to fail → the other N-1 still reach terminal cleanly.
 - Reconciliation: ledger-vs-FW divergence → `REFUND_HELD`.
 - ACL/RLS: buyer/anon cannot execute any refund fn or read the ledger (effective-ACL asserted, not
@@ -254,6 +275,18 @@ leg + the main-wallet-fallback debit must be re-derived from the **actual FW ref
 
 ## 16 · Next step
 
-`writing-plans` is **held** pending the §15 posture decision (X vs Y) — it reshapes the state machine and
-ledger the plan would encode. Once decided (and counsel-noted), fold the resolution here, then plan. Build
-remains gated behind S084 landing + written FW-support confirmation of the §14 items.
+*(Superseded 2026-07-27 — the §15 decision (X) was taken 2026-07-26 and this body now reflects it.)*
+The plan exists: `docs/superpowers/plans/2026-07-26-refund-engine.md`, phased R1–R4.
+
+- **R1 (FW-independent core)** is **build-eligible now**: ledger + state machine + `queue_ticket_refund`
+  + `settle_ticket_refund` + `hold_ticket_refund` + receivable wiring + pgTAP. Dark/unmerged; needs the
+  `zuka-security` exit review; does not need S084 (only R2's live reversal does).
+- **R2** (reversal Edge Function) — blocked on **written FW confirmation** of §14 items 1/2/4 (+ v3-vs-v4
+  field names) **and S084 landing** (S084 itself is parked at draft pending founder scope calls).
+- **R3** (trigger wiring) — needs R1 + the organiser-facing surfaces (separate sessions).
+- **R4** (chargeback ingestion + three-way reconciliation) — blocked on FW **enabling** refund/chargeback
+  webhooks + payload confirmation (§14 item 3).
+- **Counsel gate before paid-flag-ON:** the ZUKA-fronting posture (Q-e / dossier CL-NPS-06 Update
+  2026-07-26, briefed in the CL-STRAT-02 Tranche-1 pack) plus the ADR-026 reconciliation
+  (`adr-026-refund-posture-x-amendment-founder-gate` backlog row). Building R1 dark does not need the
+  ruling; flipping the flag does.
