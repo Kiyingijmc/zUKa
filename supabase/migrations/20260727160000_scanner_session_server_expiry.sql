@@ -16,8 +16,11 @@
 --   1. the existing `SELECT organiser_id ... FOR UPDATE` (already locks/
 --      validates the gathering row) is extended to also read ends_at;
 --   2. the INSERT gains an expires_at value:
---      GREATEST(COALESCE(gathering.ends_at, now() + 24h) + 6h grace,
---               now() + 12h floor)   -- see FOUNDER RATIFICATION below.
+--      LEAST(
+--        GREATEST(COALESCE(gathering.ends_at, now() + 24h) + 6h grace,
+--                 now() + 12h floor),
+--        now() + 30 days ceiling
+--      )   -- see FOUNDER RATIFICATION and the CEILING note below.
 -- Everything else — auth checks, PIN format, kind-scope validation, the
 -- RS061-F2 PIN-uniqueness check, the domain event — is byte-identical.
 --
@@ -28,7 +31,7 @@
 -- mis-set `ends_at` able to expire a gate mid-night if it undershoots the
 -- real event length. Fix: take the LATER of the event-derived bound and a
 -- creation-time floor —
---   expires_at = GREATEST(COALESCE(ends_at, now()+24h) + 6h, now() + 12h)
+--   GREATEST(COALESCE(ends_at, now()+24h) + 6h, now() + 12h)
 -- HIGH-3's actual requirement was "bounded at all" (a permanent session-id+
 -- PIN burn key), not "as short as possible" — a 12h creation-time floor is
 -- still a hard, finite bound, and it is what lets an organiser open a
@@ -38,6 +41,27 @@
 -- legitimately runs long past the 12h floor (e.g. a multi-day festival
 -- gathering) — GREATEST never SHORTENS the event-derived bound, it only
 -- lifts a bound that would otherwise fall in the past or too-near-future.
+--
+-- CEILING (ratification review, 2026-07-28): GREATEST alone only raises a
+-- FLOOR — it never caps the top end. An organiser who sets `ends_at` years
+-- out (mis-set, or a hostile organiser account) still gets a session whose
+-- expiry is `ends_at + 6h`, i.e. years long, which is exactly the
+-- unbounded-burn-key posture HIGH-3 exists to kill: ADR-023 Addendum A4's
+-- burn-authority trade-off (any manifest holder who also knows the session
+-- id + PIN can burn or partially consume any listed ticket, no attendee
+-- present, no raw QR ever scanned) is accepted ONLY under a bounded window
+-- — see A4 mitigation (3) and ratified decision 2. Fix: wrap the existing
+-- GREATEST floor expression in an outer LEAST against a 30-day ceiling —
+--   expires_at = LEAST(
+--       GREATEST(COALESCE(ends_at, now()+24h) + 6h, now() + 12h),
+--       now() + interval '30 days'
+--   )
+-- The floor protects a real gate that overruns or reconciles late; the
+-- ceiling protects against a mis-set or hostile `ends_at` turning a session
+-- id + PIN into a permanent burn key. 30 days comfortably covers any
+-- legitimate multi-day festival gathering while keeping the bound
+-- meaningful. LEAST never affects the floor branch (12h or a short/medium
+-- ends_at+6h are always far under 30 days) — it only clips the far tail.
 --
 -- Grants re-asserted per project convention even though CREATE OR REPLACE
 -- with an unchanged signature normally preserves ACLs.
@@ -150,18 +174,30 @@ BEGIN
         -- (decision 7): server-set, no client parameter. Bounds a session
         -- id+PIN to a finite window instead of forever — a leaked fp/
         -- admit_key is only useful until the LATER of (event end + 6h
-        -- grace) and (creation + 12h floor), never permanently.
+        -- grace) and (creation + 12h floor), capped by a 30-day ceiling,
+        -- never permanently.
         -- gathering.ends_at is NOT NULL in this schema; the 24h fallback
         -- inside the COALESCE is defense-in-depth only, never expected to
-        -- fire. The outer GREATEST is what actually matters: without it, a
-        -- gathering whose ends_at has ALREADY PASSED (or is due very soon)
-        -- would mint a session that is born expired or expires mid-event,
-        -- blocking legitimate post-hoc reconciliation the morning after —
-        -- the 12h floor guarantees every session survives at least half a
-        -- day from creation regardless of how ends_at is set.
-        GREATEST(
-            COALESCE(v_gathering_ends_at, v_now + interval '24 hours') + interval '6 hours',
-            v_now + interval '12 hours'
+        -- fire. The inner GREATEST is what protects the legitimate case:
+        -- without it, a gathering whose ends_at has ALREADY PASSED (or is
+        -- due very soon) would mint a session that is born expired or
+        -- expires mid-event, blocking legitimate post-hoc reconciliation
+        -- the morning after — the 12h floor guarantees every session
+        -- survives at least half a day from creation regardless of how
+        -- ends_at is set. The outer LEAST protects against the opposite
+        -- failure: GREATEST alone only raises a floor, it never caps the
+        -- top end, so a mis-set or hostile `ends_at` years out would
+        -- otherwise mint a years-long session — the exact unbounded-burn-
+        -- key posture HIGH-3 exists to kill (ADR-023 Addendum A4's burn-
+        -- authority trade-off is accepted only under a bounded window).
+        -- 30 days comfortably covers any legitimate multi-day festival
+        -- gathering while keeping the bound meaningful.
+        LEAST(
+            GREATEST(
+                COALESCE(v_gathering_ends_at, v_now + interval '24 hours') + interval '6 hours',
+                v_now + interval '12 hours'
+            ),
+            v_now + interval '30 days'
         )
     )
     RETURNING id INTO v_session_id;

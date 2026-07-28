@@ -11,7 +11,7 @@
 -- `auth_select_all USING (true)` — so those two columns were readable by
 -- EVERY authenticated Person for EVERY gathering, not just the organiser.
 -- Leaking admit_salt + admit_kdf_iterations lets any authenticated caller
--- who also learns/guesses an 8-char Crockford admit_code (2^40 space —
+-- who also learns/guesses a 12-char Crockford admit_code (2^60 space —
 -- brute-forceable offline once the KDF params are known) recompute a live
 -- admit_key without ever holding a manifest. Merge blocker.
 --

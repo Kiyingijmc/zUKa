@@ -767,20 +767,25 @@ END $t$;
 
 -- [31] HIGH-3(a) + S090 founder ratification (decision 7): a freshly-created
 --      scanner session now gets a server-set, non-null expires_at bounded by
---      GREATEST(COALESCE(ends_at, now()+24h) + 6h grace, now() + 12h floor)
---      (20260727160000) — previously expires_at was ALWAYS NULL unless an
---      organiser manually UPDATEd the row (no client path did), making the
---      A3/A4 expiry mitigation vacuous. Three sub-cases exercise BOTH
---      branches of the GREATEST: (a) the suite's existing short gathering
+--      LEAST(GREATEST(COALESCE(ends_at, now()+24h) + 6h grace, now() + 12h
+--      floor), now() + 30 days ceiling) (20260727160000) — previously
+--      expires_at was ALWAYS NULL unless an organiser manually UPDATEd the
+--      row (no client path did), making the A3/A4 expiry mitigation vacuous.
+--      Four sub-cases exercise both branches of the GREATEST floor plus the
+--      LEAST ceiling: (a) the suite's existing short gathering
 --      (ends_at = now+4h) falls under the 12h floor, so expires_at must be
 --      the floor, not a too-soon ends_at+6h; (b) a long-running gathering
 --      (ends_at = now+30h) has ends_at+6h > the floor, so the event-derived
 --      bound must win; (c) an ALREADY-ENDED gathering (ends_at = now-3h)
---      is the exact bug scenario the ratification fixes — expires_at must
---      land in the FUTURE (~now+12h), never a past timestamp that would
---      make the reconciliation session born-expired.
+--      is the exact bug scenario the floor ratification fixes — expires_at
+--      must land in the FUTURE (~now+12h), never a past timestamp that
+--      would make the reconciliation session born-expired; (d) a gathering
+--      with ends_at TWO YEARS out (mis-set or hostile) proves the 30-day
+--      ceiling actually clips — without it, ends_at+6h would mint a
+--      ~2-year-long session, an unbounded burn key (session id + PIN)
+--      exactly like the one HIGH-3 was raised to kill.
 DO $fix3$
-DECLARE v_person UUID; v_g_long UUID; v_g_past UUID;
+DECLARE v_person UUID; v_g_long UUID; v_g_past UUID; v_g_faraway UUID;
 BEGIN
     SELECT id INTO v_person FROM public.person
      WHERE auth_user_id = current_setting('s090.auth')::uuid;
@@ -799,8 +804,16 @@ BEGIN
             now() - interval '3 hours', true, 'physical', ARRAY['concert'], 500)
     RETURNING id INTO v_g_past;
 
+    INSERT INTO public.gathering (organiser_id, title, status, starts_at, ends_at,
+                                  is_discoverable, gathering_medium, gathering_types,
+                                  max_capacity)
+    VALUES (v_person, 'S090 Far-Away Gathering', 'PUBLISHED', now() - interval '1 hour',
+            now() + interval '2 years', true, 'physical', ARRAY['concert'], 500)
+    RETURNING id INTO v_g_faraway;
+
     PERFORM set_config('s090.gathering_long', v_g_long::text, false);
     PERFORM set_config('s090.gathering_past', v_g_past::text, false);
+    PERFORM set_config('s090.gathering_faraway', v_g_faraway::text, false);
 END $fix3$;
 
 DO $t$
@@ -808,6 +821,7 @@ DECLARE
     v_sid3 UUID; v_exp TIMESTAMPTZ; v_ends TIMESTAMPTZ;
     v_sid_long UUID; v_exp_long TIMESTAMPTZ; v_ends_long TIMESTAMPTZ;
     v_sid_past UUID; v_exp_past TIMESTAMPTZ;
+    v_sid_faraway UUID; v_exp_faraway TIMESTAMPTZ;
 BEGIN
     PERFORM set_config('request.jwt.claim.sub', current_setting('s090.auth'), true);
     PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
@@ -852,6 +866,22 @@ BEGIN
         RAISE EXCEPTION '[31c] FAIL: already-ended gathering expected floor now+12h, got %', v_exp_past;
     END IF;
     RAISE NOTICE '[31c] PASS already-ended gathering floors to now+12h, reconciliation window open (%)', v_exp_past;
+
+    -- (d) far-away gathering (ends_at = now+2 years): proves the LEAST
+    --     ceiling actually clips. Without it, ends_at+6h would mint a
+    --     ~2-year expires_at — an unbounded session-id+PIN burn key,
+    --     exactly the posture HIGH-3 exists to kill.
+    v_sid_faraway := public.create_scanner_session(current_setting('s090.gathering_faraway')::uuid, '778899');
+    SELECT expires_at INTO v_exp_faraway FROM public.scanner_session WHERE id = v_sid_faraway;
+    IF v_exp_faraway <> now() + interval '30 days' THEN
+        RAISE EXCEPTION '[31d] FAIL: far-away ends_at (2 years out) expected 30-day ceiling, got % (now=%)',
+            v_exp_faraway, now();
+    END IF;
+    IF v_exp_faraway > now() + interval '31 days' THEN
+        RAISE EXCEPTION '[31d] FAIL: expires_at % is not bounded near the 30-day ceiling — LEAST ceiling not applied',
+            v_exp_faraway;
+    END IF;
+    RAISE NOTICE '[31d] PASS far-away ends_at (2 years out) is clipped to the 30-day ceiling (%), not a multi-year session', v_exp_faraway;
 END $t$;
 
 -- [32] HIGH-3(b): an expired MANIFEST (valid_until <= now) blocks the
