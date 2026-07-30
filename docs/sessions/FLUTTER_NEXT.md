@@ -6,7 +6,7 @@ slug:          "f038-s-cold-start-recovery-guard"
 parent_session: "F038"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "flutter_client"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: true     # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
