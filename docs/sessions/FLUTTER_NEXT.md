@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F038"
-last_status:    "DONE"
-date:           "2026-07-26"
-next_mode:      "awaiting-promote"
-review_owed:    "RF038"
+session_id:    "F039"
+date:          "2026-07-30"
+slug:          "f038-s-cold-start-recovery-guard"
+parent_session: "F038"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "flutter_client"
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: true     # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F038 · 2026-07-25 · "recovery-session-coldstart-signout-guard"
+### Session F039 · 2026-07-30 · "f038-s-cold-start-recovery-guard"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F038 -b session/F038
-  cd .claude/worktrees/F038
+  git worktree add .claude/worktrees/F039 -b session/F039
+  cd .claude/worktrees/F039
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,24 +171,52 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Cold-start guard: sign out incomplete GoTrue recovery sessions
+**Task title:** Replace the inert `amr`-based cold-start recovery-session detector with one that actually fires (RF038-1, HIGH)
 
-**Why it matters / what it unblocks:** Closes RF036 MED-1: a process-kill in the verify→set-password window of the F036 reset flow leaves a live GoTrue recovery session on disk; today's cold start (organiser_providers.dart `OrganiserSession.build()`) resolves any persisted session into an authenticated organiser identity with no check that it's an abandoned recovery session.
+**Why it matters / what it unblocks:** F038 shipped a guard that never runs.
+`AuthRepository.isRecoverySession` tests for `AMRMethod.recovery`, but GoTrue's
+`POST /verify` stamps `amr=otp` for every OTP type (`verify.go verifyPost` passes
+`models.OTP`; `models.Recovery` never appears). So an abandoned recovery session
+survives an OS process-kill and the next cold start turns it into a signed-in
+organiser. RF036 MED-1 is therefore still OPEN while F038 reads DONE — a security
+guard marked done but inert is worse than no guard at all.
 
 **Exact scope (what "doing this task" means):**
-- In `lib/app/bootstrap.dart`, after `Supabase.initialize` restores any persisted session (and before `OrganiserSession.build()` can consume it), detect whether the restored session originated from OTP recovery (`AuthChangeEvent.passwordRecovery`) and never completed a password change.
-- Verify during implementation whether GoTrue actually fires `AuthChangeEvent.passwordRecovery` on cold-start session *restore* (vs. only on live `verifyOTP(type: OtpType.recovery)`); if restore does not re-emit the event, design the detection off whatever signal GoTrue does expose on the restored session/user (e.g. `onAuthStateChange`'s initial event, session/user metadata) — do not assume the event fires without checking.
-- When an incomplete recovery session is detected at cold start, sign it out via the existing `AuthRepository.discardRecoverySession()` idiom (already used by `forgot_password_screen.dart`'s `dispose()` abandon path) before `organiser_providers.dart`'s `OrganiserSession.build()` / `resolveCurrentPersonId()` runs, so the app renders sign-in, not the organiser flow.
-- Leave normal (non-recovery) persisted sessions untouched — the existing "cold start skips sign-in for a signed-in organiser" behavior must not regress.
-- Add test coverage in `test/` that simulates: (a) cold start with a persisted incomplete-recovery session → ends up signed out; (b) cold start with a normal persisted session → organiser identity still resolves. Reuse the `SupabaseClient(..., authOptions: AuthClientOptions(autoRefreshToken: false))` idiom from `test/organiser_password_reset_test.dart` to avoid leaking refresh timers.
+- **Empirical first.** Before changing a line, prove the current behaviour against
+  REAL GoTrue: `admin generate_link type=recovery` → `POST /verify` → decode the
+  returned access token's `amr`. Record the observed claim in the session record.
+  Never a crafted/hand-authored test blob — RF038's finding was precisely that
+  F038's test authored the very value it then asserted was read.
+- Choose and implement a detector that fires for a recovery-minted session and
+  NOT for signup-confirm or magic-link. The candidate space includes app-side
+  persistence of "a recovery verify is in flight", written before `verifyOTP` and
+  cleared by both `setNewPassword` and `discardRecoverySession`. F038's "no
+  app-side persistence" constraint is explicitly ALLOWED to give here.
+- Preserve the fail-OPEN posture and its rationale: an undecidable state must not
+  sign an organiser out at every cold start.
+- Keep `coldStartSignOutTimeout` bounded (Africa-first: boot may not wait on the
+  network) and keep the PII-free breadcrumb factory.
+- Tests must exercise the REAL `discardIncompleteRecoverySession` path, stubbing
+  only the single network leg via the existing `resolvePersonId`
+  `@visibleForTesting` seam — no fake that re-implements the guard and then
+  believes itself (the RF003B-F1 lesson).
+- Add mutation teeth: break the detector, prove a named test goes red.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The graceful abandon path (`ForgotPasswordScreen.dispose()` calling `discardRecoverySession()`) — already shipped and tested by F036; not being changed.
-- Any new persisted (SharedPreferences/secure-storage) flag for "mid-recovery" state — the fix should rely on GoTrue's own session/event data, not invent app-side persistence.
-- Any other auth flow (scanner session, sign-up, normal sign-in) — scope is strictly the organiser password-recovery cold-start path.
-- Building a general-purpose `onAuthStateChange` observer/architecture beyond what this one guard needs.
+- **Do NOT fix by checking `AMRMethod.otp`.** Signup-confirm and magic-link stamp
+  `otp` too; that "fix" signs out every newly-confirmed user. (Named trap —
+  `docs/sessions/_BACKLOG.md:141`.)
+- Phone/SMS auth, `identity_level` / `verification_level` advancement, Smile
+  Identity, MFA — a separate founder decision, gated by Vol 08 Ch 10 + ADR-017.
+- The password-reset UX, the three reset legs, or the enumeration-safe copy.
+- `gathering_tier` grant breadth and the trust-state RLS coverage test — separate
+  sessions, different domain.
+- Anything that puts a login gate in front of discovery.
 
-**Relevant Bible volume(s) / ADRs:** docs/flutter/ (ADR-028 Flutter engineering reference); docs/session-reviews/RF036.md (MED-1 finding, source of this carry item)
+**Relevant Bible volume(s) / ADRs:** Vol 08 Ch 2/5/10 (identity lifecycle,
+verification levels); ADR-028 + `docs/flutter/` (client engineering reference);
+RF036 MED-1; RF038-1; DPPA 2019 §12 (consent capture unaffected — never
+re-fabricate consent).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -261,11 +298,20 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] App cold start with a persisted, incomplete (no password set) recovery session results in a signed-out state — sign-in screen shown, organiser flow not entered.
-- [ ] App cold start with a normal (non-recovery) persisted session still resolves the organiser identity unchanged — no regression to the existing skip-sign-in cold start proof.
-- [ ] New test(s) added covering both scenarios above; full existing `test/organiser_password_reset_test.dart` suite still passes.
-- [ ] `flutter analyze` clean and full `flutter test` suite green (grep full output, not `| tail`).
-- [ ] Implementation reuses `AuthRepository.discardRecoverySession()` (or its underlying `signOut()`) rather than adding a new sign-out call site.
+- [ ] The real GoTrue `amr` behaviour is **executed** and recorded in the session
+      record (`generate_link type=recovery` → `POST /verify` → decoded claim) —
+      not asserted from a crafted blob.
+- [ ] The new detector returns true for a recovery-minted session and false for
+      signup-confirm and magic-link sessions, each proven by its own test.
+- [ ] Mutation teeth: inverting or removing the detector turns a named test red.
+- [ ] `flutter analyze` clean and `flutter test` green on the FULL suite (not
+      tailed output — `flutter test | tail` lies).
+- [ ] `test/live_zero_login_test.dart` still passes — zero-login discovery unregressed.
+- [ ] A normal persisted session still skips the sign-in screen on cold start (no
+      sign-out regression for signed-in organisers).
+- [ ] Fail-open preserved: an absent or undecodable session signs nobody out.
+- [ ] Backlog row `f038-s-cold-start-recovery-guard` closed and RF036 MED-1
+      explicitly marked resolved, or the residue named.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -418,14 +464,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F038-2026-07-25-recovery-session-coldstart-signout-guard.md
+   docs/sessions/archive/F039-2026-07-30-f038-s-cold-start-recovery-guard.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F038 | 2026-07-25 | recovery-session-coldstart-signout-guard | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F039 | 2026-07-30 | f038-s-cold-start-recovery-guard | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: F038 |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -439,12 +485,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-25-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-30-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-25-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-30-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -455,12 +501,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F038 — {{status}}
+SESSION F039 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF038
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF039
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
