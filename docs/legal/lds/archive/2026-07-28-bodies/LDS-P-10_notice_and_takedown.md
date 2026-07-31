@@ -1,3 +1,8 @@
+> **ARCHIVED — 2026-08-01.** This is the 2026-07-28 pre-merge draft, superseded by
+> the merge documented in `docs/legal/lds/MERGE_PLAN_2026-07-31.md`. The current
+> instrument lives under `docs/legal/lds/instruments/`. Kept for historical record
+> only — not part of the LDS manifest, not the graft source for any future edit.
+
 ---
 lds_id: LDS-P-10
 title: ZUKA Notice-and-Takedown & Repeat-Infringer Policy

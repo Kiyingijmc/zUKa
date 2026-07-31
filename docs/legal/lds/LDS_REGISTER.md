@@ -74,7 +74,7 @@ LDS-E-01 | corporate | TRIGGERED | first-hire                          | DRAFT |
 LDS-C-01 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02,CL-STRAT-01,CL-NPS-01,CL-IP-06,CL-NPS-06 | docs/legal/briefing/CL_STRAT_02_BRIEFING_PACK.md
 LDS-C-02 | corporate | ACT      | -                                   | DRAFT | false | CL-STRAT-02 | -
 LDS-C-03 | corporate | NOW      | -                                   | DRAFT | false | CL-CAP-01,CL-CAP-02,CL-CAP-03,CL-CAP-04 | docs/investor/ZUKA_Confidential_Information_Memorandum.md
-LDS-C-04 | corporate | NOW      | -                                   | DRAFT | true  | CL-CAP-03,CL-CAP-01,CL-CAP-02,CL-CAP-04,CL-CAP-05,CL-STRAT-02 | docs/legal/lds/bodies/LDS-C-04_investor_mutual_nda.md
+LDS-C-04 | corporate | NOW      | -                                   | DRAFT | true  | CL-CAP-03,CL-CAP-01,CL-CAP-02,CL-CAP-04,CL-CAP-05,CL-STRAT-02 | docs/legal/lds/instruments/corporate/LDS-C-04_investor_mutual_nda.md
 # --- Dormant (reserved, no drafting) ---
 LDS-X-01 | person | DORMANT | wallet-thaw                            | DRAFT | false | CL-NPS-07 | -
 LDS-X-02 | person | DORMANT | secondary-marketplace-build            | DRAFT | false | CL-NPS-08 | -
