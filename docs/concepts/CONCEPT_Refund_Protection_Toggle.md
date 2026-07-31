@@ -75,11 +75,26 @@ Recorded from the founder, extending §2 — the product shape this concept shou
 
 ## 4b. Selection-gate status (2026-07-31 desk finding)
 
-Founder-supplied desk research (public FW docs synthesis, **not yet written FW-support
-confirmation**): Flutterwave has **no standard per-subaccount rail-level settlement hold** —
-settlement schedules apply account-wide; split payments divide value but carry no per-leg hold
-rules; custom hold overrides exist only via **enterprise account management arrangement**.
-This corroborates the earlier refund-engine research (merchant-level Manual Settlement only).
+Founder-supplied desk research, then **verified against Flutterwave's primary v3 docs
+2026-07-31** (four pages fetched: `docs/split-payments` · `reference/create-a-sub-account` ·
+`docs/settlements` · support `settlement-schedule` + `manual-settlements`):
+
+- **No per-subaccount settlement control exists anywhere in the public v3 surface.** The
+  create-subaccount API has ZERO settlement-related parameters (only bank, split_type/value,
+  contact fields, meta); the split-payments page says only "settled … based on your settlement
+  cycle"; the settlements docs expose `subaccount_id` as a *filter*, not a control.
+- **Uganda settlement cycle is fixed: T+1 local / T+5 international**, not documented as
+  merchant-configurable. (Side-fact: T+1 means even the natural delay provides no pre-event
+  hold for tickets sold more than a day out.)
+- **"Manual settlements" is CONFIRMED as the custody trap:** a merchant-wide dashboard toggle
+  ("Settle to my payout balance") that parks ALL incoming funds in ZUKA's payout balance for
+  ZUKA-triggered transfers — enabling it for ticket money would be mechanism (a) / ADR-026
+  Alt B in one click. **Never enable it on the ticket-collecting account.**
+- **Split-transaction refund behaviour is ABSENT from all four pages** — spec §14's refund
+  questions remain answerable only by FW support.
+- The founder's pasted claim that custom holds exist "via enterprise account management" is
+  NOT in these pages — the docs are silent, not negative, on an enterprise arrangement. It
+  stays an unverified ask, not an established fact.
 
 Consequences while awaiting the written answer:
 - **Default expectation is now mechanism (c) — posture X** (reversal; ZUKA fronts and recovers
