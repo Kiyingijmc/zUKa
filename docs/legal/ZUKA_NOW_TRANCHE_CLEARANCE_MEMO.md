@@ -2,9 +2,18 @@
 
 **Prepared for:** a qualified Ugandan advocate, for review, correction and sign-off
 **Prepared by:** ZUKA (Kiyingi James, founder), with AI drafting assistance
-**Date:** 2026-07-31 · **Jurisdiction:** Uganda
+**Date:** 2026-08-01 · **Jurisdiction:** Uganda
 **Covers:** the seven NOW-tranche instruments of the ZUKA Legal Document System
-**Companion documents:** Counsel Clearance Dossier v1.3 (57 matters) · LDS Register (42 rows)
+**Companion documents:** Counsel Clearance Dossier v1.3 (57 matters) · LDS Register (44 rows)
+
+> **Note on this revision.** Two independent drafting passes of these seven
+> instruments existed briefly (2026-07-28 and 2026-07-31). A structured audit
+> (`docs/legal/lds/MERGE_PLAN_2026-07-31.md`) compared both against the drafting
+> standard and the shipped code, and each instrument was merged to take the stronger
+> generation as its base and graft in the other's genuine improvements — never a
+> wholesale pick of one file over the other. This memo, and the word counts and
+> placeholder appendix below, describe the **merged** instruments actually being
+> submitted, not either pre-merge draft.
 
 ---
 
@@ -113,21 +122,32 @@ anyone.
 
 | id | Instrument | Words | Acceptance recorded? |
 |---|---|---|---|
-| LDS-P-01 | Terms of Service | 1,690 | Yes |
-| LDS-P-02 | Privacy Notice | 1,719 | No |
-| LDS-P-06 | Sign-up consent + age copy | 835 | Yes |
-| LDS-P-0S | Plain summary (EN; Luganda pending human translation) | 638 | No |
-| LDS-P-10 | Notice-and-takedown + repeat-infringer policy | 1,044 | No |
-| LDS-I-0A | DPPA ops annex — ROPA · retention · breach runbook | 1,521 | Internal |
-| LDS-I-08 | Law-enforcement and legal-process response | 1,052 | Internal |
+| LDS-P-01 | Terms of Service | 2,357 | Yes |
+| LDS-P-02 | Privacy Notice | 2,440 | No |
+| LDS-P-06 | Sign-up consent + age copy | 1,729 | Yes |
+| LDS-P-0S | Plain summary (EN; Luganda pending human translation) | 889 (145-word quoted summary + translation brief) | No |
+| LDS-P-10 | Notice-and-takedown + repeat-infringer policy | 2,496 | No |
+| LDS-I-0A | DPPA ops annex — ROPA · retention · breach runbook | 8,136 | Internal |
+| LDS-I-08 | Law-enforcement and legal-process response | 4,433 | Internal |
 
-**Decisions the founder has taken** (yours to overrule): data-subject requests answered
-within 30 days; ticket and check-in records retained 12 months post-Gathering; account
-details 90 days after closure; moderation records 3 years; diagnostics 90 days; and,
-where ZUKA's own scanner wrongly refuses a valid ticket holder, ZUKA confirms validity
-to the door but **the Organiser decides admission**. We flag that last one as the
-weakest of the six: it allocates the consequence of a ZUKA-side defect to a third party
-in a contract ZUKA wrote.
+Word counts exclude each instrument's version block. LDS-I-0A and LDS-I-08 are
+internal, `audience: internal`, never shown to a Person, and are exempt from the
+2,500-word external-facing cap (drafting standard §4); the five person-facing
+instruments are each inside it.
+
+**Decisions the founder has taken** (yours to overrule, and now labelled as proposals
+rather than settled facts inside the instruments themselves — see LDS-P-02 clause 9 and
+LDS-I-0A Part B): data-subject requests answered within 30 days; ticket and check-in
+records retained 12 months post-Gathering; account details 90 days after closure;
+moderation records 3 years; diagnostics 90 days; and, where ZUKA's own scanner wrongly
+refuses a valid ticket holder, ZUKA confirms validity to the door but **the Organiser
+decides admission**. We flag that last one as the weakest of the six: it allocates the
+consequence of a ZUKA-side defect to a third party in a contract ZUKA wrote.
+
+**Also submitted as a founder proposal, not yet operative:** LDS-P-10's repeat-infringer
+ladder (1/2/3/4 strikes) is drafted as an explicitly non-operative `PROPOSED` table
+bound to unresolved placeholders — it is not policy today and nothing in the instrument
+authorises acting on it before you rule.
 
 ## 6. Rulings sought
 
@@ -181,13 +201,13 @@ fails closed, and only then may the instrument reach a real person.
 
 | Instrument | Founder to supply | Counsel to rule |
 |---|---|---|
-| LDS-P-01 | entity details, 3 contacts, complaint windows | ticket contract role, governing law, liability limits, scanner-fault position |
-| LDS-P-02 | entity details, 2 contacts | organiser data role, transfer grounds, erasure sufficiency, correlation key, profiling rights |
-| LDS-P-06 | — | age-gate position |
+| LDS-P-01 | entity details, 3 contacts, complaint windows, VAT status, refund window | ticket contract role, governing law, liability limits, scanner-fault position, Privacy-Notice-contractual-or-not, age-assurance position |
+| LDS-P-02 | entity details, 2 contacts, PDPO contact | PDPO/DPO registration requirement, organiser data role, transfer grounds, erasure sufficiency, correlation key, profiling rights, rights-response deadline |
+| LDS-P-06 | — | age-gate position, whether the affirmation line itself needs Luganda, one-vs-many acceptance events |
 | LDS-P-0S | Luganda translation (paid human, brief attached) | — |
-| LDS-P-10 | abuse contact, ack/assess windows, strike expiry | intermediary position, notice contents, counter-notice |
-| LDS-I-0A | entity, breach lead, DPO contact | push and KYC bases, breach deadline, child-safety retention |
-| LDS-I-08 | response lead, legal contact, counsel contact, ack window | which powers compel disclosure; retention/interception duties |
+| LDS-P-10 | takedown contact, support contact, response window, counter-notice window, strike expiry, repeat-infringer threshold | intermediary position (stated as refused, not filled), notice contents incl. Electronic Transactions Act 2011 Part V applicability, counter-notice availability |
+| LDS-I-0A | entity, incident owner, DPO contact, regulator channel | push and KYC bases, breach deadline, child-safety retention, acceptance-evidence permanence |
+| LDS-I-08 | legal-process responder, legal-process intake, counsel of record, acknowledgement window | which powers compel disclosure; retention/interception duties; MLAT/comity route for foreign process |
 
 ---
 
