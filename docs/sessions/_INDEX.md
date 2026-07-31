@@ -151,6 +151,7 @@
 | F036 | 2026-07-24 | hosting-password-reset-otp | DONE | flutter_client | finalized manually — cap-killed opus build recovered inline + verified (analyze clean · 21/21 tests · zuka-security PASS 0C/0H · zuka-reviewer PASS ADR-028); ff-merged past parallel VS-4 living-doc drift (stash-preserved §22) | parent: none |
 | F037 | 2026-07-25 | smart-bucket-credential-screen-sb-1 | DONE | smart_bucket_qr | finalized via zuka (review PASS (after 2nd-pass remediation of 3 MED)) | parent: none |
 | F038 | 2026-07-26 | recovery-session-coldstart-signout-guard | DONE | flutter_client | finalized via zuka (review CHANGES) | parent: none |
+| S090 | 2026-07-28 | scanner-offline-backend | DONE | smart_bucket_qr | hands-on session, merged `424af11` (branch `session/S090-scanner-offline-backend`; id minted manually, S085–S089 unused): ADR-023 Addendum A RATIFIED — 12-char 60-bit admit codes, manifest v2, sync-by-hash journal, bounded session expiry, column-scoped `gathering` grant; suite s090; row added 2026-07-31 to restore the id high-water mark (`id next S` was minting S085 under a merged S090) | parent: none |
 <!-- ZUKA-BUILD-ROWS-END (zuka finalize inserts new build rows before this marker; keep it at the end of the build table) -->
 
 ---

@@ -1,14 +1,14 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S084"
-date:          "2026-07-25"
-slug:          "organiser-subaccount-split-fail-closed"
+session_id:    "S091"
+date:          "2026-07-31"
+slug:          "organiser-remove-vendor-rpc"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "payment_rails"
+task_domain:   ""
 spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
-unblocks:      "lds-organiser-tranche-drafts-draft-lds"            # advisory cross-track dep (ADR-031)
-touches_money: true                 # true → extra plan-gate required (corrected 2026-07-25: Flutterwave subaccount split routes buyer money — auto-drafter mis-stamped false; see orchestrator-gate-honor-money-identity-flags)
+unblocks:      "organiser-vendor-door-d1"            # advisory cross-track dep (ADR-031)
+touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
 touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
@@ -20,7 +20,7 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session S084 · 2026-07-25 · "organiser-subaccount-split-fail-closed"
+### Session S091 · 2026-07-31 · "organiser-remove-vendor-rpc"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -76,8 +76,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/S084 -b session/S084
-  cd .claude/worktrees/S084
+  git worktree add .claude/worktrees/S091 -b session/S091
+  cd .claude/worktrees/S091
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -172,30 +172,17 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** ADR-026 Alt-A organiser subaccount split + fail-closed guard (settlement layer)
+**Task title:** {{ONE-LINE TASK TITLE}}
 
-**Why it matters / what it unblocks:** Closes ZUKA's live aggregator-posture gap (SOUL §4 / ADR-026 §1): `gathering_tier` already accepts a trusted nonzero `p_price_ugx` today, and `initiate-flutterwave-payment` sends no `subaccounts` split — so any paid tier created right now would route buyer money into ZUKA's own Flutterwave account. This is one of the two hard flag-ON gates for paid ticketing (with counsel sign-off), named explicitly in `2026-07-21-paid-ticket-purchase-client-design.md` §6 and blocking `lds-organiser-tranche-drafts-draft-lds`.
+**Why it matters / what it unblocks:** {{1–2 lines}}
 
 **Exact scope (what "doing this task" means):**
-- Migration: new organiser-subaccount table (e.g. `organiser_subaccount`), FK to `person` (matching `gathering.organiser_id`), storing the Flutterwave `subaccount_id` reference + status (`pending`/`verified`) + timestamps. Forward-only; explicit `REVOKE ALL … FROM PUBLIC` + narrow role grants (no client-role default SELECT), per the repo's [[project_supabase_auto_grant]] convention.
-- Onboarding path: a SECURITY DEFINER RPC (settlement details in) paired with a new Edge Function (Flutterwave subaccount-creation POST out — RPC cannot make outbound HTTPS, mirrors why `initiate-flutterwave-payment` is a separate function). Verify Flutterwave's actual subaccount-creation request/response shape against their docs before coding — do not assume it.
-- Modify `supabase/functions/initiate-flutterwave-payment/index.ts`: for `ticket_type != 'vendor'` AND `price_ugx > 0`, look up the gathering's organiser subaccount and add the `subaccounts` split to the `/v3/payments` POST body (exact field shape verified against Flutterwave docs, not asserted).
-- Fail-closed guard: if the organiser has no `verified` subaccount, refuse to call Flutterwave at all (structured error, e.g. `organiser_not_onboarded`) — no money-moving request is ever sent.
-- Preserve the ADR-026 §5 collection-side companion (`ADR-026-COLLECTION-ADDENDUM-S065.md` §C/§D): `ticket_type='vendor'` charges MUST keep POSTing with **no** `subaccounts` key regardless of organiser subaccount state — extend `vendor_exclusion.test.ts` to prove it under the new split code path, not just the old no-split path.
-- Free/RSVP (`price_ugx=0`) path stays byte-for-byte unaffected — regression test.
-- zuka-security review (money surface: secrets, JWT/ownership, PII) and zuka-legal review (DPPA 2019 posture on captured settlement details; ADR-026 compliance-check items referenced as still-open, not asserted-clear) before merge.
+{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Flipping any paid-ticketing feature flag ON, or building that flag itself (P0, F-track, unbuilt on main) — flag-ON needs counsel sign-off (founder/counsel action), separate from this session.
-- Counsel's NPS Act 2020 sign-off / any ADR-026 Compliance-check box — legal disposition, not build work.
-- `TicketRevenueSettled` domain event + Vol 14 Ch 15 event-registry entry (named in ADR-026 Consequences but not in this backlog row) — file as a separate follow-up, do not silently fold in or silently drop.
-- ZUKA platform-fee model / split ratio design (owned by zuka-growth, revenue_model domain per ADR-026 Consequences) — use a documented placeholder/TBD constant for the fee leg, not a designed pricing model.
-- Flutter client screens for organiser settlement-details entry or subaccount status (Vol 14 Ch 13 onboarding UI) — this session is backend/RPC/Edge-Function only.
-- Flutterwave subaccount KYC document upload/verification workflow beyond the create-subaccount API call.
-- Changes to `flutterwave-webhook` / `confirm_ticket_payment` unless strictly required to read the split result.
-- The unmerged Vendor Settlement (VS-1/2/3/integ) track — separate, counsel-gated, do not touch or conflate.
+{{list adjacent things you must resist. Scope creep ends the chain's value.}}
 
-**Relevant Bible volume(s) / ADRs:** ADR-026 (+ ADR-026-COLLECTION-ADDENDUM-S065) · Vol 14 Ch 13 (Organiser Payout/Settlement) · Vol 14 Ch 15 (event registry, referenced not built) · ADR-015 (append-only events) · CLAUDE.md §5 & §8 (aggregator posture, DPPA)
+**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -247,89 +234,6 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 ---
 
-### 2b · PLAN-GATE — security requirements + counsel gates (pre-read 2026-07-25, INHERIT into build + RS084)
-
-> Produced by `zuka-security` + `zuka-legal` pre-reads of THIS spec before approval
-> (money plan-gate, CLAUDE.md §5/§6). These are BINDING build requirements, not
-> suggestions. The independent RS084 review must verify each. Nothing here clears
-> the paid flag — that stays counsel-gated (X1–X8 below).
-
-**Structural fact:** `initiate-flutterwave-payment/index.ts` today selects only
-`id,status,price_ugx,owner_id,attributes` — it reads NEITHER `ticket_type` NOR
-`gathering_id`. The split adds a whole new trust chain (ticket→gathering→organiser→
-verified subaccount); every link is a new surface. The build must add `ticket_type`
-+ `gathering_id` to that select.
-
-**CRITICAL — money-routing integrity (get exactly right or buyer money reaches the wrong party):**
-- **C1 — split destination 100% server-resolved.** Accept ONLY `ticket_id` from the
-  client. Derive the subaccount solely via `ticket.gathering_id → gathering.organiser_id
-  → organiser_subaccount WHERE status='verified'`. Never read organiser_id / subaccount_id
-  / split-ratio from the request body. Keep the existing owner re-check.
-- **C2 — onboarding binds to caller identity; `verified` is server-set only.** RPC resolves
-  `auth.uid()→person` (never `current_user`) and registers only for that person. The stored
-  `subaccount_id` must be the one the paired Edge Function CREATED from submitted settlement
-  details — never a client-supplied subaccount string. `verified` flips only from the trusted
-  Flutterwave create/verify response. (A client-settable subaccount ref = revenue-redirect
-  primitive — the VS "never promote a client-supplied number" CRITICAL, re-applied.)
-- **C3 — fail-closed on EVERY non-vendor paid path, including error paths.** paid + non-vendor
-  ⇒ a `verified` subaccount is REQUIRED. Close ALL: missing row · `pending` row · lookup
-  error/null · null `gathering_id`/organiser-resolve fail · onboarding↔purchase race. Each =
-  structured error (`organiser_not_onboarded`), ZERO Flutterwave POST. The no-split POST is
-  reachable ONLY for `price_ugx=0` and `ticket_type='vendor'` — never as an error fallback
-  (fall-through-to-no-split IS the aggregator posture).
-- **C4 — vendor charges keep NO `subaccounts` key AND must not be caught by the fail-closed
-  guard.** Check `ticket_type==='vendor'` FIRST → no split, proceed to POST (correct per
-  ADR-026 §5 / S065 addendum §B; NOT a gap). A vendor charge must not be blocked by
-  `organiser_not_onboarded`. `vendor_exclusion.test.ts` is a static text scanner wired to no
-  runner — add a RUNTIME payload test (build the vendor payload, assert no `subaccounts` key)
-  AND run the Deno guard by hand (`~/.deno/bin/deno`; CI runs no Deno — `ci-runs-no-deno-tests-github`).
-  Exclusion lands in the SAME changeset as the split (addendum §D), never after.
-
-**HIGH:**
-- **H1 — new-table auto-grant trap.** `organiser_subaccount` with no grant still gives
-  `authenticated` SELECT. `REVOKE ALL … FROM PUBLIC, anon, authenticated` (+ service_role for
-  convention), RLS enable+force default-deny, committed pgTAP proving no client role can
-  SELECT/INSERT/UPDATE. Onboarding RPC: `REVOKE EXECUTE … FROM PUBLIC` + anon-denied test (ADR-027).
-- **H2 — store only the reference.** Persist `subaccount_id` + status + timestamps ONLY. Raw
-  bank/MoMo settlement details may transit RPC→Edge Fn→Flutterwave but are never persisted to
-  the table, logs, or `domain_events.payload` (append-only can't honour DPPA erasure).
-- **H3 — Edge Function hygiene.** `FLW_SECRET_KEY` env-only, never returned/echoed/logged;
-  sanitise settlement fields before the outbound POST; idempotent creation (retry mints no
-  duplicate); an existing `verified` row must NOT be silently overwritten with a new
-  subaccount_id without an explicit audited re-verification path (or forbid re-onboarding).
-
-**MED:**
-- **M1 — fee leg** = documented server-side TBD constant, bounds-checked, never client-supplied
-  (real fee model out of scope, zuka-growth/revenue_model).
-- **M2 — keep `amount = ticket.price_ugx`.** The split divides the SAME charged amount at
-  settlement; do NOT reduce the posted `amount` or the `flutterwave-webhook` amount-match
-  invariant breaks and every paid ticket lands in MISMATCH hold. Confirm vs Flutterwave docs
-  that split ratios/fee are separate fields, not a reduction of `amount`.
-- **M3 — DPPA:** add an `organiser_subaccount` row to `DPPA_RETENTION_REGISTER.md` (basis =
-  contract, not consent; retention TBD-with-counsel; erasure = reference orphaning) at build time.
-
-**COUNSEL GATES — X1–X8, must be confirmed before the paid flag flips ON (NOT build work; track as OPEN, never assume clear):**
-X1 arranging/injecting the split (not just avoiding custody) keeps ZUKA outside NPS-Act 2020
-   PSP/PSO/aggregator definitions · X2 ZUKA valid as Flutterwave platform/sub-merchant under
-   its Ugandan licence · X3 the fee leg isn't a payment-transmission service · X4 no ZUKA
-   AML/CFT/STR obligation from onboarding · X5 DPPA lawful basis + retention + Flutterwave
-   cross-border DPA + erasure defined before capture · X6 refund/cancellation lawful & workable
-   when ZUKA never holds funds (consumer-protection + chargeback) · X7 EFRIS/VAT allocation
-   (organiser = ticket merchant; ZUKA fee = its own supply) · X8 ADR-026 Compliance-check §1–§5
-   dispositioned + Bible escrow language amended to Alt-A.
-
-**Two scope-shapers flagged for founder decision before the SQL is written (carried to backlog):**
-1. Bible Vol 14 Ch 13 + Vol 23 Ch 9 #7 still describe escrow/48–72h payout/"held in Zuka balance
-   until claimed" — the Alt-B aggregator posture ADR-026 REJECTS. Words assert an aggregator
-   posture even if code splits direct → amend to Alt-A before any organiser-facing copy.
-   → carry `bible-escrow-language-amend-alt-a`.
-2. Refund/cancellation with no ZUKA-held funds: ZUKA can't refund from funds it never holds, yet
-   consumer-protection + Flutterwave chargeback may still attach to ZUKA. Structurally unresolved.
-   → carry `refund-no-custody-mechanics-adr026`.
-
-
----
-
 ## 3 · EXECUTION RULES (how to do the work)
 
 - **Research before building.** Don't invent an API surface — check Supabase
@@ -360,17 +264,8 @@ X1 arranging/injecting the split (not just avoiding custody) keeps ZUKA outside 
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Migration creates the organiser-subaccount table with explicit `REVOKE ALL … FROM PUBLIC` + narrow grants, FK-correct, forward-only (no rollback migration).
-- [ ] Onboarding RPC + Edge Function register an organiser's real Flutterwave subaccount reference; only the returned `subaccount_id` persists long-term (ADR-026 Decision §4 by-reference posture) — raw bank/MoMo details not retained beyond the one create-call unless a documented reason requires it.
-- [ ] `initiate-flutterwave-payment` includes a verified `subaccounts` split for non-vendor paid tickets, sourced from the new table.
-- [ ] Fails closed (documented error code, no Flutterwave POST sent) when the gathering's organiser has no `verified` subaccount, for any `price_ugx > 0`, `ticket_type != 'vendor'` ticket.
-- [ ] `ticket_type='vendor'` charges continue to POST with **no** `subaccounts` key in every case, proven by an extended Deno test.
-- [ ] Free/RSVP (`price_ugx=0`) purchase path is unchanged — regression-proven.
-- [ ] pgTAP suite (mirroring `s062_settlement_vendor_ticket_exclusion.sql`'s pattern) covers the new table's grants + the fail-closed guard.
-- [ ] zuka-security review passes (0 Crit/0 High) before merge.
-- [ ] zuka-legal review records which ADR-026 Compliance-check items remain open (expected: still open pending counsel) — does not claim clearance.
-- [ ] Session record cites ADR-026 Decision §1/§2/§5 and `ADR-026-COLLECTION-ADDENDUM-S065.md` §C/§D by path.
-- [ ] Build stays dark / inert in production: with the paid-ticketing flag still absent/OFF client-side, no live buyer flow is newly exposed by this change.
+- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
+- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -523,14 +418,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/S084-2026-07-25-organiser-subaccount-split-fail-closed.md
+   docs/sessions/archive/S091-2026-07-31-organiser-remove-vendor-rpc.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | S084 | 2026-07-25 | organiser-subaccount-split-fail-closed | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | S091 | 2026-07-31 | organiser-remove-vendor-rpc | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -544,12 +439,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-25-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-07-31-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-25-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-07-31-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -560,12 +455,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION S084 — {{status}}
+SESSION S091 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RS084
+Audit:      docs/sessions/_INDEX.md updated · review owed: RS091
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
