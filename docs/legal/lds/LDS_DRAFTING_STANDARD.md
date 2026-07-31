@@ -154,6 +154,37 @@ Note the deliberate split in the last group: `[[ENTITY]]*` refers **only** to th
 ZUKA entity. A counterparty's name, registration number and address take their own tokens,
 so a single-valued placeholder resolver can never fill one side with the other's details.
 
+Minted during the generation-merge pass (2026-08-01), same rules apply:
+
+```
+decide-once         [[AGE_ASSURANCE_POSITION]]  [[ORGANISER_DATA_ROLE]]
+                    (§2 pattern: one counsel ruling flips one token; P-01, P-02,
+                     P-06, P-0S and I-0A all inherit the age posture from it)
+lawful-basis        [[PUSH_BASIS]]  [[KYC_BASIS]]
+windows             [[LEGAL_ACK_WINDOW]]  [[COMPLAINT_ACK_WINDOW]]
+                    [[COMPLAINT_RESOLUTION_WINDOW]]
+retention           [[RETENTION_CHILD_SAFETY]]  [[RETENTION_MODERATION_RECORD]]
+                    (rows 25–26 of the LDS-I-0A Part B family)
+```
+
+**Alias rule (do not re-coin).** The 2026-07-31 drafting generation coined parallel
+tokens for referents this inventory had already minted. Those aliases are retired;
+any surviving occurrence is corrected to the minted token, never resolved:
+`[[ABUSE_CONTACT]]`→`[[TAKEDOWN_CONTACT]]` · `[[BREACH_LEAD]]`→`[[INCIDENT_OWNER]]` ·
+`[[LEGAL_RESPONSE_LEAD]]`→`[[LEGAL_PROCESS_RESPONDER]]` ·
+`[[LEGAL_CONTACT]]`→`[[LEGAL_PROCESS_INTAKE]]` · `[[COUNSEL_CONTACT]]`→`[[COUNSEL_OF_RECORD]]` ·
+`[[TAKEDOWN_ACK_WINDOW]]`/`[[TAKEDOWN_ASSESS_WINDOW]]`→`[[TAKEDOWN_RESPONSE_WINDOW]]`.
+`[[INTERMEDIARY_POSITION]]` is retired outright: a liability conclusion must never
+enter an instrument through a resolver — the position is stated by counsel in prose
+or not at all (§1).
+
+**The open-position marker.** A bare `[[PLACEHOLDER]]` block-quote is a distinct
+marker class, not a token: it flags a clause whose *position* (not a fact) awaits a
+counsel ruling. It is **deleted when the ruling lands, never filled by a resolver**,
+and — deliberately — it still trips the fail-closed CLEARED guard, so an unruled
+position can no more ship than an unset fact. Prose-only openness ("this section is
+deliberately left open") is retired: if a position is open, it carries the marker.
+
 **Fail-closed build rule:** the manifest build fails closed if any unresolved
 `[[…]]` placeholder survives into an instrument whose `counsel_status` is `CLEARED`.
 This turns the whole "we shipped a document that still says `[[ENTITY]]`"

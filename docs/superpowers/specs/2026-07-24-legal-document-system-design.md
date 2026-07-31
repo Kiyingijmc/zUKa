@@ -260,11 +260,23 @@ requires_acceptance: true
 acceptance_type: click-wrap # click-wrap|notice-line|browse-wrap|notice-only
 supersedes: null
 hash: <sha256, canonical form per §5.5>
+scope_note: null            # v2.1 — one-line scope statement (e.g. "free-ticket pilot only")
+translation_status: null    # v2.1 — PENDING-HUMAN|VERIFIED per translated artefact; null if [en] only
 ---
 ```
 
 `INTERIM` (new) expresses what ZUKA already does — ship a counsel-pending notice
 rather than nothing. **Hard rule: `INTERIM` may never carry `requires_acceptance: true`.**
+
+**v2.1 amendments (2026-08-01, generation-merge pass).** `scope_note` and
+`translation_status` are minted from the 07-31 drafting generation — both proved
+their worth and are now schema fields, not house conventions. **Internal-instrument
+exemption, recorded explicitly:** an instrument with `audience: internal` and
+`requires_acceptance: false` that is never bundled into the app manifest is exempt
+from `surface`, `acceptance_type` and `hash` (they are meaningful only for bodies a
+Person can accept or be shown); every other schema field still applies. Person-facing
+instruments carry the full block — `hash`, `surface` and `acceptance_type` are
+load-bearing for the acceptance model (§§5.5, 7) and exist nowhere but frontmatter.
 
 ### 5.2 Version semantics
 
