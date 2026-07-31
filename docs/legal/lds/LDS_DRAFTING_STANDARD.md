@@ -132,6 +132,28 @@ filled with a guess:
 [[REFUND_WINDOW]]  [[BREACH_DEADLINE]]
 ```
 
+Minted during the first drafting tranche (2026-07-27), same rules apply:
+
+```
+contacts/channels  [[SUPPORT_CONTACT]]  [[TAKEDOWN_CONTACT]]  [[PDPO_CONTACT]]
+                   [[REGULATOR_CHANNEL]]  [[MAILBOX_PROVIDER]]
+                   [[LEGAL_PROCESS_INTAKE]]  [[INCIDENT_REGISTER_LOCATION]]
+                   [[LEGAL_REQUEST_REGISTER_LOCATION]]
+people/roles       [[INCIDENT_OWNER]]  [[LEGAL_PROCESS_RESPONDER]]  [[COUNSEL_OF_RECORD]]
+windows            [[RIGHTS_RESPONSE_DEADLINE]]  [[TAKEDOWN_RESPONSE_WINDOW]]
+                   [[COUNTER_NOTICE_WINDOW]]  [[REPEAT_INFRINGER_THRESHOLD]]
+                   [[DRILL_CADENCE]]  [[TRANSPARENCY_REPORT_START]]
+                   [[TRANSPARENCY_REPORT_CADENCE]]
+retention          [[RETENTION_SCHEDULE]] and the [[RETENTION_*]] family enumerated in
+                   LDS-I-0A Part B (22 unset periods)
+investor/NDA       [[FOUNDER_ADDRESS]]  [[COUNTERPARTY_NAME]]  [[COUNTERPARTY_REG_NO]]
+                   [[COUNTERPARTY_ADDRESS]]  [[NDA_TERM_YEARS]]
+```
+
+Note the deliberate split in the last group: `[[ENTITY]]*` refers **only** to the future
+ZUKA entity. A counterparty's name, registration number and address take their own tokens,
+so a single-valued placeholder resolver can never fill one side with the other's details.
+
 **Fail-closed build rule:** the manifest build fails closed if any unresolved
 `[[…]]` placeholder survives into an instrument whose `counsel_status` is `CLEARED`.
 This turns the whole "we shipped a document that still says `[[ENTITY]]`"
