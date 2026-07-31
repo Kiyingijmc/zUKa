@@ -29,8 +29,8 @@ row here. `body_path` points at the drafted body once one exists; it is `-` unti
 
 ```lds-register
 # --- Person-facing ---
-LDS-P-01 | person | NOW       | -                                   | DRAFT | true  | CL-DPPA-02,CL-IP-05,CL-CONSUMER-05 | docs/legal/lds/instruments/person/LDS-P-01_terms_of_service.md
-LDS-P-02 | person | NOW       | -                                   | DRAFT | false | CL-DPPA-02,CL-DPPA-03,CL-DPPA-06,CL-DPPA-07,CL-DPPA-11,CL-DPPA-14 | docs/legal/lds/instruments/person/LDS-P-02_privacy_notice.md
+LDS-P-01 | person | NOW       | -                                   | DRAFT | true  | CL-DPPA-01,CL-DPPA-02,CL-DPPA-05,CL-DPPA-14,CL-IP-04,CL-IP-05,CL-CONSUMER-01,CL-CONSUMER-05,CL-CONSUMER-07,CL-STRAT-05 | docs/legal/lds/instruments/person/LDS-P-01_terms_of_service.md
+LDS-P-02 | person | NOW       | -                                   | DRAFT | false | CL-DPPA-01,CL-DPPA-02,CL-DPPA-03,CL-DPPA-04,CL-DPPA-05,CL-DPPA-06,CL-DPPA-07,CL-DPPA-10,CL-DPPA-11,CL-DPPA-14,CL-IP-05,CL-STRAT-04 | docs/legal/lds/instruments/person/LDS-P-02_privacy_notice.md
 LDS-P-06 | person | NOW       | -                                   | DRAFT | true  | CL-DPPA-05,CL-DPPA-14 | docs/legal/lds/instruments/person/LDS-P-06_signup_consent_age.md
 LDS-P-0S | person | NOW       | -                                   | DRAFT | false | CL-DPPA-05 | docs/legal/lds/instruments/person/LDS-P-0S_plain_summary.md
 LDS-P-03 | person | TRIGGERED | paid-flag-ON+subaccount-split-built | DRAFT | true  | CL-CONSUMER-02,CL-NPS-06 | -
