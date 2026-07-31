@@ -6,6 +6,7 @@ import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
 import '../../core/widgets/price_text.dart';
+import '../organiser/widgets/form_banner.dart' show FormBannerSlot;
 import 'vendor_console_screen.dart';
 import 'vendor_models.dart';
 import 'vendor_providers.dart';
@@ -387,22 +388,29 @@ class _ManualCollectCardState extends ConsumerState<_ManualCollectCard> {
               ),
             ],
           ),
-          if (state.phase == CollectPhase.collected) ...[
-            const SizedBox(height: ZukaSpacing.sm),
-            _InlineNote(
-              icon: Icons.check_circle_rounded,
-              color: ZukaColors.success,
-              text: 'Collected — handed over.',
-            ),
-          ],
-          if (state.phase == CollectPhase.error && state.error != null) ...[
-            const SizedBox(height: ZukaSpacing.sm),
-            _InlineNote(
-              icon: Icons.error_outline_rounded,
-              color: ZukaColors.error,
-              text: state.error!,
-            ),
-          ],
+          FormBannerSlot(
+            banner: state.phase == CollectPhase.collected
+                ? Padding(
+                    key: const ValueKey('collected'),
+                    padding: const EdgeInsets.only(top: ZukaSpacing.sm),
+                    child: _InlineNote(
+                      icon: Icons.check_circle_rounded,
+                      color: ZukaColors.success,
+                      text: 'Collected — handed over.',
+                    ),
+                  )
+                : state.phase == CollectPhase.error && state.error != null
+                    ? Padding(
+                        key: const ValueKey('collect-error'),
+                        padding: const EdgeInsets.only(top: ZukaSpacing.sm),
+                        child: _InlineNote(
+                          icon: Icons.error_outline_rounded,
+                          color: ZukaColors.error,
+                          text: state.error!,
+                        ),
+                      )
+                    : null,
+          ),
         ],
       ),
     );

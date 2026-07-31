@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
@@ -103,73 +104,80 @@ class BoothCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final live = booth.isLiveNow;
     final spine = live ? ZukaColors.liveCoral : ZukaColors.ink2;
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        decoration: BoxDecoration(
-          color: ZukaColors.ink1,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: ZukaColors.ink2),
-          // The Ember-Edge "spine" — a left accent bar carrying the live state.
-          gradient: LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            stops: const [0.0, 0.012, 0.012],
-            colors: [spine, spine, ZukaColors.ink1],
+    // Ink (not Container) paints the fill/border/spine gradient — an InkWell's
+    // splash is hosted by the nearest ancestor Material and painted BELOW normal
+    // descendant content, so an opaque Container swallows it (the trailing
+    // overflow IconButton stays a normal nested tap target either way — Ink only
+    // changes how the decoration paints, not the widget tree's hit-testing).
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            color: ZukaColors.ink1,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: ZukaColors.ink2),
+            // The Ember-Edge "spine" — a left accent bar carrying the live state.
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              stops: const [0.0, 0.012, 0.012],
+              colors: [spine, spine, ZukaColors.ink1],
+            ),
           ),
-        ),
-        padding: const EdgeInsets.fromLTRB(
-          ZukaSpacing.md, ZukaSpacing.md, ZukaSpacing.sm, ZukaSpacing.md),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    booth.name,
-                    style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: ZukaSpacing.xs),
-                  Row(
-                    children: [
-                      if (booth.categoryName != null) ...[
-                        CategoryBadge(
-                          label: booth.categoryName!,
-                          locked: booth.categoryLocked,
-                        ),
-                        const SizedBox(width: ZukaSpacing.sm),
-                      ],
-                      if (live) ...[
-                        const _LiveDot(),
-                        const SizedBox(width: ZukaSpacing.xs),
-                        Text('Live now',
-                            style: ZukaTypography.micro
-                                .copyWith(color: ZukaColors.liveCoral)),
-                      ],
-                    ],
-                  ),
-                  if (booth.usedAtLabel != null) ...[
-                    const SizedBox(height: ZukaSpacing.xs),
+          padding: const EdgeInsets.fromLTRB(
+            ZukaSpacing.md, ZukaSpacing.md, ZukaSpacing.sm, ZukaSpacing.md),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      booth.usedAtLabel!,
-                      style: ZukaTypography.caption
-                          .copyWith(color: ZukaColors.ink3),
+                      booth.name,
+                      style: ZukaTypography.h3.copyWith(color: ZukaColors.ink5),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
+                    const SizedBox(height: ZukaSpacing.xs),
+                    Row(
+                      children: [
+                        if (booth.categoryName != null) ...[
+                          CategoryBadge(
+                            label: booth.categoryName!,
+                            locked: booth.categoryLocked,
+                          ),
+                          const SizedBox(width: ZukaSpacing.sm),
+                        ],
+                        if (live) ...[
+                          const _LiveDot(),
+                          const SizedBox(width: ZukaSpacing.xs),
+                          Text('Live now',
+                              style: ZukaTypography.micro
+                                  .copyWith(color: ZukaColors.liveCoral)),
+                        ],
+                      ],
+                    ),
+                    if (booth.usedAtLabel != null) ...[
+                      const SizedBox(height: ZukaSpacing.xs),
+                      Text(
+                        booth.usedAtLabel!,
+                        style: ZukaTypography.caption
+                            .copyWith(color: ZukaColors.ink3),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.more_vert_rounded, color: ZukaColors.ink3),
-              tooltip: 'Booth options',
-              onPressed: onOverflow,
-            ),
-          ],
+              IconButton(
+                icon: const Icon(Icons.more_vert_rounded, color: ZukaColors.ink3),
+                tooltip: 'Booth options',
+                onPressed: onOverflow,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -278,25 +286,44 @@ class _CategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: ZukaSpacing.md,
-          vertical: ZukaSpacing.sm,
+    // Pressed feedback + T1 selection ease — same treatment as the organiser
+    // Medium/Type chip (form_fields.dart _Chip): the splash-hosting Material
+    // sits ABOVE the animated background so the ripple stays visible, the
+    // colour ease collapses to an instant swap under reduce-motion via
+    // ZukaMotion.d, and minHeight 48 keeps the tap target at the floor.
+    return AnimatedContainer(
+      duration: ZukaMotion.d(ZukaMotion.quick),
+      curve: ZukaMotion.enter,
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        color: selected ? ZukaColors.emberGold : ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
         ),
-        decoration: BoxDecoration(
-          color: selected ? ZukaColors.emberGold : ZukaColors.ink1,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
-          ),
-        ),
-        child: Text(
-          label,
-          style: ZukaTypography.caption.copyWith(
-            color: selected ? ZukaColors.midnight : ZukaColors.ink5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          child: Center(
+            widthFactor: 1,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ZukaSpacing.md,
+                vertical: ZukaSpacing.sm,
+              ),
+              child: AnimatedDefaultTextStyle(
+                duration: ZukaMotion.d(ZukaMotion.quick),
+                curve: ZukaMotion.enter,
+                style: ZukaTypography.caption.copyWith(
+                  color: selected ? ZukaColors.midnight : ZukaColors.ink5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+                child: Text(label),
+              ),
+            ),
           ),
         ),
       ),
@@ -551,6 +578,23 @@ class SyncStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The chip's caller (booth_editor_screen.dart) re-renders it with a new
+    // `status` in place rather than swapping it in/out of the tree, so a plain
+    // build swap is a hard cut every time the sync state changes — the classic
+    // "elements appearing without transition feel broken" case. Keying an
+    // AnimatedSwitcher by status here (inside the chip, since the call site is
+    // out of scope) gets the same T1 fade without touching the caller.
+    return AnimatedSwitcher(
+      duration: ZukaMotion.d(ZukaMotion.quick),
+      switchInCurve: ZukaMotion.enter,
+      child: KeyedSubtree(
+        key: ValueKey(status),
+        child: _content(),
+      ),
+    );
+  }
+
+  Widget _content() {
     if (status == BoothSyncStatus.hidden) return const SizedBox.shrink();
 
     late final IconData icon;
@@ -599,8 +643,17 @@ class SyncStatusChip extends StatelessWidget {
           ),
           if (status == BoothSyncStatus.syncFailed && onRetry != null) ...[
             const SizedBox(width: ZukaSpacing.sm),
-            GestureDetector(
-              onTap: onRetry,
+            // TextButton (not a raw GestureDetector+Text) — this is the
+            // error-recovery action, so a ≥48dp tap target matters most exactly
+            // where a mis-tap is most frustrating.
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(48, 32),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                alignment: Alignment.centerLeft,
+              ),
               child: Text(
                 'Retry',
                 style: ZukaTypography.micro.copyWith(

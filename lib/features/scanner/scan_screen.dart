@@ -241,15 +241,21 @@ class ScanVerdictCard extends StatelessWidget {
                   style: ZukaTypography.display.copyWith(color: v.fg),
                 ),
                 const SizedBox(height: ZukaSpacing.sm),
+                // §10.6 sunlight-legibility fix: `body` at ink5/warning-midnight
+                // sits near 3:1 on these full-bleed state colours — below AA for
+                // 16px text on the screen most likely read outdoors in glare.
+                // Size/weight only (h3 = 18/w600) — the colour law stays exactly
+                // as ruled; no new tint or shadow.
                 Text(
                   v.line,
                   textAlign: TextAlign.center,
-                  style: ZukaTypography.body.copyWith(color: v.fg),
+                  style: ZukaTypography.h3.copyWith(color: v.fg),
                 ),
                 const SizedBox(height: ZukaSpacing.xl),
                 Text(
                   'Tap to scan the next ticket',
-                  style: ZukaTypography.micro.copyWith(color: v.fg),
+                  style: ZukaTypography.caption
+                      .copyWith(color: v.fg, fontWeight: FontWeight.w600),
                 ),
               ],
             ),

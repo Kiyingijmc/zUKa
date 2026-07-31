@@ -108,12 +108,15 @@ class _BoothCard extends StatelessWidget {
         booth.locationText!,
     ].join('  ·  ');
 
+    // Ink (not Container) paints the card's fill/border — see the identical note
+    // on _EventRow in vendor_events_screen.dart: an opaque Container between the
+    // InkWell and its Material ancestor swallows the ripple; Ink doesn't.
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => context.push(
         '/g/$gatheringId/booths/${booth.vendorPresenceId}',
       ),
-      child: Container(
+      child: Ink(
         padding: const EdgeInsets.all(ZukaSpacing.md),
         decoration: BoxDecoration(
           color: ZukaColors.ink1,

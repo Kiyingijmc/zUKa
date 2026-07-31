@@ -131,13 +131,18 @@ class _EventRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Ink (not Container) paints the card's fill/border: an InkWell's splash is
+    // hosted by the nearest ancestor Material and painted BELOW normal descendant
+    // content, so an opaque Container on top of it swallows the ripple. Ink
+    // registers its decoration as an ink feature on that same Material, in the
+    // same paint pass as the splash, so the ripple stays visible.
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => context.push(
         '/vendor/g/${event.gatheringId}',
         extra: event.title,
       ),
-      child: Container(
+      child: Ink(
         padding: const EdgeInsets.all(ZukaSpacing.md),
         decoration: BoxDecoration(
           color: ZukaColors.ink1,

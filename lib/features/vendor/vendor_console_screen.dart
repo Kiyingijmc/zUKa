@@ -156,10 +156,18 @@ class VendorLiveStatusSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StatusHeadline(status: status),
-        if (toggle.phase == TogglePhase.error && toggle.error != null) ...[
-          const SizedBox(height: ZukaSpacing.sm),
-          FormBanner(message: toggle.error!, offline: toggle.errorIsNetwork),
-        ],
+        FormBannerSlot(
+          banner: toggle.phase == TogglePhase.error && toggle.error != null
+              ? Padding(
+                  key: const ValueKey('toggle-error'),
+                  padding: const EdgeInsets.only(top: ZukaSpacing.sm),
+                  child: FormBanner(
+                    message: toggle.error!,
+                    offline: toggle.errorIsNetwork,
+                  ),
+                )
+              : null,
+        ),
         if (status == 'CLOSED') ...[
           const SizedBox(height: ZukaSpacing.sm),
           Text(
@@ -358,16 +366,34 @@ class _TierList extends ConsumerWidget {
     // with a null terms id.
     final canRegister = ctx != null && ctx.canRegister;
 
+    // The success confirmation / error banner / nothing slot pops between three
+    // shapes with no transition otherwise. [FormBannerSlot] (form_banner.dart)
+    // already gives the sign-in/sign-up banner an AnimatedSize+AnimatedSwitcher
+    // T1 ease — reused here rather than a second implementation of the same
+    // "quiet slot" idiom. Each state carries its own key so the switcher treats
+    // a change between them as a transition, not a rebuild.
+    final Widget? noteSlot;
+    if (register.isTerminalSuccess) {
+      noteSlot = Padding(
+        key: const ValueKey('success'),
+        padding: const EdgeInsets.only(bottom: ZukaSpacing.md),
+        child: _RegisterConfirmation(state: register),
+      );
+    } else if (register.phase == RegisterPhase.error &&
+        register.error != null) {
+      noteSlot = FormBanner(
+        key: const ValueKey('error'),
+        message: register.error!,
+        offline: register.errorIsNetwork,
+      );
+    } else {
+      noteSlot = null;
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (register.isTerminalSuccess) ...[
-          _RegisterConfirmation(state: register),
-          const SizedBox(height: ZukaSpacing.md),
-        ] else if (register.phase == RegisterPhase.error &&
-            register.error != null) ...[
-          FormBanner(message: register.error!, offline: register.errorIsNetwork),
-        ],
+        FormBannerSlot(banner: noteSlot),
         for (final tier in tiers) ...[
           _TierRow(
             tier: tier,

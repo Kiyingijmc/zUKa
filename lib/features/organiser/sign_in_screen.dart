@@ -121,9 +121,20 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
               ),
               const SizedBox(height: ZukaSpacing.xl),
-              if (_error != null)
-                FormBanner(message: _error!, offline: _offline),
-              if (_success != null) FormBanner.success(message: _success!),
+              FormBannerSlot(
+                banner: _error != null
+                    ? FormBanner(
+                        key: const ValueKey('error'),
+                        message: _error!,
+                        offline: _offline,
+                      )
+                    : _success != null
+                        ? FormBanner.success(
+                            key: const ValueKey('success'),
+                            message: _success!,
+                          )
+                        : null,
+              ),
               ZukaTextField(
                 label: 'Email',
                 controller: _email,

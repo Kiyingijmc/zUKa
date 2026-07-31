@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/motion.dart';
 import '../../../core/theme/zuka_colors.dart';
 import '../../../core/theme/zuka_spacing.dart';
 import '../../../core/theme/zuka_typography.dart';
@@ -60,6 +61,34 @@ class FormBanner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The banner's appear/disappear slot (design-audit fix). A bare
+/// `if (error != null) FormBanner(...)` hard-cuts in and shoves the form
+/// beneath it; wrapping it in [AnimatedSize] + [AnimatedSwitcher] eases the
+/// slot open/closed and cross-fades the content instead, collapsing to an
+/// instant swap under reduce-motion via [ZukaMotion.d]. Give each distinct
+/// banner passed in (error / success / etc.) its own key so the switcher
+/// treats a change between them as a transition, not a rebuild.
+class FormBannerSlot extends StatelessWidget {
+  const FormBannerSlot({super.key, this.banner});
+
+  final Widget? banner;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSize(
+      duration: ZukaMotion.d(ZukaMotion.standard),
+      curve: ZukaMotion.enter,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: ZukaMotion.d(ZukaMotion.standard),
+        switchInCurve: ZukaMotion.enter,
+        switchOutCurve: ZukaMotion.exit,
+        child: banner ?? const SizedBox.shrink(key: ValueKey('empty')),
       ),
     );
   }

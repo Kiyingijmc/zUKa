@@ -46,6 +46,10 @@ class CityPulseScreen extends ConsumerWidget {
               liveCount: visible?.liveCount ?? 0,
               energy: visible?.energy ?? 0,
               lowData: lowData,
+              // First-paint honesty: the strip must never claim "Quiet in
+              // Kampala right now" before the first fetch has actually
+              // resolved — that would assert a fact before earning it.
+              loading: async.isLoading && visible == null,
             ),
             LensControl(
               selected: lens,
@@ -54,7 +58,23 @@ class CityPulseScreen extends ConsumerWidget {
               onMapTapped: () =>
                   ref.read(mapEngagedProvider.notifier).toggle(),
             ),
-            if (visible?.fromCache ?? false) const _OfflineRibbon(),
+            // T1 fade+size on appear/disappear — connectivity flaps on 3G, so
+            // this slot toggles repeatedly; a hard cut would jolt the whole
+            // feed by the ribbon's full height on every flap. Reduce-motion
+            // collapses it to an instant swap via ZukaMotion.d.
+            AnimatedSize(
+              duration: ZukaMotion.d(ZukaMotion.quick),
+              curve: ZukaMotion.enter,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: ZukaMotion.d(ZukaMotion.quick),
+                switchInCurve: ZukaMotion.enter,
+                switchOutCurve: ZukaMotion.exit,
+                child: (visible?.fromCache ?? false)
+                    ? const _OfflineRibbon(key: ValueKey('offline-ribbon'))
+                    : const SizedBox.shrink(key: ValueKey('no-offline-ribbon')),
+              ),
+            ),
             Expanded(
               // Feed stays mounted behind the map overlay so its state (and the
               // loaded snapshot) survives toggling the Map lens; the map is an
@@ -377,7 +397,7 @@ class _OfflineEmpty extends StatelessWidget {
 
 /// Quiet ribbon over the last-cached feed (§1 STATES: offline).
 class _OfflineRibbon extends StatelessWidget {
-  const _OfflineRibbon();
+  const _OfflineRibbon({super.key});
 
   @override
   Widget build(BuildContext context) {

@@ -134,8 +134,15 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
               ),
               const SizedBox(height: ZukaSpacing.xl),
-              if (_banner != null)
-                FormBanner(message: _banner!, offline: _bannerOffline),
+              FormBannerSlot(
+                banner: _banner != null
+                    ? FormBanner(
+                        key: const ValueKey('banner'),
+                        message: _banner!,
+                        offline: _bannerOffline,
+                      )
+                    : null,
+              ),
               ZukaTextField(
                 label: 'Display name',
                 controller: _name,

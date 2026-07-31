@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/motion.dart';
 import '../../core/rpc/zuka_rpc_exception.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
@@ -51,17 +52,40 @@ class GatheringDetailScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         top: false,
-        child: async.when(
-          loading: () => const _DetailSkeleton(),
-          error: (e, _) => _DetailError(
-            message: e is ZukaRpcException
-                ? e.userMessage
-                : 'Something went wrong — try again.',
-            onRetry: () => ref.invalidate(gatheringDetailProvider(gatheringId)),
+        // Skeleton → content is a T1 cross-fade, matching City Pulse's own
+        // AnimatedSwitcher idiom (never a layout pop between adjacent reader
+        // surfaces). Keys tell the switcher which state is which; reduce-motion
+        // collapses it to an instant swap via ZukaMotion.d.
+        child: AnimatedSwitcher(
+          duration: ZukaMotion.d(ZukaMotion.standard),
+          switchInCurve: ZukaMotion.enter,
+          switchOutCurve: ZukaMotion.exit,
+          child: async.when(
+            loading: () => const KeyedSubtree(
+              key: ValueKey('detail-skeleton'),
+              child: _DetailSkeleton(),
+            ),
+            error: (e, _) => KeyedSubtree(
+              key: const ValueKey('detail-error'),
+              child: _DetailError(
+                message: e is ZukaRpcException
+                    ? e.userMessage
+                    : 'Something went wrong — try again.',
+                onRetry: () =>
+                    ref.invalidate(gatheringDetailProvider(gatheringId)),
+              ),
+            ),
+            data: (detail) => detail == null
+                ? const KeyedSubtree(
+                    key: ValueKey('detail-not-available'),
+                    child: _NotAvailable(),
+                  )
+                : KeyedSubtree(
+                    key: const ValueKey('detail-data'),
+                    child: _DetailLoaded(
+                        gatheringId: gatheringId, detail: detail),
+                  ),
           ),
-          data: (detail) => detail == null
-              ? const _NotAvailable()
-              : _DetailLoaded(gatheringId: gatheringId, detail: detail),
         ),
       ),
     );
@@ -233,9 +257,27 @@ class _PosterHero extends ConsumerWidget {
           url,
           fit: BoxFit.cover,
           // A calm placeholder while the ≤80KB object lands on 3G — never a bare
-          // flash or a spinner.
-          loadingBuilder: (context, child, progress) =>
-              progress == null ? child : const _NeutralHero(),
+          // flash or a spinner. On 3G the poster can land seconds after layout;
+          // a `frameBuilder` T1 fade (rather than the loadingBuilder's one-frame
+          // swap) keeps its arrival from popping: the neutral hero sits
+          // underneath and the decoded image fades in over it. A cache hit
+          // paints synchronously, so the fade never fires — no cost on a warm
+          // image.
+          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+            if (wasSynchronouslyLoaded) return child;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                const _NeutralHero(),
+                AnimatedOpacity(
+                  opacity: frame == null ? 0 : 1,
+                  duration: ZukaMotion.d(ZukaMotion.standard),
+                  curve: ZukaMotion.enter,
+                  child: child,
+                ),
+              ],
+            );
+          },
           errorBuilder: (_, _, _) => const _NeutralHero(),
         ),
       ),
@@ -397,61 +439,74 @@ class _TierRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final soldOut = tier.isSoldOut;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.all(ZukaSpacing.md),
-        decoration: BoxDecoration(
-          color: ZukaColors.ink1,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
+    // Tier selection is the 3-tap money path, so pressed feedback must be
+    // visible. An InkWell wrapping this opaque `ink1` fill would splash on the
+    // ancestor Material — UNDER the fill — so the ink lives in a transparent
+    // Material OVER the content instead (same fix as `_TemplateCard`).
+    return Stack(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(ZukaSpacing.md),
+          decoration: BoxDecoration(
+            color: ZukaColors.ink1,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
+            ),
           ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tier.name,
-                    style: ZukaTypography.bodyStrong.copyWith(
-                      color: soldOut ? ZukaColors.ink4 : ZukaColors.ink5,
-                    ),
-                  ),
-                  // "N left" ONLY for a real 1..10 count. A NULL remaining shows
-                  // nothing — never a fabricated number (RS029 rule 8).
-                  if (!soldOut && tier.remaining != null) ...[
-                    const SizedBox(height: ZukaSpacing.xs),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      '${tier.remaining} left',
-                      style: ZukaTypography.caption.copyWith(
-                        color: ZukaColors.emberGold,
+                      tier.name,
+                      style: ZukaTypography.bodyStrong.copyWith(
+                        color: soldOut ? ZukaColors.ink4 : ZukaColors.ink5,
                       ),
                     ),
+                    // "N left" ONLY for a real 1..10 count. A NULL remaining shows
+                    // nothing — never a fabricated number (RS029 rule 8).
+                    if (!soldOut && tier.remaining != null) ...[
+                      const SizedBox(height: ZukaSpacing.xs),
+                      Text(
+                        '${tier.remaining} left',
+                        style: ZukaTypography.caption.copyWith(
+                          color: ZukaColors.emberGold,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: ZukaSpacing.sm),
-            if (soldOut)
-              Text(
-                'Sold out',
-                style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
-              )
-            else
-              // The money renderer, defined once — `0` ⇒ "Free", never "UGX 0".
-              PriceText(tier.priceUgx),
-            if (showRadio) ...[
               const SizedBox(width: ZukaSpacing.sm),
-              _RadioDot(selected: selected),
+              if (soldOut)
+                Text(
+                  'Sold out',
+                  style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+                )
+              else
+                // The money renderer, defined once — `0` ⇒ "Free", never "UGX 0".
+                PriceText(tier.priceUgx),
+              if (showRadio) ...[
+                const SizedBox(width: ZukaSpacing.sm),
+                _RadioDot(selected: selected),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
+        Positioned.fill(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -287,9 +287,15 @@ class _HandoffCardState extends State<_HandoffCard> {
         _Box(
           label: 'PIN — HOLD TO REVEAL',
           child: GestureDetector(
-            onTapDown: (_) => setState(() => _pinRevealed = true),
-            onTapUp: (_) => setState(() => _pinRevealed = false),
-            onTapCancel: () => setState(() => _pinRevealed = false),
+            // A genuine HOLD, not a tap — a stray brush must never flash the
+            // PIN on a security surface. Matches the label's promise and gives
+            // one confirming tick at the moment it actually opens.
+            onLongPressStart: (_) {
+              setState(() => _pinRevealed = true);
+              HapticFeedback.selectionClick();
+            },
+            onLongPressEnd: (_) => setState(() => _pinRevealed = false),
+            onLongPressCancel: () => setState(() => _pinRevealed = false),
             behavior: HitTestBehavior.opaque,
             child: Row(
               children: [
