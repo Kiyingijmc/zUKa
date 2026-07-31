@@ -5,8 +5,8 @@ date:          "2026-07-31"
 slug:          "organiser-remove-vendor-rpc"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   ""
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+task_domain:   "schema_change"
+spec_state:    "approved"
 unblocks:      "organiser-vendor-door-d1"            # advisory cross-track dep (ADR-031)
 touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
@@ -172,17 +172,28 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** Organiser-side `remove_vendor` RPC — owner-gated vendor credential revocation
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** The D-track design doc (§8/§9, `docs/superpowers/specs/2026-07-21-vendor-organiser-door-slot-split-design.md`) flags that no organiser-side "remove vendor" path exists — only vendor self-registration (`register_vendor_credential`) and vendor-side status toggling (`vendor_status_toggle`). Without it, an organiser cannot revoke a misbehaving/no-show vendor's credential, which blocks D1 (organiser vendor management UI).
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- Add migration defining `remove_vendor(p_credential_ticket_id UUID) RETURNS BOOLEAN` (or `p_vendor_team_id UUID, p_gathering_id UUID` — pick whichever uniquely identifies the target credential per the existing partial-unique-index shape in `ticket_vendor_credential_one_active_per_team_gathering_uidx`; document the choice in the migration comment).
+- Owner-gate: resolve caller's `person.id` from `auth.uid()`, `SELECT gathering.organiser_id ... FOR UPDATE`, compare to caller; `RAISE EXCEPTION` (insufficient_privilege) on mismatch — mirror `fn_deactivate_venue.sql`'s exact pattern.
+- Revoke the vendor credential: set the target `ticket.status = 'REVOKED'` (terminal per ADR-014 — human-authorised revocation only). No hard DELETE, per ADR-015.
+- If the vendor has an associated `vendor_presence` row not already `CLOSED`: transition it to `status = 'CLOSED'`, stamp `closed_at = now()` — reuse or mirror `vendor_status_toggle`'s `DONE` transition logic rather than duplicating it ad hoc.
+- Idempotency: if the credential is already `REVOKED` (and any presence already `CLOSED`), return `true` without emitting a duplicate event (mirror `deactivate_venue`'s idempotent-return pattern).
+- Emit a domain event (e.g. `VendorCredentialRevoked`) strictly **after** the state mutation completes, not inside the same statement/branch that could `RAISE` — avoid the append-then-rollback trap already documented for domain events in this codebase.
+- Grants: `REVOKE EXECUTE ... FROM PUBLIC, anon; GRANT EXECUTE ... TO authenticated;` matching `fn_deactivate_venue.sql`.
+- pgTAP tests: non-organiser caller rejected; organiser succeeds; idempotent re-call; LIVE presence transitions to CLOSED; already-CLOSED presence untouched (no duplicate event); RLS/grant check confirms `anon`/`PUBLIC` cannot execute.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- No changes to `vendor_status_toggle`, `create_vendor_tier`, or `register_vendor_credential` beyond what's needed to share the CLOSED-transition logic.
+- No organiser-facing UI/client work (that's D1, unblocked by this but not part of it).
+- No refund/settlement handling for a removed vendor's revenue — out of scope, flag as a follow-up if the vendor had sales.
+- No re-invitation or "re-add vendor" flow — `reactivate_vendor_presence` already exists for presence; whether a REVOKED credential can ever be un-revoked is explicitly NOT decided here (ADR-014 implies human action, not this RPC).
+- No changes to the `ticket_vendor_credential_one_active_per_team_gathering_uidx` partial index (REVOKED is already a terminal state excluded from it, per existing migration).
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** ADR-014 (revocation is human) · ADR-015 (append-only events) · ADR-016 (modular monolith) · D-track spec `97dbcfc` §8/§9
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -264,8 +275,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] Migration adds `remove_vendor(...)` as `SECURITY DEFINER`, forward-only, following the `fn_deactivate_venue.sql` owner-gate pattern
+- [ ] Non-organiser caller (including the vendor themselves) gets `insufficient_privilege` rejection — proven by pgTAP
+- [ ] Successful call sets `ticket.status = 'REVOKED'` on the target credential and is idempotent on re-call
+- [ ] Any non-CLOSED `vendor_presence` for that credential/team+gathering transitions to `CLOSED` with `closed_at` stamped
+- [ ] Domain event (`VendorCredentialRevoked` or equivalent) emitted exactly once per real transition, after mutation, never duplicated on idempotent re-call
+- [ ] `EXECUTE` revoked from `PUBLIC`/`anon`, granted only to `authenticated`; confirmed via `has_function_privilege` check
+- [ ] `zuka-security` review completed (deactivation is authorization-sensitive per session brief) — no findings left open
+- [ ] D1 (organiser vendor management UI) confirmed unblocked — the design doc's §8 gap is closed
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
