@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
@@ -56,6 +57,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Haptic verdict channel: one class-distinct pulse per verdict ARRIVAL
+    // (ref.listen fires on state transition, never on rebuild). The channel is
+    // deliberately binary — admit = medium, everything-else = heavy — so the
+    // operator's hand learns "go" vs "stop" without reading in gate noise/glare.
+    // Feedback, not motion: no reduce-motion gate, and the card itself still
+    // mounts with zero entrance animation (§10.6 / A-07).
+    ref.listen(scanControllerProvider, (previous, next) {
+      if (next.phase != ScanPhase.result || next.verdict == null) return;
+      if (previous?.phase == ScanPhase.result) return;
+      if (next.verdict == ScanVerdict.valid) {
+        HapticFeedback.mediumImpact();
+      } else {
+        HapticFeedback.heavyImpact();
+      }
+    });
     final scan = ref.watch(scanControllerProvider);
     return Scaffold(
       backgroundColor: ZukaColors.midnight,

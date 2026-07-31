@@ -207,24 +207,38 @@ class _TemplateCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240),
-            child: TemplateRenderer(
-              spec: template.spec,
-              fill: const TemplateFill({}),
-              data: data,
+    // The preview is an opaque painted surface (RepaintBoundary + DecoratedBox),
+    // so a plain wrapping InkWell would splash on the ancestor Material —
+    // UNDER the preview, i.e. invisibly. The transparent Material overlay puts
+    // the pressed ink ABOVE the card, so the main tappable of this screen
+    // visibly responds (and keeps InkWell's button semantics).
+    return Stack(
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: TemplateRenderer(
+                spec: template.spec,
+                fill: const TemplateFill({}),
+                data: data,
+              ),
+            ),
+            const SizedBox(height: ZukaSpacing.sm),
+            Text(template.name, style: ZukaTypography.body.copyWith(color: ZukaColors.ink5)),
+          ],
+        ),
+        Positioned.fill(
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
-          const SizedBox(height: ZukaSpacing.sm),
-          Text(template.name, style: ZukaTypography.body.copyWith(color: ZukaColors.ink5)),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

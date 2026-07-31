@@ -112,7 +112,7 @@ class TicketRenderer extends StatelessWidget {
         child: Text(
           ghost,
           style: TextStyle(
-            fontFamily: 'Space Grotesk',
+            fontFamily: 'SpaceGrotesk',
             fontFamilyFallback: const ['Arial Narrow', 'sans-serif'],
             fontSize: _class == 'table' ? 84 : 96,
             height: 1,
@@ -148,7 +148,7 @@ class TicketRenderer extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontFamily: 'Space Mono',
+                          fontFamily: 'SpaceMono',
                           fontFamilyFallback: const ['monospace'],
                           fontSize: 12,
                           height: 16 / 12,
@@ -168,7 +168,7 @@ class TicketRenderer extends StatelessWidget {
           const SizedBox(height: 2),
           Text(data['meta'] ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  fontFamily: 'Space Mono', fontFamilyFallback: const ['monospace'],
+                  fontFamily: 'SpaceMono', fontFamilyFallback: const ['monospace'],
                   fontSize: 14, height: 20 / 14, color: p.sub)),
           const Spacer(),
           Row(
@@ -181,7 +181,7 @@ class TicketRenderer extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontFamily: 'Space Mono', fontFamilyFallback: const ['monospace'],
+                    fontFamily: 'SpaceMono', fontFamilyFallback: const ['monospace'],
                     fontSize: 14, height: 20 / 14, fontFeatures: const [FontFeature.tabularFigures()],
                     color: isVip ? (p.gold ?? p.fg) : p.fg,
                   ),
@@ -232,7 +232,7 @@ class TicketRenderer extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontFamily: 'Space Mono', fontFamilyFallback: ['monospace'],
+            fontFamily: 'SpaceMono', fontFamilyFallback: ['monospace'],
             fontSize: 14, height: 16 / 14, letterSpacing: 3, fontWeight: FontWeight.w700,
             color: ZukaColors.ink5, // painted over by the shader
           ),
@@ -267,7 +267,7 @@ class TicketRenderer extends StatelessWidget {
           quarterTurns: 3,
           child: Text('VENDOR',
               style: TextStyle(
-                fontFamily: 'Space Mono', fontFamilyFallback: const ['monospace'],
+                fontFamily: 'SpaceMono', fontFamilyFallback: const ['monospace'],
                 fontSize: 12, height: 16 / 12, letterSpacing: 2, fontWeight: FontWeight.w700,
                 color: ZukaColors.ink5,
               )),
@@ -298,7 +298,7 @@ class TicketRenderer extends StatelessWidget {
                 style: TextStyle(fontSize: 11, height: 14 / 11, fontWeight: FontWeight.w500, color: p.sub)),
             Text(serial,
                 style: TextStyle(
-                  fontFamily: 'Space Mono', fontFamilyFallback: const ['monospace'],
+                  fontFamily: 'SpaceMono', fontFamilyFallback: const ['monospace'],
                   fontSize: 12, height: 16 / 12,
                   color: _class == 'vip' ? (p.gold ?? p.sub) : p.sub,
                 )),

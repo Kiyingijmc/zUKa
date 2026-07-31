@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/motion.dart';
 import '../../../core/theme/zuka_colors.dart';
 import '../../../core/theme/zuka_spacing.dart';
 import '../../../core/theme/zuka_typography.dart';
@@ -269,27 +270,48 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Opacity(
-        opacity: dimmed ? 0.4 : 1.0,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: ZukaSpacing.md,
-            vertical: ZukaSpacing.sm,
+    // Pressed feedback + T1 selection ease. Ink must be VISIBLE, so the
+    // splash-hosting Material sits ABOVE the animated background (an opaque
+    // container over an InkWell swallows the ripple — the audit's app-wide
+    // regression class). The colour ease is quick/standard-curved T1 feedback
+    // on a state the user just caused; it collapses to an instant swap under
+    // reduce-motion via [ZukaMotion.d]. minHeight 44 keeps the tap target at
+    // the accessibility floor on the sacred Go-Live path.
+    return Opacity(
+      opacity: dimmed ? 0.4 : 1.0,
+      child: AnimatedContainer(
+        duration: ZukaMotion.d(ZukaMotion.quick),
+        curve: ZukaMotion.enter,
+        constraints: const BoxConstraints(minHeight: 44),
+        decoration: BoxDecoration(
+          color: selected ? ZukaColors.emberGold : ZukaColors.ink1,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
           ),
-          decoration: BoxDecoration(
-            color: selected ? ZukaColors.emberGold : ZukaColors.ink1,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: selected ? ZukaColors.emberGold : ZukaColors.ink2,
-            ),
-          ),
-          child: Text(
-            label,
-            style: ZukaTypography.caption.copyWith(
-              color: selected ? ZukaColors.midnight : ZukaColors.ink5,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            child: Center(
+              widthFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ZukaSpacing.md,
+                  vertical: ZukaSpacing.sm,
+                ),
+                child: AnimatedDefaultTextStyle(
+                  duration: ZukaMotion.d(ZukaMotion.quick),
+                  curve: ZukaMotion.enter,
+                  style: ZukaTypography.caption.copyWith(
+                    color: selected ? ZukaColors.midnight : ZukaColors.ink5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                  child: Text(label),
+                ),
+              ),
             ),
           ),
         ),

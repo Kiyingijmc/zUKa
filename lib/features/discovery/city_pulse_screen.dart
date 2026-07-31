@@ -206,24 +206,43 @@ class _HostingAffordance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => context.push('/host'),
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: ZukaSpacing.sm, vertical: ZukaSpacing.xs),
-        decoration: BoxDecoration(
+    // The one door into the 60-second Go-Live proof, so it behaves like a real
+    // button: ink pressed feedback (Material above the fill, never under it),
+    // an ≥44dp effective tap target (the visual chip stays small; the tap area
+    // is the taller centred InkWell), and explicit button semantics.
+    return Semantics(
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => context.push('/host'),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: ZukaColors.ink2),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.add_circle_outline, size: 16, color: ZukaColors.emberGold),
-            const SizedBox(width: ZukaSpacing.xs),
-            Text(
-              'Hosting?',
-              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink5),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: ZukaSpacing.xs),
+            alignment: Alignment.center,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: ZukaSpacing.sm, vertical: ZukaSpacing.xs),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: ZukaColors.ink2),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add_circle_outline,
+                      size: 16, color: ZukaColors.emberGold),
+                  const SizedBox(width: ZukaSpacing.xs),
+                  Text(
+                    'Hosting?',
+                    style:
+                        ZukaTypography.caption.copyWith(color: ZukaColors.ink5),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

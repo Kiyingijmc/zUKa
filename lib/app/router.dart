@@ -94,8 +94,15 @@ GoRouter buildRouter({String initialLocation = '/'}) {
                   GoRoute(
                     path: ':ticketId',
                     name: 'ticket-detail',
-                    builder: (context, state) => TicketDetailScreen(
-                      ticketId: state.pathParameters['ticketId']!,
+                    // T1 fade-through (reader entrance), like every other pushed
+                    // route — a plain `builder:` here would fall back to the
+                    // default Material zoom, off-token and NOT collapsed by
+                    // reduce-motion (ZukaMotion.d gates only our own pages).
+                    pageBuilder: (context, state) => zukaFadeThroughPage(
+                      key: state.pageKey,
+                      child: TicketDetailScreen(
+                        ticketId: state.pathParameters['ticketId']!,
+                      ),
                     ),
                   ),
                 ],
