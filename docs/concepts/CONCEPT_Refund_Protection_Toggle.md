@@ -73,6 +73,29 @@ Recorded from the founder, extending §2 — the product shape this concept shou
    aggregator.
 4. **Stays dark behind the paid flag** on the same gates as ADR-026 / S084 until counsel clears it.
 
+## 4b. Selection-gate status (2026-07-31 desk finding)
+
+Founder-supplied desk research (public FW docs synthesis, **not yet written FW-support
+confirmation**): Flutterwave has **no standard per-subaccount rail-level settlement hold** —
+settlement schedules apply account-wide; split payments divide value but carry no per-leg hold
+rules; custom hold overrides exist only via **enterprise account management arrangement**.
+This corroborates the earlier refund-engine research (merchant-level Manual Settlement only).
+
+Consequences while awaiting the written answer:
+- **Default expectation is now mechanism (c) — posture X** (reversal; ZUKA fronts and recovers
+  via the organiser receivable). Mechanism (b) survives only as an **enterprise ask**: add
+  "is a per-subaccount settlement-hold arrangement available to ZUKA, at what volume/terms?"
+  to the FW outreach. Never (a).
+- **The §2b collect-and-cancel shield weakens under (c)**: the organiser holds funds pre-event,
+  so fraud protection shifts to non-custodial levers — organiser vetting before paid ticketing,
+  buyer-refund guarantee backed by posture X fronting, the organiser receivable on the VS debt
+  rails, and human revocation (ADR-014). Buyer stays whole; the credit risk of a fraudulent
+  cancel lands on ZUKA's receivable — making CL-NPS-06's "who eats an unfunded clawback /
+  max carry period" the load-bearing counsel question for the whole §2b product.
+- **EXPRESS vs STANDARD as a *rail* distinction collapses under (c)** (all settlement is
+  express); the toggle's buyer-facing promise ("refundable within the window") is unchanged.
+  STANDARD as a rail mode returns only if the enterprise hold materialises.
+
 ## 5. Reuse — what already exists (do not reinvent)
 
 - **Refund state machine:** `ticket.status` → `REFUND_QUEUED`, `REFUNDED`
