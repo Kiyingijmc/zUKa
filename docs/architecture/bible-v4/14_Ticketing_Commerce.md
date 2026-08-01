@@ -245,6 +245,12 @@ TicketRefundExecuted
 Tier amendment + scanner-session lifecycle (registered 2026-07-20, emitted by
 20260718150000 amend_tier / 20260720120000 deactivate_scanner_session RPCs):
 TierAmended · ScannerSessionDeactivated
+
+Booth teardown + partial admission (registered 2026-08-01, emitted by
+20260722140000 deactivate_menu_template / 20260727140000 sync_offline_scans
+RPCs). Both emitted before this entry existed — the registry guard could not
+see them while its extractor was over-matching (see the provenance notes):
+MenuTemplateDeactivated · TicketPartiallyAdmitted
 ```
 
 **Emitted-event provenance (registry completeness, S041):**
@@ -252,6 +258,18 @@ TierAmended · ScannerSessionDeactivated
   (Bloom filter of valid tickets + capacity snapshot) was generated for a
   gathering's scanner session, enabling device-side offline check-in. Emitted at
   `supabase/migrations/20260703100002_fn_scanner_manifest.sql:157`.
+- `MenuTemplateDeactivated` — aggregate `MenuTemplate`. A vendor's durable menu
+  template was deactivated (booth teardown). Payload carries `template_id`,
+  `vendor_company_id`, `name`. Idempotent: the event is emitted only when the
+  UPDATE actually affected a row, so a repeat call emits nothing. Emitted at
+  `supabase/migrations/20260722140000_fn_vendor_booths_read_delete.sql:362`.
+- `TicketPartiallyAdmitted` — aggregate `Ticket`. A party ticket
+  (`seats_per_unit` > 1) admitted some but not all of its seats: `admits_count`
+  accrues and the token stays LIVE for the rest of the party to trickle in, so
+  this is explicitly NOT a burn — the terminal `TicketCheckedIn` +
+  `AttendanceSeedRecord` pair still fires on full admission. Over-ask is clamped
+  and surfaced, never blocked (ADR-023 §13). Emitted at
+  `supabase/migrations/20260727140000_sync_offline_scans_v2.sql:572`.
 
 **`aggregate_id` convention — `VendorPresenceActivated` vs `VendorPresenceBlocked`:**
 these two events key `aggregate_id` differently. `VendorPresenceActivated.aggregate_id`

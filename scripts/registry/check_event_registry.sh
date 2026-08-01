@@ -46,28 +46,29 @@ BIBLE_DIR="docs/architecture/bible-v4"
 # status literals ('ISSUED', 'PAID', 'CONFIRMED', 'MISMATCH', ...) that are NOT
 # domain events. Form B is the one a hand-sweep misses: S041 found
 # VendorCompanyLocked / VendorCompanyUnlocked emitted only via a CASE.
+#
+# EXTRACTION IS SCOPED TO THE STATEMENT, NOT THE FILE. The original version
+# swept whole migration files, so ANY `'Pascalword', <int>` anywhere in a
+# migration was read as an emitted event. 20260725100000_tier_class_lookup.sql
+# seeds display labels — ('ordinary','Ordinary',10), ('table','Table',30), ... —
+# which structurally mimic an event slot: they inflated the count by 3 and would
+# have been reported as unregistered "events" named Ordinary and Table. Reading
+# only the text between `INSERT INTO public.domain_events` and its terminating
+# `;` removes that entire false-positive class at the source.
+#
+# Match counting uses NUL boundaries (`tr -cd '\0' | wc -c`), never line counts:
+# a Form-A match spans a newline whenever the literal and its version integer
+# sit on separate lines (the common formatting), so counting lines reports one
+# slot as two.
 # ---------------------------------------------------------------------------
 
-# Form A: quoted literal immediately before the integer version.
-emitted_A="$(grep -rhaPzo "'[A-Z][a-z][A-Za-z0-9]+',[[:space:]]*[0-9]+" \
-  "$MIG_DIR"/*.sql 2>/dev/null | tr '\0' '\n' \
-  | grep -oaP "'[A-Z][a-z][A-Za-z0-9]+'" | tr -d "'")"
+SLOT_A="'[A-Z][a-z][A-Za-z0-9]+',[[:space:]]*[0-9]+"
+SLOT_B="CASE[[:space:]]+WHEN[\s\S]*?END,[[:space:]]*[0-9]+"
 
-# Form B: CASE in the event_type slot (ends with `END, <int>`); every literal
-# branch is a possible emitted event_type.
-emitted_B="$(grep -rhaPzo ",[[:space:]]*CASE[[:space:]]+WHEN[\s\S]*?END,[[:space:]]*[0-9]+" \
-  "$MIG_DIR"/*.sql 2>/dev/null | tr '\0' '\n' \
-  | grep -oaP "'[A-Z][a-z][A-Za-z0-9]+'" | tr -d "'")"
-
-EMITTED="$(printf '%s\n%s\n' "$emitted_A" "$emitted_B" | grep -v '^$' | sort -u)"
-
-# ---------------------------------------------------------------------------
-# Coverage self-check — the anti-rot teeth. Count emission SITES the extractor
-# accounted for (Form-A literal matches + Form-B CASE blocks) and require it to
-# equal the number of INSERT sites. If a future emission uses a form neither
-# pattern reads, this trips — forcing the extractor to be updated rather than
-# silently missing an event (the exact class of bug S041 was written to catch).
-# ---------------------------------------------------------------------------
+# Raw site count — every line that OPENS an emission. Cross-checked below
+# against the number of statements the extractor actually bounded, so an
+# emission it cannot delimit (e.g. a missing terminating `;`) fails loudly
+# instead of silently vanishing from the sweep.
 insert_count="$(grep -rhaP "INSERT INTO public\.domain_events" "$MIG_DIR"/*.sql 2>/dev/null | grep -c .)"
 
 # Non-zero site floor — the anti-vacuous-pass teeth (RS041-A1). If NO emission
@@ -86,19 +87,53 @@ if [ "$insert_count" -eq 0 ]; then
   exit 1
 fi
 
-a_count="$(printf '%s\n' "$emitted_A" | grep -c .)"
-b_count="$(grep -rhaPzo ",[[:space:]]*CASE[[:space:]]+WHEN[\s\S]*?END,[[:space:]]*[0-9]+" \
-  "$MIG_DIR"/*.sql 2>/dev/null | tr '\0' '\n' | grep -ca 'CASE')"
-accounted=$(( a_count + b_count ))
+# ---------------------------------------------------------------------------
+# Per-statement extraction + coverage self-check — the anti-rot teeth.
+#
+# Every emission statement must yield EXACTLY ONE event_type slot: either one
+# Form-A literal or one Form-B CASE block. This is strictly stronger than the
+# previous whole-file tally, which compared only totals and so could cancel a
+# miss against an over-match and still call itself exact.
+# ---------------------------------------------------------------------------
+emitted_raw=""
+stmt_count=0
+bad_slots=""
 
-if [ "$accounted" -ne "$insert_count" ]; then
+for f in "$MIG_DIR"/*.sql; do
+  while IFS= read -r -d '' stmt; do
+    stmt_count=$(( stmt_count + 1 ))
+    a_slots="$(printf '%s' "$stmt" | grep -oaPz "$SLOT_A" 2>/dev/null | tr -cd '\0' | wc -c)"
+    b_slots="$(printf '%s' "$stmt" | grep -oaPz "$SLOT_B" 2>/dev/null | tr -cd '\0' | wc -c)"
+    if [ $(( a_slots + b_slots )) -ne 1 ]; then
+      bad_slots="${bad_slots}  ${f}: ${a_slots} literal + ${b_slots} CASE slot(s), expected exactly 1"$'\n'
+      continue
+    fi
+    emitted_raw="${emitted_raw}$(printf '%s' "$stmt" \
+      | grep -oaPz "$SLOT_A|$SLOT_B" 2>/dev/null | tr '\0' '\n' \
+      | grep -oaP "'[A-Z][a-z][A-Za-z0-9]+'" | tr -d "'")"$'\n'
+  done < <(grep -haPzo "INSERT INTO public\.domain_events[\s\S]*?;" "$f" 2>/dev/null)
+done
+
+if [ -n "$bad_slots" ]; then
   echo "REGISTRY GUARD: EXTRACTOR COVERAGE MISMATCH"
-  echo "  parsed $accounted event_type slot(s) from $insert_count INSERT site(s)."
-  echo "  A domain_events emission uses a form this script does not recognise"
-  echo "  (or a payload literal is over-matching). Update the extractor in"
-  echo "  scripts/registry/check_event_registry.sh so coverage is exact again."
+  echo "  emission statement(s) did not yield exactly one event_type slot:"
+  printf '%s' "$bad_slots"
+  echo "  A domain_events emission uses a form this script does not recognise,"
+  echo "  or a literal inside the statement is over-matching. Update the"
+  echo "  extractor in scripts/registry/check_event_registry.sh."
   exit 1
 fi
+
+if [ "$stmt_count" -ne "$insert_count" ]; then
+  echo "REGISTRY GUARD: EXTRACTOR COVERAGE MISMATCH"
+  echo "  bounded $stmt_count statement(s) from $insert_count INSERT site(s)."
+  echo "  An emission could not be delimited (a missing terminating ';' after"
+  echo "  'INSERT INTO public.domain_events' is the usual cause). Update the"
+  echo "  extractor in scripts/registry/check_event_registry.sh."
+  exit 1
+fi
+
+EMITTED="$(printf '%s\n' "$emitted_raw" | grep -v '^$' | sort -u)"
 
 # ---------------------------------------------------------------------------
 # Diff: an event is REGISTERED if its name appears (as a whole token) in ANY
