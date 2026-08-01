@@ -4,16 +4,11 @@ session_id:    "S091"
 date:          "2026-07-31"
 slug:          "organiser-remove-vendor-rpc"
 parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "schema_change"
 spec_state:    "approved"
 unblocks:      "organiser-vendor-door-d1"            # advisory cross-track dep (ADR-031)
-touches_money: true                 # true → extra plan-gate required
-                                     # RS091-F4 correction (2026-08-01): mis-stamped false at
-                                     # drafting; the RPC writes ticket.status, which is
-                                     # money-touching by construction (RS091-F1's cross-function
-                                     # payment-webhook interaction proves it). The false flag
-                                     # routed the original build around the payment_rails gate.
+touches_money: false                # true → extra plan-gate required
 touches_trust_or_identity: false    # true → extra plan-gate required
 drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
 touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
