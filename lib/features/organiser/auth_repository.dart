@@ -383,9 +383,20 @@ class AuthRepository {
   /// gotrue clears local storage even on a failed remote call, so a thrown
   /// sign-out still leaves the device signed out; surfacing it would report a
   /// failure the user cannot act on.
+  ///
+  /// **Bounded, not just quiet (F039 fix).** `signOut()` clears local storage
+  /// first and *then* best-effort revokes server-side; on a 3G tail or a dead
+  /// uplink that second leg can hang for the HTTP client's own (long) default.
+  /// [discardIncompleteRecoverySession] originally bounded only ITS OWN call to
+  /// this method — [discardRecoverySession] (the graceful abandon path, called
+  /// from a screen's `dispose()`) called it unbounded, so the same dead-network
+  /// case that the boot guard was written to survive could instead hang a
+  /// widget's dispose indefinitely. The bound belongs on the shared primitive,
+  /// not duplicated — and re-duplicating it at a future call site is exactly
+  /// how this gap reopens.
   Future<void> _signOutQuietly() async {
     try {
-      await _supabase.auth.signOut();
+      await _supabase.auth.signOut().timeout(signOutTimeout, onTimeout: () {});
     } catch (_) {}
   }
 
@@ -446,16 +457,17 @@ class AuthRepository {
   // None of the RF038 items are regressions of F039, but SEC-1 is activated by
   // it. They need their own scoped session, before or with the merge.
 
-  /// How long the cold-start sign-out may hold the boot path.
-  ///
-  /// [discardRecoverySession] delegates to gotrue's `signOut()`, which clears
-  /// local storage first and *then* best-effort revokes server-side. On a 3G tail
-  /// or a dead uplink that second leg can hang for the HTTP client's own (long)
-  /// default, and this runs before the first frame — Africa-first says a boot may
-  /// not wait on the network. Bounded here; the local clear has already happened,
-  /// and [resolveCurrentPersonId]'s own [isIncompleteRecoverySession] check means
-  /// correctness never depended on this completing anyway.
-  static const coldStartSignOutTimeout = Duration(seconds: 4);
+  /// How long [_signOutQuietly] may hold ANY of its callers — the boot path
+  /// AND the graceful-abandon path both call it, and neither may wait on a
+  /// dead network. `signOut()` clears local storage first and *then*
+  /// best-effort revokes server-side; on a 3G tail or a dead uplink that
+  /// second leg can hang for the HTTP client's own (long) default. Africa-first
+  /// says a boot may not wait on the network, and a screen's `dispose()` is not
+  /// the place to discover a 3G tail either. The local clear has already
+  /// happened by the time this fires, and [resolveCurrentPersonId]'s own
+  /// [isIncompleteRecoverySession] check means correctness never depended on
+  /// the remote revoke completing anyway.
+  static const signOutTimeout = Duration(seconds: 4);
 
   /// Whether the CURRENT session is one a password-recovery verification minted
   /// and nobody ever finished — i.e. exactly the session RF036 MED-1 is about.
@@ -522,10 +534,9 @@ class AuthRepository {
       await _marker.clear();
       return false;
     }
-    await _signOutQuietly().timeout(
-      coldStartSignOutTimeout,
-      onTimeout: () {},
-    );
+    // The bound now lives inside [_signOutQuietly] itself (F039 fix) — every
+    // caller gets it, not just this one.
+    await _signOutQuietly();
     // Disarm ONLY once the session is provably gone. If the sign-out somehow
     // left it behind, the marker must survive so [resolveCurrentPersonId]'s own
     // check still refuses to resolve an organiser from it — that belt is what

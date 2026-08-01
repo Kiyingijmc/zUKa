@@ -49,7 +49,7 @@ Future<void> bootstrap() async {
       // path never ran — drop it HERE, before the first frame and before
       // `OrganiserSession.build()` can resolve it into a signed-in organiser.
       // Awaited (not fire-and-forget) for that ordering; internally bounded so a
-      // dead network cannot hold the boot (AuthRepository.coldStartSignOutTimeout).
+      // dead network cannot hold the boot (AuthRepository.signOutTimeout).
       // A normal persisted session is untouched.
       await AuthRepository(Supabase.instance.client)
           .discardIncompleteRecoverySession();
