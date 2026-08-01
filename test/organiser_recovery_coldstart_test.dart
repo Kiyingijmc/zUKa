@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,25 +8,60 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:zuka/core/rpc/rpc_providers.dart';
 import 'package:zuka/features/organiser/auth_repository.dart';
 import 'package:zuka/features/organiser/organiser_providers.dart';
+import 'package:zuka/features/organiser/recovery_marker.dart';
 
-/// F038 · RF036 MED-1 — the cold-start recovery guard.
+/// F039 · RF038-1 / RF036 MED-1 — the cold-start recovery guard, made to fire.
 ///
 /// The failure this suite exists to prevent: the app is process-killed inside
 /// the seconds-long verify→set-password window of §5A-R. `verifyOTP` has already
 /// minted a real, persisted session; `ForgotPasswordScreen.dispose()` — the
 /// graceful abandon path — never runs. On the NEXT launch supabase_flutter
-/// restores that session and, before this guard, `OrganiserSession.build()`
-/// turned it into a signed-in organiser on a device whose owner never proved a
-/// password.
+/// restores that session and `OrganiserSession.build()` turns it into a
+/// signed-in organiser on a device whose owner never proved a password.
 ///
-/// **These tests drive real gotrue, not a fake of it.** A real [SupabaseClient]
-/// restores a real persisted-session blob through the same
-/// `GoTrueClient.recoverSession` call supabase_flutter uses on cold start, and
-/// the guard reads the real `amr` claim off it. The ONLY thing stubbed is
+/// ## Why this suite had to be rewritten (RF038-1)
+///
+/// F038's guard tested the access token's `amr` claim for `AMRMethod.recovery`,
+/// and F038's tests passed because they **authored that value into the fixture
+/// and then asserted it was read**. The real values — re-measurable at any time
+/// with `tool/probe_gotrue_amr.sh`, which drives `admin/generate_link` →
+/// `POST /verify` against a live GoTrue and decodes the claim — are:
+///
+/// ```text
+///   POST /verify {type: recovery}     amr = [{"method":"otp"}]   <- NOT "recovery"
+///   POST /verify {type: signup}       amr = [{"method":"otp"}]
+///   POST /verify {type: magiclink}    amr = [{"method":"otp"}]
+///   POST /token?grant_type=password   amr = [{"method":"password"}]
+/// ```
+///
+/// So the old guard could never fire, and "check for `otp` instead" would sign
+/// out every newly-confirmed signup and magic-link user.
+///
+/// **The structural consequence for this suite:** every fixture below uses
+/// [_otpAmr] — the value really measured — for the recovery, signup-confirm AND
+/// magic-link sessions. Their tokens are byte-identical apart from the session
+/// id. A test can therefore no longer pass by authoring a convenient claim: the
+/// discrimination has to come from somewhere the token cannot supply, which is
+/// exactly what [RecoveryMarker] is.
+///
+/// **What is real here.** A real [SupabaseClient] restores real persisted-session
+/// blobs through the same `GoTrueClient.recoverSession` supabase_flutter uses on
+/// cold start; a real [RecoveryMarker] does real file I/O (only its *directory*
+/// is redirected to a temp dir). The only stub is
 /// [AuthRepository.resolvePersonId] — the single network leg — so
-/// [AuthRepository.resolveCurrentPersonId] runs for real, guard included. A fake
-/// that re-implemented the guard would only ever prove that the fake believes it
-/// (the RF003B-F1 lesson).
+/// [AuthRepository.resolveCurrentPersonId] and
+/// [AuthRepository.discardIncompleteRecoverySession] run for real, guard
+/// included.
+
+// ── the measured claim values ───────────────────────────────────────────────
+
+/// What real GoTrue stamps for EVERY `POST /verify` — recovery, signup-confirm
+/// and magic-link alike. Named once so no fixture can quietly diverge from the
+/// probe, and so the day GoTrue changes this, one edit re-points every test.
+const _otpAmr = ['otp'];
+
+/// What real GoTrue stamps for `POST /token?grant_type=password`.
+const _passwordAmr = ['password'];
 
 // ── crafting a persisted session ────────────────────────────────────────────
 
@@ -37,24 +73,32 @@ String _b64(Object json) =>
 String _token(Map<String, dynamic> claims) =>
     '${_b64({'alg': 'HS256', 'typ': 'JWT'})}.${_b64(claims)}.sig';
 
-/// An access token whose `amr` says the session was obtained by [methods].
-/// `'recovery'` is what GoTrue stamps for a `verifyOTP(type: recovery)` — the
-/// value gotrue models as [AMRMethod.recovery]; `'password'` is a real sign-in.
-String _accessToken({List<String>? amr}) => _token({
+const _uid = '00000000-0000-0000-0000-000000000001';
+const _sessionA = 'c5c720d7-7607-47d8-95cd-ed989d303ac1';
+const _sessionB = '8afc46c8-7b94-4782-ae1d-657b04aeb273';
+final _farFuture =
+    DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
+
+/// An access token with the claim set a real GoTrue token carries (the probe
+/// recorded: aal, amr, app_metadata, aud, email, exp, iat, is_anonymous, iss,
+/// phone, role, session_id, sub, user_metadata).
+String _accessToken({
+  List<String> amr = _otpAmr,
+  String sessionId = _sessionA,
+  bool withAmr = true,
+}) =>
+    _token({
       'sub': _uid,
       'aud': 'authenticated',
       'role': 'authenticated',
       'exp': _farFuture,
       'aal': 'aal1',
-      if (amr != null)
+      'session_id': sessionId,
+      if (withAmr)
         'amr': [
-          for (final m in amr) {'method': m, 'timestamp': 1700000000},
+          for (final m in amr) {'method': m, 'timestamp': 1785572360},
         ],
     });
-
-const _uid = '00000000-0000-0000-0000-000000000001';
-final _farFuture =
-    DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
 
 /// The blob supabase_flutter persists and replays on cold start. Deliberately
 /// far from expiry so restoring it triggers no refresh (which would be network).
@@ -91,11 +135,23 @@ Future<void> _coldStartWith(SupabaseClient c, String accessToken) async {
   await c.auth.recoverSession(_persistedSession(accessToken));
 }
 
+/// A marker whose directory sits UNDER A REGULAR FILE, so every real file
+/// operation on it fails for a real reason. Preferred over throwing a synthetic
+/// exception from the resolver: the guard's fail-open promise is about what the
+/// filesystem does to it, not about what a stub decides to raise.
+Future<RecoveryMarker> _brokenMarker(Directory tmp) async {
+  final blocker = File('${tmp.path}/blocker');
+  await blocker.writeAsString('not a directory');
+  return RecoveryMarker(
+    directory: () async => Directory('${blocker.path}/nested'),
+  );
+}
+
 /// The real repository with ONLY the person-row read stubbed. Everything the
-/// guard touches — the restored session, the `amr` decode, the sign-out — is the
+/// guard touches — the restored session, the marker file, the sign-out — is the
 /// real thing.
 class _StubbedPersonRead extends AuthRepository {
-  _StubbedPersonRead(super.client);
+  _StubbedPersonRead(super.client, {required super.recoveryMarker});
 
   /// How many times the identity read actually went out. A recovery session must
   /// leave this at 0: the point is that no organiser is ever resolved from it.
@@ -109,108 +165,315 @@ class _StubbedPersonRead extends AuthRepository {
 }
 
 void main() {
-  group('AuthRepository.isRecoverySession (the `amr` signal)', () {
-    test('a restored RECOVERY session is recognised', () async {
+  late Directory tmp;
+  late RecoveryMarker marker;
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('f039_recovery_marker');
+    // REAL marker, real files — only the directory is redirected. A fake store
+    // here would be a fake of the one thing that has to survive a process kill.
+    marker = RecoveryMarker(directory: () async => tmp);
+  });
+
+  tearDown(() async {
+    if (await tmp.exists()) await tmp.delete(recursive: true);
+  });
+
+  AuthRepository repo(SupabaseClient c) =>
+      AuthRepository(c, recoveryMarker: marker);
+
+  // ── the claim readers, against the SHAPE THAT WAS MEASURED ────────────────
+
+  group('access-token claim reads (F039, pinned to the real probe)', () {
+    test('a real recovery-verify token does NOT say password sign-in', () {
+      // This is the finding that killed F038's guard, expressed as a test: the
+      // token a recovery verify mints is stamped `otp`, indistinguishable from
+      // signup-confirm and magic-link.
+      expect(
+        AuthRepository.tokenSaysPasswordSignIn(_accessToken(amr: _otpAmr)),
+        isFalse,
+      );
+    });
+
+    test('a real password sign-in token DOES', () {
+      expect(
+        AuthRepository.tokenSaysPasswordSignIn(_accessToken(amr: _passwordAmr)),
+        isTrue,
+      );
+    });
+
+    test('a refreshed password session still reads as a password sign-in', () {
+      // A token refresh APPENDS its own amr entry, so `password` stops being
+      // the last one. Matching on "any" is what keeps a long-lived signed-in
+      // organiser protected from the sentinel branch.
+      expect(
+        AuthRepository.tokenSaysPasswordSignIn(
+          _accessToken(amr: ['password', 'token_refresh']),
+        ),
+        isTrue,
+      );
+    });
+
+    test('no amr claim → null, which is NOT false (fail open)', () {
+      // The distinction is load-bearing: only a measured `false` may ever
+      // contribute to signing somebody out.
+      expect(
+        AuthRepository.tokenSaysPasswordSignIn(_accessToken(withAmr: false)),
+        isNull,
+      );
+    });
+
+    test('an undecodable token → null on both readers', () {
+      expect(AuthRepository.tokenSaysPasswordSignIn('not.a.jwt'), isNull);
+      expect(AuthRepository.sessionIdFromToken('not.a.jwt'), isNull);
+      expect(AuthRepository.sessionIdFromToken(''), isNull);
+    });
+
+    test('session_id is read off the token', () {
+      expect(
+        AuthRepository.sessionIdFromToken(_accessToken(sessionId: _sessionB)),
+        _sessionB,
+      );
+    });
+  });
+
+  // ── the detector ──────────────────────────────────────────────────────────
+
+  group('AuthRepository.isIncompleteRecoverySession', () {
+    test('a recovery-minted session IS recognised', () async {
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['recovery']));
+      await _coldStartWith(c, _accessToken(sessionId: _sessionA));
+      // What verifyRecoveryCode does on success — via the REAL method.
+      await repo(c).markRecoverySessionMinted(c.auth.currentSession!);
 
       expect(c.auth.currentSession, isNotNull,
           reason: 'the fixture must actually restore, or nothing is tested');
-      expect(AuthRepository(c).isRecoverySession, isTrue);
+      expect(await repo(c).isIncompleteRecoverySession(), isTrue);
     });
 
-    test('a restored PASSWORD session is NOT — no cold-start regression',
+    test('a SIGNUP-CONFIRM session is not — despite an identical token',
         () async {
+      // The token here is byte-identical to the recovery one above (amr=otp).
+      // Only the absence of a marker separates them, which is the whole point:
+      // this is the case "check for AMRMethod.otp" would have broken.
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['password']));
+      await _coldStartWith(c, _accessToken(amr: _otpAmr));
 
-      expect(AuthRepository(c).isRecoverySession, isFalse);
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse,
+          reason: 'a newly-confirmed organiser must never be signed out');
     });
 
-    test('a sign-UP session is not mistaken for a recovery one', () async {
+    test('a MAGIC-LINK session is not — also an identical token', () async {
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['email/signup']));
+      await _coldStartWith(c, _accessToken(amr: _otpAmr));
 
-      expect(AuthRepository(c).isRecoverySession, isFalse);
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse);
+    });
+
+    test('a PASSWORD sign-in session is not', () async {
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(amr: _passwordAmr));
+
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse);
+    });
+
+    test('a marker for a DIFFERENT session does not fire', () async {
+      // The organiser abandoned a reset, then signed in properly. The stale
+      // marker names a session that is no longer the current one.
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(
+          c, _accessToken(amr: _passwordAmr, sessionId: _sessionB));
+      await marker.write(_sessionA);
+
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse);
     });
 
     test('a recovery session that has since REFRESHED still reads as one',
         () async {
-      // A token refresh appends its own amr entry, so the recovery entry stops
-      // being the last one. Matching on "any", not "the latest", is what keeps a
-      // long-lived abandoned session caught.
+      // session_id is stable across token refreshes — which is exactly why the
+      // marker stores it rather than the access token.
       final c = _client();
       addTearDown(c.dispose);
       await _coldStartWith(
-          c, _accessToken(amr: ['recovery', 'token_refresh']));
+        c,
+        _accessToken(amr: ['otp', 'token_refresh'], sessionId: _sessionA),
+      );
+      await marker.write(_sessionA);
 
-      expect(AuthRepository(c).isRecoverySession, isTrue);
+      expect(await repo(c).isIncompleteRecoverySession(), isTrue);
     });
 
-    test('fails OPEN: a token with no amr claim signs nobody out', () async {
-      final c = _client();
-      addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken());
+    group('killed INSIDE the verify round-trip (the sentinel branch)', () {
+      test('an otp-minted session is caught', () async {
+        // The app died before it learned the session id, so the marker still
+        // holds the sentinel. The session is stamped `otp` → not a sign-in.
+        final c = _client();
+        addTearDown(c.dispose);
+        await _coldStartWith(c, _accessToken(amr: _otpAmr));
+        await marker.write(RecoveryMarker.inFlightSentinel);
 
-      expect(AuthRepository(c).isRecoverySession, isFalse,
-          reason: 'a false positive would sign every organiser out on boot');
+        expect(await repo(c).isIncompleteRecoverySession(), isTrue);
+      });
+
+      test('a real password sign-in is NEVER signed out', () async {
+        // The one empirically distinguishable value, used as the safety floor.
+        final c = _client();
+        addTearDown(c.dispose);
+        await _coldStartWith(c, _accessToken(amr: _passwordAmr));
+        await marker.write(RecoveryMarker.inFlightSentinel);
+
+        expect(await repo(c).isIncompleteRecoverySession(), isFalse,
+            reason: 'a false positive signs an organiser out of their own app');
+      });
+
+      test('fails OPEN: a token with no amr claim signs nobody out', () async {
+        final c = _client();
+        addTearDown(c.dispose);
+        await _coldStartWith(c, _accessToken(withAmr: false));
+        await marker.write(RecoveryMarker.inFlightSentinel);
+
+        expect(await repo(c).isIncompleteRecoverySession(), isFalse);
+      });
     });
 
-    test('fails OPEN: an undecodable access token signs nobody out', () async {
+    test('no marker → false even for an otp session (the common cold start)',
+        () async {
       final c = _client();
       addTearDown(c.dispose);
-      try {
-        await _coldStartWith(c, 'not.a.jwt');
-      } catch (_) {
-        // gotrue may refuse to restore it at all — also an acceptable outcome;
-        // what must NOT happen either way is us deciding it is a recovery
-        // session and signing a real organiser out over an unreadable token.
-      }
+      await _coldStartWith(c, _accessToken(amr: _otpAmr));
 
-      expect(AuthRepository(c).isRecoverySession, isFalse);
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse);
     });
 
-    test('signed out → false (nothing to guard)', () async {
+    test('armed marker but no session → false (nothing to guard)', () async {
+      final c = _client();
+      addTearDown(c.dispose);
+      await marker.write(RecoveryMarker.inFlightSentinel);
+
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse);
+    });
+
+    test('signed out → false', () async {
       final c = _client();
       addTearDown(c.dispose);
 
-      expect(AuthRepository(c).isRecoverySession, isFalse);
+      expect(await repo(c).isIncompleteRecoverySession(), isFalse);
+    });
+
+    test('fails OPEN when the marker directory is unusable', () async {
+      // An I/O failure must read as "nothing in flight", never as "sign out".
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(amr: _otpAmr));
+      final broken = AuthRepository(c, recoveryMarker: await _brokenMarker(tmp));
+
+      expect(await broken.isIncompleteRecoverySession(), isFalse);
     });
   });
+
+  // ── the marker itself (real files) ────────────────────────────────────────
+
+  group('RecoveryMarker (real file I/O)', () {
+    test('write → read → clear round-trips and survives a new instance',
+        () async {
+      // "Survives a new instance" is the process-kill property in miniature:
+      // nothing is held in memory.
+      await marker.write(_sessionA);
+      expect(await RecoveryMarker(directory: () async => tmp).read(), _sessionA);
+
+      await marker.clear();
+      expect(await RecoveryMarker(directory: () async => tmp).read(), isNull);
+    });
+
+    test('an unset marker reads null, and clearing one is a no-op', () async {
+      expect(await marker.read(), isNull);
+      await marker.clear();
+      expect(await marker.read(), isNull);
+    });
+
+    test('an unusable directory never throws — reads null, writes swallow',
+        () async {
+      final broken = await _brokenMarker(tmp);
+      await broken.write(_sessionA); // must not throw: a reset must still work
+      await broken.clear();
+      expect(await broken.read(), isNull);
+    });
+
+    test('the marker carries no PII', () async {
+      // It holds a sentinel or a GoTrue session id — never an email, uid or
+      // token. Pinned because "just log the email to debug it once" is exactly
+      // how an auth breadcrumb grows an identifier.
+      await marker.write(RecoveryMarker.inFlightSentinel);
+      final onDisk = await File('${tmp.path}/${RecoveryMarker.fileName}')
+          .readAsString();
+      expect(onDisk, RecoveryMarker.inFlightSentinel);
+      expect(onDisk, isNot(contains('@')));
+      expect(onDisk, isNot(contains(_uid)));
+    });
+  });
+
+  // ── the boot guard ───────────────────────────────────────────────────────
 
   group('AuthRepository.discardIncompleteRecoverySession (the boot guard)', () {
     test('an abandoned recovery session is signed out at cold start', () async {
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['recovery']));
-      final auth = AuthRepository(c);
+      await _coldStartWith(c, _accessToken(sessionId: _sessionA));
+      final auth = repo(c);
+      await auth.markRecoverySessionMinted(c.auth.currentSession!);
 
       expect(await auth.discardIncompleteRecoverySession(), isTrue);
       expect(c.auth.currentSession, isNull);
       expect(auth.hasAuthSession, isFalse,
           reason: 'a process-kill mid-reset must not hand back a live session');
+      expect(await marker.read(), isNull,
+          reason: 'the marker is spent once the session is provably gone');
     });
 
     test('a normal persisted session is left completely alone', () async {
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['password']));
-      final auth = AuthRepository(c);
+      await _coldStartWith(c, _accessToken(amr: _passwordAmr));
+      final auth = repo(c);
 
       expect(await auth.discardIncompleteRecoverySession(), isFalse);
       expect(auth.hasAuthSession, isTrue,
           reason: 'the signed-in organiser still skips the sign-in screen');
     });
 
+    test('a newly-confirmed signup session is left alone too', () async {
+      // The regression "check AMRMethod.otp instead" would have caused.
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(amr: _otpAmr));
+      final auth = repo(c);
+
+      expect(await auth.discardIncompleteRecoverySession(), isFalse);
+      expect(auth.hasAuthSession, isTrue);
+    });
+
+    test('a stale marker NEVER survives a cold start', () async {
+      // Otherwise a marker left by a verify that went nowhere could ambush a
+      // sign-in weeks later.
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(amr: _passwordAmr));
+      await marker.write(_sessionB);
+
+      expect(await repo(c).discardIncompleteRecoverySession(), isFalse);
+      expect(await marker.read(), isNull);
+    });
+
     test('signed out cold start is a no-op', () async {
       final c = _client();
       addTearDown(c.dispose);
 
-      expect(await AuthRepository(c).discardIncompleteRecoverySession(),
-          isFalse);
+      expect(await repo(c).discardIncompleteRecoverySession(), isFalse);
     });
 
     test('the fired-guard breadcrumb carries nothing identifying (RF038-2)',
@@ -218,19 +481,63 @@ void main() {
       // The guard is silent by design, so field incidence is unmeasurable
       // without this breadcrumb — and a breadcrumb on an auth path is exactly
       // where an email or a uid would get added "just to debug it once".
-      // Pinned as a pure factory (not by reading a live hub, whose widget-test
-      // wiring is unreliable — the RF037-3/B precedent).
       final b = AuthRepository.coldStartRecoveryDiscardBreadcrumb();
 
       expect(b.category, 'auth');
       expect(b.level, SentryLevel.info);
       expect(b.message, 'cold-start: discarded incomplete recovery session');
       // The teeth: an identifier in a log is an identifier in someone's hands.
-      // No `data` map AT ALL is the strongest form of that guarantee — adding
-      // one fails here rather than shipping quietly.
       expect(b.data, anyOf(isNull, isEmpty));
     });
   });
+
+  // ── arming and disarming, through the real reset methods ─────────────────
+
+  group('arming (real verifyRecoveryCode / discardRecoverySession)', () {
+    test('a FAILED verify leaves no marker behind', () async {
+      // Arm-before-the-call is only safe if every failure disarms: the server
+      // minted nothing, so a lingering marker could only be a false positive.
+      final c = _client();
+      addTearDown(c.dispose);
+
+      // A real verifyOTP against an unreachable host. `throwsA(anything)`
+      // deliberately: which transport exception the http client raises is not
+      // this test's claim — the claim is the line after it, that no armed
+      // marker survives a verify that minted nothing.
+      await expectLater(
+        repo(c).verifyRecoveryCode('ann@example.com', '123456'),
+        throwsA(anything),
+      );
+      expect(await marker.read(), isNull);
+    });
+
+    test('the graceful abandon path disarms', () async {
+      // ForgotPasswordScreen.dispose() → discardRecoverySession(). If this left
+      // the marker armed, walking away from a reset would sign the user out on
+      // their next launch.
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(sessionId: _sessionA));
+      final auth = repo(c);
+      await auth.markRecoverySessionMinted(c.auth.currentSession!);
+
+      await auth.discardRecoverySession();
+      expect(await marker.read(), isNull);
+      expect(c.auth.currentSession, isNull);
+    });
+
+    test('markRecoverySessionMinted stores the session id, not the token',
+        () async {
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(sessionId: _sessionB));
+
+      await repo(c).markRecoverySessionMinted(c.auth.currentSession!);
+      expect(await marker.read(), _sessionB);
+    });
+  });
+
+  // ── cold start → organiser identity ──────────────────────────────────────
 
   group('cold start → organiser identity', () {
     /// The bootstrap ordering, reproduced: restore the session, run the guard,
@@ -252,8 +559,9 @@ void main() {
         () async {
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['recovery']));
-      final auth = _StubbedPersonRead(c);
+      await _coldStartWith(c, _accessToken(sessionId: _sessionA));
+      final auth = _StubbedPersonRead(c, recoveryMarker: marker);
+      await auth.markRecoverySessionMinted(c.auth.currentSession!);
 
       final container = await coldStart(c, auth);
       expect(await container.read(organiserSessionProvider.future), isNull);
@@ -265,12 +573,24 @@ void main() {
         () async {
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['password']));
-      final auth = _StubbedPersonRead(c);
+      await _coldStartWith(c, _accessToken(amr: _passwordAmr));
+      final auth = _StubbedPersonRead(c, recoveryMarker: marker);
 
       final container = await coldStart(c, auth);
       expect(await container.read(organiserSessionProvider.future), 'person-1');
       expect(auth.personReads, 1);
+    });
+
+    test('(c) newly-confirmed signup session → still resolves', () async {
+      // The no-sign-out-regression case for the token the recovery session
+      // also carries.
+      final c = _client();
+      addTearDown(c.dispose);
+      await _coldStartWith(c, _accessToken(amr: _otpAmr));
+      final auth = _StubbedPersonRead(c, recoveryMarker: marker);
+
+      final container = await coldStart(c, auth);
+      expect(await container.read(organiserSessionProvider.future), 'person-1');
     });
 
     test('the guard short-circuits resolveCurrentPersonId directly too',
@@ -280,8 +600,9 @@ void main() {
       // is what makes the invariant structural rather than timing-dependent.
       final c = _client();
       addTearDown(c.dispose);
-      await _coldStartWith(c, _accessToken(amr: ['recovery']));
-      final auth = _StubbedPersonRead(c);
+      await _coldStartWith(c, _accessToken(sessionId: _sessionA));
+      final auth = _StubbedPersonRead(c, recoveryMarker: marker);
+      await auth.markRecoverySessionMinted(c.auth.currentSession!);
 
       expect(await auth.resolveCurrentPersonId(), isNull);
       expect(auth.personReads, 0);

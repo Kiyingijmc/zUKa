@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/rpc/zuka_rpc_client.dart';
+import 'recovery_marker.dart';
 
 /// The organiser identity surface. Started as A-minimal sign-IN only (F002),
 /// gained self-serve sign-UP (F003, §5D) and now the OTP-code password reset
@@ -17,9 +19,16 @@ import '../../core/rpc/zuka_rpc_client.dart';
 /// [ZukaRpcClient] (which wraps `supabase.rpc(...)` specifically). This is the
 /// one identity-surface exception, kept in one place.
 class AuthRepository {
-  AuthRepository(this._supabase);
+  /// [recoveryMarker] is injectable ONLY so a test can point the marker's real
+  /// read/write at a temp directory (F039). Production always gets the default.
+  AuthRepository(this._supabase, {RecoveryMarker? recoveryMarker})
+      : _marker = recoveryMarker ?? RecoveryMarker();
 
   final SupabaseClient _supabase;
+
+  /// The durable "a recovery verify is in flight" note — see [RecoveryMarker]
+  /// for why the access token cannot answer this and the app must.
+  final RecoveryMarker _marker;
 
   // The confirm-then-provision metadata carrier contract (§5D). [signUp] WRITES
   // these exact keys into the auth user's metadata; [readPendingRegistration]
@@ -154,11 +163,11 @@ class AuthRepository {
   /// the sign-in screen rather than hanging its loader forever (RF002-F1).
   ///
   /// A restored RECOVERY session never resolves an organiser (RF036 MED-1) — see
-  /// [isRecoverySession]. [bootstrap] already signs that session out before the
-  /// app runs; this second check is what makes the invariant structural rather
-  /// than dependent on that sign-out having finished in time.
+  /// [isIncompleteRecoverySession]. [bootstrap] already signs that session out
+  /// before the app runs; this second check is what makes the invariant
+  /// structural rather than dependent on that sign-out having finished in time.
   Future<String?> resolveCurrentPersonId() async {
-    if (isRecoverySession) return null;
+    if (await isIncompleteRecoverySession()) return null;
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return null;
     try {
@@ -255,6 +264,13 @@ class AuthRepository {
   /// legitimate user cannot act on differently: in both cases the answer is
   /// "retype it or ask for a new one".
   Future<void> verifyRecoveryCode(String email, String code) async {
+    // ARM BEFORE THE CALL GOES OUT (F039). From this line until a password is
+    // set, a process-kill must still be recoverable at the next cold start —
+    // and the dangerous instant is the one where `verifyOTP` has minted and
+    // persisted a session but this method has not returned. Arming afterwards
+    // would leave exactly that instant unguarded. The pre-call value is a
+    // sentinel because the session id is not knowable yet.
+    await _marker.write(RecoveryMarker.inFlightSentinel);
     final AuthResponse res;
     try {
       res = await _supabase.auth
@@ -264,22 +280,55 @@ class AuthRepository {
             token: code.trim(),
           )
           .timeout(ZukaRpcClient.kDefaultRpcTimeout);
-    } on AuthException catch (e) {
-      throw verifyFailure(e);
-    } on SocketException {
-      throw const AuthFailure(
-        'You’re offline — reconnect to check your code.',
-        isNetwork: true,
-      );
-    } on TimeoutException {
-      throw const AuthFailure(
-        'The network is slow right now — try again in a moment.',
-        isNetwork: true,
-      );
+    } catch (e) {
+      // DISARM ON EVERY FAILURE, whatever its type. A refusal (AuthException)
+      // minted nothing; a transport failure means no response reached us, so
+      // gotrue persisted nothing either. In both cases the only thing a
+      // surviving marker could do is cause a false positive on the next cold
+      // start. Caught broadly on purpose: an unmapped transport exception from
+      // some future http client must not be the one path that leaks an armed
+      // marker. The mapping below is unchanged — unknown types still rethrow.
+      await _marker.clear();
+      if (e is AuthException) throw verifyFailure(e);
+      if (e is SocketException) {
+        throw const AuthFailure(
+          'You’re offline — reconnect to check your code.',
+          isNetwork: true,
+        );
+      }
+      if (e is TimeoutException) {
+        throw const AuthFailure(
+          'The network is slow right now — try again in a moment.',
+          isNetwork: true,
+        );
+      }
+      rethrow;
     }
     // A 200 with no session is not a success we can build on — the next leg
     // would have nothing to authenticate with. Same generic copy.
-    if (res.session == null) throw const AuthFailure(badCodeMessage);
+    if (res.session == null) {
+      await _marker.clear();
+      throw const AuthFailure(badCodeMessage);
+    }
+    await markRecoverySessionMinted(res.session!);
+  }
+
+  /// Upgrade the sentinel to the id of the session the verify actually minted.
+  /// That is what makes the cold-start guard EXACT rather than a heuristic: it
+  /// fires for this session and provably no other.
+  ///
+  /// `@visibleForTesting` + separate ON PURPOSE, for the same reason
+  /// [resolvePersonId] is: [verifyRecoveryCode]'s success path is unreachable
+  /// without a network, so folding this into it would leave the load-bearing
+  /// write provable only by a fake of itself (the RF003B-F1 lesson). Split out,
+  /// a test drives the REAL write with a REAL restored session and then proves
+  /// the REAL guard fires on it.
+  @visibleForTesting
+  Future<void> markRecoverySessionMinted(Session session) async {
+    final id = sessionIdFromToken(session.accessToken);
+    // No id → leave the sentinel standing rather than disarming: the
+    // sentinel branch still catches it, one notch less precisely.
+    if (id != null) await _marker.write(id);
   }
 
   /// Step 3: set the new password on the recovery session from
@@ -324,12 +373,20 @@ class AuthRepository {
   /// password set must not leave a live session on a shared device). Quiet by
   /// design — see [setNewPassword].
   Future<void> discardRecoverySession() async {
+    await _signOutQuietly();
+    // The flow is over either way, so the cold-start guard has nothing left to
+    // catch. Disarming here is what keeps the GRACEFUL paths from leaving a
+    // marker that would sign the user out on their next launch.
+    await _marker.clear();
+  }
+
+  /// gotrue clears local storage even on a failed remote call, so a thrown
+  /// sign-out still leaves the device signed out; surfacing it would report a
+  /// failure the user cannot act on.
+  Future<void> _signOutQuietly() async {
     try {
       await _supabase.auth.signOut();
-    } catch (_) {
-      // Best-effort. gotrue clears local storage even on a failed remote call;
-      // surfacing this would report a failure the user cannot act on.
-    }
+    } catch (_) {}
   }
 
   // ── §5A-R cold-start guard (F038) ─────────────────────────────────────────
@@ -348,48 +405,54 @@ class AuthRepository {
   /// or a dead uplink that second leg can hang for the HTTP client's own (long)
   /// default, and this runs before the first frame — Africa-first says a boot may
   /// not wait on the network. Bounded here; the local clear has already happened,
-  /// and [resolveCurrentPersonId]'s own [isRecoverySession] check means
+  /// and [resolveCurrentPersonId]'s own [isIncompleteRecoverySession] check means
   /// correctness never depended on this completing anyway.
   static const coldStartSignOutTimeout = Duration(seconds: 4);
 
-  /// Whether the CURRENT session was minted by a password-recovery verification
-  /// rather than a real sign-in.
+  /// Whether the CURRENT session is one a password-recovery verification minted
+  /// and nobody ever finished — i.e. exactly the session RF036 MED-1 is about.
   ///
-  /// **Why AMR and not an auth event.** The obvious candidate is
-  /// `AuthChangeEvent.passwordRecovery` — but that event is emitted by
-  /// [GoTrueClient.verifyOTP] at the moment the code is exchanged. A cold start
-  /// does not re-verify anything: supabase_flutter calls
-  /// `GoTrueClient.recoverSession(json)` on the persisted blob, which never
-  /// re-emits it. The event is therefore unavailable to exactly the path that
-  /// needs it, and a listener registered in [bootstrap] would see nothing.
+  /// **Why not the access token (the F038 mistake).** F038 read the token's `amr`
+  /// claim and tested for [AMRMethod.recovery]. That value is never stamped —
+  /// re-measure with `tool/probe_gotrue_amr.sh` (`admin/generate_link` →
+  /// `POST /verify` → decoded claim):
   ///
-  /// What DOES survive the restore is the session itself, and GoTrue stamps every
-  /// access token with an `amr` (authentication-method-reference) claim recording
-  /// how the session was obtained. A recovery verification stamps
-  /// [AMRMethod.recovery]; a password sign-in or sign-up stamps
-  /// [AMRMethod.password] / [AMRMethod.emailSignUp]. We read it through gotrue's
-  /// own [GoTrueMFAApi.getAuthenticatorAssuranceLevel], which is a synchronous,
-  /// purely local decode of the stored access token — no network, safe on boot —
-  /// so the claim shape stays the library's problem, not ours.
+  /// ```text
+  ///   POST /verify {type: recovery}     amr = [{"method":"otp"}]
+  ///   POST /verify {type: signup}       amr = [{"method":"otp"}]
+  ///   POST /verify {type: magiclink}    amr = [{"method":"otp"}]
+  ///   POST /token?grant_type=password   amr = [{"method":"password"}]
+  /// ```
   ///
-  /// `any`, not "the last entry": a token refresh appends its own AMR entry, so a
-  /// recovery session that lived long enough to refresh must still read as one.
+  /// So the F038 guard could not fire, and "test for `otp` instead" would sign
+  /// out every newly-confirmed signup and every magic-link session — the three
+  /// are indistinguishable in the token. The signal does not exist server-side;
+  /// it exists only in the app, which is why [RecoveryMarker] does.
   ///
-  /// **Fails OPEN.** Anything unexpected — no session, a token we cannot decode, a
-  /// method string this gotrue version does not model — answers `false`. A false
-  /// negative costs the RF036 window (short, on the user's own phone); a false
-  /// positive would sign every organiser out at every cold start. Given the app
-  /// only ever mints sessions three ways (sign-in, sign-up, recovery), the
-  /// blacklist is also the narrower and safer shape than whitelisting.
-  bool get isRecoverySession {
-    if (_supabase.auth.currentSession == null) return false;
-    try {
-      final aal = _supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      return aal.currentAuthenticationMethods
-          .any((m) => m.method == AMRMethod.recovery);
-    } catch (_) {
-      return false; // undecodable token → not our call to sign anyone out
+  /// **Two shapes, because the marker has two states.**
+  /// * The marker holds a session id → we know precisely which session the
+  ///   verify minted, so this is an exact identity test. No false positives.
+  /// * The marker still holds the sentinel → the app died inside the verify
+  ///   round-trip and never learned the id. We fall back to the ONE thing the
+  ///   token does make distinguishable (measured above): a session stamped
+  ///   `password` came from a real sign-in and is never touched.
+  ///
+  /// **Fails OPEN throughout.** No session, no marker, an unreadable marker, an
+  /// undecodable token — every one of them answers `false`. A false negative
+  /// costs the RF036 window (short, on the user's own phone); a false positive
+  /// signs a real organiser out of their own app.
+  Future<bool> isIncompleteRecoverySession() async {
+    final session = _supabase.auth.currentSession;
+    if (session == null) return false;
+    final marked = await _marker.read();
+    // Nothing was ever armed → no recovery verify happened on this device.
+    // This is what keeps signup-confirm and magic-link sessions untouched.
+    if (marked == null) return false;
+    if (marked != RecoveryMarker.inFlightSentinel) {
+      return sessionIdFromToken(session.accessToken) == marked;
     }
+    // Undecodable token → `null` → not false → fails open, nobody signed out.
+    return tokenSaysPasswordSignIn(session.accessToken) == false;
   }
 
   /// Cold-start guard: if the session supabase_flutter just restored is an
@@ -400,16 +463,74 @@ class AuthRepository {
   /// A normal persisted session is left completely alone: the signed-in organiser
   /// still skips the sign-in screen on cold start.
   Future<bool> discardIncompleteRecoverySession() async {
-    if (!isRecoverySession) return false;
-    await discardRecoverySession().timeout(
+    if (!await isIncompleteRecoverySession()) {
+      // A marker that did not match anything here never will: any verify it
+      // referred to is over. Clearing it is the invariant that a marker NEVER
+      // survives a cold start, so a stale one cannot accumulate into a
+      // surprise sign-out weeks later.
+      await _marker.clear();
+      return false;
+    }
+    await _signOutQuietly().timeout(
       coldStartSignOutTimeout,
       onTimeout: () {},
     );
+    // Disarm ONLY once the session is provably gone. If the sign-out somehow
+    // left it behind, the marker must survive so [resolveCurrentPersonId]'s own
+    // check still refuses to resolve an organiser from it — that belt is what
+    // makes the invariant structural rather than dependent on this sign-out.
+    if (_supabase.auth.currentSession == null) await _marker.clear();
     // Fire-and-forget by nature (a breadcrumb is buffered locally, not sent):
     // telemetry must never delay the boot path or fail it. An uninitialised
     // Sentry hub — widget tests, a DSN-less local build — makes it a no-op.
     Sentry.addBreadcrumb(coldStartRecoveryDiscardBreadcrumb());
     return true;
+  }
+
+  // ── access-token claim reads (F039) ───────────────────────────────────────
+  //
+  // Read RAW claim strings rather than gotrue's `AMRMethod` modelling. F038's
+  // guard looked correct *because* it went through the enum: the value it named
+  // exists in the enum and never in a token. These helpers compare against the
+  // exact strings the probe above observed, so what the code asserts and what
+  // was measured are the same text. No signature check — the server verifies
+  // that; these only ever read claims of a token gotrue already accepted.
+
+  /// The JWT payload of [accessToken], or null if it cannot be read.
+  @visibleForTesting
+  static Map<String, dynamic>? accessTokenClaims(String accessToken) {
+    try {
+      final parts = accessToken.split('.');
+      if (parts.length != 3) return null;
+      // `normalize` handles both the base64url alphabet and the missing padding
+      // GoTrue's tokens ship without.
+      final json = jsonDecode(
+        utf8.decode(base64.decode(base64.normalize(parts[1]))),
+      );
+      return json is Map<String, dynamic> ? json : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// GoTrue's `session_id` claim — the identity of the session itself, stable
+  /// across token refreshes (which is why the marker stores this and not the
+  /// token). Null when unreadable.
+  @visibleForTesting
+  static String? sessionIdFromToken(String accessToken) =>
+      accessTokenClaims(accessToken)?['session_id'] as String?;
+
+  /// Whether `amr` says this session came from a real password sign-in.
+  /// **Null means "cannot tell"** and is deliberately distinct from `false` —
+  /// only a measured `false` is ever allowed to contribute to a sign-out.
+  ///
+  /// `any`, not "the last entry": a token refresh appends its own `amr` entry,
+  /// so the original method must still be found after one.
+  @visibleForTesting
+  static bool? tokenSaysPasswordSignIn(String accessToken) {
+    final amr = accessTokenClaims(accessToken)?['amr'];
+    if (amr is! List) return null;
+    return amr.any((e) => e is Map && e['method'] == 'password');
   }
 
   /// The breadcrumb left when the cold-start guard above actually fires
