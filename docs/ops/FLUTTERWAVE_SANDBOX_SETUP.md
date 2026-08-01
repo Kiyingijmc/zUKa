@@ -24,6 +24,12 @@ Deno is **not installed on this machine** and CI runs no Deno tests, so every
 Edge Function in the payment path is currently executed by *nothing*. A sandbox
 is the first environment in which this code has ever run.
 
+**2026-08-01:** every open question this runbook raises (v3-vs-v4 account
+provisioning, KYC-gating of test keys, which webhook signature scheme arrives)
+is now tracked as a numbered ask in `docs/ops/FLUTTERWAVE_QUESTION_PACK.md` —
+that pack is the single outreach artifact; send the questions from there and
+record Flutterwave's written answers there, not just inline in this runbook.
+
 ## Step 1 — Get the account and test keys (FOUNDER ONLY)
 
 An agent cannot do this: it needs your identity and business details.
@@ -40,7 +46,7 @@ An agent cannot do this: it needs your identity and business details.
 full business verification (KYC gates *live* keys). If Flutterwave demands
 verification before releasing test keys, that becomes a founder/KYC task and
 this runbook stalls at step 1 — record it in the backlog row rather than
-working around it.
+working around it. (Tracked as question **A2** in `FLUTTERWAVE_QUESTION_PACK.md`.)
 
 ## ⚠️ Step 1b — WHICH API VERSION DID YOUR ACCOUNT ISSUE?
 
@@ -64,7 +70,9 @@ question in the *worse* direction: on v4 it is HMAC, which `verify.ts` does not
 implement.
 
 **Before anything else, check the dashboard for a legacy/v3 API-keys section or
-an API-version toggle.** The answer picks one of two very different paths:
+an API-version toggle.** The answer picks one of two very different paths.
+(This is question **A1** in `FLUTTERWAVE_QUESTION_PACK.md` — send it to support
+in writing rather than relying only on dashboard poking.)
 
 - **Path A — the account can also issue v3 keys.** Use them. Zero code change;
   every step below works as written. Strongly preferred.
@@ -182,6 +190,8 @@ dashboard secret hash:
 in its header as "v3 = static hash, HMAC is the v4 mechanism"). Current
 Flutterwave docs describe the HMAC/`flutterwave-signature` form prominently, so
 **which header a newly-created 2026 test account actually sends is unverified.**
+(Tracked as question **B1** in `FLUTTERWAVE_QUESTION_PACK.md` — ask in writing;
+the first webhook's logged headers will also answer this empirically.)
 
 If only `flutterwave-signature` arrives, every webhook is rejected 401 and no
 payment ever confirms. That is a **fail-closed** failure — loud and safe, not a
@@ -232,6 +242,7 @@ Only when all five are ticked should the UNVERIFIED flag be struck from
 
 ## Sources
 
+- `docs/ops/FLUTTERWAVE_QUESTION_PACK.md` — consolidated outreach questions (A1, A2, B1 trace back to this runbook)
 - [Flutterwave live and test environments](https://flutterwave.com/mu/support/integrations/flutterwave-live-and-test-environments)
 - [Getting your API keys](https://flutterwave.com/us/support/my-account/getting-your-api-keys)
 - [Uganda Mobile Money (v3)](https://developer.flutterwave.com/v3.0/docs/uganda)
