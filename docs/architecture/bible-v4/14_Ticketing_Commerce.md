@@ -251,6 +251,10 @@ Booth teardown + partial admission (registered 2026-08-01, emitted by
 RPCs). Both emitted before this entry existed — the registry guard could not
 see them while its extractor was over-matching (see the provenance notes):
 MenuTemplateDeactivated · TicketPartiallyAdmitted
+
+Organiser-gated vendor removal (registered 2026-08-01, emitted by 20260731100000
+remove_vendor and its 20260801100000 tier-slot-release repair, S091):
+VendorCredentialRevoked
 ```
 
 **Emitted-event provenance (registry completeness, S041):**
@@ -270,6 +274,18 @@ MenuTemplateDeactivated · TicketPartiallyAdmitted
   `AttendanceSeedRecord` pair still fires on full admission. Over-ask is clamped
   and surfaced, never blocked (ADR-023 §13). Emitted at
   `supabase/migrations/20260727140000_sync_offline_scans_v2.sql:572`.
+- `VendorCredentialRevoked` — aggregate `Ticket`, keyed on the **credential
+  ticket** id, not the vendor company or team: an organiser revoked a vendor's
+  admission credential for one gathering. Payload carries `vendor_team_id`,
+  `vendor_company_id`, `prior_status`, `removed_by`, and the two side-effects
+  the same call may perform — `presence_closed` and `tier_slot_released`
+  (with `tier_id`). Emitted only when the revocation actually took effect
+  (`v_revoked_now`), so a repeat removal emits nothing. Emitted at
+  `supabase/migrations/20260801100000_fn_remove_vendor_tier_slot_release.sql:279`,
+  superseding the identical emission in `20260731100000_fn_remove_vendor.sql:242`.
+  Note the DPPA posture recorded at the emission site: erasure of this event is
+  by deletion (`CONCEPT_EventStore_PII_Erasure`), the standing exception to the
+  ADR-015 append-only rule.
 
 **`aggregate_id` convention — `VendorPresenceActivated` vs `VendorPresenceBlocked`:**
 these two events key `aggregate_id` differently. `VendorPresenceActivated.aggregate_id`
