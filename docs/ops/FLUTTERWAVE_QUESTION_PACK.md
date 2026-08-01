@@ -158,6 +158,16 @@ posture X permanently. **ZUKA cannot and will not hold the funds itself**
 Flutterwave.
 *Decides:* mechanism (b) vs (c); the entire STANDARD payout mode.
 
+> **Concise version, ready to paste into an email/ticket:** "Does Flutterwave
+> support delaying settlement of a specific subaccount's funds until a
+> merchant-triggered release event, with the money remaining in Flutterwave's
+> custody (not ours) until then? Context: we split ticket revenue to
+> event-organiser subaccounts and want some organisers' payouts held until
+> after the event date rather than released on the standard T+1 cycle, without
+> our platform account ever taking custody. Is this available — e.g. via an
+> enterprise/risk-profile arrangement — and if so, what are the eligibility
+> terms, and is the release trigger controllable via API?"
+
 **C5. Who is merchant of record on a split transaction under Flutterwave's
 terms — the platform (ZUKA), the subaccount holder (organiser), or
 Flutterwave?**
@@ -281,7 +291,7 @@ it can be scoped" would reopen C4 favourably.
 |---|---|---|
 | 1 | **A1** (v3 keys) | Every other test, webhook capture, and build is dead until keys exist that the codebase can use. |
 | 2 | **D1 + D2** (split-refund debit path + fee leg) | Posture X — the locked refund architecture — is built on a community-sourced answer; it must become a written one before R2 code exists. |
-| 3 | **C4** (enterprise per-subaccount hold) | Decides whether the EXPRESS/STANDARD organiser payout product exists as a rail feature or dies; every other path around it is either custody (forbidden) or posture X (already covered). |
+| 3 | **C4** (enterprise per-subaccount hold — see concise pasteable version under C4) | Decides whether the EXPRESS/STANDARD organiser payout product exists as a rail feature or dies; every other path around it is either custody (forbidden) or posture X (already covered). |
 
 Then B1–B3 (unblocks the first sandbox transaction proof), C1–C2 (S084
 buildability), F1–F3 (VS-4), E1–E2, G1–G3.
