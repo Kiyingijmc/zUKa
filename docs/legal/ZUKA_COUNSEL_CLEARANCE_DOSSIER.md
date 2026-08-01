@@ -665,7 +665,11 @@ Verify with qualified Ugandan legal counsel before proceeding.
   this matter that refund money "never moves through ZUKA" is stale as of that date. New
   question for counsel: is fronting-then-recovering defensible as short-term credit ZUKA
   extends to the organiser (not custody/aggregation under the NPS Act 2020), and does it
-  change the answer to any question above? Brief together with CL-STRAT-02 Q6.
+  change the answer to any question above? Brief together with CL-STRAT-02 Q6. **Note:**
+  posture X is itself the *default* pending Flutterwave's written answer on whether a
+  per-subaccount rail-level settlement hold exists (`docs/ops/FLUTTERWAVE_QUESTION_PACK.md`
+  question **C4**) — if FW confirms a hold, the product may run on the non-custodial
+  mechanism (b) instead, changing what this question is even asking about.
 
 Verify with qualified Ugandan legal counsel before proceeding.
 
@@ -735,7 +739,7 @@ Verify with qualified Ugandan legal counsel before proceeding.
   2. What KYC does a Ugandan organiser (often an individual, not a company) have to pass to hold a Flutterwave subaccount, and does collecting/forwarding that KYC make ZUKA a KYC-obligated party?
   3. Organiser settlement details (MoMo/bank account, ID) are personal and financial data. What lawful basis, retention and security standard apply, and may they be erased on request while a payout obligation is outstanding?
   4. Must ZUKA verify that an organiser is entitled to sell tickets for a given venue/event, or is that the organiser's warranty alone?
-- **ZUKA's current position:** Nothing is built — no organiser payout account, no subaccount record, no split-fee configuration exists in any migration. ADR-026 names this absence, not the code, as the true blocker. Vol 14 Ch 13 specifies the onboarding; the compliance checklist explicitly requires verifying Flutterwave subaccount mechanics against Flutterwave's own documentation rather than assuming them.
+- **ZUKA's current position:** Nothing is built — no organiser payout account, no subaccount record, no split-fee configuration exists in any migration. ADR-026 names this absence, not the code, as the true blocker. Vol 14 Ch 13 specifies the onboarding; the compliance checklist explicitly requires verifying Flutterwave subaccount mechanics against Flutterwave's own documentation rather than assuming them — the merchant-of-record question (Q1) and the subaccount KYC question (Q2) are being asked of Flutterwave support directly as `docs/ops/FLUTTERWAVE_QUESTION_PACK.md` questions **C5** and **C2** respectively; their written answers are inputs to this matter, not a substitute for counsel's ruling.
 - **Why it matters:** This build cannot start until CL-NPS-01 is answered, and it is the gate on all paid ticketing.
 - **Evidence:** `/home/kiyingijmc/zuka/docs/architecture/ADR-026.md` ("What ZUKA needs regardless of choice", Consequences, Compliance check) · `/home/kiyingijmc/zuka/docs/sessions/_BACKLOG.md:38`
 
@@ -1592,7 +1596,7 @@ Verify with qualified Ugandan legal counsel before proceeding.
 - **Why it matters:** Chargebacks are the one money flow where the loss lands on *somebody* by default; leaving the allocation unwritten means it lands on ZUKA (or on a dispute with the organiser) by accident rather than by design. It also sits directly on the merchant-of-record question that `CL-NPS-09` leaves open.
 - **Evidence:** `docs/legal/lds/LDS_REGISTER.md` (LDS-M-01) · `CL-NPS-06` (REFUND_QUEUED payable) · `CL-NPS-09` (merchant of record) · `lib/core/config/feature_flags.dart` (`paidTicketingEnabled = const false`).
 
-- **See also:** CL-NPS-06 Update (2026-07-26) — refund posture X ("ZUKA fronts, then recovers") predates any chargeback policy and constrains its loss-allocation answers. Note also the Flutterwave research finding (refund-engine spec §14) that a chargeback on a split transaction debits ZUKA's main account, not the organiser — Q3's premise that organiser-settled funds are beyond ZUKA's reach is stale on that point.
+- **See also:** CL-NPS-06 Update (2026-07-26) — refund posture X ("ZUKA fronts, then recovers") predates any chargeback policy and constrains its loss-allocation answers. Note also the Flutterwave research finding (refund-engine spec §14) that a chargeback on a split transaction debits ZUKA's main account, not the organiser — Q3's premise that organiser-settled funds are beyond ZUKA's reach is stale on that point. **2026-08-01:** written confirmation of the chargeback-debit-path finding is now `docs/ops/FLUTTERWAVE_QUESTION_PACK.md` question **E1**; the merchant-of-record cross-question (Q3, shared with CL-NPS-09) is pack question **C5**.
 
 Verify with qualified Ugandan legal counsel before proceeding.
 
