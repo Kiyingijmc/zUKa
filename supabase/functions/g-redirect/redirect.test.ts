@@ -65,6 +65,29 @@ Deno.test("a CHILD path is refused, not read as a gathering named 'vendors'", ()
 Deno.test("a path with no route anchor is refused", () => {
   assertEquals(extractGatheringId(new URL(`https://zukaapp.com/${ID}`)), null);
   assertEquals(extractGatheringId(new URL("https://zukaapp.com/")), null);
+  // Tighter than a keyword scan: `g` here is not a route prefix, it is a stray
+  // segment, so this is refused exactly as the Flutter mapper refuses it.
+  assertEquals(extractGatheringId(new URL(`https://zukaapp.com/foo/g/${ID}`)), null);
+  assertEquals(extractGatheringId(new URL(`https://zukaapp.com/v1/${ID}`)), null);
+});
+
+Deno.test("an id that SPELLS a routing keyword still resolves (RF040-B)", () => {
+  // The Flutter mapper does a fixed "two segments, first is g" check, so it
+  // accepts /g/g. A scan for the last known keyword did not — it read the id
+  // as a second anchor and 404'd. The two halves must agree on every id the
+  // charset allows, not just the ones that look like GUIDs.
+  for (const keyword of ["g", "v1", "functions", "g-redirect"]) {
+    assertEquals(
+      extractGatheringId(new URL(`https://zukaapp.com/g/${keyword}`)),
+      keyword,
+      `/g/${keyword} must resolve to the gathering "${keyword}"`,
+    );
+    assertEquals(
+      extractGatheringId(new URL(`https://ref.supabase.co/functions/v1/g-redirect/${keyword}`)),
+      keyword,
+      `the direct Supabase path must resolve the gathering "${keyword}" too`,
+    );
+  }
 });
 
 Deno.test("a bare route with no id yields null (never a plumbing segment)", () => {

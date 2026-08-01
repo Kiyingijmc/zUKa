@@ -20,8 +20,22 @@ export const PLAY_STORE_URL =
  *  halves of one contract must agree on what an id may look like. */
 const GATHERING_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** Path segments that are plumbing, never a gathering id. */
-const RESERVED_SEGMENTS = new Set(["functions", "v1", "g", "g-redirect"]);
+/** The route prefixes this function is reachable under, as LITERAL segment
+ *  lists. Matched from the left, longest first, and the id must be the one
+ *  segment straight after the prefix.
+ *
+ *  These are matched exactly rather than scanned for, because a scan cannot
+ *  tell a plumbing segment from an id that happens to spell one: the earlier
+ *  "find the last known keyword" version read `/g/g` as anchor-then-anchor and
+ *  refused a gathering literally named `g`, which the Flutter mapper
+ *  (lib/app/deep_links.dart) accepts — the two halves of one contract
+ *  disagreeing (RF040-B). An exact prefix match has no such blind spot, and is
+ *  strictly tighter: `/foo/g/<id>` is now refused here as well as there. */
+const ROUTE_PREFIXES: readonly (readonly string[])[] = [
+  ["functions", "v1", "g-redirect"],
+  ["g-redirect"],
+  ["g"],
+];
 
 /** UA substrings for crawlers and chat-app link unfurlers. They must get the
  *  HTML page, not a store redirect: a WhatsApp or Twitter preview of a shared
@@ -50,8 +64,13 @@ export type Audience = "android" | "bot" | "other";
  * differ by deploy stage and getting it wrong is invisible until someone scans
  * a poster:
  *   · `/functions/v1/g-redirect/<id>`  — direct Supabase URL (local + staging)
+ *   · `/g-redirect/<id>`               — function-name root, if the platform
+ *                                        prefix is stripped by the edge
  *   · `/g/<id>`                        — after the Cloudflare rewrite (prod)
  *   · `?g=<id>`                        — explicit override, wins over the path
+ *
+ * Anything else is refused. A gathering id is allowed to spell a plumbing word
+ * (`/g/g` resolves to the gathering `g`) — see [ROUTE_PREFIXES].
  */
 export function extractGatheringId(url: URL): string | null {
   const fromQuery = url.searchParams.get("g");
@@ -59,19 +78,17 @@ export function extractGatheringId(url: URL): string | null {
 
   const segments = url.pathname.split("/").filter((s) => s.length > 0);
 
-  // The id is the ONE segment straight after the route anchor, and it must be
-  // the last. Taking the last segment unconditionally would read
+  // The id is the ONE segment straight after a known route prefix, and it must
+  // be the last. Taking the last segment unconditionally would read
   // `/g/<id>/vendors` as the gathering "vendors" — a URL the Flutter side
   // refuses outright, so the two halves of the contract would disagree and this
   // page would offer a hand-off into a gathering that does not exist.
-  let anchor = -1;
-  for (let i = 0; i < segments.length; i++) {
-    if (RESERVED_SEGMENTS.has(segments[i])) anchor = i;
+  for (const prefix of ROUTE_PREFIXES) {
+    if (segments.length !== prefix.length + 1) continue;
+    if (!prefix.every((segment, i) => segments[i] === segment)) continue;
+    return validGatheringId(decodeSegment(segments[prefix.length]));
   }
-  if (anchor === -1) return null;
-  if (segments.length !== anchor + 2) return null;
-
-  return validGatheringId(decodeSegment(segments[anchor + 1]));
+  return null;
 }
 
 function decodeSegment(segment: string): string {

@@ -68,6 +68,21 @@ void main() {
       expect(zukaDeepLinkLocation(Uri.parse(zukaGatheringUrl(id))), '/g/$id');
       expect(zukaDeepLinkLocation(Uri.parse(zukaGatheringScheme(id))), '/g/$id');
     });
+
+    test('an id that SPELLS a routing keyword still resolves (RF040-B)', () {
+      // The Edge Function half (supabase/functions/g-redirect/redirect.ts) used
+      // to find the id by scanning for the last known plumbing word, which read
+      // /g/g as anchor-then-anchor and 404'd an id this side accepts. Pinned on
+      // both halves so the contract cannot drift back apart.
+      for (final keyword in ['g', 'v1', 'functions', 'g-redirect']) {
+        expect(
+          zukaDeepLinkLocation(Uri.parse('https://zukaapp.com/g/$keyword')),
+          '/g/$keyword',
+          reason: 'a gathering named "$keyword" is a legal id, not plumbing',
+        );
+        expect(zukaDeepLinkLocation(Uri.parse('zuka://g/$keyword')), '/g/$keyword');
+      }
+    });
   });
 
   group('zukaDeepLinkLocation — refusals (an incoming URI is attacker input)', () {
