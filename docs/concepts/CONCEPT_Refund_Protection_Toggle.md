@@ -64,7 +64,8 @@ Recorded from the founder, extending §2 — the product shape this concept shou
    to confirm the "no" explicitly (see §6, item 5) so it cannot be reopened as a scratch note again.
 2. **Selection gate — resolve the Flutterwave fact first.** Get Flutterwave to confirm **in writing**
    whether a per-subaccount, rail-level settlement hold exists where funds rest at FW (not in a
-   ZUKA-controlled payout balance).
+   ZUKA-controlled payout balance). (The written ask: `docs/ops/FLUTTERWAVE_QUESTION_PACK.md`
+   question **C4**.)
    - **If yes → mechanism (b)** (safest; race structurally prevented).
    - **If no → mechanism (c)**, the already-specced reversal engine, gated on a counsel-blessed,
      non-ZUKA answer to unfunded clawbacks. **Never fall back to (a).**
@@ -98,9 +99,10 @@ Founder-supplied desk research, then **verified against Flutterwave's primary v3
 
 Consequences while awaiting the written answer:
 - **Default expectation is now mechanism (c) — posture X** (reversal; ZUKA fronts and recovers
-  via the organiser receivable). Mechanism (b) survives only as an **enterprise ask**: add
-  "is a per-subaccount settlement-hold arrangement available to ZUKA, at what volume/terms?"
-  to the FW outreach. Never (a).
+  via the organiser receivable). Mechanism (b) survives only as an **enterprise ask**: "is a
+  per-subaccount settlement-hold arrangement available to ZUKA, at what volume/terms?" — that
+  ask is now written as `docs/ops/FLUTTERWAVE_QUESTION_PACK.md` question **C4** (ranked #3
+  priority in that pack). Never (a).
 - **The §2b collect-and-cancel shield weakens under (c)**: the organiser holds funds pre-event,
   so fraud protection shifts to non-custodial levers — organiser vetting before paid ticketing,
   buyer-refund guarantee backed by posture X fronting, the organiser receivable on the VS debt
@@ -129,11 +131,13 @@ Consequences while awaiting the written answer:
 
 ## 6. Open gates — must clear before any ADR is ratified / build starts
 
-**Flutterwave fact (verify in writing):**
+**Flutterwave fact (verify in writing — all tracked in `docs/ops/FLUTTERWAVE_QUESTION_PACK.md`):**
 1. Is there a per-subaccount, **rail-level** settlement hold where the float rests at FW (not a
    ZUKA-controlled balance)? If the only knob is merchant-level Manual Settlement, confirm that = custody.
+   (Pack question **C4**.)
 2. On a split-transaction refund: the auto-fallback debit to ZUKA's main wallet, which leg bears the
-   un-returned ~3% processing fee, and refund/chargeback webhook behaviour.
+   un-returned ~3% processing fee, and refund/chargeback webhook behaviour. (Pack questions **D1, D2,
+   B2, B3**.)
 
 **Qualified Ugandan counsel (dossier matter IDs already tracked):**
 3. **CL-NPS-01** — does the organiser-direct split keep ZUKA outside PSP/aggregator licensing, and
@@ -184,7 +188,7 @@ Consequences while awaiting the written answer:
 ## 9. Status & next steps
 
 - [ ] Founder decision: adopt this brief's direction (reject a; keep toggle; b-or-c gated on FW fact).
-- [ ] Flutterwave written confirmation on the rail-level hold (§6.1–2) → selects (b) vs (c).
+- [ ] Flutterwave written confirmation on the rail-level hold (§6.1–2, pack question C4) → selects (b) vs (c).
 - [ ] Route/confirm counsel matters (§6.3–7) via the clearance dossier.
 - [ ] On clearance: promote to a numbered ADR (amends Vol 14) + reconcile Vol 14 Ch 13.
 - [ ] Reword the founder note in `docs/NOTES.md`? (left as-is; this brief supersedes its mechanism.)
