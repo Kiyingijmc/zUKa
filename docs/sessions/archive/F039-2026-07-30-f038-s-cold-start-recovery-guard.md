@@ -4,7 +4,7 @@ session_id:    "F039"
 date:          "2026-07-30"
 slug:          "f038-s-cold-start-recovery-guard"
 parent_session: "F038"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+status:        "DONE"
 task_domain:   "flutter_client"
 spec_state:    "approved"
 touches_money: false                # true → extra plan-gate required
