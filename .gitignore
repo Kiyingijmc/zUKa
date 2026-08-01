@@ -65,3 +65,5 @@ supabase-go
 # remediation/byte-diff scratch files at repo root (RS091-N4 — a live "mutant"
 # function got committed in this class of file once; never again)
 /wip_*
+
+.gstack/
