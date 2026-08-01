@@ -120,11 +120,14 @@ governs; translate any tool/persona vocabulary into ZUKA's.
 - **Plan before large changes.** For anything touching money, trust, identity,
   payments, or the event store: state the plan, affected volumes/ADRs, and
   DRL/CRL implications before code. Wait for confirmation.
-- **Use the project subagents** in `.claude/agents/` (9, Bible-aware):
+- **Use the project subagents** in `.claude/agents/` (11, Bible-aware):
   `zuka-backend` · `zuka-reviewer` · `zuka-researcher` · `zuka-designer` ·
   `zuka-tester` · `zuka-security` · `zuka-legal` · `zuka-growth` ·
-  `zuka-reality-checker`. A ZUKA agent **overrides** any equivalent generic
-  global persona when the domain is ZUKA-specific.
+  `zuka-reality-checker` · `zuka-frontend` (Flutter design engineer — builds
+  UI with Emil Kowalski-grade polish, Flutter-translated) ·
+  `zuka-frontend-auditor` (read-only UI/motion/polish reviewer). A ZUKA agent
+  **overrides** any equivalent generic global persona when the domain is
+  ZUKA-specific.
 - **Small, reviewable changes.** One concern at a time; explain trade-offs.
 - **Own mistakes plainly.** If unsure, say so.
 
