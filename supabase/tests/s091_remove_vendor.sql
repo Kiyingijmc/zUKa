@@ -930,6 +930,38 @@ BEGIN
     END IF;
 END $$;
 
+-- [13e] RS091-N2 (zuka-security independent re-review of the [13b] repair): the
+--       PaidTicketRefundQueued grain [13b] just emitted (reason =
+--       credential_revoked_before_confirmation) must NOT reach the attendee-
+--       facing "the gathering is no longer happening" SMS/FCM copy — that copy
+--       is false for a single-vendor removal. Drain for real and prove the
+--       grain produced NO refund_queued_sms_v1 / refund_queued_fcm_v1 dispatch
+--       row, scoped to [13b]'s own (owner_id, gathering_id) so an unrelated
+--       fixture row elsewhere in the suite can't produce a false pass.
+RESET ROLE;
+DO $$
+DECLARE
+    v_owner UUID; v_gathering UUID; v_dispatched INT;
+BEGIN
+    SELECT tk.owner_id, tk.gathering_id INTO v_owner, v_gathering
+      FROM public.ticket tk
+     WHERE tk.id = current_setting('s091.cred_webhook')::uuid;
+
+    PERFORM public.drain_notification_dispatch();
+
+    SELECT count(*) INTO v_dispatched
+      FROM public.notification_dispatch nd
+     WHERE nd.owner_id     = v_owner
+       AND nd.gathering_id = v_gathering
+       AND nd.event_type   = 'PaidTicketRefundQueued';
+
+    IF v_dispatched = 0 THEN
+        RAISE NOTICE '[PASS][13e] credential-revoked refund grain excluded from drain — no false "gathering cancelled" SMS/FCM to the vendor';
+    ELSE
+        RAISE EXCEPTION '[FAIL][13e] drain minted % dispatch row(s) for the credential-revoked refund grain (want 0 — this is the false-copy regression RS091-N2 fixed)', v_dispatched;
+    END IF;
+END $$;
+
 -- =========================================================================
 -- [7] CAPACITY SPLIT (RS091-F2) — a never-paid revocation RELEASES the tier
 --     slot; a paid one keeps it consumed. This assertion previously pinned

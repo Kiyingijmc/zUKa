@@ -61,3 +61,7 @@ supabase-go
 
 # zuka trap-9 byte-preservation scratch (RS071 LOW-1 — never commit)
 *_trap9/
+
+# remediation/byte-diff scratch files at repo root (RS091-N4 — a live "mutant"
+# function got committed in this class of file once; never again)
+/wip_*

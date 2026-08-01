@@ -437,9 +437,13 @@ END $$;
 DO $$
 DECLARE v_md5 TEXT; v_src TEXT; v_upd BOOLEAN; v_del BOOLEAN;
 BEGIN
+    -- Sentinel re-pinned post-S091 (RS091-F1 repair, 20260801100001): S091 is the
+    -- last DELIBERATE, reviewed touch to this function (adds a REVOKED branch).
+    -- A future session changing this hash again must update this sentinel
+    -- deliberately, not silently — that's the whole point of pinning it.
     SELECT md5(prosrc) INTO v_md5 FROM pg_proc WHERE oid='public.confirm_ticket_payment'::regproc;
-    IF v_md5 <> '125d5c04cd27bc3a695e848397c713da' THEN
-        RAISE EXCEPTION '[FAIL][8] confirm_ticket_payment prosrc md5=% (S049 must not touch the money fn)', v_md5;
+    IF v_md5 <> 'd691b99d271936f141212f5be04d3565' THEN
+        RAISE EXCEPTION '[FAIL][8] confirm_ticket_payment prosrc md5=% (pinned post-S091 — an undeclared touch to the money fn)', v_md5;
     END IF;
 
     -- Positive proof the fan-out landed: the LIVE drain body now enqueues notify_fcm.
