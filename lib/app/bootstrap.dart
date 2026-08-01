@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,6 +10,7 @@ import '../core/motion.dart';
 import '../core/theme/zuka_theme.dart';
 import '../features/organiser/auth_repository.dart';
 import '../features/organiser/poster/poster_service.dart';
+import 'deep_link_listener.dart';
 import 'env.dart';
 import 'router.dart';
 
@@ -58,13 +60,57 @@ Future<void> bootstrap() async {
       // it must never delay or fail the boot path. Any recovered image is parked
       // for the poster editor to drain when the organiser reopens it.
       unawaited(recoverLostPosterPickAtStartup());
-      runApp(const ProviderScope(child: ZukaApp()));
+      // T3 magnet, receiving half (F040). If an App Link / `zuka://` intent
+      // cold-started us, resolve it BEFORE the first frame so the app opens ON
+      // the gathering rather than flashing the feed and jumping. Bounded and
+      // error-swallowing inside — a dead platform channel degrades to the
+      // default route, it does not hold the boot.
+      final deepLinkLocation = await resolveColdStartLocation();
+      runApp(ProviderScope(
+        child: ZukaApp(initialLocation: deepLinkLocation),
+      ));
     },
   );
 }
 
-class ZukaApp extends StatelessWidget {
-  const ZukaApp({super.key});
+class ZukaApp extends StatefulWidget {
+  const ZukaApp({super.key, this.initialLocation});
+
+  /// The location a cold-start deep link resolved to, or `null` for a normal
+  /// launch (the router then starts at `/` as it always has).
+  final String? initialLocation;
+
+  @override
+  State<ZukaApp> createState() => _ZukaAppState();
+}
+
+class _ZukaAppState extends State<ZukaApp> {
+  late final GoRouter _router;
+  late final ZukaDeepLinkRouter _deepLinks;
+
+  @override
+  void initState() {
+    super.initState();
+    // Built once and held: the warm-start listener needs a stable router to
+    // navigate on, and a rebuild must not reset the person's back stack.
+    _router = buildRouter(
+      initialLocation: widget.initialLocation ?? '/',
+    );
+    // Warm start — links that arrive while the app is already alive (F040).
+    // The listener reads the live location so it can decline to interrupt (the
+    // gate scanner) and decline to re-navigate to where we already are.
+    _deepLinks = ZukaDeepLinkRouter(
+      navigate: _router.go,
+      currentLocation: () =>
+          _router.routerDelegate.currentConfiguration.uri.toString(),
+    )..start();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_deepLinks.dispose());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +118,7 @@ class ZukaApp extends StatelessWidget {
       title: 'ZUKA',
       debugShowCheckedModeBanner: false,
       theme: ZukaTheme.dark,
-      routerConfig: buildRouter(),
+      routerConfig: _router,
       // The OS accessibility "remove animations" setting drives the global
       // reduce-motion flag (tokens doc §5 — every animation must respect it).
       // Tests never build ZukaApp, so setting the flag directly still works

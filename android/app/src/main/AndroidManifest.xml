@@ -32,9 +32,50 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- F040: Flutter's OWN deep-link handling is switched OFF on
+                 purpose. From Flutter 3.24 it is on by default and pushes an
+                 incoming intent's PATH straight into go_router — which would
+                 fire alongside app_links and navigate twice for every link. It
+                 also mis-reads `zuka://g/<id>`, where the `g` is the URI HOST,
+                 not a path segment. One door only: app_links → the allow-list
+                 in lib/app/deep_links.dart. Removing this line reintroduces the
+                 double navigation (ADR-034 addendum 2026-08-01). -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <!-- The T3 magnet QR (ADR-037 §5) encodes https://zukaapp.com/g/<id>,
+                 so ANY camera resolves it. autoVerify makes Android fetch
+                 https://zukaapp.com/.well-known/assetlinks.json at install time
+                 and, on a match, open ZUKA directly instead of the browser.
+                 Until the founder-side DNS + real release SHA-256 fingerprint
+                 are wired, verification simply fails and the link falls back to
+                 the browser → the /g/<id> store-redirect page. Nothing breaks;
+                 the funnel is just one hop longer. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <!-- The trailing slash is LOAD-BEARING. `pathPrefix` is a literal
+                     prefix match, so "/g" would also claim /gift/<token> (the
+                     route lib/app/router.dart §9.5 reserves), /growth, and every
+                     other path starting with the letter g — and, since
+                     handle_all_urls verification is domain-wide, silently
+                     swallow them: the mapper returns null and the person lands
+                     on the feed instead of the web page. "/g/" claims exactly
+                     the magnet. -->
+                <data android:scheme="https" android:host="zukaapp.com" android:pathPrefix="/g/"/>
+            </intent-filter>
+            <!-- The `zuka://g/<id>` app scheme — in-app shares and the
+                 store-redirect's app hand-off. NOT autoVerify'd: a custom scheme
+                 has no domain to verify against, which is exactly why it is the
+                 weaker of the two and why the QR encodes the https form. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="zuka" android:host="g"/>
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

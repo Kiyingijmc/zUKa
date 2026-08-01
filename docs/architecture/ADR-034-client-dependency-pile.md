@@ -6,6 +6,11 @@ Status:   ACCEPTED (Tier 1) — founder disposed 2026-07-20: "accept T1 and run 
           Tier 2 remains APPROVED-IN-PRINCIPLE (not in pubspec; the QR-painter
                  choice is still an open founder pick — see Tier 2).
           Tier 3 remains REFUSED until a session needs it.
+          A FOURTH category — incoming-link handling (`app_links`) — was opened
+                 2026-08-01 by F040 and is PROPOSED, awaiting founder disposition.
+                 See the addendum at the end of this file. It is staged in
+                 pubspec.yaml (marked as such) and must not ff-merge to main
+                 undisposed.
 Date:     2026-07-20
 Session:  drafted at founder request after F022/F024/F025 all stalled on this gate
 Deciders: Kiyingi James (founder)
@@ -245,3 +250,118 @@ docstring pointing at the other.
 **Standing rule this sets:** a further `pretty_qr_code` call site requires another
 amendment here. If a third appears, that is the signal to introduce a shared low-level
 painter seam with the two policy widgets on top — not to keep adding rows to this table.
+
+---
+
+## Addendum — incoming-link handling: `app_links` PROPOSED (2026-08-01, F040)
+
+```
+Status:   PROPOSED — written BEFORE the dependency was added to pubspec, per
+          CLAUDE §3 / SOUL red line 7 ("propose, don't add"). The founder
+          confirms or rejects at the F040 session gate; this is a headless
+          build, so no in-session sign-off exists.
+Session:  F040 (universal-link-domain-association-zukaapp)
+```
+
+The Tier-2 addendum above closed the *outgoing* half of the magnet: the QR encodes
+`https://zukaapp.com/g/<id>`. Nothing in this codebase handles the **incoming** half —
+an Android intent carrying that URL, or the `zuka://g/<id>` scheme. Verified live at
+the time of writing: `android/app/src/main/AndroidManifest.xml` declares only
+`MAIN`/`LAUNCHER`, no `VIEW` filter of any kind, so **neither** link reaches the app.
+The `zuka://g/<id>` "already routed" claim in `lib/features/templates/deep_link.dart`
+is true only at the go_router level — there was no OS-level door.
+
+This is a **new dependency category** (incoming-URI / deep-link handling). It is not a
+Tier 1 pick and not one of the two Tier 2 picks the Status note pre-approved, so it gets
+its own record rather than riding the Tier-2 authorisation.
+
+**PROPOSED PICK: `app_links ^7.0.0`** — Apache-2.0, pub.dev publisher `llfbandit`
+(the `record` / `audioplayers` maintainer), actively released (7.2.1 shipped
+2026-07-09).
+
+- **It is already in the tree.** `pubspec.lock` resolves `app_links 7.0.0` today as a
+  **transitive** dependency (`supabase_flutter` uses it for its own auth-callback
+  links). This addendum therefore proposes **promoting a package we already ship to a
+  declared direct dependency** — no new code enters the APK, no version moves, and the
+  lock's `app_links: 7.0.0` line changes only its `dependency:` field. That is a
+  materially smaller ask than a fresh package, and it is *also* the reason the record is
+  required rather than optional: an undeclared transitive we import directly is a
+  supply-chain trap (a `supabase_flutter` bump could drop it and break our build with no
+  pubspec line to explain why).
+- **Version `^7.0.0`, not `^7.2.1`.** 7.2.1 requires Dart SDK `^3.12.0` / Flutter
+  `>=3.44.0`; this repo is pinned at `sdk: ^3.11.5` (lock: `flutter >=3.38.4`). `^7.0.0`
+  admits the newer release once the toolchain moves, while resolving to the 7.0.0
+  already locked. No toolchain bump is smuggled in by this change.
+- **Why not Flutter's built-in deep linking (the zero-dependency option — considered
+  first, and the honest counter-argument).** Flutter routes an incoming intent's *path*
+  into `GoRouter` with no package at all, and that **does** handle
+  `https://zukaapp.com/g/<id>` (path `/g/<id>`) — which is the whole of the backlog
+  row's stated scope, the non-app scanner following the https magnet. Two things it
+  does not do:
+  1. **`zuka://g/<id>` misses.** In a custom-scheme URI the id sits in `host`+`path`
+     (`host=g`, `path=/<id>`), so the built-in handler hands go_router `/<id>` and no
+     route matches. This is the real, unavoidable gap — but note it is the *in-app
+     share* form, which is outside the backlog row's scope. The founder should weigh
+     the dependency against that, not against the magnet.
+  2. It gives no place to inspect the **raw URI** (scheme, host, authority) before
+     navigation. `GoRouter`'s top-level `redirect:` callback IS a pre-navigation seam
+     and would keep policy inside the declarative route table (ADR-028 §2) — so this is
+     a convenience argument, not a capability one. It sees the location Flutter already
+     derived, not the URI as delivered, which is precisely the information (1) needs.
+
+  **Verdict, stated plainly so the disposal is informed:** the dependency buys the
+  `zuka://` form and a raw-URI inspection point. If the founder decides the https
+  magnet alone is enough for now, the correct alternative is a `GoRouter redirect:`
+  guard and no dependency — at the cost of leaving `zuka://g/<id>` dead at the OS level,
+  as it is today.
+- **Why not `uni_links`:** the historical default, effectively unmaintained (no release
+  since 2022, null-safety-era API). `app_links` is its de-facto successor and is what
+  `supabase_flutter` itself chose.
+- **Why not `receive_sharing_intent`:** solves a different problem (share-sheet
+  payloads), not URL entry.
+- **Isolation footprint — ONE file.** `package:app_links` is imported by exactly one
+  ZUKA file, `lib/app/deep_link_listener.dart`, which converts the plugin's
+  `Stream<Uri>` into calls on a pure, plugin-free mapper (`lib/app/deep_links.dart`).
+  All routing policy and every test live on the pure side; swapping the plugin means
+  touching one file. Same isolation discipline the Tier-2 addendum records — and the
+  reason the tests need no plugin, no emulator, and no platform channel.
+- **`pubspec.lock` committed** at adoption (Tier 1's precedent).
+- **Android cost:** the plugin is a thin `ActivityAware` intent reader — no MLKit, no
+  Play Services, no measurable APK or RAM cost on the 2GB target. It is already linked
+  in via `supabase_flutter`.
+
+**Security note (why the pure mapper exists).** An incoming URI is attacker-supplied
+input: anyone can print a QR. The mapper accepts **only** `/g/<id>` on the ZUKA host or
+scheme, rejects an id containing a path separator, whitespace, or control characters,
+caps its length, and percent-encodes it into the location — so a crafted link cannot
+navigate to `/host`, `/scan`, or any authenticated surface. It grants nothing either
+way (ADR-037 §5): `/g/<id>` is the zero-login public reader.
+
+**Two standing postures this change sets, recorded here rather than left in a
+docstring** (both surfaced by the `zuka-reviewer` gate on F040):
+
+1. **`zuka://g/<id>/vendors` and `zuka://scan?s=<id>` are now designed shut.** Both are
+   described elsewhere in the repo as live doors — `lib/app/router.dart:237-238` calls
+   the first the way into the F009 vendor console, and `lib/features/scanner/
+   scanner_links.dart:9` builds the second as the F027 gate hand-off. Neither ever
+   worked: no `VIEW` intent-filter existed, so no `zuka://` URI reached the app at all.
+   F040 registers the scheme and, in the same breath, refuses those two paths — the
+   vendor console is an authenticated mode and the gate link seeds an operator session,
+   and neither should be openable by a stranger's printed QR or a tapped message. This
+   converts "not yet wired" into "deliberately shut". If either is ever wanted as a real
+   door, it needs its own decision, not a widening of `deep_links.dart`.
+2. **ADR-037 §5's middle arm is not implemented.** §5 specifies three outcomes for a
+   scanned magnet: has-ZUKA + upcoming → the gathering · has-ZUKA + **over** → upcoming
+   events (MVP) / memories (post-MVP) · no-ZUKA → the store. F040 ships arms 1 and 3.
+   Arm 2 is collapsed: every accepted link maps to `/g/<id>` regardless of gathering
+   state, and `g-redirect` deliberately reads no database (an existence check would make
+   a public unauthenticated URL an enumeration oracle), so neither half can branch on
+   state. Not a reversal — an undisposed deviation, logged so the §5 reader is not
+   misled.
+
+**Out of scope of this addendum:** iOS (`associated-domains`, AASA) — no `ios/`
+directory exists yet; and the real release-keystore SHA-256 fingerprint, which is a
+founder-held secret supplied as a Supabase secret, never committed. Note on that secret,
+from the `zuka-security` gate: `handle_all_urls` is **domain-wide**, so every fingerprint
+listed authorises its holder for every future `zukaapp.com` URL. The production value
+carries the Play App Signing certificate only — never a debug keystore.

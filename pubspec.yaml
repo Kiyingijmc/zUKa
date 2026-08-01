@@ -76,6 +76,26 @@ dependencies:
   #   · CAMERA permission declared (AndroidManifest); runtime prompt on first scan.
   mobile_scanner: ^7.4.0 # §10 gate scanner — camera + QR decode (unbundled MLKit)
   pretty_qr_code: ^3.6.0 # T3 deep-link magnet — QR RENDER (ADR-034 Tier-2 pick, addendum 2026-07-25)
+  # ── Incoming-link handling (ADR-034 addendum, PROPOSED 2026-08-01 · F040) ──
+  # STAGED PENDING FOUNDER ACCEPTANCE, exactly as the ADR-033 block above is:
+  # the addendum is PROPOSED, not disposed, so this line and the pubspec.lock
+  # flip must NOT ff-merge to main until the founder accepts the addendum at the
+  # F040 gate. It sits here rather than in a later commit only because the ADR
+  # and the code it authorises belong in ONE reviewable change.
+  # The other half of the T3 magnet: the QR emits https://zukaapp.com/g/<id>, this
+  # receives it. Apache-2.0. ALREADY IN THE TREE — pubspec.lock resolves app_links
+  # 7.0.0 transitively via supabase_flutter; this line only promotes it to a
+  # DECLARED direct dependency (nothing new enters the APK). `^7.0.0` deliberately,
+  # not ^7.2.1: 7.2.1 needs Dart ^3.12.0 / Flutter >=3.44.0 and this repo is pinned
+  # at sdk ^3.11.5 — no toolchain bump rides along.
+  # Isolation (the property the ADR is protecting): `package:app_links` is imported
+  # by exactly ONE file, lib/app/deep_link_listener.dart. All routing policy sits in
+  # the plugin-free lib/app/deep_links.dart, which is where the tests are.
+  # Android DoD line (build-time, verified at the DEVICE gate not the headless box):
+  #   · `flutter_deeplinking_enabled=false` meta-data MUST stay in AndroidManifest —
+  #     without it Flutter's built-in handler ALSO pushes the intent into go_router
+  #     and every link navigates twice.
+  app_links: ^7.0.0 # incoming App Links / zuka:// scheme → the /g/:id reader
 
 dev_dependencies:
   flutter_test:

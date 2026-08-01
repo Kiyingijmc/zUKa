@@ -431,6 +431,25 @@ verify_jwt = true
 [functions.send-fcm]
 verify_jwt = true
 
+# F040 (universal-link-domain-association-zukaapp): BOTH of the following are
+# fetched by parties that hold no Supabase JWT and never will — Android's App
+# Link verifier, and a stranger's phone camera following the T3 magnet QR
+# (ADR-037 §5). verify_jwt = true would make them silently un-fetchable, which is
+# the exact failure this session exists to remove. Neither reads the database,
+# neither writes, neither returns anything private:
+#   · well-known-assetlinks serves the package name + certificate FINGERPRINT
+#     (a hash, public by the Digital Asset Links spec — it grants nothing and is
+#     already readable from any installed APK). Secret:
+#     ANDROID_CERT_SHA256_FINGERPRINTS (Edge secret; absent → labelled placeholder).
+#   · g-redirect serves a static store-redirect/landing page. It deliberately
+#     does NOT check that the gathering exists — doing so would turn a public,
+#     unauthenticated URL into a gathering enumeration oracle.
+[functions.well-known-assetlinks]
+verify_jwt = false
+
+[functions.g-redirect]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
