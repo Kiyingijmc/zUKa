@@ -145,7 +145,8 @@ idempotency for refunds — exactly-once is ZUKA's own lock+ledger discipline, n
    per-subaccount rail-level hold; the only documented knob is merchant-level Manual Settlement, which
    parks funds in a ZUKA-controlled balance = custody, colliding with the non-aggregator posture. Do not
    build; revisit only on written FW confirmation of a rail-side hold. Discipline: a rail-side toggle is
-   acceptable, ZUKA custody never — ADR-026 Alt-B was REJECTED.)*
+   acceptable, ZUKA custody never — ADR-026 Alt-B was REJECTED. The written ask is
+   `FLUTTERWAVE_QUESTION_PACK.md` question **C4**.)*
 3. **Exactly-once outbox delivery to FW.** The FW refund call routes through the existing **Outbox +
    pgmq** pattern, not a bare in-transaction fetch — exactly-once even across a crash mid-call, with
    retry + dedupe. Crash-safe money movement.
@@ -237,6 +238,12 @@ v3) — refund/split/settlement semantics are similar but confirm v4 field names
 | 4 · fee on refund | FW **keeps** the ~3% processing fee on refund; **no separate reversal fee.** Which leg eats the un-returned fee on a split refund is **undocumented.** | High on fee-kept; Low on leg |
 | extra | **No documented rail idempotency key** for refunds → ZUKA-side exactly-once (tx_ref+refund_ref + lock + ledger) is correct, not a rail guarantee. MoMo refunds are **async, 1–7 days.** Partial refunds supported. | Med |
 
+**2026-08-01:** the "confirm in writing" / UNVERIFIED asks in this table are now
+numbered questions in `docs/ops/FLUTTERWAVE_QUESTION_PACK.md` — gate 1 → **D1**,
+gate 2 (settlement/hold) → **C4**, gate 3 (webhooks) → **B2**/**B3**, gate 4 →
+**D2**, the idempotency "extra" → **D4**. Send from that pack; record FW's
+written answers there and reconcile this table when they land.
+
 ## 15 · REQUIRED design change + open posture decision (blocks writing-plans)
 
 The research overturns the §3 premise. The spec assumed *reversal fails → `REFUND_OWED` (organiser owes
@@ -282,10 +289,11 @@ The plan exists: `docs/superpowers/plans/2026-07-26-refund-engine.md`, phased R1
   + `settle_ticket_refund` + `hold_ticket_refund` + receivable wiring + pgTAP. Dark/unmerged; needs the
   `zuka-security` exit review; does not need S084 (only R2's live reversal does).
 - **R2** (reversal Edge Function) — blocked on **written FW confirmation** of §14 items 1/2/4 (+ v3-vs-v4
-  field names) **and S084 landing** (S084 itself is parked at draft pending founder scope calls).
+  field names) **and S084 landing** (S084 itself is parked at draft pending founder scope calls). Asks now
+  live as `FLUTTERWAVE_QUESTION_PACK.md` **D1, D2, A1**.
 - **R3** (trigger wiring) — needs R1 + the organiser-facing surfaces (separate sessions).
 - **R4** (chargeback ingestion + three-way reconciliation) — blocked on FW **enabling** refund/chargeback
-  webhooks + payload confirmation (§14 item 3).
+  webhooks + payload confirmation (§14 item 3). Asks now live as `FLUTTERWAVE_QUESTION_PACK.md` **B2, B3**.
 - **Counsel gate before paid-flag-ON:** the ZUKA-fronting posture (Q-e / dossier CL-NPS-06 Update
   2026-07-26, briefed in the CL-STRAT-02 Tranche-1 pack) plus the ADR-026 reconciliation
   (`adr-026-refund-posture-x-amendment-founder-gate` backlog row). Building R1 dark does not need the
