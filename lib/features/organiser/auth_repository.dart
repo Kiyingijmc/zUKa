@@ -397,6 +397,54 @@ class AuthRepository {
   // session verifyOTP minted sitting in supabase_flutter's persisted storage.
   // Next launch restores it and, before this guard, [resolveCurrentPersonId]
   // turned it into a signed-in organiser (RF036 MED-1).
+  //
+  // ⚠ STILL OPEN on this surface — RF038 residue F039 did NOT scope (RF039-4),
+  // written here next to the code it belongs to so it survives without anyone
+  // re-reading a review document. The RF039-3 gates re-ran against this branch
+  // (zuka-security + zuka-tester, both PASS-WITH-CONCERNS) and the first item
+  // came back MORE serious than RF038 left it:
+  //
+  //   RF038-3 / SEC-1 — HIGH, and MERGE-BLOCKING per zuka-security.
+  //            organiser_providers.dart:~84 branches the sign-up path on
+  //            `auth.currentUser == null` and never consults
+  //            [isIncompleteRecoverySession]. Under F038 the guard was inert,
+  //            so the precondition never arose; MAKING THE GUARD FIRE IS WHAT
+  //            ARMS THIS. Path: guard fires → bounded sign-out does not
+  //            complete → marker deliberately stays armed (see below) →
+  //            resolveCurrentPersonId returns null → the account sheet's
+  //            Sign-out is gated on a non-null person id, so the only forward
+  //            door is Sign up → line 84 sees a live session, skips
+  //            `auth.signUp`, and calls `register_person` on the ABANDONED
+  //            session's JWT, which idempotently returns the original person's
+  //            id. That is an organiser takeover, not a friction bug.
+  //            Fix shape: one predicate — "may this session act as an
+  //            identity" = hasAuthSession && !isIncompleteRecoverySession —
+  //            used by line 84 and the two `hasAuthSession` reads in
+  //            features/tickets/.
+  //   RF038-4 / SEC-4 — this is SEC-1's precondition. [_signOutQuietly] has no
+  //            `SignOutScope.local` fallback, so a device that stays offline
+  //            re-attempts and re-fails the bounded remote sign-out on every
+  //            launch and never escapes the state above.
+  //   RF038-5  the breadcrumb below fires on the "sign-out attempted" path
+  //            without distinguishing confirmed-cleared from timed-out, so it
+  //            reports a success it did not observe.
+  //
+  // Also raised by the RF039-3 gates, against F039's own code (NOT fixed here —
+  // this session is scoped to the RF039 findings, and nothing on this branch
+  // has been compiled or run yet):
+  //   SEC-2   a failed marker ARM write is swallowed silently, so the guard can
+  //           be absent with nothing anywhere recording it — F038's failure
+  //           mode in a new place. Fail closed on the arm, or breadcrumb it.
+  //   SEC-3   [isIncompleteRecoverySession] collapses "does not apply" and
+  //           "cannot tell" into false, and the early-return below then ERASES
+  //           the marker — so one ambiguous cold start disarms the guard
+  //           permanently. Prefer expiry by armed-at over erase-on-ambiguity.
+  //   B1      no test covers arm-before-the-call: deleting the
+  //           `_marker.write(inFlightSentinel)` line in [verifyRecoveryCode] —
+  //           the one line F039 exists to add — leaves the suite fully green.
+  //
+  // None of the RF038 items are regressions of F039, but SEC-1 is activated by
+  // it. They need their own scoped session, before or with the merge.
 
   /// How long the cold-start sign-out may hold the boot path.
   ///
@@ -413,9 +461,7 @@ class AuthRepository {
   /// and nobody ever finished — i.e. exactly the session RF036 MED-1 is about.
   ///
   /// **Why not the access token (the F038 mistake).** F038 read the token's `amr`
-  /// claim and tested for [AMRMethod.recovery]. That value is never stamped —
-  /// re-measure with `tool/probe_gotrue_amr.sh` (`admin/generate_link` →
-  /// `POST /verify` → decoded claim):
+  /// claim and tested for [AMRMethod.recovery]. That value is never stamped:
   ///
   /// ```text
   ///   POST /verify {type: recovery}     amr = [{"method":"otp"}]
@@ -423,6 +469,11 @@ class AuthRepository {
   ///   POST /verify {type: magiclink}    amr = [{"method":"otp"}]
   ///   POST /token?grant_type=password   amr = [{"method":"password"}]
   /// ```
+  ///
+  /// Source-read from gotrue, **not yet executed** against a live server
+  /// (RF039-1) — `tool/probe_gotrue_amr.sh` is written and owed. See
+  /// [RecoveryMarker] for why a surprise there would only move the sentinel
+  /// branch below, not the mechanism.
   ///
   /// So the F038 guard could not fire, and "test for `otp` instead" would sign
   /// out every newly-confirmed signup and every magic-link session — the three
@@ -513,9 +564,19 @@ class AuthRepository {
     }
   }
 
-  /// GoTrue's `session_id` claim — the identity of the session itself, stable
-  /// across token refreshes (which is why the marker stores this and not the
-  /// token). Null when unreadable.
+  /// GoTrue's `session_id` claim — the identity of the session itself, which
+  /// the marker stores rather than the access token because a token is replaced
+  /// on every refresh. Null when unreadable.
+  ///
+  /// **Unverified premise (RF039-2):** that `session_id` itself survives a
+  /// refresh unchanged. It is not source-read and not measured — unlike the
+  /// `amr` claim, which at least has a source read behind it. If it does NOT
+  /// survive, the exact-match branch of [isIncompleteRecoverySession] quietly
+  /// stops firing for a recovery session that refreshed before the process-kill:
+  /// a MISSED CATCH (the fail-open direction — never a wrongful sign-out), which
+  /// is precisely why it would go unnoticed. `tool/probe_gotrue_amr.sh` now
+  /// measures it (`session_id` before vs after a real refresh) and prints what
+  /// to change if the answer is CHANGED.
   @visibleForTesting
   static String? sessionIdFromToken(String accessToken) =>
       accessTokenClaims(accessToken)?['session_id'] as String?;
@@ -526,10 +587,19 @@ class AuthRepository {
   ///
   /// `any`, not "the last entry": a token refresh appends its own `amr` entry,
   /// so the original method must still be found after one.
+  ///
+  /// An `amr` we cannot fully parse is `null` too, NOT `false` (the RF039-3
+  /// zuka-tester gate, A1). gotrue stamps `[{method: …, timestamp: …}]`, but
+  /// RFC 8176 itself specifies an array of bare strings — and since the stamped
+  /// shape is still unverified by execution (RF039-1), "an entry I cannot read"
+  /// has to mean "cannot tell". Reading `["password"]` as `false` would sign a
+  /// real organiser out of their own app on the sentinel branch, which is the
+  /// one outcome this whole design ranks worst.
   @visibleForTesting
   static bool? tokenSaysPasswordSignIn(String accessToken) {
     final amr = accessTokenClaims(accessToken)?['amr'];
-    if (amr is! List) return null;
+    if (amr is! List || amr.isEmpty) return null;
+    if (amr.any((e) => e is! Map || e['method'] is! String)) return null;
     return amr.any((e) => e is Map && e['method'] == 'password');
   }
 

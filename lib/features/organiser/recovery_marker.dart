@@ -7,9 +7,7 @@ import 'package:path_provider/path_provider.dart';
 ///
 /// **Why this exists at all — and why F038's token-only approach could not.**
 /// F038 tried to recognise a recovery-minted session from the access token's
-/// `amr` claim (gotrue's `AMRMethod.recovery`). The token says otherwise —
-/// re-runnable at any time via `tool/probe_gotrue_amr.sh`, which drives
-/// `admin/generate_link` → `POST /verify` and decodes the claim:
+/// `amr` claim (gotrue's `AMRMethod.recovery`). The token says otherwise:
 ///
 /// ```text
 ///   POST /verify {type: recovery}          amr = [{"method":"otp"}]
@@ -24,6 +22,15 @@ import 'package:path_provider/path_provider.dart';
 /// would sign out every newly-confirmed organiser. The token carries no signal
 /// that separates the three. The knowledge only exists app-side, in the one
 /// place that knows a recovery verify was started: this file.
+///
+/// **Provenance of that table (RF039-1): source-read, NOT yet executed.** It
+/// comes from reading gotrue-dart and the supabase/auth Go handler, not from a
+/// run against a live server — no session since F038 has had Docker up.
+/// `tool/probe_gotrue_amr.sh` settles it in one command and is still owed; run
+/// it before this ships. Note what does and does not depend on it: this file's
+/// design is what makes the guard independent of `amr` in the normal case (the
+/// marker holds a session id), so a surprise in the table would only move the
+/// SENTINEL fallback branch, not the mechanism.
 ///
 /// **Where it is stored.** The application SUPPORT directory, not the cache
 /// directory: the OS may evict a cache under storage pressure, and this must

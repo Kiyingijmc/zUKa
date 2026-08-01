@@ -23,9 +23,7 @@ import 'package:zuka/features/organiser/recovery_marker.dart';
 ///
 /// F038's guard tested the access token's `amr` claim for `AMRMethod.recovery`,
 /// and F038's tests passed because they **authored that value into the fixture
-/// and then asserted it was read**. The real values — re-measurable at any time
-/// with `tool/probe_gotrue_amr.sh`, which drives `admin/generate_link` →
-/// `POST /verify` against a live GoTrue and decodes the claim — are:
+/// and then asserted it was read**. The values these fixtures use instead are:
 ///
 /// ```text
 ///   POST /verify {type: recovery}     amr = [{"method":"otp"}]   <- NOT "recovery"
@@ -37,10 +35,28 @@ import 'package:zuka/features/organiser/recovery_marker.dart';
 /// So the old guard could never fire, and "check for `otp` instead" would sign
 /// out every newly-confirmed signup and magic-link user.
 ///
-/// **The structural consequence for this suite:** every fixture below uses
-/// [_otpAmr] — the value really measured — for the recovery, signup-confirm AND
-/// magic-link sessions. Their tokens are byte-identical apart from the session
-/// id. A test can therefore no longer pass by authoring a convenient claim: the
+/// ## ⚠ PROVENANCE OF THAT TABLE — UNVERIFIED BY EXECUTION (RF039-1)
+///
+/// Those four lines come from a **source read** of gotrue-dart and the
+/// supabase/auth Go handler (`verifyPost` stamps `models.OTP` for every OTP
+/// type), *not* from an executed run against a live server. No session since
+/// F039 has been able to run one: Docker is down and `flutter`/`dart` are
+/// permission-gated headless. `tool/probe_gotrue_amr.sh` exists to settle it in
+/// one command and is **still owed**.
+///
+/// This label is the point. RF038-1's whole lesson is that a claim about what a
+/// SERVER stamps cannot be settled by a test that writes the claim itself — and
+/// that is still true of this suite. What these tests genuinely prove is that
+/// the detector discriminates recovery from signup-confirm/magic-link **using
+/// only the marker**, for tokens that are byte-identical apart from the session
+/// id. That property holds whatever `amr` really contains. What they do NOT
+/// prove is that `_otpAmr` is the real value; if the probe ever contradicts it,
+/// change [_otpAmr] here (one edit re-points every fixture) and re-run.
+///
+/// **The structural consequence for this suite:** every fixture below uses the
+/// same [_otpAmr] for the recovery, signup-confirm AND magic-link sessions.
+/// Their tokens are byte-identical apart from the session id. A test can
+/// therefore no longer pass by authoring a convenient claim: the
 /// discrimination has to come from somewhere the token cannot supply, which is
 /// exactly what [RecoveryMarker] is.
 ///
@@ -53,14 +69,18 @@ import 'package:zuka/features/organiser/recovery_marker.dart';
 /// [AuthRepository.discardIncompleteRecoverySession] run for real, guard
 /// included.
 
-// ── the measured claim values ───────────────────────────────────────────────
+// ── the claim values (source-read, NOT yet re-measured — see the header) ────
 
-/// What real GoTrue stamps for EVERY `POST /verify` — recovery, signup-confirm
-/// and magic-link alike. Named once so no fixture can quietly diverge from the
+/// What GoTrue stamps for EVERY `POST /verify` — recovery, signup-confirm and
+/// magic-link alike. Named once so no fixture can quietly diverge from the
 /// probe, and so the day GoTrue changes this, one edit re-points every test.
+///
+/// UNVERIFIED by execution: read out of the gotrue source, never observed on the
+/// wire by any session so far. `tool/probe_gotrue_amr.sh` is owed.
 const _otpAmr = ['otp'];
 
-/// What real GoTrue stamps for `POST /token?grant_type=password`.
+/// What GoTrue stamps for `POST /token?grant_type=password`. Same provenance,
+/// same caveat.
 const _passwordAmr = ['password'];
 
 // ── crafting a persisted session ────────────────────────────────────────────
@@ -79,9 +99,10 @@ const _sessionB = '8afc46c8-7b94-4782-ae1d-657b04aeb273';
 final _farFuture =
     DateTime.now().add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
 
-/// An access token with the claim set a real GoTrue token carries (the probe
-/// recorded: aal, amr, app_metadata, aud, email, exp, iat, is_anonymous, iss,
-/// phone, role, session_id, sub, user_metadata).
+/// An access token with the claim set a GoTrue token carries (aal, amr,
+/// app_metadata, aud, email, exp, iat, is_anonymous, iss, phone, role,
+/// session_id, sub, user_metadata — from the gotrue source, same unexecuted
+/// provenance as [_otpAmr]).
 String _accessToken({
   List<String> amr = _otpAmr,
   String sessionId = _sessionA,
@@ -98,6 +119,19 @@ String _accessToken({
         'amr': [
           for (final m in amr) {'method': m, 'timestamp': 1785572360},
         ],
+    });
+
+/// A token carrying [amr] verbatim — for the shapes [_accessToken] cannot
+/// express, because it always wraps methods in `{method, timestamp}` maps.
+/// Used to pin that an UNREADABLE claim answers null rather than `false`
+/// (RF039-3 · A1).
+String _tokenWithRawAmr(Object amr) => _token({
+      'sub': _uid,
+      'aud': 'authenticated',
+      'role': 'authenticated',
+      'exp': _farFuture,
+      'session_id': _sessionA,
+      'amr': amr,
     });
 
 /// The blob supabase_flutter persists and replays on cold start. Deliberately
@@ -182,9 +216,9 @@ void main() {
   AuthRepository repo(SupabaseClient c) =>
       AuthRepository(c, recoveryMarker: marker);
 
-  // ── the claim readers, against the SHAPE THAT WAS MEASURED ────────────────
+  // ── the claim readers, against the shape the probe will confirm ───────────
 
-  group('access-token claim reads (F039, pinned to the real probe)', () {
+  group('access-token claim reads (F039, pinned to _otpAmr)', () {
     test('a real recovery-verify token does NOT say password sign-in', () {
       // This is the finding that killed F038's guard, expressed as a test: the
       // token a recovery verify mints is stamped `otp`, indistinguishable from
@@ -221,6 +255,31 @@ void main() {
         AuthRepository.tokenSaysPasswordSignIn(_accessToken(withAmr: false)),
         isNull,
       );
+    });
+
+    test('an amr shape we cannot read → null, NEVER false (RF039-3 · A1)', () {
+      // The teeth for the gate finding: `false` is the value that contributes
+      // to a sign-out, so every unreadable shape must answer null instead.
+      // `["password"]` is RFC 8176's own bare-string form — and since the shape
+      // gotrue really stamps is still unverified (RF039-1), guessing wrong here
+      // must cost a missed catch, not a real organiser's session.
+      for (final amr in <Object>[
+        ['password'], // bare strings, per the RFC
+        <Object>[], // present but empty
+        [
+          {'amr': 'password'} // an entry with no `method` key at all
+        ],
+        [
+          {'method': 'password'},
+          'token_refresh', // one unreadable entry poisons the whole claim
+        ],
+      ]) {
+        expect(
+          AuthRepository.tokenSaysPasswordSignIn(_tokenWithRawAmr(amr)),
+          isNull,
+          reason: 'unreadable amr $amr must not read as "not a sign-in"',
+        );
+      }
     });
 
     test('an undecodable token → null on both readers', () {
@@ -295,8 +354,12 @@ void main() {
 
     test('a recovery session that has since REFRESHED still reads as one',
         () async {
-      // session_id is stable across token refreshes — which is exactly why the
-      // marker stores it rather than the access token.
+      // This proves the CODE handles a stable session_id correctly. It does NOT
+      // prove GoTrue supplies one — that premise (RF039-2) is unmeasured, and
+      // `tool/probe_gotrue_amr.sh` now measures it (before/after a real
+      // refresh). If the probe says CHANGED, this test keeps passing while the
+      // real refreshed-then-killed case stops being caught — so read the probe,
+      // not this test, for that claim.
       final c = _client();
       addTearDown(c.dispose);
       await _coldStartWith(
@@ -321,7 +384,7 @@ void main() {
       });
 
       test('a real password sign-in is NEVER signed out', () async {
-        // The one empirically distinguishable value, used as the safety floor.
+        // The one value the token does distinguish, used as the safety floor.
         final c = _client();
         addTearDown(c.dispose);
         await _coldStartWith(c, _accessToken(amr: _passwordAmr));
