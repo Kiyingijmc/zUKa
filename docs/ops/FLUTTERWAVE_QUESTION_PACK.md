@@ -182,6 +182,47 @@ Flutterwave.
 > enterprise/risk-profile arrangement — and if so, what are the eligibility
 > terms, and is the release trigger controllable via API?"
 
+> **2026-08-07 — Escalation reply drafted and sent** in the same Instagram
+> thread, naming what the tier-1 answer missed and asking for (1) escalation
+> to account/enterprise management and (2) a written email answer for the
+> record:
+>
+> > Hi S.J, thank you for the quick reply — and for confirming there's no
+> > escrow-style hold with merchant approval built into the standard product.
+> > That's useful.
+> >
+> > I want to flag that my question was actually a bit more specific than the
+> > escrow/Split Payments/Manual Settlements case, so I don't think it's fully
+> > answered yet. To restate it precisely:
+> >
+> > **Does Flutterwave support delaying settlement of a specific subaccount's
+> > funds until a merchant-triggered release event, with the money remaining
+> > in Flutterwave's custody (not ours) until then?**
+> >
+> > Context: we split ticket revenue to event-organiser subaccounts via Split
+> > Payments, and for some events we'd like the organiser's payout held until
+> > after the event date rather than released on the standard T+1 cycle —
+> > without our own platform account ever taking custody of that money. I
+> > understand this isn't available as a standard Split Payments or Manual
+> > Settlements feature. My question is specifically: **is there any
+> > enterprise account management or risk-profile arrangement under which
+> > this kind of per-subaccount hold is possible** — even as a
+> > custom/negotiated setup — and if so, what are the eligibility terms, and
+> > can the release trigger be controlled via API?
+> >
+> > Since this is a structural question for how we build our payout product,
+> > could you escalate this to account management or the enterprise team, and
+> > send the answer by email so I have it in writing for our records? Happy
+> > to provide our account details/business name on that thread.
+> >
+> > Thank you again for your help.
+>
+> **Status: awaiting reply.** Update this entry with Flutterwave's response
+> when it lands (or with a note if the thread auto-closes without an
+> escalation, per the pack's 10-minute auto-close pattern already observed
+> once — in which case the next move is a direct email to Flutterwave Uganda
+> support rather than continuing on Instagram).
+
 **C5. Who is merchant of record on a split transaction under Flutterwave's
 terms — the platform (ZUKA), the subaccount holder (organiser), or
 Flutterwave?**
