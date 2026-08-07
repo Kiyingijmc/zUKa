@@ -31,8 +31,17 @@ class TicketStatusPill extends StatelessWidget {
       // a dash: the RPC contract makes this a legal condition, and the copy says
       // *refund* — never credit, balance, or wallet (the wallet is frozen).
       HeldTicketStatus.refundQueued => ('Refund pending', ZukaColors.warning),
-      HeldTicketStatus.unknown => ('—', ZukaColors.ink3),
+      // Words, not a glyph (§22.12 R3). A bare `—` announces NOTHING to a screen
+      // reader and reads as meaningless punctuation to a sighted Person — on the
+      // one pill whose entire job is to admit that the state is unreadable. Say
+      // it, and claim nothing beyond it.
+      HeldTicketStatus.unknown => ('Status unavailable', ZukaColors.ink3),
     };
+    // §22.8 rules this pill `ink3` outline / `ink4` label: `ink3` on `ink1` is
+    // ≈3.2:1, under the 4.5:1 floor, and `micro` is the smallest type on the
+    // screen. Every other state's label already clears it on its own colour.
+    final labelColour =
+        ticket.kind == HeldTicketStatus.unknown ? ZukaColors.ink4 : colour;
     // The gathering being LIVE right now is a separate fact from the ticket's
     // status; the coral dot marks it (FDES-02), never recolouring the pill. Only
     // a ticket that actually admits wears it — a PAYMENT_PENDING or refund-owed
@@ -68,7 +77,7 @@ class TicketStatusPill extends StatelessWidget {
           Text(
             label,
             style: ZukaTypography.micro.copyWith(
-              color: colour,
+              color: labelColour,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.4,
             ),

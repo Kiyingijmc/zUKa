@@ -42,7 +42,7 @@ the spec of record.
 | Vendor Discovery — attendee booth feed + booth detail (B1 · read-only, payment-blind) | BUILT (F034) · REVIEWED (design-conformance pass) | 2026-07-23 | §19 |
 | A-20 Poster templates (midnight · ember_gold · kampala_forest) | DRAFTED (round-trip) · engine BUILT (T1) | 2026-07-24 | §20 |
 | A-21 Tier-specific ticket templates (ordinary · vip · table · vendor) | DRAFTED (round-trip) · blocked on ADR-037 O4 build (T2) | 2026-07-24 | §21 |
-| Smart Bucket credential screen (`/tickets/:ticketId` · the holder face) | BUILT (F037, credential seam inert) · SPEC'D retro (closes RF037-8) — 3 rulings + 2 founder calls open | 2026-07-25 | §22 |
+| Smart Bucket credential screen (`/tickets/:ticketId` · the holder face) | BUILT (F037, credential seam inert) · SPEC'D retro (closes RF037-8) · **all non-founder rulings APPLIED (F041, closes RF037-G)** — 2 founder calls still open | 2026-08-07 | §22 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -4439,7 +4439,7 @@ identity of the gathering it belongs to, or the truth about why there is no code
 | Component | Spec (one line) |
 |---|---|
 | **BucketCard** | The single primary card: `ink1` surface, `ink2` 1px border, radius 16, `lg` (24) padding. One per screen, always the first thing under the app bar. |
-| **BucketCardHeader** | Title (`h3`, `ink5`, max 2 lines) + right-aligned **TicketStatusPill**; second line `venue · when` (`caption`, `ink4`). Answers "which gathering is this code for" before the code is looked at. |
+| **BucketCardHeader** | Title (`h3`, `ink5`, max 2 lines) + right-aligned **TicketStatusPill**; second line `venue · when` (`caption`, `ink4`). Answers "which gathering is this code for" before the code is looked at. **One carve-out: the pill is suppressed in CHECKED-IN** (§22.12 R3) — do not re-add it when rebuilding from this row. |
 | **BucketQr** | The credential painted at gate size — dark `ink0` **square** modules on a light `ink5` chip (radius 12, 12dp quiet-zone padding), EC level **M**, **no** embedded logo. 232dp in READY, 168dp in UPCOMING. Separate widget from the magnet `DeepLinkQr` on purpose: a magnet is a public funnel, a credential is not. |
 | **CredentialRing** (shipped as `BucketShimmer`) | A 1.5dp breathing ring, radius 18, inset 6dp, around the code. Constant rate, constant colour, **carries no information** (§22.12 R1/R2). Renamed in this spec: "shimmer" implies a loading placeholder, which is exactly what it must never be mistaken for. |
 | **CredentialAbsentBlock** | The honest no-code treatment: `info_outline` glyph (**never** a QR-shaped glyph), the reason, the `ticket_ref` in Space Mono `data`, and the safety line. No retry — there is nothing to retry. |
@@ -4512,7 +4512,7 @@ below) · **signed-out** (see below).
 | **Offline (spec'd, to build)** | **"You're offline. Your bucket code needs a connection right now."** + [Try again] | Names the real cause. When SB-2 caching lands this becomes: show the cached code, and say **nothing at all** about how old it is. |
 | **Signed-out (spec'd, to build)** | **"Sign in to open your bucket."** + [Sign in] | |
 | List header | **"Also in your bucket"** | `caption`, `ink3`, 0.6 letter-spacing. |
-| Retry button | **"Try again"** — one label, everywhere | The screen currently says "Retry" at screen level and "Try again" inside the card. Pick "Try again": warmer, and one label for one action. |
+| Retry button | **"Try again"** — one label, everywhere | The screen currently says "Retry" at screen level and "Try again" inside the card. Pick "Try again": warmer, and one label for one action. **APPLIED F041** — `_BucketError` now says "Try again"; a test asserts "Retry" appears nowhere on this screen. Scoped to this screen: other screens' "Retry" is untouched and is a separate sweep if wanted. |
 
 **Voice check:** no hype, no exclamation, no "Oops", no scolding about screenshots, no
 promise about timing. The screen never says the code *will* work — the server decides
@@ -4550,7 +4550,12 @@ state, it is neutral.
   block. Inverted hierarchy on a safety line is a defect, not a style.
 - **Tap targets ≥48dp.** The only interactive elements are: back, [Try again], [Your
   tickets], [Sign in]. Stock `OutlinedButton` height is under the floor — the developer
-  must pin it.
+  must pin it. **APPLIED F041** — all four are wrapped in `SizedBox(height: 48)`
+  (`_CredentialUnreachable`, `_BucketEmpty`, `_BucketError`; `_BucketSignedOut` was
+  already pinned at F037). The widget test asserts **both** the rendered height and the
+  presence of the pin, because Material's default `MaterialTapTargetSize.padded` already
+  wraps a button in a 48dp hit box — so a height assertion alone would read green on a
+  stock button and prove nothing. Requiring the pin is what makes deleting one fail.
 
 #### §22.10 Motion
 | Moment | Motion | Tier |
@@ -4641,12 +4646,15 @@ than carried again. What it **should** be:
 | ISSUED | `success` · "You're going" | `success` · "Ticket ready" | **Restore the A-03 label.** ZUKA is participation infrastructure: the pill states the *Person's* state, not the artefact's inventory status. "Ticket ready" is a system talking about itself. |
 | CHECKED_IN | `success` · "You were in" | `success` · "Checked in" | **Restore A-03's words, tensed off a hard signal:** **"You're in"** while the gathering has not ended, **"You were in"** once it has. A-03's past tense was designed for the EARLIER group and is wrong on a row for a gathering happening right now. Both readings are hard signals the row already carries — no inference. |
 | REFUND_QUEUED | *(not covered — postdates A-03)* | `warning` · "Refund pending" | **Ratify as shipped.** This *is* a genuine exception (paid, undelivered, a human processing it), so `warning` is correct here and now carries a distinct job from PENDING's gold. Copy stays "refund" — never credit, balance, or wallet. |
-| untaught status | *(not covered)* | `ink3` · **"—"** | **Change: neutral pill reading "Status unavailable"** (`ink3` border / `ink4` label). A bare dash is not a label — a screen reader announces nothing, and a sighted Person reads a glyph with no meaning. Say the honest thing in words. |
+| untaught status | *(not covered)* | `ink3` · **"—"** | **Change: neutral pill reading "Status unavailable"** (`ink3` border / `ink4` label). A bare dash is not a label — a screen reader announces nothing, and a sighted Person reads a glyph with no meaning. Say the honest thing in words. **APPLIED F041** — `ticket_status_pill.dart:34-45`; both the words and the `ink3` outline / `ink4` label split. |
 
 On the credential card specifically: **suppress the header pill in CHECKED-IN.** The
 card body already carries the tick and "You're in."; a second copy of the same fact in
 the header is duplicated hierarchy (and would clash in tense). The pill stays in every
 other card state and in every "Also in your bucket" row.
+**APPLIED F041** — `_CardHeader.showStatusPill`, `false` at `_CheckedInCard` only
+(`ticket_detail_screen.dart`); the "Also in your bucket" row still wears its pill even
+for a CHECKED_IN ticket, and a widget test holds both halves.
 
 Because the shipped pill reverses a ratified founder decision, **restoring A-03 is the
 default and needs only confirmation; keeping the shipped labels would be the reversal**
@@ -4669,6 +4677,19 @@ the reveal discipline, the no-freshness rule, and the constant ring — and it c
 inherit FLAG_SECURE, which is a `zuka-security` question, not a design one.
 
 #### §22.14 Changelog
+- **2026-08-07 (F041)** — **The four non-founder rulings of 2026-07-25 are now shipped**
+  (closes RF037-G, which found them produced and then filed rather than applied or
+  deferred): untaught-status pill reads **"Status unavailable"** with the `ink3` outline
+  / `ink4` label split; the **CHECKED-IN card suppresses its header pill** (via
+  `_CardHeader.showStatusPill`, that card only — rows keep theirs); **one retry label**,
+  "Try again", on this screen; **all four buttons pinned to ≥48dp**. Each lands with the
+  assertion that would catch its regression, including a *measured* tap-target height.
+  Unchanged and still open: the **two founder calls** (A-03 pill colour + ISSUED/
+  CHECKED_IN labels; coral-dot grammar). *Known residual staleness, NOT touched by
+  F041:* §22.6, §22.7 and §22.13 still describe SIGNED-OUT as "spec'd, to build" and the
+  2026-07-25 Open Questions row still calls it missing — it shipped in F037's second
+  pass as `_BucketSignedOut` (`lib/features/tickets/ticket_detail_screen.dart:537-591`).
+  A one-row correction for a later pass, out of RF037-G's scope.
 - **2026-07-25** — Section created (retro design pass, closes RF037-8). Specified the
   five card states, three credential sub-states, copy, colour, type/spacing, motion and
   ten UX rules of the shipped screen. **Ruled:** CredentialRing → neutral `ink4`, not

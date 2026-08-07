@@ -419,7 +419,16 @@ class _CredentialUnreachable extends StatelessWidget {
             style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
           ),
           const SizedBox(height: ZukaSpacing.md),
-          OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+          SizedBox(
+            // ≥48dp tap target — a stock OutlinedButton's visual box sits under
+            // the floor (WCAG 2.5.5 · §22.9: "the developer must pin it"). This
+            // one is pressed at a door, on the move.
+            height: 48,
+            child: OutlinedButton(
+              onPressed: onRetry,
+              child: const Text('Try again'),
+            ),
+          ),
         ],
       ),
     );
@@ -443,6 +452,11 @@ class _CheckedInCard extends StatelessWidget {
           _CardHeader(
             ticket: ticket,
             when: gatheringWhenLabel(ticket.startsAt, ticket.endsAt),
+            // The tick and "You're in." below already carry this fact; a
+            // "Checked in" pill in the header is the same verdict twice, in a
+            // second tense (§22.12 R3). It stays in every other card state and
+            // in every "Also in your bucket" row.
+            showStatusPill: false,
           ),
           const SizedBox(height: ZukaSpacing.lg),
           const Icon(Icons.check_circle_outline,
@@ -483,8 +497,8 @@ class _PendingCard extends StatelessWidget {
           Text(
             // `unknown` is a status this client version has not been taught, so
             // it must not be described as "being settled" — that would be a
-            // claim about a state we cannot read. The pill's `—` already says
-            // the honest thing; this line just declines to add to it.
+            // claim about a state we cannot read. The pill already says the
+            // honest thing ("Status unavailable"); this line declines to add.
             ticket.kind == HeldTicketStatus.unknown
                 ? 'No entry code for this ticket.'
                 : 'No entry code yet — this ticket is still being settled.',
@@ -518,9 +532,14 @@ class _BucketEmpty extends StatelessWidget {
             style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
           ),
           const SizedBox(height: ZukaSpacing.lg),
-          OutlinedButton(
-            onPressed: () => context.go('/tickets'),
-            child: const Text('Your tickets'),
+          SizedBox(
+            // ≥48dp tap target — a stock OutlinedButton's visual box sits under
+            // the floor (WCAG 2.5.5 · §22.9).
+            height: 48,
+            child: OutlinedButton(
+              onPressed: () => context.go('/tickets'),
+              child: const Text('Your tickets'),
+            ),
           ),
         ],
       ),
@@ -644,10 +663,19 @@ class _AlsoInYourBucket extends StatelessWidget {
 /// Title · venue · when · status — the shared head of every primary card, so the
 /// holder always knows which gathering the code below belongs to.
 class _CardHeader extends StatelessWidget {
-  const _CardHeader({required this.ticket, required this.when});
+  const _CardHeader({
+    required this.ticket,
+    required this.when,
+    this.showStatusPill = true,
+  });
 
   final HeldTicket ticket;
   final String when;
+
+  /// CHECKED-IN passes `false` (§22.12 R3). One parameter rather than a second
+  /// header widget: the pill is suppressed in exactly one card state, and a
+  /// duplicate header would be free to drift from this one.
+  final bool showStatusPill;
 
   @override
   Widget build(BuildContext context) {
@@ -671,8 +699,10 @@ class _CardHeader extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: ZukaSpacing.sm),
-            TicketStatusPill(ticket: ticket),
+            if (showStatusPill) ...[
+              const SizedBox(width: ZukaSpacing.sm),
+              TicketStatusPill(ticket: ticket),
+            ],
           ],
         ),
         if (subtitle.isNotEmpty) ...[
@@ -751,7 +781,18 @@ class _BucketError extends StatelessWidget {
               style: ZukaTypography.body.copyWith(color: ZukaColors.ink4),
             ),
             const SizedBox(height: ZukaSpacing.lg),
-            OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+            SizedBox(
+              // ≥48dp tap target — a stock OutlinedButton's visual box sits
+              // under the floor (WCAG 2.5.5 · §22.9; same pin as
+              // `_BucketSignedOut`).
+              height: 48,
+              // "Try again", not "Retry": one label for one action across the
+              // whole screen (§22.7). The card-level failure already said it.
+              child: OutlinedButton(
+                onPressed: onRetry,
+                child: const Text('Try again'),
+              ),
+            ),
           ],
         ),
       ),

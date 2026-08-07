@@ -130,7 +130,8 @@ BucketContext resolveBucketContext({
     // PAYMENT_PENDING / REFUND_QUEUED — and `unknown`, the forward-guard for a
     // status this client has not been taught. All three share one rule: not
     // admitting, so never a bucket QR. The status pill renders the honest label
-    // for each (including `—` for unknown), so collapsing them here loses nothing.
+    // for each (including "Status unavailable" for an untaught status), so
+    // collapsing them here loses nothing.
     HeldTicketStatus.pending ||
     HeldTicketStatus.refundQueued ||
     HeldTicketStatus.unknown =>

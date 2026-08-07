@@ -28,6 +28,7 @@ import 'package:zuka/features/tickets/bucket_qr.dart';
 import 'package:zuka/features/tickets/my_tickets_providers.dart';
 import 'package:zuka/features/tickets/my_tickets_repository.dart';
 import 'package:zuka/features/tickets/ticket_detail_screen.dart';
+import 'package:zuka/features/tickets/ticket_status_pill.dart';
 
 const _secureChannel = MethodChannel('africa.zuka.zuka/secure_window');
 const _brightnessChannel = MethodChannel('africa.zuka.zuka/screen_brightness');
@@ -420,7 +421,12 @@ void main() {
       await _settle(t);
 
       expect(find.text("You're in."), findsOneWidget);
-      expect(find.text('Checked in'), findsOneWidget); // the shared status pill
+      // The header pill is SUPPRESSED here (§22.12 R3, applied F041): the tick
+      // and "You're in." already carry the verdict, and a "Checked in" pill
+      // above them is the same fact twice, in a second tense. This assertion
+      // was `findsOneWidget` until F041 — it encoded the divergence.
+      expect(find.text('Checked in'), findsNothing);
+      expect(find.byType(TicketStatusPill), findsNothing);
       expect(find.byType(BucketQr), findsNothing);
       expect(find.byType(PrettyQrView), findsNothing);
     });
@@ -482,7 +488,10 @@ void main() {
       await t.pumpWidget(_app(ticketId: 'tk-1', tickets: [], readFails: true));
       await _settle(t);
 
-      expect(find.text('Retry'), findsOneWidget);
+      // "Try again", not "Retry" — one label for one action (§22.7, applied
+      // F041). This assertion said 'Retry' until F041.
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
       expect(find.byType(BucketQr), findsNothing);
     });
   });
@@ -696,6 +705,181 @@ void main() {
       // …and the other gathering's title is NOT legible beneath it.
       expect(find.text('Also in your bucket'), findsNothing);
       expect(find.text('Kampala Sundowner'), findsNothing);
+    });
+  });
+
+  // The four §22 rulings that were produced by the design gate at F037 and then
+  // filed rather than applied (RF037-G). None is a founder reversal: an
+  // accessibility defect, a duplicated-hierarchy layout call, a copy
+  // inconsistency, and a WCAG floor. Each one gets the assertion that would
+  // catch it coming back.
+  group('§22 rulings applied (RF037-G)', () {
+    testWidgets('an UNTAUGHT status is named in WORDS, never a bare dash',
+        (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'SOME_FUTURE_STATE', startsAt: _now)],
+      ));
+      await _settle(t);
+
+      // A screen reader announces nothing for `—`, and a sighted Person reads
+      // punctuation with no meaning — on the one pill whose whole job is to
+      // admit the state is unreadable (§22.12 R3).
+      expect(find.text('Status unavailable'), findsOneWidget);
+      expect(find.text('—'), findsNothing);
+    });
+
+    testWidgets('the CHECKED-IN card suppresses the header pill — and every '
+        'other card state still wears it', (t) async {
+      _mockChannels();
+
+      // CHECKED-IN: no pill anywhere on the card.
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'CHECKED_IN', isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+      expect(find.byType(TicketStatusPill), findsNothing);
+
+      // READY — the list is suppressed here, so exactly one pill means the
+      // header's.
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+      ));
+      await _settle(t);
+      expect(find.byType(TicketStatusPill), findsOneWidget);
+      expect(find.text('Ticket ready'), findsOneWidget);
+
+      // UPCOMING.
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(startsAt: _now.add(const Duration(days: 5)))],
+      ));
+      await _settle(t);
+      expect(find.byType(TicketStatusPill), findsOneWidget);
+
+      // PENDING.
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(status: 'PAYMENT_PENDING', startsAt: _now)],
+      ));
+      await _settle(t);
+      expect(find.byType(TicketStatusPill), findsOneWidget);
+      expect(find.text('Payment processing'), findsOneWidget);
+    });
+
+    testWidgets('the suppression is the CARD\'s, not the pill\'s — a CHECKED_IN '
+        'ticket in "Also in your bucket" still wears one', (t) async {
+      _mockChannels();
+      await t.pumpWidget(_app(
+        // UPCOMING primary, so the informational list is shown.
+        ticketId: 'tk-1',
+        tickets: [
+          _t(id: 'tk-1', startsAt: _now.add(const Duration(days: 5))),
+          _t(
+            id: 'tk-2',
+            title: 'Kampala Sundowner',
+            status: 'CHECKED_IN',
+            isLive: true,
+            startsAt: _now,
+          ),
+        ],
+      ));
+      await _settle(t);
+
+      // One in the primary header, one in the row — the ruling removes the
+      // duplicated verdict on the CHECKED-IN card only.
+      expect(find.byType(TicketStatusPill), findsNWidgets(2));
+      final list = find.byKey(const Key('also-in-your-bucket'));
+      expect(
+        find.descendant(of: list, matching: find.text('Checked in')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('ONE retry label on this screen: the transient credential '
+        'failure and the screen read failure both say "Try again"', (t) async {
+      _mockChannels();
+
+      // Credential-level (already conformed).
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+        source: const _UnreachableSource(),
+      ));
+      await _settle(t);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+
+      // Screen-level (said "Retry" until F041).
+      await t.pumpWidget(_app(ticketId: 'tk-1', tickets: [], readFails: true));
+      await _settle(t);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('Retry'), findsNothing);
+    });
+
+    // §22.9: "Stock `OutlinedButton` height is under the floor — the developer
+    // must pin it." `_BucketSignedOut` was already pinned at F037 and is
+    // included so the floor is proven for every button this screen can show.
+    //
+    // TWO assertions, deliberately, because either alone is weak. Material's
+    // default `MaterialTapTargetSize.padded` wraps a `ButtonStyleButton` in a
+    // 48dp minimum hit box, so measuring the button's own render box would very
+    // likely read ≥48 even on a STOCK button — a green test proving nothing.
+    // So: measure the rendered box (the WCAG 2.5.5 property itself), AND require
+    // the explicit pin to still be there, so deleting a `SizedBox` fails here
+    // rather than silently reverting the ruling.
+    Future<void> expectFloor(WidgetTester t, String label) async {
+      await _settle(t);
+      final button = find.widgetWithText(OutlinedButton, label);
+      expect(button, findsOneWidget, reason: 'expected the $label button');
+      expect(
+        t.getSize(button).height,
+        greaterThanOrEqualTo(48.0),
+        reason: '$label is under the WCAG 2.5.5 tap-target floor',
+      );
+      final pin = find.ancestor(
+        of: button,
+        matching: find.byWidgetPredicate(
+          (w) => w is SizedBox && w.height != null && w.height! >= 48.0,
+        ),
+      );
+      expect(
+        pin,
+        findsOneWidget,
+        reason: '$label is stock — §22.9 requires the height be pinned',
+      );
+      expect(t.getSize(pin).height, greaterThanOrEqualTo(48.0));
+    }
+
+    testWidgets('every button clears the 48dp tap-target floor', (t) async {
+      _mockChannels();
+
+      // _CredentialUnreachable — [Try again], pressed at a door.
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_t(isLive: true, startsAt: _now)],
+        source: const _UnreachableSource(),
+      ));
+      await expectFloor(t, 'Try again');
+
+      // _BucketEmpty — [Your tickets].
+      await t.pumpWidget(_app(
+        ticketId: 'tk-gone',
+        tickets: [_t(id: 'tk-1', startsAt: _now)],
+      ));
+      await expectFloor(t, 'Your tickets');
+
+      // _BucketError — [Try again].
+      await t.pumpWidget(_app(ticketId: 'tk-1', tickets: [], readFails: true));
+      await expectFloor(t, 'Try again');
+
+      // _BucketSignedOut — [Sign in].
+      await t.pumpWidget(
+          _app(ticketId: 'tk-1', tickets: [], signedOut: true));
+      await expectFloor(t, 'Sign in');
     });
   });
 
