@@ -27,8 +27,13 @@ docs/sessions/_ADVISOR.md
 .tmp_*
 
 # ── Installed skills (content directories — skills-lock.json IS committed) ───
+# Third-party/plugin skill content stays out of VCS. ZUKA's OWN domain skills
+# (.claude/skills/zuka-*) are project assets ratified by ADR-038 and ARE
+# committed — the glob + negation is required because git will not descend
+# into an excluded directory to find the exception.
 .agents/skills/
-.claude/skills/
+.claude/skills/*
+!.claude/skills/zuka-*/
 
 # ── Supabase local dev state ──────────────────────────────────────────────────
 # .supabase/ holds the local Docker dev environment state — not for VCS

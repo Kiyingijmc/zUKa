@@ -120,14 +120,29 @@ governs; translate any tool/persona vocabulary into ZUKA's.
 - **Plan before large changes.** For anything touching money, trust, identity,
   payments, or the event store: state the plan, affected volumes/ADRs, and
   DRL/CRL implications before code. Wait for confirmation.
-- **Use the project subagents** in `.claude/agents/` (11, Bible-aware):
+- **Use the project subagents** in `.claude/agents/` (12, Bible-aware):
   `zuka-backend` · `zuka-reviewer` · `zuka-researcher` · `zuka-designer` ·
   `zuka-tester` · `zuka-security` · `zuka-legal` · `zuka-growth` ·
   `zuka-reality-checker` · `zuka-frontend` (Flutter design engineer — builds
   UI with Emil Kowalski-grade polish, Flutter-translated) ·
-  `zuka-frontend-auditor` (read-only UI/motion/polish reviewer). A ZUKA agent
-  **overrides** any equivalent generic global persona when the domain is
-  ZUKA-specific.
+  `zuka-frontend-auditor` (read-only UI/motion/polish reviewer) ·
+  `zuka-reliability` (read-only operational-readiness auditor — can this be
+  run, verified, and recovered? owns the Operational Readiness Register;
+  ADR-038). A ZUKA agent **overrides** any equivalent generic global persona
+  when the domain is ZUKA-specific.
+- **Use the project domain skills** in `.claude/skills/` (7, ADR-038). They
+  load on demand via the Skill tool — invoke the matching one *before* working
+  a domain, not after:
+  `zuka-schema-contracts` (any migration/RLS/grant — carries the four-grantee
+  REVOKE) · `zuka-payments` · `zuka-ticketing` · `zuka-trust-os` ·
+  `zuka-event-discovery` · `zuka-smart-bucket-qr` · `zuka-offline-sync`.
+  Each carries its domain's **rejections on the record** — cite them instead
+  of re-litigating a settled question.
+  > These replaced the inert `docs/skills/*.md` layer, which nothing loaded.
+  > Adding a skill or an agent requires an ADR amendment (ADR-024 §1).
+  > **Note:** the managed routing table below (inside the ORCHESTRATION
+  > markers) does not yet carry a `zuka-reliability` row — this section is the
+  > authoritative statement until an installer run adds it (ADR-038).
 - **Small, reviewable changes.** One concern at a time; explain trade-offs.
 - **Own mistakes plainly.** If unsure, say so.
 
