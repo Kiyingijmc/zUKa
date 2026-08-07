@@ -1,0 +1,83 @@
+-- S092 (n1-client-compatibility) — verification suite
+--
+-- Spec:  docs/superpowers/specs/2026-08-07-n1-client-compatibility-design.md
+-- Plan:  docs/superpowers/plans/2026-08-07-n1-client-compatibility-detective.md
+-- Row:   CONCEPT_Operational_Readiness_Register.md §2.1
+--
+-- Single transaction; a RAISE aborts the run non-zero and nothing persists.
+-- Assertions ENFORCE (they raise); [PASS] lines are informational.
+\set ON_ERROR_STOP on
+BEGIN;
+
+DO $$
+DECLARE v_min INT;
+BEGIN
+    -- [1] the policy row exists and is seeded to 1
+    SELECT min_contract INTO v_min FROM public.client_contract_policy WHERE id = 1;
+    IF v_min IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION '[FAIL][1] min_contract expected 1, got %', v_min;
+    END IF;
+    RAISE NOTICE '[PASS][1] policy seeded min_contract=1';
+
+    -- [2] a second row is impossible
+    BEGIN
+        INSERT INTO public.client_contract_policy (id, min_contract, notice)
+        VALUES (2, 5, 'nope');
+        RAISE EXCEPTION '[FAIL][2] a second policy row was accepted';
+    EXCEPTION WHEN check_violation THEN
+        RAISE NOTICE '[PASS][2] second row rejected by CHECK';
+    END;
+END $$;
+
+DO $$
+DECLARE v_got INT;
+BEGIN
+    -- [3] absent header reads as contract 0. Every build produced before this
+    -- slice sends no header and is correctly treated as ancient.
+    PERFORM set_config('request.headers', '', true);
+    v_got := public._caller_client_contract();
+    IF v_got <> 0 THEN
+        RAISE EXCEPTION '[FAIL][3] absent header expected 0, got %', v_got;
+    END IF;
+    RAISE NOTICE '[PASS][3] absent header => 0';
+
+    -- [4] below the floor raises ZK426
+    BEGIN
+        PERFORM public._assert_client_contract();
+        RAISE EXCEPTION '[FAIL][4] contract 0 was allowed past floor 1';
+    EXCEPTION WHEN SQLSTATE 'ZK426' THEN
+        RAISE NOTICE '[PASS][4] below floor raises ZK426';
+    END;
+
+    -- [5] at the floor passes
+    PERFORM set_config('request.headers', '{"x-zuka-contract":"1"}', true);
+    PERFORM public._assert_client_contract();
+    RAISE NOTICE '[PASS][5] at floor passes';
+
+    -- [6] above the floor passes
+    PERFORM set_config('request.headers', '{"x-zuka-contract":"99"}', true);
+    PERFORM public._assert_client_contract();
+    RAISE NOTICE '[PASS][6] above floor passes';
+
+    -- [7] a malformed header degrades to 0, it does not error. A client that
+    -- sends garbage must be refused, never 500.
+    PERFORM set_config('request.headers', '{"x-zuka-contract":"banana"}', true);
+    v_got := public._caller_client_contract();
+    IF v_got <> 0 THEN
+        RAISE EXCEPTION '[FAIL][7] malformed header expected 0, got %', v_got;
+    END IF;
+    RAISE NOTICE '[PASS][7] malformed header => 0';
+
+    -- [8] non-JSON in the header degrades to 0 rather than raising out of the
+    -- ::json cast. Belt-and-braces on the same failure class as [7].
+    PERFORM set_config('request.headers', 'not-json-at-all', true);
+    v_got := public._caller_client_contract();
+    IF v_got <> 0 THEN
+        RAISE EXCEPTION '[FAIL][8] non-JSON header expected 0, got %', v_got;
+    END IF;
+    RAISE NOTICE '[PASS][8] non-JSON header => 0';
+
+    PERFORM set_config('request.headers', '', true);
+END $$;
+
+ROLLBACK;
