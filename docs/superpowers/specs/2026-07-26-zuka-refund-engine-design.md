@@ -146,7 +146,9 @@ idempotency for refunds — exactly-once is ZUKA's own lock+ledger discipline, n
    parks funds in a ZUKA-controlled balance = custody, colliding with the non-aggregator posture. Do not
    build; revisit only on written FW confirmation of a rail-side hold. Discipline: a rail-side toggle is
    acceptable, ZUKA custody never — ADR-026 Alt-B was REJECTED. The written ask is
-   `FLUTTERWAVE_QUESTION_PACK.md` question **C4**.)*
+   `FLUTTERWAVE_QUESTION_PACK.md` question **C4** — a 2026-08-07 tier-1 support reply did
+   NOT close it (confirmed no *escrow* product exists, didn't address the enterprise-arrangement
+   ask; escalation sent, awaiting reply). Still treat as unavailable.)*
 3. **Exactly-once outbox delivery to FW.** The FW refund call routes through the existing **Outbox +
    pgmq** pattern, not a bare in-transaction fetch — exactly-once even across a crash mid-call, with
    retry + dedupe. Crash-safe money movement.
