@@ -819,22 +819,56 @@ _run_review() {  # <id> <wt> <track> <slug> [escalated]
 #   SKIP — DB unreachable / reset failed / apply failed / disabled (cannot verify → HOLD)
 #   NONE — branch changed no supabase/migrations|tests (nothing to run → proceed)
 # Degradable by design: on WSL the DB may be down; SKIP fails SAFE (HOLD), never a false PASS.
-_heal_supabase_db() {  # restart an exited supabase_db_* container a failed reset left behind
+_heal_supabase_db() {  # restart a non-running supabase_db_* container a failed reset left behind
   # WSL+Docker: 'supabase db reset' can SIGKILL the DB container yet fail to recreate it
   # (could-not-kill/remove race), leaving Postgres DOWN — so a SKIP would otherwise take the
   # local DB with it. Best-effort heal so 'zuka run' is non-destructive. (Found finalizing S039.)
+  #
+  # 2026-08-07 — THE `Created` GAP (backlog `orchestrator-heal-misses-the-created-container`).
+  # This used to filter `status=exited` only. A reset that HANGS and is killed by its own
+  # deadline (rc=124, seen at "Recreating database…") leaves the container in `Created` —
+  # built, never started — which that filter does not match. Heal then printed "nothing to
+  # heal", returned 0, and `_run_tests` recorded a bare SKIP: Postgres left DOWN while the
+  # gate read as a benign "could not verify". Two changes:
+  #   (1) select ANY non-running supabase_db_* container (exited OR created), and
+  #   (2) RETURN NON-ZERO when the database is not reachable afterwards, so the caller can
+  #       say "local DB is DOWN" instead of swallowing it. A heal that cannot heal must not
+  #       report success — that is the same fail-loud principle as SKIP-never-PASS.
+  # Every docker call is timeout-wrapped: the same WSL2 daemon flakiness this function exists
+  # to work around can leave `docker start`/`ps` hanging indefinitely (observed the same day —
+  # `docker version` answered while `docker info` and `docker start` both hung), and an
+  # unbounded hang here would starve the caller's own budget.
   command -v docker >/dev/null 2>&1 || return 0
   local c i url; url="${ZUKA_TEST_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
-  c="$(docker ps -a --filter 'name=supabase_db_' --filter 'status=exited' --format '{{.Names}}' 2>/dev/null | head -1)"
-  [ -n "$c" ] || return 0
-  echo "[heal] reset left $c exited — docker start + waiting for crash-recovery…"
-  docker start "$c" >/dev/null 2>&1 || { echo "[heal] docker start $c failed — manual recovery needed"; return 0; }
+  # REACHABILITY FIRST. Heal is only meaningful when Postgres is actually down, and probing
+  # first also avoids a real mis-targeting bug: with the live DB Up and some stale
+  # `supabase_db_<other-project>` container sitting exited, a container-first search picks the
+  # STALE one and "heals" something nobody asked about.
+  timeout 15 psql "$url" -c 'SELECT 1' >/dev/null 2>&1 && return 0
+  # Select ANY supabase_db_* container that is not currently Up. Deliberately NOT
+  # `--filter status=…`: that would need the exact set of bad states enumerated up front
+  # (exited, created, paused, restarting, dead) and would rely on multi-value filters OR-ing.
+  # Asking "is it Up?" inverts the problem — every non-running state qualifies, including ones
+  # this box has not produced yet. `{{.Status}}` for a running container always begins "Up ".
+  c="$(timeout 15 docker ps -a --filter 'name=supabase_db_' --format '{{.Status}}\t{{.Names}}' 2>/dev/null | grep -v '^Up ' | head -1 | cut -f2)"
+  if [ -z "$c" ]; then
+    # DB unreachable AND no restartable container: the daemon is wedged, or the container was
+    # removed outright. Nothing this function can do — but it must SAY so rather than let a
+    # bare SKIP imply the local database survived.
+    echo "[heal] the DB is unreachable and no non-running supabase_db_* container exists to restart. The Docker daemon may be wedged (check: 'docker info'); on WSL2 the escape is 'wsl --shutdown' from Windows + a Docker Desktop restart. MANUAL RECOVERY NEEDED."
+    return 1
+  fi
+  echo "[heal] reset left $c non-running ($(timeout 10 docker ps -a --filter "name=^${c}$" --format '{{.Status}}' 2>/dev/null || echo '?')) — docker start + waiting for crash-recovery…"
+  if ! timeout 90 docker start "$c" >/dev/null 2>&1; then
+    echo "[heal] 'docker start $c' failed or timed out — the daemon is likely wedged. On WSL2: 'wsl --shutdown' from Windows, restart Docker Desktop, then re-run. MANUAL RECOVERY NEEDED."
+    return 1
+  fi
   for i in $(seq 1 20); do
-    psql "$url" -c 'SELECT 1' >/dev/null 2>&1 && { echo "[heal] $c back up (after $((i*4))s)"; return 0; }
+    timeout 10 psql "$url" -c 'SELECT 1' >/dev/null 2>&1 && { echo "[heal] $c back up (after $((i*4))s)"; return 0; }
     sleep 4
   done
-  echo "[heal] $c still not accepting connections after ~80s — manual check needed"
-  return 0
+  echo "[heal] $c started but is NOT accepting connections after ~80s — the local DB is DOWN. MANUAL RECOVERY NEEDED."
+  return 1
 }
 _apply_branch_migrations() {  # apply the branch's NEW migration files (added vs main) to the running DB, in order
   # These are genuinely new (not on main, not yet in the running dev DB), so they apply cleanly
@@ -891,10 +925,25 @@ _run_tests() {
     # the orphan later SIGKILLs the DB container mid-unrelated-work (S048 2026-07-17: stray pid
     # 542374 killed the DB under a hand migration apply). 5s after the TERM, escalate to SIGKILL
     # (rc=137) so the deadline is a real deadline; the failure still falls into _heal below.
-    if ! ( cd "$wt" && timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1; then
+    ( cd "$wt" && timeout --kill-after=5s "$ZUKA_TEST_RESET_TIMEOUT" ${ZUKA_SUPABASE_CMD:-supabase} db reset ) >>"$logf" 2>&1
+    local reset_rc=$?
+    if [ "$reset_rc" -ne 0 ]; then
       _state_set "$id" test_result SKIP
-      echo "SKIP: 'supabase db reset' failed/timed out — DB unavailable, cannot verify" >>"$logf"
-      _heal_supabase_db >>"$logf" 2>&1 || true   # never leave the local DB wedged (S039)
+      # HUNG vs FAILED are different diseases and want different first moves. 124 = the reset
+      # ignored its deadline and was TERMed; 137 = it ignored that too and was SIGKILLed 5s
+      # later. Both leave the container half-built (`Created`) — the state that used to defeat
+      # _heal entirely. Anything else is an ordinary reset failure (bad migration, port clash),
+      # where the log tail is what matters, not the container.
+      case "$reset_rc" in
+        124|137) echo "SKIP: 'supabase db reset' HUNG and was killed at ${ZUKA_TEST_RESET_TIMEOUT}s (rc=$reset_rc) — this is the WSL2/Docker case that leaves the DB container half-built. DB unavailable, cannot verify." >>"$logf" ;;
+        *)       echo "SKIP: 'supabase db reset' FAILED (rc=$reset_rc) — see the reset output above; DB unavailable, cannot verify." >>"$logf" ;;
+      esac
+      # never leave the local DB wedged (S039). A heal that CANNOT restore the DB now says so
+      # (2026-08-07 `Created`-state gap) and that fact is carried to the gate rather than lost.
+      if ! _heal_supabase_db >>"$logf" 2>&1; then
+        _state_set "$id" db_down true
+        echo "HEAL FAILED: the local Postgres is DOWN and could not be restarted automatically. Recover it before the next run — nothing that touches the DB will work until then." >>"$logf"
+      fi
       return 0
     fi
   else
@@ -1049,6 +1098,10 @@ _gate_summary() {
   echo "  review verdict: $(_state_get "$id" verdict)   pgTAP: $(_state_get "$id" test_result)$(m="$(_state_get "$id" test_mode)"; [ -n "$m" ] && echo " ($m)")   report: docs/session-reviews/R$id.md"
   echo "  models: build=$(_state_get "$id" model_build)$(rm="$(_state_get "$id" model_remediate)"; [ -n "$rm" ] && echo " remediate=$rm")  review=$(_state_get "$id" model_review)"
   [ "$(_state_get "$id" test_mode)" = nondestructive ] && echo "  note: pgTAP ran NON-DESTRUCTIVE (not clean-apply) — for grant/security items verify effective ACL by hand or re-run ZUKA_TEST_RESET=1"
+  # A failed heal must be visible HERE, not only in the test log — otherwise a downed local
+  # Postgres hides behind a bare 'pgTAP: SKIP' and the next run fails for reasons that look
+  # unrelated (2026-08-07, `orchestrator-heal-misses-the-created-container`).
+  [ "$(_state_get "$id" db_down)" = true ] && echo "  ⚠ LOCAL DB IS DOWN — the clean-apply reset left Postgres unreachable and auto-heal could not restart it. Recover before the next run (WSL2: 'wsl --shutdown' from Windows + restart Docker Desktop). See $STATE_DIR/$id.test.log"
   if [ "$(_state_get "$id" gate_deadline)" = 0 ]; then
     local why tr vd; tr="$(_state_get "$id" test_result)"; vd="$(_state_get "$id" verdict)"
     if   [ "$(_state_get "$id" risky)" = true ]; then why="high-blast-radius domain"
