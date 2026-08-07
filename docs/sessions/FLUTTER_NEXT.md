@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F039"
+last_session:   "F040"
 last_status:    "DONE"
-date:           "2026-08-01"
+date:           "2026-08-07"
 next_mode:      "awaiting-promote"
-review_owed:    "RF039"
+review_owed:    "RF040"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F039 · 2026-07-30 · "f038-s-cold-start-recovery-guard"
+### Session F040 · 2026-08-01 · "universal-link-domain-association-zukaapp"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F039 -b session/F039
-  cd .claude/worktrees/F039
+  git worktree add .claude/worktrees/F040 -b session/F040
+  cd .claude/worktrees/F040
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,52 +162,42 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Replace the inert `amr`-based cold-start recovery-session detector with one that actually fires (RF038-1, HIGH)
+**Task title:** Wire Android App Links + a Supabase-hosted redirect so the T3 magnet QR resolves for non-app scanners
 
-**Why it matters / what it unblocks:** F038 shipped a guard that never runs.
-`AuthRepository.isRecoverySession` tests for `AMRMethod.recovery`, but GoTrue's
-`POST /verify` stamps `amr=otp` for every OTP type (`verify.go verifyPost` passes
-`models.OTP`; `models.Recovery` never appears). So an abandoned recovery session
-survives an OS process-kill and the next cold start turns it into a signed-in
-organiser. RF036 MED-1 is therefore still OPEN while F038 reads DONE — a security
-guard marked done but inert is worse than no guard at all.
+**Why it matters / what it unblocks:** The T3 magnet QR (ADR-037 §5) currently encodes https://zukaapp.com/g/<id> but nothing resolves it — a non-app scanner's camera hits a dead link. This closes the client + in-repo-hosting half of that gap (Android App Links + a working redirect page), unblocking the T1–T4a conformance carry-over and ADR-034's scope note.
 
 **Exact scope (what "doing this task" means):**
-- **Empirical first.** Before changing a line, prove the current behaviour against
-  REAL GoTrue: `admin generate_link type=recovery` → `POST /verify` → decode the
-  returned access token's `amr`. Record the observed claim in the session record.
-  Never a crafted/hand-authored test blob — RF038's finding was precisely that
-  F038's test authored the very value it then asserted was read.
-- Choose and implement a detector that fires for a recovery-minted session and
-  NOT for signup-confirm or magic-link. The candidate space includes app-side
-  persistence of "a recovery verify is in flight", written before `verifyOTP` and
-  cleared by both `setNewPassword` and `discardRecoverySession`. F038's "no
-  app-side persistence" constraint is explicitly ALLOWED to give here.
-- Preserve the fail-OPEN posture and its rationale: an undecidable state must not
-  sign an organiser out at every cold start.
-- Keep `coldStartSignOutTimeout` bounded (Africa-first: boot may not wait on the
-  network) and keep the PII-free breadcrumb factory.
-- Tests must exercise the REAL `discardIncompleteRecoverySession` path, stubbing
-  only the single network leg via the existing `resolvePersonId`
-  `@visibleForTesting` seam — no fake that re-implements the guard and then
-  believes itself (the RF003B-F1 lesson).
-- Add mutation teeth: break the detector, prove a named test goes red.
+- **ADR gate — do this FIRST, before touching pubspec.yaml.** `app_links` is
+  **not** pre-approved: it is not `path_provider`/`image_picker`/etc (Tier 1,
+  ADR-034 DISPOSED) and it is not one of the named Tier 2 picks ADR-034's
+  Status note pre-approved in principle (QR-painter, `mobile_scanner`) — it is
+  a genuinely new dependency category (incoming-URI/deep-link handling).
+  CLAUDE.md §3 is unambiguous: "any new dependency needs an ADR — propose,
+  don't add." Write a short **ADR-034 addendum** (mirror the 2026-07-25
+  QR-painter addendum's format: package + version pinned, license, why this
+  one vs alternatives e.g. `uni_links`/`receive_sharing_intent`, isolation
+  footprint, `pubspec.lock` committed at adoption) proposing `app_links`, and
+  land it as part of this session's commit. This is a **proposal**, not a
+  founder sign-off obtained in-session (this is a headless build) — the
+  addendum is what the gate reviewer (`zuka-reviewer`) checks for ADR
+  conformance, and the founder confirms or rejects it at the session gate,
+  same as any other confirm/pause/reject decision. Do not add the dependency
+  or write code that depends on it before the addendum exists in the same
+  commit.
+- Add the maintained deep-link package (`app_links`) to pubspec.yaml and wire its incoming-URI stream into the app's navigation so both `https://zukaapp.com/g/<id>` and `zuka://g/<id>` route to the existing `/g/:gatheringId` go_router route (lib/app/router.dart:227) on cold start and warm start.
+- Add an Android App Links intent-filter to android/app/src/main/AndroidManifest.xml: `android:autoVerify="true"`, `action.VIEW` + `category.DEFAULT`/`category.BROWSABLE`, `<data android:scheme="https" android:host="zukaapp.com" android:pathPrefix="/g"/>`.
+- Add a Supabase Edge Function serving `/.well-known/assetlinks.json` (Digital Asset Links v1 JSON: package name + `sha256_cert_fingerprints` read from a Supabase secret/env var, left as a placeholder value this session — the real fingerprint is a founder-supplied secret).
+- Add a Supabase Edge Function (or static page) serving the `/g/<id>` store-redirect: detect platform via User-Agent, redirect to the Play Store listing when the app isn't present, otherwise hand off to `zuka://g/<id>`.
+- Update `lib/features/templates/deep_link.dart` doc comments only if the URL shape needs adjusting to match the new manifest `pathPrefix`; do not change the QR's "grants nothing" invariant (ADR-036/ADR-037 §5).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **Do NOT fix by checking `AMRMethod.otp`.** Signup-confirm and magic-link stamp
-  `otp` too; that "fix" signs out every newly-confirmed user. (Named trap —
-  `docs/sessions/_BACKLOG.md:141`.)
-- Phone/SMS auth, `identity_level` / `verification_level` advancement, Smile
-  Identity, MFA — a separate founder decision, gated by Vol 08 Ch 10 + ADR-017.
-- The password-reset UX, the three reset legs, or the enumeration-safe copy.
-- `gathering_tier` grant breadth and the trust-state RLS coverage test — separate
-  sessions, different domain.
-- Anything that puts a login gate in front of discovery.
+- iOS platform scaffolding, the associated-domains entitlement, and Apple's `apple-app-site-association` — no `ios/` directory exists in this repo yet; this is its own session.
+- The real Android release-keystore SHA-256 fingerprint and any Apple Team ID — founder-held secrets, supplied later as a Supabase secret / entitlement value, not fabricated here.
+- Actual DNS/Cloudflare routing of `zukaapp.com` to the new Edge Functions — founder-side ops action outside this codebase.
+- Any change to Smart Bucket credential QR handling (`lib/features/tickets/bucket_qr.dart`) — out of scope, unrelated per ADR-034's amendment keeping the two QR types separate.
+- Deferred-deep-link / install-attribution logic (e.g. passing the gathering id through the Play Store install and re-surfacing it post-install) — not requested by the backlog item, treat as a future growth-loop concept if wanted.
 
-**Relevant Bible volume(s) / ADRs:** Vol 08 Ch 2/5/10 (identity lifecycle,
-verification levels); ADR-028 + `docs/flutter/` (client engineering reference);
-RF036 MED-1; RF038-1; DPPA 2019 §12 (consent capture unaffected — never
-re-fabricate consent).
+**Relevant Bible volume(s) / ADRs:** ADR-034 (client dependency pile, universal-link scope note) · ADR-037 (resource template system, §5 QR rule) · ADR-036 (Smart Bucket QR separation) · ADR-028 (Flutter navigation/go_router conventions)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -289,20 +279,14 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The real GoTrue `amr` behaviour is **executed** and recorded in the session
-      record (`generate_link type=recovery` → `POST /verify` → decoded claim) —
-      not asserted from a crafted blob.
-- [ ] The new detector returns true for a recovery-minted session and false for
-      signup-confirm and magic-link sessions, each proven by its own test.
-- [ ] Mutation teeth: inverting or removing the detector turns a named test red.
-- [ ] `flutter analyze` clean and `flutter test` green on the FULL suite (not
-      tailed output — `flutter test | tail` lies).
-- [ ] `test/live_zero_login_test.dart` still passes — zero-login discovery unregressed.
-- [ ] A normal persisted session still skips the sign-in screen on cold start (no
-      sign-out regression for signed-in organisers).
-- [ ] Fail-open preserved: an absent or undecodable session signs nobody out.
-- [ ] Backlog row `f038-s-cold-start-recovery-guard` closed and RF036 MED-1
-      explicitly marked resolved, or the residue named.
+- [ ] ADR-034 addendum proposing `app_links` written and committed BEFORE the dependency was added (mirrors the 2026-07-25 QR-painter addendum format) — this is a new dependency category, not a pre-approved Tier 1/2 pick, per CLAUDE.md §3.
+- [ ] `app_links` added to pubspec.yaml; a listener wired at app bootstrap routes an incoming `https://zukaapp.com/g/<id>` or `zuka://g/<id>` URI to the gathering-detail screen, verified cold-start AND warm-start.
+- [ ] `adb shell am start -a android.intent.action.VIEW -d "https://zukaapp.com/g/test123"` on the local emulator opens the app directly to the gathering-detail route (not the default route) — manual verification note in the session log.
+- [ ] AndroidManifest.xml intent-filter added with `autoVerify="true"`; `flutter analyze` clean.
+- [ ] Supabase Edge Function for `/.well-known/assetlinks.json` returns schema-valid Digital Asset Links JSON with a clearly-labeled placeholder fingerprint; a pgTAP/Deno test (or equivalent) asserts the JSON shape.
+- [ ] Supabase Edge Function for `/g/<id>` redirects correctly for at least: (i) Android UA without app installed → Play Store URL, (ii) unknown/generic UA → sane fallback (no dead end).
+- [ ] `flutter test` + `flutter analyze` green; zuka-reviewer confirms no regression to the QR "grants nothing" invariant or ADR-028 routing conventions.
+- [ ] Session doc explicitly lists the three founder-side follow-ups (SHA-256 fingerprint, DNS/Cloudflare wiring, iOS scaffold+AASA) as NOT done, with owners = founder.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -455,14 +439,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F039-2026-07-30-f038-s-cold-start-recovery-guard.md
+   docs/sessions/archive/F040-2026-08-01-universal-link-domain-association-zukaapp.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F039 | 2026-07-30 | f038-s-cold-start-recovery-guard | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: F038 |
+   | F040 | 2026-08-01 | universal-link-domain-association-zukaapp | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -476,12 +460,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-07-30-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-08-01-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-07-30-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-08-01-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -492,12 +476,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F039 — {{status}}
+SESSION F040 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF039
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF040
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
