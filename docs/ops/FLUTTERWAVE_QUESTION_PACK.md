@@ -158,6 +158,20 @@ posture X permanently. **ZUKA cannot and will not hold the funds itself**
 Flutterwave.
 *Decides:* mechanism (b) vs (c); the entire STANDARD payout mode.
 
+> **2026-08-07 — PARTIAL answer received, question NOT closed.** Flutterwave
+> Instagram Business Chat (tier-1 support, "~S.J", 07:11, 10-min auto-close) replied
+> to the founder's framing of the payout-hold idea: *"Flutterwave for Business does
+> not currently offer an escrow service where funds are held pending approval from
+> the merchant's end"* — then pointed to the Split Payments and Manual Settlements
+> pages, both already fetched and verified 2026-07-31 (see "Already verified"
+> above). This is a real but weak negative signal against mechanism (b) as a
+> *standard* product; it does **not** address the actual ask — an
+> enterprise/risk-profile arrangement — which a tier-1 script-following agent isn't
+> positioned to confirm or deny. **Do not treat C4 as answered.** Follow-up: ask to
+> be escalated to account/enterprise management and resend the concise pasteable
+> question below verbatim, explicitly requesting a written answer on enterprise
+> arrangements specifically (not the standard product).
+
 > **Concise version, ready to paste into an email/ticket:** "Does Flutterwave
 > support delaying settlement of a specific subaccount's funds until a
 > merchant-triggered release event, with the money remaining in Flutterwave's
