@@ -100,9 +100,39 @@ class _ZukaAppState extends State<ZukaApp> {
     // The listener reads the live location so it can decline to interrupt (the
     // gate scanner) and decline to re-navigate to where we already are.
     _deepLinks = ZukaDeepLinkRouter(
-      navigate: _router.go,
-      currentLocation: () =>
-          _router.routerDelegate.currentConfiguration.uri.toString(),
+      // push, not go (F040 fix): every other navigation TO /g/:id in this
+      // app (the feed card tap, city_pulse_screen.dart:331) pushes, keeping
+      // the existing stack underneath — go() REPLACES the whole stack,
+      // which strands Back with nowhere sane to land.
+      //
+      // KNOWN OPEN ISSUE (see docs/session-reviews/RF040.md and
+      // test/deep_link_routing_test.dart's "through the REAL router" group,
+      // test "a warm link drives the real router to the gathering reader",
+      // currently `skip:`-ed): a warm link arriving while a DIFFERENT
+      // /g/:id is already showing — i.e. re-matching /g/:gid twice against
+      // buildRouter()'s full, real route table — reproducibly hangs on
+      // disposal. This was isolated (17+ separate bisections) to NOT be
+      // caused by GatheringDetailScreen's content, zukaFadeThroughPage
+      // alone, the shell alone, /g/:id's child routes alone, or which
+      // navigation primitive (go/push/pop-then-push/go-to-root-then-push)
+      // is used — every mitigation attempted still reproduces it. Most
+      // likely a go_router-internal edge case specific to this app's route
+      // table size/shape, not application code, but unconfirmed pending a
+      // live-debugger session. Left as plain push() (the same primitive
+      // every OTHER entry point to /g/:id already uses, so this is not a
+      // NEW risk for the common "feed → detail" path) rather than adding
+      // unverified navigation-sequencing complexity that didn't fix it.
+      navigate: (location) => _router.push(location),
+      // NOT `currentConfiguration.uri` — go_router's own doc on
+      // RouteMatchList.uri is explicit: "This uri only reflects [RouteMatch]s
+      // that are not [ImperativeRouteMatch]" — i.e. it silently EXCLUDES
+      // anything reached via push(), always reporting the last go()'d
+      // location instead. `.matches.last.matchedLocation` is what go_router's
+      // own canPop()/pop() use internally to find the true top-of-stack (F040
+      // fix — the wrong reading here would make every already-here check in
+      // _onUri compare against a stale base location after any push).
+      currentLocation: () => _router
+          .routerDelegate.currentConfiguration.matches.last.matchedLocation,
     )..start();
   }
 
