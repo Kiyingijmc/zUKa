@@ -7,6 +7,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/motion.dart';
+import '../core/rpc/zuka_contract.dart';
 import '../core/theme/zuka_theme.dart';
 import '../features/organiser/auth_repository.dart';
 import '../features/organiser/poster/poster_service.dart';
@@ -43,6 +44,14 @@ Future<void> bootstrap() async {
         // sb_publishable_* format. Deprecation is expected here.
         // ignore: deprecated_member_use
         anonKey: Env.supabaseAnonKey,
+        // N-1 client compatibility (ORR §2.1, spec §3.2). One header, set once,
+        // forwarded by supabase_flutter as `customHeaders` on every request.
+        //
+        // Deliberately NOT an RPC parameter: adding one to each guarded RPC
+        // would change every signature, forcing DROP+recreate and destroying
+        // exact-signature grants — precisely the breakage this guards against.
+        // The control must not be the hazard.
+        headers: {'x-zuka-contract': '$kZukaContractVersion'},
       );
       // §5A-R cold-start guard (F038, RF036 MED-1). `Supabase.initialize` has
       // just restored whatever session was persisted. If that session came from

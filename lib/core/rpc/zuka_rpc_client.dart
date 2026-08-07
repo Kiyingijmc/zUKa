@@ -136,6 +136,23 @@ class ZukaRpcClient {
               'That photo is too large even after compressing — pick a lighter one.',
           rawCode: e.code,
         );
+      case 'ZK426': // Client contract below the server floor (ORR §2.1).
+        // The one case where the user CAN act, so tell them plainly instead of
+        // the generic line. Before this existed the same condition surfaced as
+        // 42501 -> "Something went wrong — try again", and the user retried
+        // forever while Sentry logged something indistinguishable from a real
+        // bug. Moving THAT outcome is the whole point of the slice.
+        //
+        // The server's `notice` (client_contract_policy.notice) is
+        // operator-editable and preferred, so the upgrade copy can be changed
+        // without shipping an app release — which matters precisely because
+        // the audience for this message cannot be force-updated.
+        return ZukaRpcException(
+          userMessage: e.message.isNotEmpty
+              ? e.message
+              : 'Update ZUKA to continue — this version is out of date.',
+          rawCode: e.code,
+        );
       case 'P0001': // Deliberate RAISE EXCEPTION — message is already human.
         return ZukaRpcException(
           userMessage: e.message.isNotEmpty
