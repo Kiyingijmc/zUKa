@@ -62,6 +62,28 @@ Bible (Vol 04/14/…)  only the governed result enters the Bible
 |----------|---------|
 | Unspecced & Thin Features Register | Living document tracking every known feature gap — unspecced, thin, graduated, or dormant. Update this whenever a gap is found or resolved. |
 
+### Architecture & readiness registers
+> Two sibling living registers, deliberately separate because they grade against
+> **different clocks**. If a proposed row cannot state a metric TRIGGER, it does
+> not belong in the Distributed Systems register — it belongs in Operational
+> Readiness.
+
+| Document | Grades against | Purpose |
+|----------|----------------|---------|
+| Distributed Systems Architecture Register | a **scale metric** (Migration Ladder) | 15 scale-technology concerns, each with an observed trigger that must fire before adoption. *Adopt scale technology only when a real trigger fires — never speculatively.* |
+| Operational Readiness Register | the **first real Kampala gathering** | Run-and-recover concerns — backup restore verification, RPO/RTO, N-1 client compatibility, latency budgets, the IDOR suite, webhook replay, security operations. Introduces the `DOCTRINE-ONLY` status for concerns the Bible names but nothing implements. Created 2026-08-07. |
+
+**Provenance for both:** an externally-produced Nigeria/West-Africa microservices
+architecture ("Event Platform — Complete Backend Architecture") was pasted
+2026-08-07 and adjudicated in
+`docs/superpowers/specs/2026-08-07-event-platform-braindump-adjudication-design.md`.
+Three red-line collisions were rejected on the record — **ZUKA-held organiser
+funds** (ADR-026 Alt B / NPS Act 2020), **numeric trust scores** (locked
+terminology + the RLS non-exposure invariant + DRL 1), and **Redis-first scan
+validation** (ADR-021). Fourteen operational imports survived and were routed to
+these registers. **Cite that spec rather than re-brainstorming a similar
+architecture.**
+
 ### V7 reconciliation set (mined from the "Architecture Bible V7" document)
 > Start with the index. Everything here is reconciled to V4 — V4 stays the
 > constitution; these feed it via ADR. See the index for the V7→V4 name-clash table.
