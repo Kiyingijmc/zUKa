@@ -80,9 +80,9 @@ architecture ("Event Platform — Complete Backend Architecture") was pasted
 Three red-line collisions were rejected on the record — **ZUKA-held organiser
 funds** (ADR-026 Alt B / NPS Act 2020), **numeric trust scores** (locked
 terminology + the RLS non-exposure invariant + DRL 1), and **Redis-first scan
-validation** (ADR-021). Fourteen operational imports survived and were routed to
-these registers. **Cite that spec rather than re-brainstorming a similar
-architecture.**
+validation** (ADR-021). The surviving operational imports were routed to these
+registers as 21 tracked rows plus 3 standing principles. **Cite that spec rather
+than re-brainstorming a similar architecture.**
 
 ### V7 reconciliation set (mined from the "Architecture Bible V7" document)
 > Start with the index. Everything here is reconciled to V4 — V4 stays the
