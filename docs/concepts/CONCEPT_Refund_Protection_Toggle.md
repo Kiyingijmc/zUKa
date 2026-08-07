@@ -113,6 +113,14 @@ Consequences while awaiting the written answer:
   express); the toggle's buyer-facing promise ("refundable within the window") is unchanged.
   STANDARD as a rail mode returns only if the enterprise hold materialises.
 
+**2026-08-07 — tier-1 support reply, question still open.** A first-line Flutterwave
+support reply (Instagram Business Chat) confirmed no *escrow* product exists but did not
+engage with the enterprise-arrangement ask specifically — not the "written answer" this
+gate is waiting on. An escalation reply asking for account/enterprise management and a
+written email confirmation has been sent; full exchange logged in
+`docs/ops/FLUTTERWAVE_QUESTION_PACK.md` under **C4**. **No change** to the above
+consequences or the default-(c) posture while this is pending.
+
 ## 5. Reuse — what already exists (do not reinvent)
 
 - **Refund state machine:** `ticket.status` → `REFUND_QUEUED`, `REFUNDED`
