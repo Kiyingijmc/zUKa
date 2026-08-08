@@ -141,4 +141,45 @@ BEGIN
     PERFORM set_config('request.headers', '', true);
 END $$;
 
+DO $$
+BEGIN
+    -- [13] SERVICE_ROLE IS NOT A CLIENT. confirm_ticket_payment is invoked by
+    -- supabase/functions/flutterwave-webhook/index.ts:24 — server-to-server,
+    -- as service_role, sending NO x-zuka-contract header. Without an exemption
+    -- the guard reads contract 0, raises ZK426, and PAYMENT CONFIRMATION
+    -- BREAKS: Flutterwave says paid, ZUKA never issues the ticket.
+    --
+    -- The N-1 guard is about CLIENT versions. A webhook has no app version and
+    -- cannot be out of date. Exempting service_role is semantically correct,
+    -- not a loophole — and it grants nothing, since a compatibility check is
+    -- not an authorisation check (authorisation stays with RLS).
+    PERFORM set_config('request.headers', '', true);
+    PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+    BEGIN
+        PERFORM public.confirm_ticket_payment(
+            'ZK_NO_SUCH_TXREF', 'flw-0', 'successful', 1000::bigint, 'UGX'
+        );
+        RAISE NOTICE '[PASS][13] service_role passed the guard';
+    EXCEPTION
+        WHEN SQLSTATE 'ZK426' THEN
+            RAISE EXCEPTION '[FAIL][13] service_role webhook was refused as out of date — the Flutterwave payment path is BROKEN';
+        WHEN others THEN
+            RAISE NOTICE '[PASS][13] service_role passed the guard (failed later on %)', SQLSTATE;
+    END;
+
+    -- [14] the exemption is role-scoped: an ordinary out-of-date client is
+    -- still refused on the very same function.
+    PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+    BEGIN
+        PERFORM public.confirm_ticket_payment(
+            'ZK_NO_SUCH_TXREF', 'flw-0', 'successful', 1000::bigint, 'UGX'
+        );
+        RAISE EXCEPTION '[FAIL][14] below-floor authenticated client was NOT refused';
+    EXCEPTION WHEN SQLSTATE 'ZK426' THEN
+        RAISE NOTICE '[PASS][14] below-floor non-service_role still refused';
+    END;
+
+    PERFORM set_config('request.jwt.claim.role', '', true);
+END $$;
+
 ROLLBACK;
