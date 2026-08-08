@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F040"
+last_session:   "F041"
 last_status:    "DONE"
-date:           "2026-08-07"
+date:           "2026-08-08"
 next_mode:      "awaiting-promote"
-review_owed:    "RF040"
+review_owed:    "RF041"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F040 · 2026-08-01 · "universal-link-domain-association-zukaapp"
+### Session F041 · 2026-08-07 · "rf037-g-apply-the-four-unactioned"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F040 -b session/F040
-  cd .claude/worktrees/F040
+  git worktree add .claude/worktrees/F041 -b session/F041
+  cd .claude/worktrees/F041
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,42 +162,29 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Wire Android App Links + a Supabase-hosted redirect so the T3 magnet QR resolves for non-app scanners
+**Task title:** Apply the four unactioned §22 designer rulings on the Smart Bucket credential screen (RF037-G)
 
-**Why it matters / what it unblocks:** The T3 magnet QR (ADR-037 §5) currently encodes https://zukaapp.com/g/<id> but nothing resolves it — a non-app scanner's camera hits a dead link. This closes the client + in-repo-hosting half of that gap (Android App Links + a working redirect page), unblocking the T1–T4a conformance carry-over and ADR-034's scope note.
+**Why it matters / what it unblocks:** The design of record (§22) and the shipped credential screen have silently disagreed since F037; RF037-G flagged four specific, non-founder-call rulings (accessibility, layout, copy consistency, WCAG tap-target floor) that were produced but never applied or logged as deferred. Closing this keeps `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 truthful as the design of record.
 
 **Exact scope (what "doing this task" means):**
-- **ADR gate — do this FIRST, before touching pubspec.yaml.** `app_links` is
-  **not** pre-approved: it is not `path_provider`/`image_picker`/etc (Tier 1,
-  ADR-034 DISPOSED) and it is not one of the named Tier 2 picks ADR-034's
-  Status note pre-approved in principle (QR-painter, `mobile_scanner`) — it is
-  a genuinely new dependency category (incoming-URI/deep-link handling).
-  CLAUDE.md §3 is unambiguous: "any new dependency needs an ADR — propose,
-  don't add." Write a short **ADR-034 addendum** (mirror the 2026-07-25
-  QR-painter addendum's format: package + version pinned, license, why this
-  one vs alternatives e.g. `uni_links`/`receive_sharing_intent`, isolation
-  footprint, `pubspec.lock` committed at adoption) proposing `app_links`, and
-  land it as part of this session's commit. This is a **proposal**, not a
-  founder sign-off obtained in-session (this is a headless build) — the
-  addendum is what the gate reviewer (`zuka-reviewer`) checks for ADR
-  conformance, and the founder confirms or rejects it at the session gate,
-  same as any other confirm/pause/reject decision. Do not add the dependency
-  or write code that depends on it before the addendum exists in the same
-  commit.
-- Add the maintained deep-link package (`app_links`) to pubspec.yaml and wire its incoming-URI stream into the app's navigation so both `https://zukaapp.com/g/<id>` and `zuka://g/<id>` route to the existing `/g/:gatheringId` go_router route (lib/app/router.dart:227) on cold start and warm start.
-- Add an Android App Links intent-filter to android/app/src/main/AndroidManifest.xml: `android:autoVerify="true"`, `action.VIEW` + `category.DEFAULT`/`category.BROWSABLE`, `<data android:scheme="https" android:host="zukaapp.com" android:pathPrefix="/g"/>`.
-- Add a Supabase Edge Function serving `/.well-known/assetlinks.json` (Digital Asset Links v1 JSON: package name + `sha256_cert_fingerprints` read from a Supabase secret/env var, left as a placeholder value this session — the real fingerprint is a founder-supplied secret).
-- Add a Supabase Edge Function (or static page) serving the `/g/<id>` store-redirect: detect platform via User-Agent, redirect to the Play Store listing when the app isn't present, otherwise hand off to `zuka://g/<id>`.
-- Update `lib/features/templates/deep_link.dart` doc comments only if the URL shape needs adjusting to match the new manifest `pathPrefix`; do not change the QR's "grants nothing" invariant (ADR-036/ADR-037 §5).
+- Premise-check each of the four items against the LIVE file before editing (line numbers below are current as of 2026-08-08, not RF037's original `:406/:506/:694` citations, which have drifted).
+- `lib/features/tickets/ticket_status_pill.dart:34` — change the `HeldTicketStatus.unknown` branch label from `'—'` to `'Status unavailable'` (living doc `:4700`). Keep it on `ZukaColors.ink3` unless splitting border/label colour (per §22.8's "ink3 outline / ink4 label") is a trivial change to the existing single-`colour` pill structure — if it requires restructuring `TicketStatusPill`'s colour plumbing, ship the label fix alone and log the colour-split nuance as a carry.
+- `lib/features/tickets/ticket_detail_screen.dart` — suppress the status pill specifically in the CHECKED-IN card (`_CheckedInCard`, ~line 432) while keeping it in every other card state and in "Also in your bucket" rows, per the living doc note at `:4708-4710`. Implement via a `_CardHeader` parameter (e.g. `showStatusPill`) rather than a duplicate header widget.
+- `lib/features/tickets/ticket_detail_screen.dart:754` (`_BucketError`) — change the retry button label from `'Retry'` to `'Try again'`, matching `_CredentialUnreachable`'s existing label (line 422), per §22.7's "one label, everywhere" rule.
+- Pin all stock `OutlinedButton`s on this screen to a ≥48dp tap target, matching the pattern already used at `_BucketSignedOut` (line 559: `SizedBox(height: 48, child: OutlinedButton(...))` with its WCAG 2.5.5 comment): `_CredentialUnreachable` (422), `_BucketEmpty`'s "Your tickets" button (521), and `_BucketError` (754).
+- Update the two existing tests in `test/bucket_credential_screen_test.dart` that assert the pre-fix behaviour: `:441` (CHECKED-IN pill text must now be `findsNothing`, not `findsOneWidget`) and `:503` (must now expect `'Try again'`, not `'Retry'`).
+- Add or extend widget tests proving: the untaught-status pill reads "Status unavailable" (not the old dash); the CHECKED-IN card renders no status pill while other states still do; both retry buttons now read "Try again"; the three fixed buttons render at ≥48dp height (a `tester.getSize(...).height >= 48` assertion, not a visual check).
+- Run `flutter analyze` (clean) and the full `flutter test` (grep the complete log, not `| tail`) before calling this done.
+- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 (Status Index row at `:45` and/or the RF037-G rulings themselves) to mark these four items applied, so the design-of-record stops describing unshipped state.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- iOS platform scaffolding, the associated-domains entitlement, and Apple's `apple-app-site-association` — no `ios/` directory exists in this repo yet; this is its own session.
-- The real Android release-keystore SHA-256 fingerprint and any Apple Team ID — founder-held secrets, supplied later as a Supabase secret / entitlement value, not fabricated here.
-- Actual DNS/Cloudflare routing of `zukaapp.com` to the new Edge Functions — founder-side ops action outside this codebase.
-- Any change to Smart Bucket credential QR handling (`lib/features/tickets/bucket_qr.dart`) — out of scope, unrelated per ADR-034's amendment keeping the two QR types separate.
-- Deferred-deep-link / install-attribution logic (e.g. passing the gathering id through the Play Store install and re-surfacing it post-install) — not requested by the backlog item, treat as a future growth-loop concept if wanted.
+- The §22 FOUNDER CALL items (PAYMENT_PENDING/ISSUED/CHECKED_IN pill colour+label restore of A-03, and the coral live-dot grammar) — these are explicitly founder-gated reversals, not part of RF037-G, and must not be silently applied.
+- Any backend/RPC change — `my_tickets()` and its columns are untouched.
+- The bounded-poll PendingMeter component, offline credential caching (SB-2), or any other unbuilt §22 state.
+- Rewriting `TicketStatusPill`'s colour architecture beyond what's needed for the label fix (see TASK note on the ink3/ink4 split).
+- Any change to `_BucketSignedOut` (559) — it already conforms; touch it only if a shared helper naturally covers all four buttons without behaviour change.
 
-**Relevant Bible volume(s) / ADRs:** ADR-034 (client dependency pile, universal-link scope note) · ADR-037 (resource template system, §5 QR rule) · ADR-036 (Smart Bucket QR separation) · ADR-028 (Flutter navigation/go_router conventions)
+**Relevant Bible volume(s) / ADRs:** ZukaBibleV4 Vol 14 (Ticketing/Smart Bucket); ADR-028 (Flutter structure); `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 (esp. §22.7, §22.8, §22.9, §22.12 R3); `docs/session-reviews/RF037.md` (RF037-G)
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -279,14 +266,17 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] ADR-034 addendum proposing `app_links` written and committed BEFORE the dependency was added (mirrors the 2026-07-25 QR-painter addendum format) — this is a new dependency category, not a pre-approved Tier 1/2 pick, per CLAUDE.md §3.
-- [ ] `app_links` added to pubspec.yaml; a listener wired at app bootstrap routes an incoming `https://zukaapp.com/g/<id>` or `zuka://g/<id>` URI to the gathering-detail screen, verified cold-start AND warm-start.
-- [ ] `adb shell am start -a android.intent.action.VIEW -d "https://zukaapp.com/g/test123"` on the local emulator opens the app directly to the gathering-detail route (not the default route) — manual verification note in the session log.
-- [ ] AndroidManifest.xml intent-filter added with `autoVerify="true"`; `flutter analyze` clean.
-- [ ] Supabase Edge Function for `/.well-known/assetlinks.json` returns schema-valid Digital Asset Links JSON with a clearly-labeled placeholder fingerprint; a pgTAP/Deno test (or equivalent) asserts the JSON shape.
-- [ ] Supabase Edge Function for `/g/<id>` redirects correctly for at least: (i) Android UA without app installed → Play Store URL, (ii) unknown/generic UA → sane fallback (no dead end).
-- [ ] `flutter test` + `flutter analyze` green; zuka-reviewer confirms no regression to the QR "grants nothing" invariant or ADR-028 routing conventions.
-- [ ] Session doc explicitly lists the three founder-side follow-ups (SHA-256 fingerprint, DNS/Cloudflare wiring, iOS scaffold+AASA) as NOT done, with owners = founder.
+- [ ] Premise for all four items reconfirmed live at build time (file:line), matching or updating this spec's citations if further drift occurred.
+- [ ] `ticket_status_pill.dart`'s untaught-status label reads "Status unavailable", proven by a widget test.
+- [ ] CHECKED-IN card renders no status pill (widget test: `findsNothing`); every other state still renders it unchanged.
+- [ ] Exactly one retry label, "Try again", used by both `_CredentialUnreachable` and `_BucketError` (widget tests updated and passing).
+- [ ] All stock `OutlinedButton`s on this screen (`_CredentialUnreachable`, `_BucketEmpty`, `_BucketError`) are ≥48dp tall, proven by a widget test measuring rendered size, not asserted by inspection.
+- [ ] The two pre-existing tests that encoded the old behaviour (`test/bucket_credential_screen_test.dart:441`, `:503`) are updated and green.
+- [ ] `flutter analyze` clean; full `flutter test` green (complete log read, not `| tail`).
+- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 updated to reflect these four rulings as applied (Status Index row and/or RF037-G cross-reference).
+- [ ] `zuka-reviewer` ADR-028 conformance check run, verdict recorded.
+- [ ] No out-of-scope files modified (no SQL/migration, no founder-call pill colour/label changes).
+- [ ] Code/docs committed with a clear, forward-only message; final `main` SHA recorded.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -439,14 +429,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F040-2026-08-01-universal-link-domain-association-zukaapp.md
+   docs/sessions/archive/F041-2026-08-07-rf037-g-apply-the-four-unactioned.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F040 | 2026-08-01 | universal-link-domain-association-zukaapp | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F041 | 2026-08-07 | rf037-g-apply-the-four-unactioned | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -460,12 +450,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-08-01-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-08-07-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-08-01-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-08-07-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -476,12 +466,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F040 — {{status}}
+SESSION F041 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF040
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF041
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
