@@ -80,4 +80,65 @@ BEGIN
     PERFORM set_config('request.headers', '', true);
 END $$;
 
+DO $$
+BEGIN
+    -- [9] MONEY path refuses a below-floor client with ZK426 — not 42501, not
+    -- success. Moving THAT outcome is the whole point of the slice. The guard
+    -- must fire before any row lookup, which is why an all-zero UUID is enough.
+    PERFORM set_config('request.headers', '{"x-zuka-contract":"0"}', true);
+    BEGIN
+        PERFORM public.initiate_ticket_purchase(
+            '00000000-0000-0000-0000-000000000000'::uuid,
+            '00000000-0000-0000-0000-000000000000'::uuid,
+            '00000000-0000-0000-0000-000000000000'::uuid
+        );
+        RAISE EXCEPTION '[FAIL][9] below-floor client reached initiate_ticket_purchase';
+    EXCEPTION
+        WHEN SQLSTATE 'ZK426' THEN
+            RAISE NOTICE '[PASS][9] money path refuses below-floor with ZK426';
+        WHEN SQLSTATE '42501' THEN
+            RAISE EXCEPTION '[FAIL][9] got 42501 — the guard did not fire first';
+    END;
+
+    -- [10] ENTRY path is guarded too
+    BEGIN
+        PERFORM public.check_in_ticket(
+            '00000000-0000-0000-0000-000000000000'::uuid, '000000'
+        );
+        RAISE EXCEPTION '[FAIL][10] below-floor client reached check_in_ticket';
+    EXCEPTION WHEN SQLSTATE 'ZK426' THEN
+        RAISE NOTICE '[PASS][10] entry path refuses below-floor with ZK426';
+    END;
+
+    -- [11] and the free-claim money-adjacent path
+    BEGIN
+        PERFORM public.claim_free_ticket(
+            '00000000-0000-0000-0000-000000000000'::uuid,
+            '00000000-0000-0000-0000-000000000000'::uuid
+        );
+        RAISE EXCEPTION '[FAIL][11] below-floor client reached claim_free_ticket';
+    EXCEPTION WHEN SQLSTATE 'ZK426' THEN
+        RAISE NOTICE '[PASS][11] claim_free_ticket refuses below-floor with ZK426';
+    END;
+
+    -- [12] an AT-FLOOR client is NOT stopped by the guard. It will fail later
+    -- for its own reasons (no such gathering) — the assertion is only that the
+    -- failure is NOT ZK426, i.e. the guard let it through.
+    PERFORM set_config('request.headers', '{"x-zuka-contract":"1"}', true);
+    BEGIN
+        PERFORM public.claim_free_ticket(
+            '00000000-0000-0000-0000-000000000000'::uuid,
+            '00000000-0000-0000-0000-000000000000'::uuid
+        );
+        RAISE NOTICE '[PASS][12] at-floor client passed the guard';
+    EXCEPTION
+        WHEN SQLSTATE 'ZK426' THEN
+            RAISE EXCEPTION '[FAIL][12] at-floor client was refused as out of date';
+        WHEN others THEN
+            RAISE NOTICE '[PASS][12] at-floor client passed the guard (failed later on %)', SQLSTATE;
+    END;
+
+    PERFORM set_config('request.headers', '', true);
+END $$;
+
 ROLLBACK;
