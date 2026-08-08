@@ -1425,9 +1425,10 @@ _harvest_carries() {  # <id> — pull 'ZUKA-CARRY: <track> <desc>' lines from R<
   # anchor alone would keep minting it. It already did: _BACKLOG.md:139 holds the
   # resulting `track-one-sentence-behaviour-to-guarantee` row. A real carry is emitted as
   # prose, never fenced.
-  local id="$1" rev="$ROOT/docs/session-reviews/R$id.md" line track desc marker slug row tmp n=0
+  local id="$1" rev="$ROOT/docs/session-reviews/R$id.md" line track desc marker slug row tmp n=0 seen=0
   [ -f "$rev" ] && [ -f "$BACKLOG" ] || return 0
   while IFS= read -r line; do
+    seen=$((seen+1))
     line="${line#*ZUKA-CARRY:}"; line="$(echo "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
     track="$(echo "$line" | awk '{print $1}')"; desc="$(echo "$line" | cut -d' ' -f2-)"
     case "$track" in S|F|NDS) ;; *) track="?"; desc="$line" ;; esac
@@ -1445,6 +1446,15 @@ _harvest_carries() {  # <id> — pull 'ZUKA-CARRY: <track> <desc>' lines from R<
     n=$((n+1))
   done < <(awk '/^```/ {fence = !fence; next} !fence && /^ZUKA-CARRY:/' "$rev" 2>/dev/null)
   [ "$n" -gt 0 ] && log "[$id] harvested $n review-carry idea(s) into _BACKLOG.md"
+  # RF044-4 — the anchor+fence filter above inverted the failure mode from noisy
+  # over-minting to silent under-minting: a `ZUKA-CARRY:` line that is indented, mid-
+  # sentence, or fenced now drops with zero trace. Count what the filter rejected
+  # (total ZUKA-CARRY:-bearing lines minus what actually reached the loop) and say so
+  # — informational, not a warning, since a later review's prose *quoting* a closed
+  # carry (RF042/RF043 style) will make this fire routinely and correctly.
+  local total; total="$(grep -c 'ZUKA-CARRY:' "$rev" 2>/dev/null)"; total="${total:-0}"
+  local skipped=$((total - seen))
+  [ "$skipped" -gt 0 ] && log "[$id] $skipped ZUKA-CARRY-shaped line(s) skipped (indented, inline, or fenced) — see docs/sessions/README.md emission contract"
   return 0
 }
 

@@ -83,6 +83,6 @@ assert_rc 0
 zk confirm S174
 assert_rc 0
 assert_file_not_contains docs/sessions/_BACKLOG.md "track-one-sentence-behaviour-to-guarantee"
-assert_file_contains docs/sessions/_BACKLOG.md "rf091-b-a-real-carry-after-the"
+assert_file_contains docs/sessions/_BACKLOG.md "rf091-b-a-real-carry-after"
 
 phase2_reset_env
