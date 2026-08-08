@@ -144,8 +144,29 @@ BEGIN
                 '55555555-0010-0000-0000-000000000001'::uuid,
                 '66666666-0010-0000-0000-000000000001'::uuid);
             v_ok_count := v_ok_count + 1;
-        EXCEPTION WHEN OTHERS THEN
-            RAISE NOTICE '[SETUP][WARN] Buyer A call % raised % (%)', i, SQLSTATE, SQLERRM;
+        EXCEPTION
+            -- ZK429 is the ONE tolerated outcome, and only because assertion
+            -- [1] exists to prove it does NOT happen here: all five calls are
+            -- under the threshold. Counting it (rather than re-raising) keeps
+            -- the ok_count<5 diagnosis available if the limiter ever fires
+            -- early — that is this suite's actual subject.
+            WHEN SQLSTATE 'ZK429' THEN
+                RAISE NOTICE '[SETUP][WARN] Buyer A call % hit the limiter early (ZK429)', i;
+            -- Anything else is an upstream break, not a rate-limiting result,
+            -- and MUST abort with its true SQLSTATE.
+            --
+            -- This used to swallow every exception into a NOTICE and report
+            -- only `ok_count=0`. When the N-1 guard (ORR §2.1) began raising
+            -- ZK426 on initiate_ticket_purchase, this suite failed as
+            -- "[FAIL][1] ok_count=0 tickets_sold=0 events=0" with the real
+            -- cause demoted to a NOTICE — sending the reader into the
+            -- rate-limiting logic for a defect that had nothing to do with it.
+            -- A test that hides the SQLSTATE that broke it costs more than it
+            -- saves.
+            WHEN OTHERS THEN
+                RAISE EXCEPTION
+                  '[FAIL][1][SETUP] Buyer A call % of 5 raised % (%) — not a rate-limiting outcome; all five are under the threshold',
+                  i, SQLSTATE, SQLERRM;
         END;
     END LOOP;
     PERFORM set_config('s010.a_ok_count', v_ok_count::text, true);
@@ -222,8 +243,20 @@ BEGIN
                 '55555555-0010-0000-0000-000000000001'::uuid,
                 '66666666-0010-0000-0000-000000000001'::uuid);
             v_ok_count := v_ok_count + 1;
-        EXCEPTION WHEN OTHERS THEN
-            RAISE NOTICE '[SETUP][WARN] Buyer B call % raised % (%)', i, SQLSTATE, SQLERRM;
+        EXCEPTION
+            -- Same posture as the Buyer A loop. ZK429 is tolerated and counted
+            -- because assertion [3] proves Buyer B is NOT limited by Buyer A's
+            -- exhausted window — a ZK429 here is the very regression this
+            -- suite is designed to catch, so it must reach the assertion
+            -- rather than abort the run.
+            WHEN SQLSTATE 'ZK429' THEN
+                RAISE NOTICE '[SETUP][WARN] Buyer B call % hit the limiter (ZK429) — per-Person isolation may be broken', i;
+            -- Anything else is an upstream break; abort with its true SQLSTATE
+            -- instead of reporting a misleading ok_count.
+            WHEN OTHERS THEN
+                RAISE EXCEPTION
+                  '[FAIL][3][SETUP] Buyer B call % of 5 raised % (%) — not a rate-limiting outcome',
+                  i, SQLSTATE, SQLERRM;
         END;
     END LOOP;
     PERFORM set_config('s010.b_ok_count', v_ok_count::text, true);
