@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F042"
+last_session:   "F043"
 last_status:    "DONE"
 date:           "2026-08-08"
 next_mode:      "awaiting-promote"
-review_owed:    "RF042"
+review_owed:    "RF043"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F042 · 2026-08-08 · "rf037-f-bucket-credential-source-dart"
+### Session F043 · 2026-08-08 · "rf037-d-credential-screen-brightness-burns"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F042 -b session/F042
-  cd .claude/worktrees/F042
+  git worktree add .claude/worktrees/F043 -b session/F043
+  cd .claude/worktrees/F043
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,48 +162,56 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** RF037-F — give the shape-check failure its own subtype so
-`BucketCredentialUnavailable`'s PERMANENT-ONLY contract stays absolute
+**Task title:** RF037-D — scope the credential screen's brightness boost to
+READY only, so UPCOMING stops burning `BRIGHTNESS_OVERRIDE_FULL`
 
-**Why it matters / what it unblocks:** `bucket_credential_source.dart:30-37`
-states in bold that `BucketCredentialUnavailable` is **PERMANENT ONLY** and
-that anything that MAY pass must propagate as its own type — but
-`assertWellFormedBucketCredential` (same file, :104-127) wraps a
-shape-check failure into that exact type, contradicting the contract its own
-docstring just wrote. Left alone, a future implementer can point at this
-precedent to justify the next wrap, eroding the one guarantee the type exists
-to give callers (RF037.md:258-277, confirmed LOW).
+**Why it matters / what it unblocks:** `_CredentialAreaState.initState()`
+(`ticket_detail_screen.dart:278-281`) boosts brightness to full unconditionally
+on mount. `_CredentialArea` mounts whenever `bucket.offersCredential`
+(`ticket_detail_screen.dart:228`), which is `ready || (upcoming &&
+!windowClosed)` (`bucket_context.dart:88-90`) — so a holder idly opening a
+ticket for a gathering days away (UPCOMING) drives a 2GB Android to full
+brightness for a code nobody is scanning yet. `_CredentialArea` is passed
+`quiet: !ready` (`:232`) and already renders the UPCOMING code smaller
+(168 vs 232, `:291`) precisely because it isn't for use yet — the brightness
+boost should honour that same distinction (RF037.md:222-236, confirmed LOW,
+Africa-first/battery lens).
 
 **Exact scope (what "doing this task" means):**
-- Add a new exception subtype for a failed shape check (e.g.
-  `BucketCredentialMalformed`) that extends/implements `BucketCredentialUnavailable`
-  — so every existing `is BucketCredentialUnavailable` dispatch (notably
-  `ticket_detail_screen.dart`'s `_CredentialAreaState.build()` error branch)
-  keeps matching it unchanged.
-- `assertWellFormedBucketCredential` throws the new subtype instead of the base
-  `BucketCredentialUnavailable`.
-- Update the docstrings on `BucketCredentialUnavailable` and
-  `assertWellFormedBucketCredential` so the PERMANENT-ONLY contract is stated as
-  genuinely absolute for the base type, with the shape-check case named as its
-  own sanctioned subtype rather than a self-violating wrap of the base type.
-- Add/extend a test proving: (a) a malformed credential throws the new subtype,
-  and (b) `e is BucketCredentialUnavailable` is still true for it (existing
-  dispatch is unaffected).
+- In `_CredentialAreaState`, boost brightness on mount ONLY when
+  `!widget.quiet` (i.e. READY) — not unconditionally.
+- Add a `didUpdateWidget` edge: when `quiet` flips `true → false` (UPCOMING
+  door opens → READY), boost; when it flips `false → true` (READY closes back
+  to UPCOMING, or the window changes), restore. Track local boost state so
+  `dispose()` restores exactly once and only if currently boosted (mirror the
+  existing ref-count discipline already proven in this file for the
+  READY↔CHECKED-IN unmount case — see "the brightness ref-count survives a
+  state change WHILE mounted…", `test/bucket_credential_screen_test.dart:956`).
+- Loading/failure branches inside `_CredentialArea` stay boosted regardless of
+  `quiet` state changes mid-fetch — this is deliberate per the widget's own
+  docstring (`:257-259`, "the code may arrive a frame later and the holder is
+  already at the door") and must not regress.
+- Add/extend a widget test proving: (a) mounting directly in UPCOMING
+  (`quiet: true`) never calls `setMaxBrightness(max: true)`; (b) a READY→
+  UPCOMING→READY flip while mounted boosts, restores, and re-boosts exactly
+  once per edge (no double-boost, no leaked override).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The shape-check LOGIC itself (prefix/length rules in
-  `assertWellFormedBucketCredential`) — only its exception type changes.
-- Any other `BucketCredentialSource` implementation or the credential fetch flow.
-- RF037-D (brightness in UPCOMING) — a separate deferred carry, not this task.
-- `ticket_detail_screen.dart`'s rendering/dispatch logic — it should need zero
-  code changes, since a subtype still satisfies `is BucketCredentialUnavailable`.
+- `FLAG_SECURE` — stays screen-level and unconditional, untouched (`:260`).
+- The `quiet` sizing (168 vs 232) or any other UPCOMING/READY visual — only the
+  brightness boost's scoping changes.
+- `resolveBucketContext`/`offersCredential`/`_doorOpen` logic in
+  `bucket_context.dart` — not touched.
+- RF037-F (already closed, F042) and RF037-E (a separate, PLAUSIBLE-forward
+  carry about a null-Person guard) — not this session's job.
 - The pre-existing, already-flagged date-drift bug in
   `bucket_credential_screen_test.dart` (`_now` vs `ticket_detail_screen.dart`'s
-  `DateTime.now()` read) — unrelated, tracked separately, not this session's job.
+  `DateTime.now()` read) — unrelated, tracked separately.
 - No ADR needed — the review states `needs-ADR? no`.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing / Smart Bucket credential
-seam (design doc §22); `docs/session-reviews/RF037.md:258-277` (RF037-F).
+**Relevant Bible volume(s) / ADRs:** Africa-first / 2GB-Android battery
+discipline (`CLAUDE.md` §5); Vol 14 Ticketing / Smart Bucket credential seam
+(design doc §22); `docs/session-reviews/RF037.md:222-236` (RF037-D).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -285,17 +293,18 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] A new exception subtype for the shape-check failure exists in
-      `bucket_credential_source.dart`, satisfies `is BucketCredentialUnavailable`.
-- [ ] `assertWellFormedBucketCredential` throws the new subtype, not the base type.
-- [ ] Docstrings updated: `BucketCredentialUnavailable`'s PERMANENT-ONLY contract is
-      no longer self-violated by this file; the shape-check case is documented as
-      its own named, sanctioned subtype.
-- [ ] A test proves the new subtype is thrown on a malformed credential AND still
-      matches `is BucketCredentialUnavailable` (dispatch unaffected). The existing
-      `_MalformedSource`-driven widget test in `bucket_credential_screen_test.dart`
-      ("a MALFORMED server string is refused by the shape check…") still passes
-      with zero changes to its assertions.
+- [ ] Mounting `_CredentialArea` directly in UPCOMING (`quiet: true`) never
+      calls `setMaxBrightness(max: true)` — proven by a widget test, not
+      inspection.
+- [ ] A READY→UPCOMING→READY flip while `_CredentialArea` stays mounted boosts
+      once, restores once, and re-boosts once — no double-boost, no leaked
+      override on unmount (ref-count discipline matches the existing
+      `test/bucket_credential_screen_test.dart:956` pattern).
+- [ ] Loading/failure branches inside `_CredentialArea` still boost regardless
+      of `quiet`, unchanged from today (`:257-259` docstring rationale) — a
+      regression test confirms this did NOT change.
+- [ ] `FLAG_SECURE` behaviour (screen-level, unconditional) is unchanged —
+      existing FLAG_SECURE tests still pass with zero edits.
 - [ ] `flutter analyze` clean (independently run, not just the headless verdict).
 - [ ] `flutter test test/bucket_credential_screen_test.dart` run independently;
       no NEW failures beyond the 2 already-known, unrelated date-drift failures
@@ -454,14 +463,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F042-2026-08-08-rf037-f-bucket-credential-source-dart.md
+   docs/sessions/archive/F043-2026-08-08-rf037-d-credential-screen-brightness-burns.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F042 | 2026-08-08 | rf037-f-bucket-credential-source-dart | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F043 | 2026-08-08 | rf037-d-credential-screen-brightness-burns | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -491,12 +500,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F042 — {{status}}
+SESSION F043 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF042
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF043
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
