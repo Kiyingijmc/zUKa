@@ -181,6 +181,56 @@ GAP OR RISK THE SHARPEST UNGUARDED RISK IN THIS REGISTER. You cannot
             by constitution.
 BRAINSTORM  YES - HIGH PRIORITY. Sub-project B. Likely needs an ADR, because
             it constrains the migration convention itself.
+
+UPDATE 2026-08-08 — DETECTIVE HALF BUILT, BUILD GATE NEVER RAN
+            Spec  docs/superpowers/specs/2026-08-07-n1-client-compatibility-design.md
+            Plan  docs/superpowers/plans/2026-08-07-n1-client-compatibility-detective.md
+            Suite supabase/tests/s092_client_contract.sql (21 assertions green)
+
+            BUILT — an out-of-date client is now REFUSED with ZK426 on money,
+            entry and organiser-write paths and TOLD to update, instead of
+            retrying forever against "Something went wrong". Discovery and read
+            paths stay open by design (zero-login is a sacred proof; my_tickets
+            must not be version-walled at the gate).
+              20260807100000  client_contract_policy floor table
+              20260807100001  _assert_client_contract + ZK426
+              20260807100002  guard on money + entry RPCs
+              20260807100003  service_role exemption  (see defect 1)
+              20260807100004  guard on organiser writes
+              20260807100005  four-grantee grant repair on 7 RPCs
+              20260807100006  floor set to 0          (see defect 2)
+              8827275         Flutter: contract const, header, ZK426 copy
+
+            *** NOT VERIFIED: the §3.3 BUILD GATE HAS NEVER RUN. ***
+            Whether PostgREST exposes `request.headers` on a real HTTP request
+            is UNCONFIRMED — the local container stack has been wedged all
+            session (only supabase_db is up; REST unreachable) and the hosted
+            probe needs credentials beyond the anon key. Every assertion above
+            was proven through psql with set_config(), which simulates the
+            header rather than receiving it. IF THAT GATE FAILS, THE HEADER
+            TRANSPORT IS WRONG AND ALL SEVEN MIGRATIONS NEED REWORK. Do not
+            treat this row as discharged until an HTTP request proves it.
+
+            TWO DEFECTS FOUND IN MY OWN WORK, both worth remembering:
+            1. Guarding confirm_ticket_payment broke the Flutterwave webhook —
+               it is called server-to-server as service_role with no header, so
+               the guard refused it: payment succeeds, ticket never issues.
+               Fixed generally (exempt service_role), not narrowly, so the next
+               server-called RPC cannot re-open the trap. A SECOND server
+               caller (initiate-flutterwave-payment) was found only later —
+               the general fix had already covered it by luck.
+            2. Seeding min_contract = 1 would have REFUSED EVERY INSTALLED
+               BUILD in production, since the shipped app sends no header. A
+               control against silent breakage would have caused loud total
+               breakage. The floor now ships at 0; raising it is a deliberate
+               operator act once a header-sending build is widespread, and THAT
+               RAISE IS THE TRANSITION WINDOW.
+
+STILL OWED  The PREVENTIVE half (slice 2, ADR-039): contract rules plus a
+            committed baseline of guarded signatures and grants, with a test
+            that fails when they change without a contract bump. Until that
+            lands NOTHING STOPS a breaking migration — it is only reported
+            honestly once it reaches a user. Plus the build gate above.
 ```
 
 ## 2.2 · Feature Flags — separating deploy from release
@@ -553,7 +603,8 @@ ROW                                    STATUS              BRAINSTORM?
 1.1  Backup restore verification       DOCTRINE-ONLY       Yes (short)
 1.2  RPO/RTO numbers                   DOCTRINE-ONLY       Yes
 1.3  Signed daily ledger statement     POST-LAUNCH         Yes (at build)
-2.1  N-1 client compatibility          DOCTRINE-ONLY       YES - HIGH
+2.1  N-1 client compatibility          DETECTIVE BUILT,    slice 2 (ADR-039)
+                                       GATE UNRUN
 2.2  Feature flags / kill switch       POST-LAUNCH         Short
 3.1  Latency budgets + SLI/SLO         PRE-LAUNCH          Yes
 3.2  Throttled-network CI profile      PRE-LAUNCH          No
@@ -579,10 +630,13 @@ POST-LAUNCH: 6      N/A: 1                ADOPTED: 3
 
 ## Priority actions arising from this register
 
-1. **N-1 client compatibility (§2.1)** — the sharpest unguarded risk here. You
-   cannot force-update a phone in Kampala, migrations are forward-only, and
-   nothing checks that a shipped client survives the next one. Sub-project B;
-   likely needs an ADR because it constrains the migration convention.
+1. **N-1 client compatibility (§2.1)** — DETECTIVE HALF BUILT 2026-08-08; the
+   PREVENTIVE half and the §3.3 build gate remain owed. An out-of-date client
+   is now told to update instead of retrying against a generic error, but
+   **nothing yet STOPS a breaking migration**, and **the header transport has
+   never been proven over a real HTTP request** (the container stack was wedged
+   throughout the build). Slice 2 carries ADR-039. Run the build gate first —
+   it can still invalidate the seven shipped migrations.
 
 2. **Backup restore verification (§1.1)** — the highest-value unbuilt row.
    Blocked on §1.2 only for its pass/fail bar; the restore job itself can be

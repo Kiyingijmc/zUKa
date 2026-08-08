@@ -69,6 +69,8 @@ unreachable DB is a DB problem, not a code regression).
 | `s027_settlement_webhook_expired_recovery.sql` | .sql | **S030** |
 | *`s028`–`s061`* | .sql | *not yet backfilled into this table — resolve by slug against `_INDEX.md`* |
 | `s062_settlement_vendor_ticket_exclusion.sql` | .sql | **S067** |
+| *`s063`–`s091`* | .sql | *not yet backfilled into this table — resolve by slug against `_INDEX.md`* |
+| `s092_client_contract.sql` | .sql | **N-1 client compatibility, detective slice** (ORR §2.1) |
 
 `s018_vendor_menu_templates.sql` also carries the RS022-F1 snapshot-cap
 assertions (`[10]–[13]`, migration `20260708100002`).
@@ -88,8 +90,20 @@ assertions (`[10]–[13]`, migration `20260708100002`).
 
 ## Adding a suite
 
-The next free file number is **`s063`** (`s004`–`s062` are taken on disk). Name it
-`s063_<slug>.sql`, add a header comment naming **your session id** (not just the
+The next free file number is **`s093`** (`s004`–`s092` are taken on disk —
+**verified against disk 2026-08-08, not against this table**). Name it
+`s093_<slug>.sql`, add a header comment naming **your session id** (not just the
 file number), keep the `ON_ERROR_STOP` + `BEGIN…ROLLBACK` + enforcing-`[FAIL]`
 convention, add the row above (session resolved by slug against `_INDEX.md`), and
 confirm `run_all_tests.sh` picks it up (the `s0*.sql` glob is automatic).
+
+> **ALWAYS CHECK DISK, NOT THIS LINE.** This said `s063` until 2026-08-08 while
+> the tree already held `s092` — thirty numbers stale, because the table above
+> stopped being backfilled at `s062`. A suite minted from that number would
+> silently collide with an existing file. This is not hypothetical: the N-1
+> suite was first written as `s091`, which `s091_remove_vendor.sql` already
+> owned, and had to be renumbered (`50eb766`). One command settles it:
+>
+> ```bash
+> ls supabase/tests/s0*.sql | sed 's/.*\/s0*\([0-9]*\)_.*/\1/' | sort -n | tail -1
+> ```
