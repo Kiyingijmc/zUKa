@@ -1,11 +1,16 @@
 # ADR-039 — The client contract: N-1 compatibility rules for forward-only migrations
 
 ```
-Status:   PROPOSED  2026-08-09 — DRAFT, not ratified. Requires founder
-                    acceptance. Slice 1 (detective) is already built and
-                    committed; this ADR governs the PREVENTIVE half.
-Date:     2026-08-09
-Deciders: Kiyingi James (founder) — pending
+Status:   ACCEPTED  2026-08-09 — founder-ratified this session. Slice 1
+                    (detective) is already built and committed; this ADR
+                    governs the PREVENTIVE half.
+                    RATIFICATION DOES NOT CLOSE THE OPEN ITEMS at the foot of
+                    this document — in particular the slice-1 build gate has
+                    still never run, and no contract baseline exists yet. The
+                    RULES below are binding from today; the MECHANISM that
+                    enforces them is not yet live.
+Date:     2026-08-09 (drafted + accepted)
+Deciders: Kiyingi James (founder) — ACCEPTED
 Context:  Operational Readiness Register §2.1 · sub-project B slice 2 of the
           2026-08-07 event-platform brain-dump adjudication.
 Spec:     docs/superpowers/specs/2026-08-07-n1-client-compatibility-design.md §7
@@ -143,6 +148,26 @@ window between a migration and an update.
 
 **Do nothing / rely on review.** The three defects above all passed review and
 were caught by execution.
+
+## Enforcement from ratification (2026-08-09)
+
+Binding on every migration from today, whether or not the baseline mechanism is
+live yet:
+
+1. **Audit `supabase/functions/` for server-side callers BEFORE guarding,
+   narrowing, or changing any RPC.** Skipping this broke the Flutterwave
+   webhook (`d837e76`), and a second server caller was found only afterwards.
+2. **Never `CREATE OR REPLACE` from a signature read out of a migration file.**
+   Dump it from live `pg_proc`. A wrong arity creates an overload silently.
+3. **Use the four-grantee REVOKE** (`MIGRATION_GRANT_CONVENTION.md`) and prove
+   the result with `has_function_privilege`, not by eye.
+4. **Never raise `client_contract_policy.min_contract` in a migration.** It is
+   an operator act, taken on observed install evidence.
+
+Until the baseline exists, these are review obligations rather than mechanical
+gates — which is precisely the `DOCTRINE-ONLY` state this ADR was written to
+escape. Generating the baseline is therefore the highest-priority follow-on,
+not an optional extra.
 
 ## Open items at proposal time
 

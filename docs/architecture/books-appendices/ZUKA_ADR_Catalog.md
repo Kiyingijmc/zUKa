@@ -72,6 +72,19 @@ ADR-028  Flutter App Shell: State Management, Navigation & Project Structure
           (ACCEPTED 2026-07-05 — Riverpod + go_router + feature-first structure)
 ```
 
+> **STALE — DO NOT MINT AN ADR NUMBER FROM THIS FILE (noted 2026-08-09).**
+> This catalog stops at ADR-028. The tree currently holds ADRs through
+> **ADR-039**, including 024, 025 and 026 which are listed below as reserved or
+> undrafted but do exist. Numbering from this list would collide with a real
+> ADR. The directory is the truth:
+>
+> ```bash
+> ls docs/architecture/ADR-*.md | sort | tail -3
+> ```
+>
+> Same failure mode as `supabase/tests/README.md`, whose "next free suite
+> number" sat thirty behind disk and produced a real collision.
+
 Total: 25 ratified/proposed ADRs at this writing (001–023, 026, 027, 028),
 plus 2 reserved candidate numbers (024, 025) not yet drafted.
 New ADRs are added via the process in zuka-docs/ZUKA_Architecture_Decision_Record_Registry.md

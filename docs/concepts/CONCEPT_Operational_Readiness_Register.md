@@ -226,11 +226,22 @@ UPDATE 2026-08-08 — DETECTIVE HALF BUILT, BUILD GATE NEVER RAN
                operator act once a header-sending build is widespread, and THAT
                RAISE IS THE TRANSITION WINDOW.
 
-STILL OWED  The PREVENTIVE half (slice 2, ADR-039): contract rules plus a
-            committed baseline of guarded signatures and grants, with a test
-            that fails when they change without a contract bump. Until that
-            lands NOTHING STOPS a breaking migration — it is only reported
-            honestly once it reaches a user. Plus the build gate above.
+STILL OWED  The PREVENTIVE half. **ADR-039 was RATIFIED 2026-08-09**, so its
+            RULES bind every migration from that date — audit
+            supabase/functions/ for server callers before guarding or narrowing
+            anything; never CREATE OR REPLACE from a signature read out of a
+            file (dump live pg_proc — a wrong arity creates an overload
+            silently); four-grantee REVOKE proven with has_function_privilege;
+            never raise min_contract in a migration.
+            But the MECHANISM that enforces them is NOT live: the contract
+            baseline does not exist and cannot be generated on this host,
+            because a psql-direct apply halts at storage.buckets. Scripts are
+            committed (contract_baseline_generate.sh refuses an incomplete DB;
+            contract_baseline_check.sh diffs live vs committed) — 03af637.
+            So the rules are REVIEW OBLIGATIONS, not mechanical gates — which
+            is the DOCTRINE-ONLY state this row exists to escape. Generating
+            the baseline is the highest-priority follow-on. Plus the build gate
+            above, still never run.
 ```
 
 ## 2.2 · Feature Flags — separating deploy from release
