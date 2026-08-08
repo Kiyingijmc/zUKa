@@ -12,12 +12,19 @@ BEGIN;
 DO $$
 DECLARE v_min INT;
 BEGIN
-    -- [1] the policy row exists and is seeded to 1
+    -- [1] THE SHIPPING FLOOR IS 0, AND MUST STAY 0 UNTIL DELIBERATELY RAISED.
+    -- The installed app (1.0.0+1) sends no x-zuka-contract header, so it reads
+    -- as contract 0. A floor of 1 refuses it — and every other installed build —
+    -- on every money, entry and organiser-write path. A control meant to stop an
+    -- out-of-date client failing silently would instead brick the whole fleet.
+    -- Floor 0 = mechanism live, nobody refused. Raising it is an operator
+    -- decision taken once a header-sending build is widely installed; that
+    -- deliberate raise IS the transition window.
     SELECT min_contract INTO v_min FROM public.client_contract_policy WHERE id = 1;
-    IF v_min IS DISTINCT FROM 1 THEN
-        RAISE EXCEPTION '[FAIL][1] min_contract expected 1, got %', v_min;
+    IF v_min IS DISTINCT FROM 0 THEN
+        RAISE EXCEPTION '[FAIL][1] shipping floor is % — expected 0. A non-zero floor locks out every installed build (see 20260807100006)', v_min;
     END IF;
-    RAISE NOTICE '[PASS][1] policy seeded min_contract=1';
+    RAISE NOTICE '[PASS][1] shipping floor is 0 — no installed build is refused';
 
     -- [2] a second row is impossible
     BEGIN
@@ -28,6 +35,13 @@ BEGIN
         RAISE NOTICE '[PASS][2] second row rejected by CHECK';
     END;
 END $$;
+
+-- ── Arm the guard for the rest of this suite ──────────────────────────────
+-- Everything below exercises the REFUSAL path, which needs a floor above 0.
+-- Raised HERE, inside the suite's BEGIN…ROLLBACK, so the shipped default stays
+-- 0 and assertion [1] keeps guarding it. Never seed a non-zero floor in a
+-- migration — see 20260807100006.
+UPDATE public.client_contract_policy SET min_contract = 1 WHERE id = 1;
 
 DO $$
 DECLARE v_got INT;

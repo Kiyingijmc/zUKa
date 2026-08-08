@@ -445,12 +445,26 @@ END $$;
 DO $$
 DECLARE v_md5 TEXT; v_upd BOOLEAN; v_del BOOLEAN;
 BEGIN
-    -- Sentinel re-pinned post-S091 (RS091-F1 repair, 20260801100001): S091 is the
-    -- last DELIBERATE, reviewed touch to this function (adds a REVOKED branch).
-    -- A future session changing this hash again must update this sentinel
-    -- deliberately, not silently — that's the whole point of pinning it.
+    -- Sentinel re-pinned 2026-08-08 for the N-1 client-compatibility guard
+    -- (ORR §2.1, migration 20260807100002). DECLARED CHANGE: exactly one line
+    -- was added as the first statement of the body —
+    --     PERFORM public._assert_client_contract();
+    -- inserted via CREATE OR REPLACE with a byte-identical signature. Nothing
+    -- else in the money logic was touched; grants were proven unchanged by a
+    -- has_function_privilege snapshot diffed before/after (30 rows, identical).
+    --
+    -- This sentinel did its job: it caught the edit on the first full-suite run
+    -- and forced this declaration. Do not re-pin silently.
+    --
+    -- NOTE the guard EXEMPTS service_role (20260807100003), because this
+    -- function is called server-to-server by
+    -- supabase/functions/flutterwave-webhook — without that exemption the guard
+    -- broke the webhook and the buyer paid for a ticket that was never issued.
+    --
+    -- Prior pin (post-S091, RS091-F1 repair, 20260801100001, adds a REVOKED
+    -- branch): d691b99d271936f141212f5be04d3565
     SELECT md5(prosrc) INTO v_md5 FROM pg_proc WHERE oid='public.confirm_ticket_payment'::regproc;
-    IF v_md5 <> 'd691b99d271936f141212f5be04d3565' THEN
+    IF v_md5 <> '4ad047bede9670d95e815c4dcacb7342' THEN
         RAISE EXCEPTION '[FAIL][13] confirm_ticket_payment prosrc md5=% (pinned post-S091 — an undeclared touch to the money fn)', v_md5;
     END IF;
 
