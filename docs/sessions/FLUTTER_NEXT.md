@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F041"
+last_session:   "F042"
 last_status:    "DONE"
 date:           "2026-08-08"
 next_mode:      "awaiting-promote"
-review_owed:    "RF041"
+review_owed:    "RF042"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F041 · 2026-08-07 · "rf037-g-apply-the-four-unactioned"
+### Session F042 · 2026-08-08 · "rf037-f-bucket-credential-source-dart"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F041 -b session/F041
-  cd .claude/worktrees/F041
+  git worktree add .claude/worktrees/F042 -b session/F042
+  cd .claude/worktrees/F042
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,29 +162,48 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Apply the four unactioned §22 designer rulings on the Smart Bucket credential screen (RF037-G)
+**Task title:** RF037-F — give the shape-check failure its own subtype so
+`BucketCredentialUnavailable`'s PERMANENT-ONLY contract stays absolute
 
-**Why it matters / what it unblocks:** The design of record (§22) and the shipped credential screen have silently disagreed since F037; RF037-G flagged four specific, non-founder-call rulings (accessibility, layout, copy consistency, WCAG tap-target floor) that were produced but never applied or logged as deferred. Closing this keeps `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 truthful as the design of record.
+**Why it matters / what it unblocks:** `bucket_credential_source.dart:30-37`
+states in bold that `BucketCredentialUnavailable` is **PERMANENT ONLY** and
+that anything that MAY pass must propagate as its own type — but
+`assertWellFormedBucketCredential` (same file, :104-127) wraps a
+shape-check failure into that exact type, contradicting the contract its own
+docstring just wrote. Left alone, a future implementer can point at this
+precedent to justify the next wrap, eroding the one guarantee the type exists
+to give callers (RF037.md:258-277, confirmed LOW).
 
 **Exact scope (what "doing this task" means):**
-- Premise-check each of the four items against the LIVE file before editing (line numbers below are current as of 2026-08-08, not RF037's original `:406/:506/:694` citations, which have drifted).
-- `lib/features/tickets/ticket_status_pill.dart:34` — change the `HeldTicketStatus.unknown` branch label from `'—'` to `'Status unavailable'` (living doc `:4700`). Keep it on `ZukaColors.ink3` unless splitting border/label colour (per §22.8's "ink3 outline / ink4 label") is a trivial change to the existing single-`colour` pill structure — if it requires restructuring `TicketStatusPill`'s colour plumbing, ship the label fix alone and log the colour-split nuance as a carry.
-- `lib/features/tickets/ticket_detail_screen.dart` — suppress the status pill specifically in the CHECKED-IN card (`_CheckedInCard`, ~line 432) while keeping it in every other card state and in "Also in your bucket" rows, per the living doc note at `:4708-4710`. Implement via a `_CardHeader` parameter (e.g. `showStatusPill`) rather than a duplicate header widget.
-- `lib/features/tickets/ticket_detail_screen.dart:754` (`_BucketError`) — change the retry button label from `'Retry'` to `'Try again'`, matching `_CredentialUnreachable`'s existing label (line 422), per §22.7's "one label, everywhere" rule.
-- Pin all stock `OutlinedButton`s on this screen to a ≥48dp tap target, matching the pattern already used at `_BucketSignedOut` (line 559: `SizedBox(height: 48, child: OutlinedButton(...))` with its WCAG 2.5.5 comment): `_CredentialUnreachable` (422), `_BucketEmpty`'s "Your tickets" button (521), and `_BucketError` (754).
-- Update the two existing tests in `test/bucket_credential_screen_test.dart` that assert the pre-fix behaviour: `:441` (CHECKED-IN pill text must now be `findsNothing`, not `findsOneWidget`) and `:503` (must now expect `'Try again'`, not `'Retry'`).
-- Add or extend widget tests proving: the untaught-status pill reads "Status unavailable" (not the old dash); the CHECKED-IN card renders no status pill while other states still do; both retry buttons now read "Try again"; the three fixed buttons render at ≥48dp height (a `tester.getSize(...).height >= 48` assertion, not a visual check).
-- Run `flutter analyze` (clean) and the full `flutter test` (grep the complete log, not `| tail`) before calling this done.
-- Update `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 (Status Index row at `:45` and/or the RF037-G rulings themselves) to mark these four items applied, so the design-of-record stops describing unshipped state.
+- Add a new exception subtype for a failed shape check (e.g.
+  `BucketCredentialMalformed`) that extends/implements `BucketCredentialUnavailable`
+  — so every existing `is BucketCredentialUnavailable` dispatch (notably
+  `ticket_detail_screen.dart`'s `_CredentialAreaState.build()` error branch)
+  keeps matching it unchanged.
+- `assertWellFormedBucketCredential` throws the new subtype instead of the base
+  `BucketCredentialUnavailable`.
+- Update the docstrings on `BucketCredentialUnavailable` and
+  `assertWellFormedBucketCredential` so the PERMANENT-ONLY contract is stated as
+  genuinely absolute for the base type, with the shape-check case named as its
+  own sanctioned subtype rather than a self-violating wrap of the base type.
+- Add/extend a test proving: (a) a malformed credential throws the new subtype,
+  and (b) `e is BucketCredentialUnavailable` is still true for it (existing
+  dispatch is unaffected).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- The §22 FOUNDER CALL items (PAYMENT_PENDING/ISSUED/CHECKED_IN pill colour+label restore of A-03, and the coral live-dot grammar) — these are explicitly founder-gated reversals, not part of RF037-G, and must not be silently applied.
-- Any backend/RPC change — `my_tickets()` and its columns are untouched.
-- The bounded-poll PendingMeter component, offline credential caching (SB-2), or any other unbuilt §22 state.
-- Rewriting `TicketStatusPill`'s colour architecture beyond what's needed for the label fix (see TASK note on the ink3/ink4 split).
-- Any change to `_BucketSignedOut` (559) — it already conforms; touch it only if a shared helper naturally covers all four buttons without behaviour change.
+- The shape-check LOGIC itself (prefix/length rules in
+  `assertWellFormedBucketCredential`) — only its exception type changes.
+- Any other `BucketCredentialSource` implementation or the credential fetch flow.
+- RF037-D (brightness in UPCOMING) — a separate deferred carry, not this task.
+- `ticket_detail_screen.dart`'s rendering/dispatch logic — it should need zero
+  code changes, since a subtype still satisfies `is BucketCredentialUnavailable`.
+- The pre-existing, already-flagged date-drift bug in
+  `bucket_credential_screen_test.dart` (`_now` vs `ticket_detail_screen.dart`'s
+  `DateTime.now()` read) — unrelated, tracked separately, not this session's job.
+- No ADR needed — the review states `needs-ADR? no`.
 
-**Relevant Bible volume(s) / ADRs:** ZukaBibleV4 Vol 14 (Ticketing/Smart Bucket); ADR-028 (Flutter structure); `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 (esp. §22.7, §22.8, §22.9, §22.12 R3); `docs/session-reviews/RF037.md` (RF037-G)
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing / Smart Bucket credential
+seam (design doc §22); `docs/session-reviews/RF037.md:258-277` (RF037-F).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -266,17 +285,23 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Premise for all four items reconfirmed live at build time (file:line), matching or updating this spec's citations if further drift occurred.
-- [ ] `ticket_status_pill.dart`'s untaught-status label reads "Status unavailable", proven by a widget test.
-- [ ] CHECKED-IN card renders no status pill (widget test: `findsNothing`); every other state still renders it unchanged.
-- [ ] Exactly one retry label, "Try again", used by both `_CredentialUnreachable` and `_BucketError` (widget tests updated and passing).
-- [ ] All stock `OutlinedButton`s on this screen (`_CredentialUnreachable`, `_BucketEmpty`, `_BucketError`) are ≥48dp tall, proven by a widget test measuring rendered size, not asserted by inspection.
-- [ ] The two pre-existing tests that encoded the old behaviour (`test/bucket_credential_screen_test.dart:441`, `:503`) are updated and green.
-- [ ] `flutter analyze` clean; full `flutter test` green (complete log read, not `| tail`).
-- [ ] `docs/design/ZUKA_DESIGN_LIVING_DOC.md` §22 updated to reflect these four rulings as applied (Status Index row and/or RF037-G cross-reference).
-- [ ] `zuka-reviewer` ADR-028 conformance check run, verdict recorded.
-- [ ] No out-of-scope files modified (no SQL/migration, no founder-call pill colour/label changes).
-- [ ] Code/docs committed with a clear, forward-only message; final `main` SHA recorded.
+- [ ] A new exception subtype for the shape-check failure exists in
+      `bucket_credential_source.dart`, satisfies `is BucketCredentialUnavailable`.
+- [ ] `assertWellFormedBucketCredential` throws the new subtype, not the base type.
+- [ ] Docstrings updated: `BucketCredentialUnavailable`'s PERMANENT-ONLY contract is
+      no longer self-violated by this file; the shape-check case is documented as
+      its own named, sanctioned subtype.
+- [ ] A test proves the new subtype is thrown on a malformed credential AND still
+      matches `is BucketCredentialUnavailable` (dispatch unaffected). The existing
+      `_MalformedSource`-driven widget test in `bucket_credential_screen_test.dart`
+      ("a MALFORMED server string is refused by the shape check…") still passes
+      with zero changes to its assertions.
+- [ ] `flutter analyze` clean (independently run, not just the headless verdict).
+- [ ] `flutter test test/bucket_credential_screen_test.dart` run independently;
+      no NEW failures beyond the 2 already-known, unrelated date-drift failures
+      ("UPCOMING renders the same code, quieter" / "lists the other live/upcoming
+      tickets…") — cite the count if those 2 are still present, don't silently
+      absorb a 3rd.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -429,14 +454,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F041-2026-08-07-rf037-g-apply-the-four-unactioned.md
+   docs/sessions/archive/F042-2026-08-08-rf037-f-bucket-credential-source-dart.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F041 | 2026-08-07 | rf037-g-apply-the-four-unactioned | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F042 | 2026-08-08 | rf037-f-bucket-credential-source-dart | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -450,12 +475,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-08-07-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-08-08-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-08-07-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-08-08-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -466,12 +491,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F041 — {{status}}
+SESSION F042 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF041
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF042
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

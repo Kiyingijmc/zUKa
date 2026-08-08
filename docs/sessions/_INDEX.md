@@ -157,6 +157,7 @@
 | F039 | 2026-08-01 | f038-s-cold-start-recovery-guard | DONE | flutter_client | finalized via zuka (review CHANGES) | parent: F038 |
 | F040 | 2026-08-07 | universal-link-domain-association-zukaapp | DONE | flutter_client | finalized via zuka (review CHANGES) | parent: none |
 | F041 | 2026-08-08 | rf037-g-apply-the-four-unactioned | DONE | flutter_client | finalized via zuka (review PASS) | parent: none |
+| F042 | 2026-08-08 | rf037-f-bucket-credential-source-dart | DONE |  | finalized via zuka (review PASS) | parent: none |
 <!-- ZUKA-BUILD-ROWS-END (zuka finalize inserts new build rows before this marker; keep it at the end of the build table) -->
 
 ---
@@ -382,6 +383,7 @@ flag and propose — they never ship the target's feature or edit the constituti
 | RF039 | 2026-08-01 | F039 (f038-s-cold-start-recovery-guard) | DONE | CHANGES (zuka orchestrator in-session independent review) | [RF039.md](../session-reviews/RF039.md) |
 | RF040 | 2026-08-07 | F040 (universal-link-domain-association-zukaapp) | DONE | CHANGES (zuka orchestrator in-session independent review) | [RF040.md](../session-reviews/RF040.md) |
 | RF041 | 2026-08-08 | F041 (rf037-g-apply-the-four-unactioned) | DONE | PASS (zuka orchestrator in-session independent review) | [RF041.md](../session-reviews/RF041.md) |
+| RF042 | 2026-08-08 | F042 (rf037-f-bucket-credential-source-dart) | DONE | PASS (zuka orchestrator in-session independent review) | [RF042.md](../session-reviews/RF042.md) |
 <!-- ZUKA-REVIEW-ROWS-END (zuka finalize inserts new R-series rows before this marker; keep it at the end of the R-ledger table) -->
 
 > **R012 headline** — S012 (offline-scanner-foundation) is the first session under the new §4a Standing DoD, and it earned it: the mandated `zuka-backend` gate caught a genuine **HIGH (N1)** — offline sync resolved a live token with no gathering binding, so a foreign gathering's ticket could be burned/mis-attributed — that the green suite AND the `zuka-security` PASS both missed. **Fixed, not waived** (both sync lookups now bound to the session gathering, `fn_scanner_manifest.sql:320-321,398-399`; test [18]). Frozen ADR-023 hash consistent across generate/check-in/sync (SHA-256 of `uuid::text`); qr_token never enters the event store; FOR UPDATE serialises syncs; ADR-014 overrun-tolerated. vs `0230e26`. **F1 (MED)**: client `scanned_at` gates the *expiry-admission* decision (`:325`), not just the seed → back-dating admits an expired token; S013 clamp (W-S012-3) must cover expiry, not only the seed. **F2 (MED, = escalated R006-F1, #1 open item)**: the un-metered 6-digit PIN now guards 3 anon endpoints and `download_scanner_manifest` returns the whole `ticket_hashes[]` authority — blast radius grew; founder-waived to S013 (W-S012-1) with abuse-case test [17]. **F3 (MED)**: s006 (tests the modified `check_in_ticket`) still NOTICE-only (0 exceptions/59 notices) — s012 hard-fails (36) but the back-port debt is unpaid. ✅ **REVIEW DEBT CLEAR** — S001–S012 all reviewed in order; R013 due when S013 lands. Top S013 spine: PIN throttle (shared primitive), scanned_at clamp, s006 back-port; carried: ADR-026 settlement.
