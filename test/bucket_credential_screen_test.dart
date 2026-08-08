@@ -733,38 +733,42 @@ void main() {
     testWidgets('the CHECKED-IN card suppresses the header pill — and every '
         'other card state still wears it', (t) async {
       _mockChannels();
-
-      // CHECKED-IN: no pill anywhere on the card.
-      await t.pumpWidget(_app(
-        ticketId: 'tk-1',
-        tickets: [_t(status: 'CHECKED_IN', isLive: true, startsAt: _now)],
-      ));
+      // One persistent tree, driven by a `live` StateProvider — matching the
+      // "state change WHILE mounted" pattern proved safe below (`the brightness
+      // ref-count survives…`). Re-pumping a fresh `_app()` per state here
+      // constructs a brand-new GoRouter + ProviderScope each time, which never
+      // settles to the routed screen (confirmed: even 20 extra pump cycles left
+      // the pill unmounted) — a go_router re-construction fragility, not
+      // anything this test is trying to prove.
+      final live = StateProvider<List<HeldTicket>>(
+        (ref) => [_t(status: 'CHECKED_IN', isLive: true, startsAt: _now)],
+      );
+      await t.pumpWidget(_app(ticketId: 'tk-1', tickets: const [], live: live));
       await _settle(t);
+      // CHECKED-IN: no pill anywhere on the card.
       expect(find.byType(TicketStatusPill), findsNothing);
+
+      void setTickets(List<HeldTicket> tickets) {
+        ProviderScope.containerOf(
+          t.element(find.byType(TicketDetailScreen)),
+          listen: false,
+        ).read(live.notifier).state = tickets;
+      }
 
       // READY — the list is suppressed here, so exactly one pill means the
       // header's.
-      await t.pumpWidget(_app(
-        ticketId: 'tk-1',
-        tickets: [_t(isLive: true, startsAt: _now)],
-      ));
+      setTickets([_t(isLive: true, startsAt: _now)]);
       await _settle(t);
       expect(find.byType(TicketStatusPill), findsOneWidget);
       expect(find.text('Ticket ready'), findsOneWidget);
 
       // UPCOMING.
-      await t.pumpWidget(_app(
-        ticketId: 'tk-1',
-        tickets: [_t(startsAt: _now.add(const Duration(days: 5)))],
-      ));
+      setTickets([_t(startsAt: _now.add(const Duration(days: 5)))]);
       await _settle(t);
       expect(find.byType(TicketStatusPill), findsOneWidget);
 
       // PENDING.
-      await t.pumpWidget(_app(
-        ticketId: 'tk-1',
-        tickets: [_t(status: 'PAYMENT_PENDING', startsAt: _now)],
-      ));
+      setTickets([_t(status: 'PAYMENT_PENDING', startsAt: _now)]);
       await _settle(t);
       expect(find.byType(TicketStatusPill), findsOneWidget);
       expect(find.text('Payment processing'), findsOneWidget);
@@ -799,11 +803,14 @@ void main() {
       );
     });
 
-    testWidgets('ONE retry label on this screen: the transient credential '
-        'failure and the screen read failure both say "Try again"', (t) async {
+    // Split in two (rather than one test re-pumping a second `_app()`):
+    // credential-level and screen-level failures are two independent static
+    // overrides (`bucketCredentialSourceProvider` vs `myTicketsListProvider`),
+    // not a single reactive `live` transition, and re-pumping a fresh `_app()`
+    // mid-test is the confirmed-fragile pattern above.
+    testWidgets('ONE retry label: a transient CREDENTIAL failure says '
+        '"Try again" (already conformed)', (t) async {
       _mockChannels();
-
-      // Credential-level (already conformed).
       await t.pumpWidget(_app(
         ticketId: 'tk-1',
         tickets: [_t(isLive: true, startsAt: _now)],
@@ -812,8 +819,11 @@ void main() {
       await _settle(t);
       expect(find.text('Try again'), findsOneWidget);
       expect(find.text('Retry'), findsNothing);
+    });
 
-      // Screen-level (said "Retry" until F041).
+    testWidgets('ONE retry label: a SCREEN read failure says "Try again" too '
+        '(said "Retry" until F041)', (t) async {
+      _mockChannels();
       await t.pumpWidget(_app(ticketId: 'tk-1', tickets: [], readFails: true));
       await _settle(t);
       expect(find.text('Try again'), findsOneWidget);
@@ -854,29 +864,37 @@ void main() {
       expect(t.getSize(pin).height, greaterThanOrEqualTo(48.0));
     }
 
-    testWidgets('every button clears the 48dp tap-target floor', (t) async {
+    // Four independent tests (rather than one re-pumping `_app()` four times —
+    // the confirmed-fragile pattern above): each state here is its own static
+    // override combination, so each gets its own single-mount tree.
+    testWidgets('48dp floor — _CredentialUnreachable [Try again], pressed at '
+        'a door', (t) async {
       _mockChannels();
-
-      // _CredentialUnreachable — [Try again], pressed at a door.
       await t.pumpWidget(_app(
         ticketId: 'tk-1',
         tickets: [_t(isLive: true, startsAt: _now)],
         source: const _UnreachableSource(),
       ));
       await expectFloor(t, 'Try again');
+    });
 
-      // _BucketEmpty — [Your tickets].
+    testWidgets('48dp floor — _BucketEmpty [Your tickets]', (t) async {
+      _mockChannels();
       await t.pumpWidget(_app(
         ticketId: 'tk-gone',
         tickets: [_t(id: 'tk-1', startsAt: _now)],
       ));
       await expectFloor(t, 'Your tickets');
+    });
 
-      // _BucketError — [Try again].
+    testWidgets('48dp floor — _BucketError [Try again]', (t) async {
+      _mockChannels();
       await t.pumpWidget(_app(ticketId: 'tk-1', tickets: [], readFails: true));
       await expectFloor(t, 'Try again');
+    });
 
-      // _BucketSignedOut — [Sign in].
+    testWidgets('48dp floor — _BucketSignedOut [Sign in]', (t) async {
+      _mockChannels();
       await t.pumpWidget(
           _app(ticketId: 'tk-1', tickets: [], signedOut: true));
       await expectFloor(t, 'Sign in');
