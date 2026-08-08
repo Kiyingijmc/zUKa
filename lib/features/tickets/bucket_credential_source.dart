@@ -28,14 +28,22 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 /// whose credential is unavailable is a real, renderable state (see
 /// `ticket_detail_screen.dart`'s not-yet-available treatment).
 ///
-/// **Contract: PERMANENT ONLY.** The screen branches on this type to render the
-/// no-retry "isn't available yet" copy (`ticket_detail_screen.dart`). Anything
-/// that MAY pass — a 3G timeout at the door, a dropped connection, a transient
-/// RPC failure — must therefore propagate as its own type (e.g.
-/// `ZukaRpcException`) and NOT be wrapped into this one. Wrapping a network
-/// error here would render the permanent state to a Person holding a valid
-/// ticket, with no way to try again (RF037-5). Whoever implements the real
-/// [BucketCredentialSource] inherits this contract.
+/// **Contract: PERMANENT ONLY — no exceptions, including inside this file.** The
+/// screen branches on this type to render the no-retry "isn't available yet"
+/// copy (`ticket_detail_screen.dart`). Anything that MAY pass — a 3G timeout at
+/// the door, a dropped connection, a transient RPC failure — must therefore
+/// propagate as its own type (e.g. `ZukaRpcException`) and NOT be wrapped into
+/// this one. Wrapping a network error here would render the permanent state to a
+/// Person holding a valid ticket, with no way to try again (RF037-5). Whoever
+/// implements the real [BucketCredentialSource] inherits this contract.
+///
+/// **A permanent cause that wants its own identity SUBCLASSES rather than
+/// wraps.** [BucketCredentialMalformed] is the one such subtype today: it is a
+/// genuinely permanent, server-side failure, so it belongs under this type — but
+/// it is distinguishable in telemetry and at a call site that cares. Every
+/// `is BucketCredentialUnavailable` dispatch keeps matching it unchanged. The
+/// rule that stays absolute is the one that matters: nothing that MAY pass
+/// enters this hierarchy at all (RF037-F).
 class BucketCredentialUnavailable implements Exception {
   const BucketCredentialUnavailable(this.reason);
 
@@ -43,6 +51,26 @@ class BucketCredentialUnavailable implements Exception {
 
   @override
   String toString() => 'BucketCredentialUnavailable: $reason';
+}
+
+/// A credential the server produced but [assertWellFormedBucketCredential]
+/// refused on shape.
+///
+/// A subtype and not a wrap: the base type's contract is PERMANENT ONLY, and
+/// this failure genuinely is — a string that fails the prefix/length gate can
+/// only originate server-side (server bug, bad deploy, tampered response), and
+/// retrying the same deploy produces the same refusal. Because it extends
+/// [BucketCredentialUnavailable] it renders through exactly the same honest
+/// not-available branch, while giving the shape case a name of its own in Sentry
+/// and at any future call site that wants to tell "the RPC isn't built" apart
+/// from "the RPC answered with garbage" (RF037-F).
+class BucketCredentialMalformed extends BucketCredentialUnavailable {
+  const BucketCredentialMalformed(super.reason);
+
+  // Named literally rather than via `runtimeType`, so the log line survives an
+  // obfuscated release build — the same reason the base type spells its own out.
+  @override
+  String toString() => 'BucketCredentialMalformed: $reason';
 }
 
 /// Produces the presented `ZUKA:BKT:v1:[bucket_ref]:[nonce]:[signature]` string
@@ -107,11 +135,17 @@ const int kBucketCredentialMaxLength = 512;
 /// is the ONLY thing [BucketQr] paints, so the shape gate is enforced by the
 /// compiler at every call site — present and future — not by a convention that
 /// holds only while there is one honest caller (RF037-C).
+///
+/// **Throws [BucketCredentialMalformed]** — its own subtype of
+/// [BucketCredentialUnavailable], not a wrap of the base type. The base type's
+/// PERMANENT-ONLY contract stays absolute, and the screen's
+/// `is BucketCredentialUnavailable` branch still catches this, so the refusal
+/// renders as the same honest not-available state (RF037-F).
 ValidatedBucketCredential assertWellFormedBucketCredential(String raw) {
   if (!raw.startsWith(kBucketCredentialPrefix) ||
       raw.length <= kBucketCredentialPrefix.length ||
       raw.length > kBucketCredentialMaxLength) {
-    const failure = BucketCredentialUnavailable(
+    const failure = BucketCredentialMalformed(
       'credential failed the shape check (prefix/length)',
     );
     // Fire-and-forget: telemetry must never delay, and must never break, the

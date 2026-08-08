@@ -1093,6 +1093,49 @@ void main() {
       expect(hint.values.join(' '), isNot(contains(secret)));
     });
 
+    test('RF037-F · the shape gate throws its OWN subtype, which still IS a '
+        'BucketCredentialUnavailable', () {
+      // BucketCredentialUnavailable's docstring declares itself PERMANENT ONLY
+      // and forbids wrapping anything else into it. The shape refusal is
+      // genuinely permanent — a string that fails prefix/length can only come
+      // from a server bug, a bad deploy or a tampered response — so it belongs
+      // UNDER that type, but as a named subtype rather than a wrap of the base,
+      // so the rule reads as an absolute and nobody cites this file as the
+      // precedent for the next wrap.
+      expect(
+        () => assertWellFormedBucketCredential('not-a-bucket-credential'),
+        throwsA(isA<BucketCredentialMalformed>()),
+      );
+      // …and the half that keeps every existing dispatch intact: the screen
+      // branches on `e is BucketCredentialUnavailable`
+      // (ticket_detail_screen.dart) and must keep taking the no-retry honest
+      // branch for a malformed string, with zero changes on its side.
+      expect(
+        () => assertWellFormedBucketCredential('not-a-bucket-credential'),
+        throwsA(isA<BucketCredentialUnavailable>()),
+      );
+      // The three refusable shapes, each landing on the subtype: wrong prefix,
+      // prefix-only (nothing after it), and over the painter's ceiling.
+      for (final bad in <String>[
+        'not-a-bucket-credential',
+        kBucketCredentialPrefix,
+        '$kBucketCredentialPrefix${'x' * kBucketCredentialMaxLength}',
+      ]) {
+        expect(
+          () => assertWellFormedBucketCredential(bad),
+          throwsA(isA<BucketCredentialMalformed>()),
+          reason: 'shape refusal must carry the named subtype',
+        );
+      }
+      // A well-formed string is untouched by any of this.
+      expect(
+        assertWellFormedBucketCredential(
+                'ZUKA:BKT:v1:bref-abc:nonce-123:sig-deadbeef')
+            .value,
+        'ZUKA:BKT:v1:bref-abc:nonce-123:sig-deadbeef',
+      );
+    });
+
     testWidgets('RF037-5 · a session change recomputes the credential rather '
         'than serving the prior Person\'s string', (t) async {
       _mockChannels();
