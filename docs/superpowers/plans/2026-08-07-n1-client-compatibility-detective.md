@@ -412,15 +412,31 @@ git commit -m "feat(contract): _assert_client_contract guard + ZK426"
 
 **CRITICAL METHOD.** For each function: read its **current** definition out of the database, insert exactly one line — `PERFORM public._assert_client_contract();` — as the first statement of the outermost `BEGIN`, and re-emit it as `CREATE OR REPLACE` with the **byte-identical signature**. Do not retype the body from memory. Do not `DROP`.
 
-Current signatures, verified 2026-08-07:
+Current signatures, **re-verified against live `pg_proc` 2026-08-08** (NOT from
+migration files — see the correction note below):
 
 ```
-initiate_ticket_purchase(uuid, uuid)
+initiate_ticket_purchase(uuid, uuid, uuid)     -- p_idempotency_key
 confirm_ticket_payment(text, text, text, bigint, text)
 claim_free_ticket(uuid, uuid)
 check_in_ticket(uuid, text)
 create_scanner_session(uuid, text, text[])
 ```
+
+> **CORRECTION (2026-08-08).** The first version of this plan read signatures
+> out of migration FILES and got two wrong:
+> `initiate_ticket_purchase` was listed as `(uuid, uuid)` but is actually
+> `(uuid, uuid, uuid)` — a later migration added `p_idempotency_key`; and
+> `amend_tier` (Task 4) was listed as 4 args but has 5.
+>
+> Using the wrong arity in `CREATE OR REPLACE` does not error — **it creates an
+> OVERLOAD.** The original function stays live and granted, the guard lands on a
+> new function nothing calls, and the migration reports success. A green build
+> with zero protection.
+>
+> This is exactly why Step 1 of this task dumps `pg_get_functiondef` from the
+> live database. **Trust the dump, never this list** — the list is a
+> cross-check, and it has already been wrong once.
 
 - [ ] **Step 1: Extract each current definition**
 
@@ -580,15 +596,19 @@ git commit -m "feat(contract): guard money + entry RPCs with ZK426 (spec §3.6)"
 - Consumes: `public._assert_client_contract()` (Task 2)
 - Produces: guarded `create_gathering`, `create_tier`, `amend_tier`, `go_live`, `attach_gathering_poster`
 
-Current signatures, verified 2026-08-07:
+Current signatures, **re-verified against live `pg_proc` 2026-08-08**:
 
 ```
 create_gathering(uuid, uuid, text, timestamptz, timestamptz, text[], text, uuid)
 create_tier(uuid, text, bigint, integer, uuid, integer)
-amend_tier(uuid, text, bigint, integer)
+amend_tier(uuid, text, bigint, integer, integer)   -- p_seats_per_unit (was WRONG in v1)
 go_live(uuid)
 attach_gathering_poster(uuid, text)
 ```
+
+> `amend_tier` was listed with 4 args in the first version of this plan; it has
+> **5**. See the correction note in Task 3 — a wrong arity silently creates an
+> overload rather than erroring. Trust the `pg_get_functiondef` dump.
 
 **Also in scope, deliberately:** `create_gathering` and `create_tier` currently carry the **two-grantee** REVOKE form (`FROM PUBLIC, anon`), which `MIGRATION_GRANT_CONVENTION.md` names as insufficient — `service_role`'s explicit auto-grant survives it. Both migrations post-date the `20260717113000` fix, so this is a convention regression. Since this task replaces those exact functions anyway, re-assert the four-grantee lock in the same migration. It is free inside this blast radius and leaving it would be knowingly shipping past a known defect.
 
