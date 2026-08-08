@@ -182,4 +182,49 @@ BEGIN
     PERFORM set_config('request.jwt.claim.role', '', true);
 END $$;
 
+DO $$
+DECLARE v_n INT;
+BEGIN
+    PERFORM set_config('request.headers', '{"x-zuka-contract":"0"}', true);
+
+    -- [15] ORGANISER WRITES refuse a below-floor client
+    BEGIN
+        PERFORM public.go_live('00000000-0000-0000-0000-000000000000'::uuid);
+        RAISE EXCEPTION '[FAIL][15] below-floor client reached go_live';
+    EXCEPTION WHEN SQLSTATE 'ZK426' THEN
+        RAISE NOTICE '[PASS][15] go_live refuses below-floor with ZK426';
+    END;
+
+    BEGIN
+        PERFORM public.amend_tier(
+            '00000000-0000-0000-0000-000000000000'::uuid, NULL, NULL, NULL, NULL
+        );
+        RAISE EXCEPTION '[FAIL][16] below-floor client reached amend_tier';
+    EXCEPTION WHEN SQLSTATE 'ZK426' THEN
+        RAISE NOTICE '[PASS][16] amend_tier refuses below-floor with ZK426';
+    END;
+
+    -- [17] OPEN PATHS STAY OPEN. Zero-login discovery is a sacred MVP proof;
+    -- a version wall in front of browsing would regress a constitutional
+    -- invariant, not add safety. This is the negative case that stops the
+    -- guarded set quietly growing to swallow discovery.
+    SELECT count(*) INTO v_n FROM public.discovery_feed(NULL);
+    RAISE NOTICE '[PASS][17] discovery_feed still serves a below-floor client (% rows)', v_n;
+
+    -- [18] my_tickets stays open too — blocking someone from seeing their own
+    -- ticket AT THE GATE because their app is one version behind is worse than
+    -- a stale render. Read paths degrade; they do not block.
+    BEGIN
+        PERFORM public.my_tickets();
+        RAISE NOTICE '[PASS][18] my_tickets still serves a below-floor client';
+    EXCEPTION
+        WHEN SQLSTATE 'ZK426' THEN
+            RAISE EXCEPTION '[FAIL][18] my_tickets was version-walled — read paths must degrade, not block';
+        WHEN others THEN
+            RAISE NOTICE '[PASS][18] my_tickets not version-walled (failed later on %)', SQLSTATE;
+    END;
+
+    PERFORM set_config('request.headers', '', true);
+END $$;
+
 ROLLBACK;
