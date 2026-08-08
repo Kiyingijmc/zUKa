@@ -347,12 +347,13 @@ Write everything to `docs/session-reviews/R[TARGET].md`:
       list any remaining debt (oldest-first) for the next review to pick up.
 - [ ] **Carry emission, if you write `ZUKA-CARRY:`** — the harvester
       (`scripts/zuka/zuka:_harvest_carries`) only mints from a line that (1)
-      **begins the line** — column 0, no leading indent or bullet marker, (2)
-      sits **outside any fenced code block**, and (3) is **one line** — no
-      wrapping the marker and its description across a line break. Writing the
-      marker inline as prose (e.g. narrating a carry you just closed, `` this
-      closes `ZUKA-CARRY: F RF037-F` ``) is never harvested and is the correct,
-      safe way to reference a carry without re-minting it (RF044-1/5).
+      **begins with `ZUKA-CARRY:` itself** — not merely column 0; a bullet or
+      bolded lead-in at column 0 does not qualify, (2) sits **outside any fenced
+      code block**, and (3) is **one line** — no wrapping the marker and its
+      description across a line break. Writing the marker inline as prose (e.g.
+      narrating a carry you just closed, *"this closes `` `ZUKA-CARRY: F
+      RF037-F` ``"*) is never harvested and is the correct, safe way to
+      reference a carry without re-minting it (RF044-1/5).
 - [ ] `RESUME STATE` (§7) filled if the review is not finished in one sitting.
 
 Present the filled checklist. Do not claim done with unchecked boxes.
