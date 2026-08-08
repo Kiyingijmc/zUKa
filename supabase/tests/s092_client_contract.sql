@@ -227,4 +227,61 @@ BEGIN
     PERFORM set_config('request.headers', '', true);
 END $$;
 
+-- ── Grant hygiene: the definitive four-grantee lock ────────────────────────
+-- MIGRATION_GRANT_CONVENTION.md: neither single-form REVOKE is sufficient.
+-- Nine of the ten guarded functions shipped with the two-grantee form
+-- (`FROM PUBLIC, anon`), leaving service_role's create-time grant standing.
+DO $$
+DECLARE
+    r        RECORD;
+    v_leaks  TEXT := '';
+BEGIN
+    -- [19] the SEVEN with no server-side caller must NOT be service_role-callable
+    FOR r IN
+        SELECT * FROM (VALUES
+            ('public.amend_tier(uuid,text,bigint,integer,integer)'),
+            ('public.check_in_ticket(uuid,text)'),
+            ('public.claim_free_ticket(uuid,uuid)'),
+            ('public.create_gathering(uuid,uuid,text,timestamptz,timestamptz,text[],text,uuid)'),
+            ('public.create_scanner_session(uuid,text,text[])'),
+            ('public.create_tier(uuid,text,bigint,integer,uuid,integer)'),
+            ('public.go_live(uuid)')
+        ) AS t(sig)
+    LOOP
+        IF has_function_privilege('service_role', r.sig, 'EXECUTE') THEN
+            v_leaks := v_leaks || r.sig || ' ';
+        END IF;
+    END LOOP;
+    IF v_leaks <> '' THEN
+        RAISE EXCEPTION '[FAIL][19] service_role still holds EXECUTE on: %', v_leaks;
+    END IF;
+    RAISE NOTICE '[PASS][19] all seven no-server-caller RPCs are service_role-locked';
+
+    -- [20] the TWO with real Edge Function callers MUST KEEP service_role.
+    -- initiate-flutterwave-payment/index.ts:78 and flutterwave-webhook both use
+    -- SUPABASE_SERVICE_ROLE_KEY. Revoking either breaks the payment path — this
+    -- assertion exists so a future "tidy up the grants" sweep cannot do it.
+    IF NOT has_function_privilege('service_role',
+           'public.confirm_ticket_payment(text,text,text,bigint,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION '[FAIL][20] confirm_ticket_payment lost service_role — the Flutterwave WEBHOOK is broken';
+    END IF;
+    IF NOT has_function_privilege('service_role',
+           'public.initiate_ticket_purchase(uuid,uuid,uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION '[FAIL][20] initiate_ticket_purchase lost service_role — payment INITIATION is broken';
+    END IF;
+    RAISE NOTICE '[PASS][20] both Edge-Function-called RPCs retain service_role';
+
+    -- [21] client roles are unchanged — the repair must not narrow real access.
+    -- check_in_ticket is anon-callable BY DESIGN: gate operators scan with a
+    -- 6-digit PIN and no ZUKA account.
+    IF NOT has_function_privilege('anon', 'public.check_in_ticket(uuid,text)', 'EXECUTE') THEN
+        RAISE EXCEPTION '[FAIL][21] check_in_ticket lost anon — gate operators cannot scan';
+    END IF;
+    IF NOT has_function_privilege('authenticated', 'public.go_live(uuid)', 'EXECUTE')
+       OR NOT has_function_privilege('authenticated', 'public.create_tier(uuid,text,bigint,integer,uuid,integer)', 'EXECUTE') THEN
+        RAISE EXCEPTION '[FAIL][21] an organiser write lost authenticated EXECUTE';
+    END IF;
+    RAISE NOTICE '[PASS][21] anon + authenticated access preserved';
+END $$;
+
 ROLLBACK;
