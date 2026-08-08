@@ -29,19 +29,34 @@ END $$;
 DO $$
 DECLARE v_g UUID; v_organiser UUID;
 BEGIN
-  SELECT id INTO v_g FROM public.gathering LIMIT 1;
-  IF v_g IS NULL THEN
-    -- disposable seed: this transaction rolls back, so it never persists.
-    INSERT INTO public.person (display_name) VALUES ('s083 disposable organiser')
-      RETURNING id INTO v_organiser;
-    INSERT INTO public.gathering
-      (organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_types)
-    VALUES
-      (v_organiser, 's083 disposable gathering', now() + interval '1 day',
-       now() + interval '1 day 3 hours', 'PUBLISHED', true, ARRAY['music'])
-    RETURNING id INTO v_g;
-  END IF;
-  ASSERT v_g IS NOT NULL, 'seed a gathering before s083';
+  -- ALWAYS use a disposable gathering — never borrow an existing one.
+  --
+  -- This previously did `SELECT id INTO v_g FROM public.gathering LIMIT 1` and
+  -- only seeded when that came back NULL. `LIMIT 1` without ORDER BY has NO
+  -- guaranteed row order in Postgres, so it returned whichever row the scan
+  -- reached first. When that row already had a tier named 'GA' (both seeded
+  -- gatherings do), this block inserted a SECOND 'GA' and the assertion below —
+  -- a scalar subquery keyed on tier_name — got 2 rows:
+  --     ERROR: more than one row returned by a subquery used as an expression
+  --
+  -- The failure was order-dependent, not deterministic: identical code passed
+  -- on a database whose arbitrary first gathering happened to lack a 'GA'.
+  -- That is a flaky test waiting to fire in CI, so the borrowing is removed
+  -- rather than worked around.
+  --
+  -- Seeding unconditionally is also just correct for this suite: it asserts the
+  -- tier_class STAMP RULE, which has nothing to do with pre-existing data. The
+  -- transaction rolls back (BEGIN at the top, ROLLBACK at the bottom), so
+  -- nothing persists.
+  INSERT INTO public.person (display_name) VALUES ('s083 disposable organiser')
+    RETURNING id INTO v_organiser;
+  INSERT INTO public.gathering
+    (organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_types)
+  VALUES
+    (v_organiser, 's083 disposable gathering', now() + interval '1 day',
+     now() + interval '1 day 3 hours', 'PUBLISHED', true, ARRAY['music'])
+  RETURNING id INTO v_g;
+  ASSERT v_g IS NOT NULL, 'disposable gathering seed failed';
 
   INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx, seats_per_unit)
   VALUES (v_g,'GA',25000,1);
