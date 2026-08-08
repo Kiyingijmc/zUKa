@@ -9,6 +9,8 @@
 //      brightness override are driven on entry and released on exit, and — the
 //      load-bearing one — that an UNFULFILLED credential seam degrades honestly
 //      instead of drawing a code that would return RED at a real door.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,6 +60,18 @@ HeldTicket _t({
       isLive: isLive,
     );
 
+/// READY / UPCOMING built off the **real** clock.
+///
+/// `TicketDetailScreen` resolves its context from `DateTime.now()`, not from
+/// [_now], so any test whose subject is the READY↔UPCOMING distinction (rather
+/// than the pure resolver) has to anchor its times to the wall clock or it is
+/// asserting against whichever side of the drift today happens to fall on.
+/// READY leans on `is_live`, which wins outright; UPCOMING sits well beyond
+/// [kBucketDoorsOpenLead] and well short of the assumed run time.
+HeldTicket _readyTicket() => _t(isLive: true, startsAt: DateTime.now());
+HeldTicket _upcomingTicket() =>
+    _t(startsAt: DateTime.now().add(const Duration(days: 3)));
+
 /// A seam that DELIVERS — the future in which `get_bucket_credential()` exists.
 class _FulfilledSource implements BucketCredentialSource {
   const _FulfilledSource();
@@ -96,6 +110,14 @@ class _MalformedSource implements BucketCredentialSource {
 class _StubSession extends OrganiserSession {
   @override
   Future<String?> build() async => 'person-1';
+}
+
+/// A seam that never answers — the credential future stays pending, so the
+/// loading branch can be held open for as long as a test needs it.
+class _PendingSource implements BucketCredentialSource {
+  const _PendingSource();
+  @override
+  Future<String> fetch() => Completer<String>().future;
 }
 
 /// A seam that COUNTS its fetches, so a test can prove the credential re-resolves
@@ -167,16 +189,29 @@ Widget _app({
   // and prove that only an explicit re-read (the resume handler) picks it up
   // (RF037-6).
   List<HeldTicket> Function()? readTickets,
+  // Emit the held set SYNCHRONOUSLY — `AsyncData` with no intervening
+  // `AsyncLoading`. The async default is the real shape and every other test
+  // keeps it, including its loading frame; but that frame swaps the body for
+  // `_BucketSkeleton` on every re-read, which unmounts and remounts
+  // `_CredentialArea`. A test whose subject is what happens to a credential area
+  // that STAYS mounted across a state change therefore has to close that window
+  // (RF037-D).
+  bool synchronousRead = false,
 }) =>
     ProviderScope(
       overrides: [
-        myTicketsListProvider.overrideWith((ref) async {
-          if (readFails) {
-            throw const ZukaRpcException(userMessage: 'offline');
-          }
-          if (readTickets != null) return readTickets();
-          return live != null ? ref.watch(live) : tickets;
-        }),
+        if (synchronousRead)
+          myTicketsListProvider.overrideWith(
+            (ref) => live != null ? ref.watch(live) : tickets,
+          )
+        else
+          myTicketsListProvider.overrideWith((ref) async {
+            if (readFails) {
+              throw const ZukaRpcException(userMessage: 'offline');
+            }
+            if (readTickets != null) return readTickets();
+            return live != null ? ref.watch(live) : tickets;
+          }),
         bucketCredentialSourceProvider.overrideWithValue(source),
         organiserSessionProvider.overrideWith(_StubSession.new),
         authRepositoryProvider.overrideWithValue(_FakeAuth(signedIn: !signedOut)),
@@ -1009,6 +1044,175 @@ void main() {
       // where a camera actually has something to read.
       expect(calls.bright, isEmpty);
     });
+
+    // RF037-D. Mounting `_CredentialArea` was the whole gate on the override,
+    // and UPCOMING mounts it too — so a holder opening a ticket for a gathering
+    // days away drove a 2GB Android to full brightness for a code nobody is
+    // scanning. The boost now follows the door, exactly as the quiet sizing
+    // already does.
+    testWidgets('UPCOMING shows the quiet code WITHOUT burning the override — '
+        'a gathering days away has no camera pointed at it (RF037-D)', (t) async {
+      final calls = _mockChannels();
+
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: [_upcomingTicket()],
+      ));
+      await _settle(t);
+
+      // The code is still there — this is a scoping change, not a hiding one.
+      expect(find.byType(BucketQr), findsOneWidget);
+      expect(find.text('Not yet — raise this when you arrive.'), findsOneWidget);
+      expect(
+        calls.bright,
+        isEmpty,
+        reason: 'UPCOMING must not touch the window brightness attribute at all',
+      );
+    });
+
+    testWidgets('the boost follows the DOOR, not the mount — READY→UPCOMING→'
+        'READY while mounted boosts, restores and re-boosts exactly once per '
+        'edge, and leaving never releases twice (RF037-D)', (t) async {
+      final calls = _mockChannels();
+      final live = StateProvider<List<HeldTicket>>((ref) => [_readyTicket()]);
+
+      await t.pumpWidget(_app(ticketId: 'tk-1', tickets: const [], live: live));
+      await _settle(t);
+
+      int brightCalls(bool max) => calls.bright
+          .where((c) =>
+              c.method == 'setMaxBrightness' && (c.arguments as Map)['max'] == max)
+          .length;
+
+      expect(find.byType(BucketQr), findsOneWidget);
+      expect(brightCalls(true), 1, reason: 'READY boosted on the 0→1 edge');
+      expect(brightCalls(false), 0);
+
+      void setHeld(List<HeldTicket> ts) => ProviderScope.containerOf(
+            t.element(find.byType(TicketDetailScreen)),
+            listen: false,
+          ).read(live.notifier).state = ts;
+
+      // The door shuts again under a screen the holder left open (a re-read on
+      // resume lands on a gathering that is no longer LIVE and not yet near).
+      setHeld([_upcomingTicket()]);
+      await _settle(t);
+
+      expect(find.byType(BucketQr), findsOneWidget,
+          reason: 'still UPCOMING, so still a code — only the boost changes');
+      expect(brightCalls(true), 1, reason: 'no second boost');
+      expect(brightCalls(false), 1, reason: 'released on the READY→UPCOMING edge');
+
+      // Doors open while the holder is standing there.
+      setHeld([_readyTicket()]);
+      await _settle(t);
+
+      expect(brightCalls(true), 2, reason: 're-boosted once on the way back');
+      expect(brightCalls(false), 1);
+
+      // Leaving must release exactly once more — never an underflow that would
+      // drop a parent bright surface in a future stacked-reveal layout.
+      await t.pumpWidget(const MaterialApp(home: Scaffold()));
+      await _settle(t);
+
+      expect(brightCalls(true), 2);
+      expect(brightCalls(false), 2);
+    });
+
+    // The edge above survives whether the area remounts or not. THIS one pins
+    // the harder half: the doors-open boundary crossing under a credential area
+    // that never leaves the tree — a screen the holder left open while the
+    // parent rebuilds for its own reasons. `initState` cannot see that, so the
+    // `quiet` flip has to be handled in place. The counting seam is the proof of
+    // "in place": `bucketCredentialProvider` is `autoDispose` and this area is
+    // its only listener, so a single fetch across all three states means the
+    // area was never rebuilt from scratch.
+    testWidgets('the quiet flip is handled WITHOUT a remount — one credential '
+        'fetch spans READY→UPCOMING→READY (RF037-D)', (t) async {
+      final calls = _mockChannels();
+      final source = _CountingSource();
+      final live = StateProvider<List<HeldTicket>>((ref) => [_readyTicket()]);
+
+      await t.pumpWidget(_app(
+        ticketId: 'tk-1',
+        tickets: const [],
+        live: live,
+        source: source,
+        synchronousRead: true,
+      ));
+      await _settle(t);
+
+      int brightCalls(bool max) => calls.bright
+          .where((c) =>
+              c.method == 'setMaxBrightness' && (c.arguments as Map)['max'] == max)
+          .length;
+
+      expect(find.byType(BucketQr), findsOneWidget);
+      expect(source.calls, 1);
+      expect(brightCalls(true), 1);
+
+      void setHeld(List<HeldTicket> ts) => ProviderScope.containerOf(
+            t.element(find.byType(TicketDetailScreen)),
+            listen: false,
+          ).read(live.notifier).state = ts;
+
+      setHeld([_upcomingTicket()]);
+      await _settle(t);
+
+      expect(source.calls, 1, reason: 'the area stayed mounted — no re-fetch');
+      expect(brightCalls(true), 1);
+      expect(brightCalls(false), 1, reason: 'released in place on the flip');
+
+      setHeld([_readyTicket()]);
+      await _settle(t);
+
+      expect(source.calls, 1, reason: 'still the same mounted area');
+      expect(brightCalls(true), 2, reason: 're-boosted in place');
+      expect(brightCalls(false), 1);
+    });
+
+    // The mirror of the scoping change: it is scoped to the CARD STATE, never to
+    // whether the credential future resolved. In READY the code may land a frame
+    // after the holder reaches the door, so loading and both failure faces stay
+    // bright. This is the behaviour RF037-D must NOT have changed.
+    for (final (label, source) in const <(String, BucketCredentialSource)>[
+      ('loading', _PendingSource()),
+      ('permanently unavailable', _UnfulfilledSource()),
+      ('unreachable on 3G', _UnreachableSource()),
+    ]) {
+      testWidgets('READY stays boosted while the credential is $label', (t) async {
+        final calls = _mockChannels();
+
+        await t.pumpWidget(_app(
+          ticketId: 'tk-1',
+          tickets: [_readyTicket()],
+          source: source,
+        ));
+        await _settle(t);
+
+        expect(find.byType(BucketQr), findsNothing, reason: 'no code resolved');
+        expect(
+          calls.bright.any((c) =>
+              c.method == 'setMaxBrightness' &&
+              (c.arguments as Map)['max'] == true),
+          isTrue,
+          reason: 'the holder is at the door; the code may be one frame away',
+        );
+      });
+
+      testWidgets('UPCOMING stays dark while the credential is $label', (t) async {
+        final calls = _mockChannels();
+
+        await t.pumpWidget(_app(
+          ticketId: 'tk-1',
+          tickets: [_upcomingTicket()],
+          source: source,
+        ));
+        await _settle(t);
+
+        expect(calls.bright, isEmpty);
+      });
+    }
   });
 
   group('signed-out holder — never told a paid ticket is not theirs (RF037-A)',

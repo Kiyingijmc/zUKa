@@ -254,9 +254,20 @@ class _CredentialCard extends StatelessWidget {
 /// It also owns the **brightness** override rather than the screen: this widget
 /// mounts only where a code is offered, so EMPTY, PENDING, CHECKED-IN and a
 /// closed window no longer burn `BRIGHTNESS_OVERRIDE_FULL` on a 2GB Android at a
-/// night gathering for nothing (zuka-security F037, LOW). It is still boosted
-/// across this widget's own loading and failure branches — that is deliberate:
-/// the code may arrive a frame later and the holder is already at the door.
+/// night gathering for nothing (zuka-security F037, LOW).
+///
+/// Mounting is not enough on its own, though. UPCOMING is offered a code too —
+/// quieter, deliberately, because it is not for use yet — and a holder idly
+/// opening a ticket for a gathering days away was still driving the window to
+/// full brightness for a code no camera is pointed at. So the boost follows
+/// [quiet]: **READY only**, with the `quiet` flip handled while mounted in both
+/// directions (RF037-D). Same battery discipline as the mount rule, one level
+/// finer.
+///
+/// It is still boosted across this widget's own loading and failure branches —
+/// that is deliberate and unchanged: in READY the code may arrive a frame later
+/// and the holder is already at the door, so the boost is scoped to the card
+/// state, never to whether the credential future has resolved.
 /// FLAG_SECURE stays at the screen level and stays unconditional.
 class _CredentialArea extends ConsumerStatefulWidget {
   const _CredentialArea({required this.ticketRef, required this.quiet});
@@ -274,16 +285,53 @@ class _CredentialArea extends ConsumerStatefulWidget {
 }
 
 class _CredentialAreaState extends ConsumerState<_CredentialArea> {
+  /// Whether THIS widget currently holds a claim on the shared, reference-counted
+  /// override. Local, because [ScreenBrightness] counts holders and cannot tell
+  /// which of them we are: releasing without holding would steal a sibling
+  /// surface's boost, and holding twice would leak one that no `dispose` ever
+  /// gives back.
+  bool _boosted = false;
+
   @override
   void initState() {
     super.initState();
-    ScreenBrightness.boost();
+    // READY only. UPCOMING mounts here as well (a real held code, shown quieter),
+    // but nothing is scanning it yet — see the class docstring.
+    if (!widget.quiet) _claimBoost();
+  }
+
+  @override
+  void didUpdateWidget(_CredentialArea oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The door opens (or closes again) under a screen the holder left open.
+    // `quiet` is re-derived from the clock on every build, so this edge is the
+    // one that catches the boundary without a remount.
+    if (widget.quiet == oldWidget.quiet) return;
+    if (widget.quiet) {
+      _releaseBoost();
+    } else {
+      _claimBoost();
+    }
   }
 
   @override
   void dispose() {
-    ScreenBrightness.restore();
+    // Exactly once, and only if we are actually holding it — an UPCOMING area
+    // that never boosted must not decrement someone else's count.
+    _releaseBoost();
     super.dispose();
+  }
+
+  void _claimBoost() {
+    if (_boosted) return;
+    _boosted = true;
+    ScreenBrightness.boost();
+  }
+
+  void _releaseBoost() {
+    if (!_boosted) return;
+    _boosted = false;
+    ScreenBrightness.restore();
   }
 
   @override
