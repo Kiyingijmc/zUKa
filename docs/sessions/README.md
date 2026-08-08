@@ -122,6 +122,13 @@ founder marking **ADR-031 ACCEPTED**.
 - **Review-carry harvest** — a review report may emit `ZUKA-CARRY: <track> <desc>`
   lines; at finalize they are appended to `_BACKLOG.md` (`source: review-carry`, deduped),
   so a review's "future session" items become durable backlog rows automatically.
+  **Emission contract (RF044-1):** a carry counts only when the line starts at **column 0**
+  and sits **outside any ``` fence**, on ONE line. Quoting a carry inside prose
+  (`close the carry `ZUKA-CARRY: F RF037-F``) or showing the shape inside a fenced
+  template is *not* an emission and is skipped — an earlier unanchored match minted
+  five phantom `inbox` rows from exactly that, one of which burned a whole session
+  (F044) on work already closed. Carries are also deduped by their `RF0xx-<letter>`
+  marker, so re-naming an already-tracked carry id never mints a second row.
 - **Dep-aware `zuka plan <track>`** — suggested order (ready-first, then blocked with
   their blockers), honoring `needs`/`unblocks` — advisory, override freely.
 

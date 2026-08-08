@@ -87,7 +87,8 @@ case "$role" in
     n=$(( $(cat "$MOCK_DIR/reviews" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$MOCK_DIR/reviews"
     v="${MOCK_VERDICT_1:-PASS}"; [ "$n" -ge 2 ] && v="${MOCK_VERDICT_2:-${MOCK_VERDICT_1:-PASS}}"
     mkdir -p "$wt/docs/session-reviews"
-    { echo "# mock review $n"; echo "ZUKA-VERDICT: $v"; } > "$wt/docs/session-reviews/R$id.md"
+    { echo "# mock review $n"; echo "ZUKA-VERDICT: $v"
+      [ -n "${MOCK_REVIEW_BODY:-}" ] && printf '%s\n' "$MOCK_REVIEW_BODY"; } > "$wt/docs/session-reviews/R$id.md"
     [ -n "${MOCK_REVIEW_STRAY:-}" ] && echo hacked > "$wt/$MOCK_REVIEW_STRAY" ;;
   remediate)
     echo remediated >> "$wt/artifact.txt" ;;
@@ -164,7 +165,7 @@ assert_state() {  # <id> <key> <expected>
   local got; got="$(state_get "$1" "$2")"
   if [ "$got" = "$3" ]; then _ok "state $1.$2=$3"; else _no "state $1.$2=$3 (got '$got')" "$OUT"; fi
 }
-phase2_reset_env() { unset ZUKA_RUNNER MOCK_DIR MOCK_REVIEW_STRAY MOCK_SPEC_GARBAGE MOCK_VERDICT_1 MOCK_VERDICT_2 2>/dev/null; }
+phase2_reset_env() { unset ZUKA_RUNNER MOCK_DIR MOCK_REVIEW_STRAY MOCK_REVIEW_BODY MOCK_SPEC_GARBAGE MOCK_VERDICT_1 MOCK_VERDICT_2 2>/dev/null; }
 
 zk() { OUT="$("$REAL_ZUKA" "$@" 2>&1)"; RC=$?; return 0; }
 

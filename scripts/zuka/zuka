@@ -1409,7 +1409,23 @@ cmd_recover() {
 
 # ══ PHASE 3 — feeders (brainstorm intake · review-carry harvest · dep-aware plan) ══
 _harvest_carries() {  # <id> — pull 'ZUKA-CARRY: <track> <desc>' lines from R<id>.md into the backlog
-  local id="$1" rev="$ROOT/docs/session-reviews/R$id.md" line track desc slug row tmp n=0
+  # RF044-1 — three teeth, all earned. (1) The match is ANCHORED to column 0: an
+  # emitted carry always starts the line, while a later review NARRATING the carry
+  # it just closed writes it as inline prose (`**Claimed scope:** close the carry
+  # `ZUKA-CARRY: F RF037-F` from …`, RF042.md:26). The old unanchored grep matched
+  # that prose and the sentence's line-wrap sliced it mid-clause into TWO incoherent
+  # `inbox` rows for work that had just finished — which is what minted F044 against
+  # a phantom task and burned a whole session/review cycle discovering there was none.
+  # (2) Carries are additionally deduped by their `RF0xx-<letter>` MARKER, not only by
+  # desc text, so a re-emission of an already-tracked carry id cannot mint a second row
+  # even when its wording differs. Markerless carries (`ZUKA-CARRY: F Cold-start …`)
+  # keep the old desc-only dedupe. (3) Lines inside a ``` FENCE are skipped: RF038 §5
+  # documents the hardened carry TEMPLATE in a fenced block, and its placeholder line
+  # (`ZUKA-CARRY: <track> <one-sentence behaviour…>`, RF038.md:477) is column-0 — so the
+  # anchor alone would keep minting it. It already did: _BACKLOG.md:139 holds the
+  # resulting `track-one-sentence-behaviour-to-guarantee` row. A real carry is emitted as
+  # prose, never fenced.
+  local id="$1" rev="$ROOT/docs/session-reviews/R$id.md" line track desc marker slug row tmp n=0
   [ -f "$rev" ] && [ -f "$BACKLOG" ] || return 0
   while IFS= read -r line; do
     line="${line#*ZUKA-CARRY:}"; line="$(echo "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
@@ -1418,11 +1434,16 @@ _harvest_carries() {  # <id> — pull 'ZUKA-CARRY: <track> <desc>' lines from R<
     [ -z "$desc" ] && continue
     desc="${desc//|/\/}"
     grep -qiF -- "$desc" "$BACKLOG" && continue                       # dedupe by desc
+    marker="$(printf '%s' "$desc" | grep -oE '^R[A-Z]*[0-9]+[A-Z]*-[A-Za-z0-9]+')"   # e.g. RF037-D, RS084-F7
+    if [ -n "$marker" ] && grep -qE -- "(^|[^A-Za-z0-9-])$marker([^A-Za-z0-9-]|$)" "$BACKLOG"; then
+      log "[$id] carry $marker is already tracked in _BACKLOG.md — not re-minting"
+      continue
+    fi
     slug="$(_gen_slug "$desc")"
     row="| $slug | $track | inbox | review-carry | | | $TODAY | $desc (from R$id) |"
     tmp="$(mktemp)"; awk -v row="$row" '/\/ZUKA-BACKLOG-TABLE/ && !ins {print row; ins=1} {print}' "$BACKLOG" > "$tmp" && mv "$tmp" "$BACKLOG"
     n=$((n+1))
-  done < <(grep -E 'ZUKA-CARRY:' "$rev" 2>/dev/null)
+  done < <(awk '/^```/ {fence = !fence; next} !fence && /^ZUKA-CARRY:/' "$rev" 2>/dev/null)
   [ "$n" -gt 0 ] && log "[$id] harvested $n review-carry idea(s) into _BACKLOG.md"
   return 0
 }
