@@ -461,4 +461,116 @@ BEGIN
         '11930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, 60000000);
 END $$;
 
+-- ── fix round 2 addition (RULING 2 regression proof) ───────────────────────
+-- [B13] Fix round 1 narrowed _organiser_clean_paid_event_count's EXISTS
+-- status list to ('ISSUED','CHECKED_IN') only, but no test proved it — [B2]
+-- used an ISSUED-only fixture and would have passed identically with the OLD
+-- (wider) status list. This block builds ONE organiser (org_r2) with FOUR
+-- gatherings, each complete and outside the clean window in every respect
+-- EXCEPT the status of their only non-vendor paid ticket, and checks the
+-- clean-count INCREMENTALLY as each is added:
+--   gath_pp (PAYMENT_PENDING) -> must NOT count (unfinished checkout)
+--   gath_rq (REFUND_QUEUED)   -> must NOT count (money going back out)
+--   gath_rf (REFUNDED)        -> must NOT count (money went back out)
+--   gath_ok (ISSUED)          -> MUST count (positive control — proves the
+--                                three zeros above are the exclusion
+--                                working, not a malformed fixture that
+--                                could never count anything)
+-- REFUND_QUEUED is confirmed present in the live ticket_status_check
+-- (verified via `\d public.ticket` during Task 2 and re-confirmed for this
+-- round — see fix round 2 report). If it were ever removed from the live
+-- CHECK, this fixture's REFUND_QUEUED insert would itself fail loudly
+-- (23514), not silently pass.
+INSERT INTO auth.users (id) VALUES
+    ('00930000-a2a2-a2a2-a2a2-000000000093');   -- org_r2 auth
+
+INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
+VALUES
+    ('a2930000-0000-0000-0000-000000000093'::uuid, '00930000-a2a2-a2a2-a2a2-000000000093', 'Organiser R2 S093', '+256700000933', true);
+
+DO $$
+DECLARE v_count INT;
+BEGIN
+    -- baseline: no gatherings yet
+    v_count := public._organiser_clean_paid_event_count('a2930000-0000-0000-0000-000000000093'::uuid);
+    IF v_count <> 0 THEN
+        RAISE EXCEPTION '[FAIL][B13] baseline clean count not 0 (got %)', v_count;
+    END IF;
+
+    -- gath_pp: ENDED 10 days ago, one PAYMENT_PENDING price_ugx=10000 'standard' ticket.
+    INSERT INTO public.gathering
+        (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+    VALUES
+        ('b2930000-0000-0000-0000-000000000093'::uuid, 'a2930000-0000-0000-0000-000000000093'::uuid,
+         'Org R2 Payment Pending Gathering S093', now() - interval '11 days', now() - interval '10 days',
+         'ENDED', false, 'physical', ARRAY['concert']);
+    INSERT INTO public.ticket (id, gathering_id, ticket_type, status, price_ugx, provenance_origin)
+    VALUES
+        ('f2930000-0000-0000-0000-000000000093', 'b2930000-0000-0000-0000-000000000093'::uuid,
+         'standard', 'PAYMENT_PENDING', 10000, 'purchase');
+
+    v_count := public._organiser_clean_paid_event_count('a2930000-0000-0000-0000-000000000093'::uuid);
+    IF v_count <> 0 THEN
+        RAISE EXCEPTION '[FAIL][B13a] PAYMENT_PENDING-only gathering counted as clean-paid (got %) — RULING 2 regressed', v_count;
+    END IF;
+    RAISE NOTICE '[PASS][B13a] PAYMENT_PENDING-only history does NOT count (unfinished checkout)';
+
+    -- gath_rq: same shape, one REFUND_QUEUED ticket.
+    INSERT INTO public.gathering
+        (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+    VALUES
+        ('c2930000-0000-0000-0000-000000000093'::uuid, 'a2930000-0000-0000-0000-000000000093'::uuid,
+         'Org R2 Refund Queued Gathering S093', now() - interval '11 days', now() - interval '10 days',
+         'ENDED', false, 'physical', ARRAY['concert']);
+    INSERT INTO public.ticket (id, gathering_id, ticket_type, status, price_ugx, provenance_origin)
+    VALUES
+        ('03930000-0000-0000-0000-000000000093', 'c2930000-0000-0000-0000-000000000093'::uuid,
+         'standard', 'REFUND_QUEUED', 10000, 'purchase');
+
+    v_count := public._organiser_clean_paid_event_count('a2930000-0000-0000-0000-000000000093'::uuid);
+    IF v_count <> 0 THEN
+        RAISE EXCEPTION '[FAIL][B13b] REFUND_QUEUED-only gathering counted as clean-paid (got %) — RULING 2 regressed', v_count;
+    END IF;
+    RAISE NOTICE '[PASS][B13b] REFUND_QUEUED-only history does NOT count (money going back out)';
+
+    -- gath_rf: same shape, one REFUNDED ticket.
+    INSERT INTO public.gathering
+        (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+    VALUES
+        ('d2930000-0000-0000-0000-000000000093'::uuid, 'a2930000-0000-0000-0000-000000000093'::uuid,
+         'Org R2 Refunded Gathering S093', now() - interval '11 days', now() - interval '10 days',
+         'ENDED', false, 'physical', ARRAY['concert']);
+    INSERT INTO public.ticket (id, gathering_id, ticket_type, status, price_ugx, provenance_origin)
+    VALUES
+        ('04930000-0000-0000-0000-000000000093', 'd2930000-0000-0000-0000-000000000093'::uuid,
+         'standard', 'REFUNDED', 10000, 'purchase');
+
+    v_count := public._organiser_clean_paid_event_count('a2930000-0000-0000-0000-000000000093'::uuid);
+    IF v_count <> 0 THEN
+        RAISE EXCEPTION '[FAIL][B13c] REFUNDED-only gathering counted as clean-paid (got %) — RULING 2 regressed', v_count;
+    END IF;
+    RAISE NOTICE '[PASS][B13c] REFUNDED-only history does NOT count (money went back out)';
+
+    -- gath_ok: positive control — same shape, one ISSUED ticket. MUST count,
+    -- proving the three zeros above are the exclusion actually working, not
+    -- a fixture that could never count anything (e.g. a clean-window bug).
+    INSERT INTO public.gathering
+        (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+    VALUES
+        ('e2930000-0000-0000-0000-000000000093'::uuid, 'a2930000-0000-0000-0000-000000000093'::uuid,
+         'Org R2 Issued Control Gathering S093', now() - interval '11 days', now() - interval '10 days',
+         'ENDED', false, 'physical', ARRAY['concert']);
+    INSERT INTO public.ticket (id, gathering_id, ticket_type, status, price_ugx, provenance_origin)
+    VALUES
+        ('05930000-0000-0000-0000-000000000093', 'e2930000-0000-0000-0000-000000000093'::uuid,
+         'standard', 'ISSUED', 10000, 'purchase');
+
+    v_count := public._organiser_clean_paid_event_count('a2930000-0000-0000-0000-000000000093'::uuid);
+    IF v_count <> 1 THEN
+        RAISE EXCEPTION '[FAIL][B13d] positive control (ISSUED) did not count (expected 1, got %) — fixture or function broken',
+            v_count;
+    END IF;
+    RAISE NOTICE '[PASS][B13d] positive control: ISSUED-only history DOES count (1) — proves B13a-c are the exclusion working';
+END $$;
+
 ROLLBACK;
