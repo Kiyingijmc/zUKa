@@ -254,8 +254,16 @@ class _MenuBody extends ConsumerWidget {
         // The booth deep-link stays either way (a vendor still edits their booth
         // for the NEXT event) — but its push-oriented note would be a lie on a
         // gathering nobody can push to anymore.
+        //
+        // RF049-2 design pass: the terminal branch must REPLACE that note, not
+        // drop it. A bare "Edit your menu" sitting directly under "This event is
+        // over" reads as *edit this menu* — reintroducing the exact ambiguity
+        // CR-5 set out to remove. Say where the edit actually lands instead.
         if (over)
-          const _EditYourMenuFooter()
+          const _EditYourMenuFooter(
+            note: "Editing your booth won't change this event — it'll show at "
+                'your next one.',
+          )
         else
           const _EditYourMenuFooter(
             note: 'Items, prices and sold-out changes happen on your booth — push '
@@ -423,10 +431,16 @@ class _PastMenuCard extends StatelessWidget {
             style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
           ),
           const SizedBox(height: ZukaSpacing.xs),
+          // RF049-2 design pass: "Buyers ordered from …" asserted order data
+          // this tab never reads — it holds only the frozen snapshot and is
+          // deliberately count-free (DRL-safe; C1 ships no analytics). A stall
+          // that took zero orders was being told buyers ordered, contradicting
+          // this card's own note three lines below. Say what the snapshot
+          // actually proves: what buyers were shown.
           Text(
             itemCount == 1
-                ? 'Buyers ordered from this 1 item.'
-                : 'Buyers ordered from these $itemCount items.',
+                ? 'Buyers saw this 1 item.'
+                : 'Buyers saw these $itemCount items.',
             style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
           ),
           const SizedBox(height: ZukaSpacing.sm),

@@ -939,6 +939,11 @@ void main() {
           find.text('This event is over — this is the menu buyers saw.'),
           findsOneWidget,
         );
+        // RF049-2: the caption claims only what the snapshot proves — what was
+        // SHOWN. This tab reads no order data, so "buyers ordered" would be an
+        // assertion it cannot make (and a lie to a stall that sold nothing).
+        expect(find.text('Buyers saw these 2 items.'), findsOneWidget);
+        expect(find.textContaining('ordered from'), findsNothing);
         // The record itself still renders — that IS what buyers saw.
         expect(find.text('Rolex'), findsOneWidget);
         expect(find.text('Soda'), findsOneWidget);
@@ -956,6 +961,13 @@ void main() {
 
       // The note tells a vendor to "push them here" — a lie on a dead event.
       expect(find.textContaining('push them here'), findsNothing);
+      // RF049-2: but it is REPLACED, not dropped. A bare "Edit your menu" under
+      // "This event is over" reads as editing THIS menu — the same ambiguity
+      // CR-5 removed. The note has to say where the edit actually lands.
+      expect(
+        find.textContaining("won't change this event"),
+        findsOneWidget,
+      );
       // But the booth is still editable for the NEXT event.
       await t.tap(find.text('Edit your menu'));
       await t.pumpAndSettle();
