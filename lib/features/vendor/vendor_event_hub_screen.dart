@@ -227,8 +227,23 @@ class _MenuBody extends ConsumerWidget {
 
     if (view.hasLiveMenu) {
       final live = view.live!;
+      // RF048-2b · CR-5: a gathering that is over is history — the snapshot is
+      // what buyers saw and nothing can change that, so the tab renders it
+      // read-only and the push action is ABSENT, not disabled. (Unknown status
+      // keeps the shipped affordance — see `VendorEventMenuView.isGatheringOver`.)
+      final over = view.isGatheringOver;
       return [
-        _LiveMenuCard(menuKey: menuKey, itemCount: live.items.length),
+        if (over)
+          _PastMenuCard(itemCount: live.items.length)
+        else
+          _LiveMenuCard(
+            menuKey: menuKey,
+            itemCount: live.items.length,
+            // RF048-2b · CR-4: null when the lineage version couldn't be read —
+            // the card then says nothing about freshness rather than guessing.
+            freshness: menuFreshnessNote(view),
+            freshnessIsAction: view.hasNewerBoothItems,
+          ),
         const SizedBox(height: ZukaSpacing.lg),
         for (final section in groupMenuSections(live.items)) ...[
           _SectionHeader(section.category ?? 'Menu',
@@ -236,10 +251,16 @@ class _MenuBody extends ConsumerWidget {
           for (final item in section.items) _MenuItemRow(item),
           const SizedBox(height: ZukaSpacing.md),
         ],
-        const _EditYourMenuFooter(
-          note: 'Items, prices and sold-out changes happen on your booth — push '
-              'them here when you want buyers to see them.',
-        ),
+        // The booth deep-link stays either way (a vendor still edits their booth
+        // for the NEXT event) — but its push-oriented note would be a lie on a
+        // gathering nobody can push to anymore.
+        if (over)
+          const _EditYourMenuFooter()
+        else
+          const _EditYourMenuFooter(
+            note: 'Items, prices and sold-out changes happen on your booth — push '
+                'them here when you want buyers to see them.',
+          ),
       ];
     }
 
@@ -274,10 +295,28 @@ class _MenuBody extends ConsumerWidget {
 /// The live-menu header: what buyers see, plus the ONE write action this tab owns
 /// — "Push updates to this event" (ADR-035 O1). Commit-once via the controller.
 class _LiveMenuCard extends ConsumerWidget {
-  const _LiveMenuCard({required this.menuKey, required this.itemCount});
+  const _LiveMenuCard({
+    required this.menuKey,
+    required this.itemCount,
+    this.freshness,
+    this.freshnessIsAction = false,
+  });
 
   final VendorMenuKey menuKey;
   final int itemCount;
+
+  /// RF048-2b · CR-4: whether pushing would actually change anything, in words.
+  /// The action stays available either way — an unchanged push is a safe no-op,
+  /// just an honest one now — but a vendor can finally tell the two apart.
+  /// `null` = the lineage version couldn't be read; say nothing.
+  final String? freshness;
+
+  /// True when [freshness] is the "you have newer items" line — it earns `ink5`
+  /// (the card's operative weight, same as its title) because it asks for the
+  /// tap; the "already current" line stays `ink4` with the other calm captions.
+  /// No new colour is introduced: coral/gold/success carry fixed meanings
+  /// (§17 colour law) that neither of these two states is.
+  final bool freshnessIsAction;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -305,6 +344,15 @@ class _LiveMenuCard extends ConsumerWidget {
                 : 'Buyers at this event order from these $itemCount items.',
             style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
           ),
+          if (freshness != null) ...[
+            const SizedBox(height: ZukaSpacing.xs),
+            Text(
+              freshness!,
+              style: ZukaTypography.caption.copyWith(
+                color: freshnessIsAction ? ZukaColors.ink5 : ZukaColors.ink4,
+              ),
+            ),
+          ],
           const SizedBox(height: ZukaSpacing.sm),
           SizedBox(
             width: double.infinity,
@@ -338,6 +386,55 @@ class _LiveMenuCard extends ConsumerWidget {
             ),
           ),
           _MenuActionBanner(action),
+        ],
+      ),
+    );
+  }
+}
+
+/// The live-menu header's read-only twin for a gathering that is OVER
+/// (RF048-2b · CR-5). Same frame, past tense, and **no action at all** — not a
+/// disabled button: there is nothing a vendor could do here even in principle, so
+/// offering a greyed affordance would only invite a tap and an error. The menu
+/// items themselves still render below (that IS the record of what buyers saw).
+///
+/// Stateless by construction — it holds no `menuKey` and cannot reach the
+/// import/push controller, so the read-only promise is structural, not a
+/// convention a later edit could quietly break.
+class _PastMenuCard extends StatelessWidget {
+  const _PastMenuCard({required this.itemCount});
+
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(ZukaSpacing.md),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ZukaColors.ink2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your menu at this event',
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+          ),
+          const SizedBox(height: ZukaSpacing.xs),
+          Text(
+            itemCount == 1
+                ? 'Buyers ordered from this 1 item.'
+                : 'Buyers ordered from these $itemCount items.',
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+          const SizedBox(height: ZukaSpacing.sm),
+          const _InlineNote(
+            icon: Icons.history_rounded,
+            color: ZukaColors.ink4,
+            text: 'This event is over — this is the menu buyers saw.',
+          ),
         ],
       ),
     );

@@ -124,6 +124,14 @@ enum VendorStatusCommand {
   final String label;
 }
 
+/// The gathering lifecycle statuses that mean "this event is history" — nothing
+/// a vendor does can change what buyers saw. The ONE definition in the client:
+/// [VendorEvent.bucket] buckets a row into **Past** with it, and the hub's Menu
+/// tab freezes its snapshot read-only with it (RF048-2b · CR-5). Two copies of
+/// this set would drift, and a Menu tab that disagreed with the "Past" section it
+/// was reached from is exactly the incoherence C1→C2 must not ship.
+const kTerminalGatheringStatuses = {'ENDED', 'CLOSED', 'CANCELLED'};
+
 /// Which "My events" section a [VendorEvent] belongs to. Mirrors the server-side
 /// `sort_rank` buckets of `my_vendor_events()` (live → upcoming → past) so the
 /// client sections match the RPC's own ordering — no client re-invention.
@@ -170,14 +178,13 @@ class VendorEvent {
   /// **Live** — so the section always agrees with the coral "live now" cue on the
   /// row. Everything else (PUBLISHED, not yet elapsed) is **Upcoming**.
   VendorEventBucket bucket(DateTime now) {
-    if (_terminal.contains(gatheringStatus) || endsAt.isBefore(now)) {
+    if (kTerminalGatheringStatuses.contains(gatheringStatus) ||
+        endsAt.isBefore(now)) {
       return VendorEventBucket.past;
     }
     if (gatheringStatus == 'LIVE' || isStallLive) return VendorEventBucket.live;
     return VendorEventBucket.upcoming;
   }
-
-  static const _terminal = {'ENDED', 'CLOSED', 'CANCELLED'};
 
   /// One `my_vendor_events()` row → a [VendorEvent]. `starts_at`/`ends_at` are
   /// TIMESTAMPTZ (ISO-8601 with offset) parsed to instant-comparable `DateTime`s.

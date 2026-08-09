@@ -52,6 +52,21 @@ VendorEventMenuItem _item(
       available: available,
     );
 
+MenuTemplateRef _ref(
+  String id, {
+  String co = 'co-1',
+  String name = 'Rooftop',
+  required int version,
+  bool active = false,
+}) =>
+    MenuTemplateRef(
+      id: id,
+      vendorCompanyId: co,
+      name: name,
+      version: version,
+      active: active,
+    );
+
 VendorBooth _booth({String id = 't-1', String name = 'Rolex Corner'}) =>
     VendorBooth(
       templateId: id,
@@ -115,6 +130,61 @@ class FakeMenuRepo extends VendorMenuRepository {
     lastTeamId = vendorTeamId;
     lastGatheringId = gatheringId;
     if (pushError != null) throw pushError!;
+  }
+}
+
+/// Overrides the FIVE read seams `loadEventMenu` orchestrates, so its REAL branch
+/// logic runs — which is the thing that decides whether the two RF048-2b reads are
+/// issued at all — with no network and no Supabase. Counts every read.
+class SeamMenuRepo extends VendorMenuRepository {
+  SeamMenuRepo({this.snapshot}) : super(ZukaRpcClient(_dummy), _dummy);
+
+  final VendorEventMenu? snapshot;
+
+  int snapshotReads = 0;
+  int versionReads = 0;
+  int statusReads = 0;
+  int companyReads = 0;
+  int boothReads = 0;
+
+  int? version = 5;
+  String? status = 'LIVE';
+  String? lastVersionArg;
+  String? lastStatusArg;
+
+  @override
+  Future<VendorEventMenu?> selectEventMenu({
+    required String gatheringId,
+    required String vendorTeamId,
+  }) async {
+    snapshotReads++;
+    return snapshot;
+  }
+
+  @override
+  Future<int?> readCurrentLineageVersion(String sourceTemplateId) async {
+    versionReads++;
+    lastVersionArg = sourceTemplateId;
+    return version;
+  }
+
+  @override
+  Future<String?> readGatheringStatus(String gatheringId) async {
+    statusReads++;
+    lastStatusArg = gatheringId;
+    return status;
+  }
+
+  @override
+  Future<String> selectTeamCompanyId(String vendorTeamId) async {
+    companyReads++;
+    return 'co-1';
+  }
+
+  @override
+  Future<List<VendorBooth>> listMyBooths() async {
+    boothReads++;
+    return [_booth()];
   }
 }
 
@@ -318,6 +388,186 @@ void main() {
       const v = VendorEventMenuView();
       expect(v.canImport, isFalse);
       expect(v.hasNoBooths, isTrue);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // RF048-2b · CR-4 — the staleness fact. Pure: no widget, no network.
+  // -------------------------------------------------------------------------
+  group('activeLineageVersion — mirrors the server\'s own lineage resolution', () {
+    test('the lineage moved on → the CURRENT active version, not the source\'s',
+        () {
+      final v = activeLineageVersion([
+        _ref('t-1', version: 3),
+        _ref('t-9', version: 5, active: true),
+      ], 't-1');
+      expect(v, 5);
+    });
+
+    test('the source row IS the active one → its own version (a no-op push)', () {
+      expect(activeLineageVersion([_ref('t-1', version: 3, active: true)], 't-1'),
+          3);
+    });
+
+    test('a rolled-back lineage reports the LOWER active version, not the max',
+        () {
+      // Reactivating an older version is a real drift too — the push would apply
+      // it here, so "differs" is the honest test, never "is greater".
+      final v = activeLineageVersion([
+        _ref('t-1', version: 5),
+        _ref('t-0', version: 2, active: true),
+      ], 't-1');
+      expect(v, 2);
+    });
+
+    test('source row absent from the read → unknown, never a guess', () {
+      expect(activeLineageVersion([_ref('t-9', version: 5, active: true)], 't-1'),
+          isNull);
+    });
+
+    test('a deactivated lineage with no active version left → unknown', () {
+      expect(activeLineageVersion([_ref('t-1', version: 3)], 't-1'), isNull);
+    });
+
+    test('another COMPANY\'s active row with the same name never matches', () {
+      final v = activeLineageVersion([
+        _ref('t-1', version: 3),
+        _ref('t-8', co: 'co-2', version: 9, active: true),
+      ], 't-1');
+      expect(v, isNull);
+    });
+
+    test('a different lineage in the SAME company never matches', () {
+      final v = activeLineageVersion([
+        _ref('t-1', version: 3),
+        _ref('t-7', name: 'Chai Cart', version: 9, active: true),
+      ], 't-1');
+      expect(v, isNull);
+    });
+
+    test('fromRow reads the row shape; a missing `active` is not active', () {
+      final r = MenuTemplateRef.fromRow({
+        'id': 't-1',
+        'vendor_company_id': 'co-1',
+        'name': 'Rooftop',
+        'version': 4,
+      });
+      expect(r.version, 4);
+      expect(r.active, isFalse);
+    });
+  });
+
+  group('VendorEventMenuView — staleness + lifecycle facts (CR-4 / CR-5)', () {
+    test('a newer active version → "your booth has newer items"', () {
+      final v = VendorEventMenuView(
+        live: _menu([_item('Rolex')]), // sourceTemplateVersion 3
+        currentTemplateVersion: 4,
+      );
+      expect(v.hasNewerBoothItems, isTrue);
+      expect(v.menuIsCurrent, isFalse);
+      expect(menuFreshnessNote(v), contains('newer items'));
+    });
+
+    test('the same version → "this event has your latest menu"', () {
+      final v = VendorEventMenuView(
+        live: _menu([_item('Rolex')]),
+        currentTemplateVersion: 3,
+      );
+      expect(v.hasNewerBoothItems, isFalse);
+      expect(v.menuIsCurrent, isTrue);
+      expect(menuFreshnessNote(v), 'This event has your latest menu.');
+    });
+
+    test('unknown version → SILENCE, never a fabricated reassurance', () {
+      final v = VendorEventMenuView(live: _menu([_item('Rolex')]));
+      expect(v.hasNewerBoothItems, isFalse);
+      expect(v.menuIsCurrent, isFalse);
+      expect(menuFreshnessNote(v), isNull);
+    });
+
+    test('no snapshot → neither fact can be true, whatever the version says', () {
+      const v = VendorEventMenuView(currentTemplateVersion: 9);
+      expect(v.hasNewerBoothItems, isFalse);
+      expect(v.menuIsCurrent, isFalse);
+      expect(menuFreshnessNote(v), isNull);
+    });
+
+    test('every terminal status is over — the SAME set "My events" buckets by',
+        () {
+      for (final s in kTerminalGatheringStatuses) {
+        expect(
+          VendorEventMenuView(live: _menu([]), gatheringStatus: s).isGatheringOver,
+          isTrue,
+          reason: '$s must freeze the menu read-only',
+        );
+      }
+      // Pinned so a silent widening/narrowing of the shared set is a red test.
+      expect(kTerminalGatheringStatuses, {'ENDED', 'CLOSED', 'CANCELLED'});
+    });
+
+    test('a running gathering is not over; unknown status is not over either', () {
+      for (final s in ['PUBLISHED', 'LIVE', 'DRAFT']) {
+        expect(
+          VendorEventMenuView(live: _menu([]), gatheringStatus: s).isGatheringOver,
+          isFalse,
+        );
+      }
+      expect(VendorEventMenuView(live: _menu([])).isGatheringOver, isFalse);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  group('loadEventMenu — the two new reads are issued ONLY with a snapshot', () {
+    test('a live snapshot → both reads fire once, on the right keys', () async {
+      final repo = SeamMenuRepo(snapshot: _menu([_item('Rolex')]));
+      final view = await repo.loadEventMenu(
+        gatheringId: _gid,
+        vendorTeamId: _team,
+      );
+      expect(repo.snapshotReads, 1);
+      expect(repo.versionReads, 1);
+      expect(repo.statusReads, 1);
+      // Keyed off the SNAPSHOT's own lineage + this tab's gathering.
+      expect(repo.lastVersionArg, 't-1');
+      expect(repo.lastStatusArg, _gid);
+      // The import-path reads are not made when there is nothing to import.
+      expect(repo.companyReads, 0);
+      expect(repo.boothReads, 0);
+      expect(view.currentTemplateVersion, 5);
+      expect(view.gatheringStatus, 'LIVE');
+      expect(view.hasNewerBoothItems, isTrue);
+    });
+
+    test('first visit (no snapshot) → ZERO wasted staleness/lifecycle reads',
+        () async {
+      final repo = SeamMenuRepo();
+      final view = await repo.loadEventMenu(
+        gatheringId: _gid,
+        vendorTeamId: _team,
+      );
+      expect(repo.versionReads, 0);
+      expect(repo.statusReads, 0);
+      // The first-visit path still does its own two reads, unchanged.
+      expect(repo.companyReads, 1);
+      expect(repo.boothReads, 1);
+      expect(view.canImport, isTrue);
+      expect(view.currentTemplateVersion, isNull);
+      expect(view.gatheringStatus, isNull);
+    });
+
+    test('both advisory reads failing degrades to the menu, not to an error',
+        () async {
+      final repo = SeamMenuRepo(snapshot: _menu([_item('Rolex')]))
+        ..version = null
+        ..status = null;
+      final view = await repo.loadEventMenu(
+        gatheringId: _gid,
+        vendorTeamId: _team,
+      );
+      // The snapshot — the thing a vendor came for — still renders.
+      expect(view.hasLiveMenu, isTrue);
+      expect(menuFreshnessNote(view), isNull);
+      expect(view.isGatheringOver, isFalse);
     });
   });
 
@@ -611,6 +861,117 @@ void main() {
       await t.pumpAndSettle();
       expect(repo.loadCalls, 2);
       expect(find.text('Rolex'), findsOneWidget);
+    });
+
+    // -----------------------------------------------------------------------
+    // RF048-2b · CR-4 — a push is no longer a coin flip.
+    // -----------------------------------------------------------------------
+    testWidgets('a drifted booth says so, and the push stays available',
+        (t) async {
+      final repo = FakeMenuRepo()
+        ..view = VendorEventMenuView(
+          live: _menu([_item('Rolex')]),
+          currentTemplateVersion: 4, // snapshot is v3
+          gatheringStatus: 'LIVE',
+        );
+      await _pumpMenu(t, menuRepo: repo);
+
+      expect(
+        find.text('Your booth has newer items — push them to this event.'),
+        findsOneWidget,
+      );
+      expect(find.text('This event has your latest menu.'), findsNothing);
+      // The signal INFORMS the action, it never removes it.
+      expect(find.text('Push updates to this event'), findsOneWidget);
+    });
+
+    testWidgets('an up-to-date event says so — a no-op push is now honest',
+        (t) async {
+      final repo = FakeMenuRepo()
+        ..view = VendorEventMenuView(
+          live: _menu([_item('Rolex')]),
+          currentTemplateVersion: 3, // == the snapshot's own version
+          gatheringStatus: 'LIVE',
+        );
+      await _pumpMenu(t, menuRepo: repo);
+
+      expect(find.text('This event has your latest menu.'), findsOneWidget);
+      expect(find.textContaining('newer items'), findsNothing);
+      expect(find.text('Push updates to this event'), findsOneWidget);
+    });
+
+    testWidgets('an unreadable lineage version says NOTHING about freshness',
+        (t) async {
+      final repo = FakeMenuRepo()
+        ..view = VendorEventMenuView(live: _menu([_item('Rolex')]));
+      await _pumpMenu(t, menuRepo: repo);
+
+      expect(find.textContaining('newer items'), findsNothing);
+      expect(find.text('This event has your latest menu.'), findsNothing);
+      // Degrades to exactly the shipped behaviour, never to a blank tab.
+      expect(find.text('Push updates to this event'), findsOneWidget);
+      expect(find.text('Rolex'), findsOneWidget);
+    });
+
+    // -----------------------------------------------------------------------
+    // RF048-2b · CR-5 — an event that is over is history, not a workspace.
+    // -----------------------------------------------------------------------
+    for (final status in ['ENDED', 'CLOSED', 'CANCELLED']) {
+      testWidgets('$status freezes the menu read-only and REMOVES the push',
+          (t) async {
+        final repo = FakeMenuRepo()
+          ..view = VendorEventMenuView(
+            live: _menu([_item('Rolex'), _item('Soda', category: 'Drinks')]),
+            currentTemplateVersion: 9, // stale AND over — the gate must win
+            gatheringStatus: status,
+          );
+        await _pumpMenu(t, menuRepo: repo);
+
+        // Absent, not disabled: there is nothing to tap even in principle.
+        expect(find.text('Push updates to this event'), findsNothing);
+        expect(find.text('Import your menu'), findsNothing);
+        expect(find.text('Your live menu'), findsNothing);
+        // The staleness prompt must not survive the gate either.
+        expect(find.textContaining('newer items'), findsNothing);
+
+        expect(find.text('Your menu at this event'), findsOneWidget);
+        expect(
+          find.text('This event is over — this is the menu buyers saw.'),
+          findsOneWidget,
+        );
+        // The record itself still renders — that IS what buyers saw.
+        expect(find.text('Rolex'), findsOneWidget);
+        expect(find.text('Soda'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a past event keeps the booth link but drops its push copy',
+        (t) async {
+      final repo = FakeMenuRepo()
+        ..view = VendorEventMenuView(
+          live: _menu([_item('Rolex')]),
+          gatheringStatus: 'ENDED',
+        );
+      await _pumpMenu(t, menuRepo: repo);
+
+      // The note tells a vendor to "push them here" — a lie on a dead event.
+      expect(find.textContaining('push them here'), findsNothing);
+      // But the booth is still editable for the NEXT event.
+      await t.tap(find.text('Edit your menu'));
+      await t.pumpAndSettle();
+      expect(find.text('BOOTHS MANAGER'), findsOneWidget);
+    });
+
+    testWidgets('a LIVE gathering is untouched by the CR-5 gate', (t) async {
+      final repo = FakeMenuRepo()
+        ..view = VendorEventMenuView(
+          live: _menu([_item('Rolex')]),
+          gatheringStatus: 'LIVE',
+        );
+      await _pumpMenu(t, menuRepo: repo);
+      expect(find.text('Your live menu'), findsOneWidget);
+      expect(find.text('Push updates to this event'), findsOneWidget);
+      expect(find.textContaining('This event is over'), findsNothing);
     });
 
     testWidgets('no acting team → a calm note, never an error or a blank menu',

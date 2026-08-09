@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'vendor_booths_models.dart';
+import 'vendor_models.dart' show kTerminalGatheringStatuses;
 
 /// The vendor hub **Menu tab**'s data contracts (F045 · C2). The live listing a
 /// buyer orders from is the per-event SNAPSHOT `vendor_event_menu` (S022) — one
@@ -128,6 +129,76 @@ List<VendorMenuSection> groupMenuSections(List<VendorEventMenuItem> items) {
   ];
 }
 
+/// One `menu_template` row reduced to the four fields the CR-4 staleness check
+/// needs — the durable booth library's lineage key `(vendor_company_id, name)`,
+/// its [version], and whether it is the lineage's CURRENT row.
+///
+/// Never rendered: a vendor is shown "your booth has newer items", never a
+/// version number (F035 surfaces none either).
+@immutable
+class MenuTemplateRef {
+  const MenuTemplateRef({
+    required this.id,
+    required this.vendorCompanyId,
+    required this.name,
+    required this.version,
+    required this.active,
+  });
+
+  final String id;
+  final String vendorCompanyId;
+  final String name;
+  final int version;
+  final bool active;
+
+  factory MenuTemplateRef.fromRow(Map<String, dynamic> r) => MenuTemplateRef(
+        id: r['id'] as String,
+        vendorCompanyId: r['vendor_company_id'] as String,
+        name: r['name'] as String,
+        version: (r['version'] as num).toInt(),
+        active: (r['active'] as bool?) ?? false,
+      );
+}
+
+/// The CURRENT active version of the lineage [sourceTemplateId] belongs to, or
+/// `null` when [rows] cannot answer it.
+///
+/// Mirrors `push_menu_template_to_live`'s OWN resolution exactly
+/// (`20260722100001_fn_menu_template_category_guards.sql:557-571`): the source
+/// template row → its `(vendor_company_id, name)` lineage → that lineage's
+/// `active = true` row. Reproducing the server's rule is the point — a staleness
+/// signal that disagreed with what the push would actually do would be a lie.
+///
+/// `null` (source row not in [rows], or the lineage has no active version left —
+/// the deactivated-booth case the push itself raises `no_data_found` for) means
+/// **unknown**, and the tab then says nothing about freshness rather than
+/// guessing. At most one row can match: the partial unique active index
+/// (`20260708100000_vendor_menu_templates.sql`) is the DB's guarantee.
+///
+/// Pure, so a test pins the comparison without a widget or a network.
+int? activeLineageVersion(
+  List<MenuTemplateRef> rows,
+  String sourceTemplateId,
+) {
+  MenuTemplateRef? source;
+  for (final r in rows) {
+    if (r.id == sourceTemplateId) {
+      source = r;
+      break;
+    }
+  }
+  if (source == null) return null;
+
+  for (final r in rows) {
+    if (r.active &&
+        r.vendorCompanyId == source.vendorCompanyId &&
+        r.name == source.name) {
+      return r.version;
+    }
+  }
+  return null;
+}
+
 /// Everything the Menu tab needs for one `(team, gathering)`, in ONE value so the
 /// tab renders exactly one of three honest states and never a half-loaded mix.
 ///
@@ -140,7 +211,12 @@ List<VendorMenuSection> groupMenuSections(List<VendorEventMenuItem> items) {
 ///   at `/vendor/booths`, never a blank or fabricated menu.
 @immutable
 class VendorEventMenuView {
-  const VendorEventMenuView({this.live, this.importable = const []});
+  const VendorEventMenuView({
+    this.live,
+    this.importable = const [],
+    this.currentTemplateVersion,
+    this.gatheringStatus,
+  });
 
   final VendorEventMenu? live;
 
@@ -150,7 +226,54 @@ class VendorEventMenuView {
   /// when [live] is null (the import decision is the only thing it drives).
   final List<VendorBooth> importable;
 
+  /// The booth lineage's CURRENT active version (RF048-2b · CR-4), or `null` when
+  /// unknown — only read when [live] exists (nothing to be stale against
+  /// otherwise), and `null` on any read failure so a blip degrades to the shipped
+  /// behaviour (menu renders, freshness silent) instead of blanking the tab.
+  final int? currentTemplateVersion;
+
+  /// The gathering's own lifecycle status (RF048-2b · CR-5), or `null` when
+  /// unknown — same read/degradation posture as [currentTemplateVersion].
+  final String? gatheringStatus;
+
   bool get hasLiveMenu => live != null;
   bool get canImport => live == null && importable.isNotEmpty;
   bool get hasNoBooths => live == null && importable.isEmpty;
+
+  /// The booth has moved on since this snapshot was frozen — pushing WOULD change
+  /// what buyers see. Any difference counts, not just a higher version: a vendor
+  /// who rolled a lineage back to an older active version has also drifted, and
+  /// the push would apply that rollback here too.
+  bool get hasNewerBoothItems =>
+      live != null &&
+      currentTemplateVersion != null &&
+      currentTemplateVersion != live!.sourceTemplateVersion;
+
+  /// This event already shows the booth's current items — a push here is a
+  /// genuine no-op. Distinct from "unknown": both are `false` when
+  /// [currentTemplateVersion] is `null`.
+  bool get menuIsCurrent =>
+      live != null &&
+      currentTemplateVersion != null &&
+      currentTemplateVersion == live!.sourceTemplateVersion;
+
+  /// The gathering is history — the snapshot is frozen for good, so the tab shows
+  /// it read-only and offers no push. Unknown status ⇒ `false` (the tab keeps the
+  /// shipped affordance rather than hiding a vendor's only action on a guess).
+  bool get isGatheringOver =>
+      gatheringStatus != null &&
+      kTerminalGatheringStatuses.contains(gatheringStatus);
+}
+
+/// The one honest line under a live menu about whether pushing would change
+/// anything — `null` when the lineage version could not be read, because "we
+/// don't know" is silence, never a fabricated reassurance.
+///
+/// Pure, so a test pins all three branches without a widget (F041 lesson).
+String? menuFreshnessNote(VendorEventMenuView view) {
+  if (view.hasNewerBoothItems) {
+    return 'Your booth has newer items — push them to this event.';
+  }
+  if (view.menuIsCurrent) return 'This event has your latest menu.';
+  return null;
 }
