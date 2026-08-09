@@ -43,6 +43,8 @@ the spec of record.
 | A-20 Poster templates (midnight · ember_gold · kampala_forest) | DRAFTED (round-trip) · engine BUILT (T1) | 2026-07-24 | §20 |
 | A-21 Tier-specific ticket templates (ordinary · vip · table · vendor) | DRAFTED (round-trip) · blocked on ADR-037 O4 build (T2) | 2026-07-24 | §21 |
 | Smart Bucket credential screen (`/tickets/:ticketId` · the holder face) | BUILT (F037, credential seam inert) · SPEC'D retro (closes RF037-8) · **all non-founder rulings APPLIED (F041, closes RF037-G)** — 2 founder calls still open | 2026-08-07 | §22 |
+| Vendor Settle-balance (VS-4 · fee balance · saved-number picker · STK-push pending · SETTLED/FAILED/HELD · Channel-B notice · kyc_required) | DRAFTED (backend built dark on `session/VS-integ`) | 2026-07-24 | §23 |
+| Vendor Hub — Menu tab (C2 · frozen live snapshot · first import · push-to-live · sold-out treatment) | BUILT (F045) · REVIEWED (retro-pass, closes RF045 / F045-1) | 2026-08-09 | §24 |
 | (more appended as backend grows) | — | — | — |
 
 Status values: PLANNED · DRAFTED · REVIEWED · BUILD-READY · BUILT
@@ -351,6 +353,111 @@ instead of redefining.
   the strike, never colour-only). `ink1`/`ink2` card, 10px radius. **No add /
   quantity / order control anywhere** — ordering is B2. No strikethrough price
   theatre (Vol 16 — the strike marks *availability*, never a "was/now" price).
+- **FeeBalanceCard** (2026-07-24, §23) — the honest platform-fee display. Company
+  name (h3) · the outstanding amount via **PriceText** (money is colour- and
+  motion-silent — neutral `ink`, never a status colour, never counts up) · the
+  **money-posture line** *"This is ZUKA's platform fee for orders your stall
+  collected. It goes to ZUKA — it is not taken from your sales."* · and a calm
+  lock line with a lock glyph (neutral `ink3`, **never `error` red** — the lock is
+  a gate the vendor holds the key to, not a punishment/failure). `ink1` on `ink2`
+  border, Ember-Edge family. No coral anywhere (no live state in a fee surface).
+- **PayFromPicker** (2026-07-24, §23) — the saved-number single-select for the
+  STK-push target, sourced from `get_vendor_payment_profile`. Grouped radio list:
+  **Registered** (primary **default-selected**, then secondaries) · **Frequently
+  used** (paid-from numbers seen 3+ times) · a persistent trailing **"Pay from a
+  different number →"** free-entry row (opens a numeric `ZukaTextField`, MoMo
+  keyboard). Every saved row shows the number **masked** (`077 ••• 456`, `data`/
+  Space Mono) + a strongest-status label; a number both registered and
+  frequently-used **dedupes to one row**. **Day-one empty:** no usage history →
+  the "Frequently used" group is *absent entirely* (not rendered empty/broken); the
+  picker collapses to Registered + "different number". ≥48dp rows, gold-selected
+  grammar (like ChoiceSelector), never coral.
+- **SettlementPendingMeter** (2026-07-24, §23) — a sibling of **PendingMeter** for
+  the **direct STK push** (NOT the §7 hosted-checkout handoff — there is no browser
+  leg here). Calm indeterminate progress (no fake %, no countdown clock), guidance
+  *"Enter your MoMo PIN on <masked number> to approve"*, elapsed time in plain
+  words, and a quiet **[I've approved it — check now]** manual poke. Survives app
+  backgrounding; resolves via the settlement webhook (poll/Realtime), never assumes
+  success from the tap. Money-silent, T1 calm — no T2 bloom.
+- **HeldNotice** (2026-07-24, §23) — the honest "money received, not yet applied"
+  surface for the **HELD** completion (overpaid/underpaid/paid-twice/balance-grew:
+  received but not auto-cleared, held for human reconciliation). **`info` blue, not
+  `error` red (nothing failed) and not `success` green (debt not cleared).** States
+  plainly that the payment arrived, nothing is lost, a person is matching it, the
+  listing clears shortly, and — critically — **"you don't need to pay again"**; the
+  settle action is **suppressed** in this state (double-pay guard). Shows the PSP
+  reference (`data`/Space Mono) to quote to support. Never alarming, never blaming.
+- **OutstandingBalanceNotice** (2026-07-24, §23) — the Channel-B at-next-purchase
+  informational banner shown when a vendor with an unsettled balance buys a NEW
+  credential for another gathering. States the balance + the honest consequence
+  (*"Until it is settled, your listing will not activate at &lt;gathering&gt; —
+  you will be asked to pay at the gate"*). Offers TWO **explicit, never-preselected**
+  choices — pay both together (bundled) OR just the credential now — full price on
+  each. Informs, never coerces; **no forced bundle, no pre-ticked consent, no
+  fake urgency** (Vol 23 anti-dark-pattern). `info`/neutral, not red.
+- **VerificationRequiredNote** (2026-07-24, §23) — the neutral `kyc_required`
+  placeholder. Shows ONLY a calm, non-accusatory *"A quick identity check will be
+  needed here soon"* affordance — **never the reason, the match, or which company
+  triggered it** (trust-state is an RLS non-exposure invariant). Because no KYC flow
+  exists yet, it **gates nothing today** — informational only, degrades to a no-op.
+  `info`/neutral, never red, never worded as an accusation.
+- **LiveMenuCard** (2026-08-09, §24) — the Menu tab's header card over the FROZEN
+  `vendor_event_menu` snapshot (`_LiveMenuCard`): title · an honest item-count line
+  (*"Buyers at this event order from these N items."*, singular-correct) · the ONE
+  write action this tab owns, **[Push updates to this event]** (ADR-035 O1), as a
+  full-width `emberGold` primary · a settled MenuActionBanner beneath. `ink1` on
+  `ink2` border, 12px radius (Ember-Edge family, same shape as OrderCard /
+  ManualCollectCard). Commit-once; never coral (a menu is not a live gathering).
+  **Two spec'd corrections against the shipped build:** the busy state must not
+  render as a Material-disabled button (§24 CR-1 — use **ZukaButton**'s loading
+  spec, not a raw `FilledButton`), and the title should read *"Your menu at this
+  event"* rather than "Your live menu" (§24 CR-14 — *live* is a reserved word).
+- **ImportBoothCard** (2026-08-09, §24) — the FIRST-visit affordance, one card per
+  importable booth lineage (`_ImportBoothCard`): booth name (bodyStrong) · optional
+  category caption (`ink4`) · **[Import your menu]** gold primary with a *per-card*
+  spinner and a *per-card* settled banner (the controller carries
+  `actingTemplateId` through the settled state, so the confirmation lands on the
+  card the vendor actually tapped). Several may stack when a vendor has several
+  booths. **Push is deliberately never offered here** — with no snapshot
+  `push_menu_template_to_live` raises `no_data_found`, so the tab only ever shows
+  the action the server would accept. While one import is in flight the siblings
+  disable (commit-once).
+- **MenuItemRow** (2026-08-09, §24) — one line of the frozen snapshot
+  (`_MenuItemRow`): item name (`body`) · a **"Sold out"** pill when
+  `available == false` · the price via **PriceText**. `available` is **display-only
+  by construction** — `vendor_event_menu`'s INSERT/UPDATE/DELETE are REVOKEd from
+  `anon, authenticated` and no per-item availability RPC exists, so a sold-out item
+  is fixed by editing the booth (§17) and pushing, never by a toggle here. This
+  **contradicts the C spec's §5 promise of "per-item availability toggles"** — the
+  build is right and the spec is stale (see §24 CR-4 / the register).
+  **Sold-out grammar must be ratified once across both audiences** (§24 CR-2/CR-3):
+  the shipped vendor row dims to `ink3` (3.6:1 — fails AA) and pairs an `ink3`-fill
+  pill with an `ink4` label, while §19's attendee **BoothMenuRow** strikes the name
+  and dims to `ink4`. One grammar, both sides: `ink4` dim + a same-colour-fill pill.
+- **MenuActionBanner** (2026-08-09, §24) — the settled note under an import/push
+  (`_MenuActionBanner`), via the shared `FormBannerSlot` + `_InlineNote` pattern:
+  `success` green + check for a confirmation, `error` red + error glyph for a mapped
+  failure. **Never a raw server string** — the classifiers own the copy, and the
+  network-ambiguous copy says *refresh and look*, never *try again* (ADR-021 —
+  both write RPCs replace the snapshot, so a blind retry is a real double write).
+  Spec'd additions (§24 CR-10): clear on the next pull-to-refresh, and announce
+  politely (the §17 SyncStatusChip live-region rule applies here too).
+- **EditYourMenuFooter** (2026-08-09, §24) — the persistent deep-link into F035's
+  booth editor (`/vendor/booths`), the only place a menu is actually edited, with an
+  optional caption above it. **Two emphases, one component** (§24 CR-6): an
+  `emberGold` **primary** when it is the only action on screen (the zero-booth empty
+  state, *"Build your menu"*), a recessive **outline** when a gold primary already
+  sits above it (the live-menu and import states, *"Edit your menu"*). The shipped
+  build renders the outline in both, leaving an empty state whose single next-best
+  action is recessive.
+- **HubNote** (2026-08-09, §24 · promoted in F045 from §18's `_OrdersNote`) — the
+  vendor hub's **full-tab** empty/guidance state: a centred column of a 36px `ink3`
+  glyph + a centred `caption`/`ink4` line, no card. Deliberately DISTINCT from the
+  console's carded **VendorStatusNote** (`ink1`/`ink2`, 18px glyph, left-aligned,
+  `ink5` text), which stays the **inline** note grammar used inside
+  `VendorInlineError`. The rule, now that both live in one tab: *a centred
+  chrome-less note = "this whole tab has nothing yet"; a carded note = "this one
+  block failed or is unavailable."* Do not mix them.
 
 ### Visual Foundation Sheet (A-00 · design-prompt-system Phase 0)
 
@@ -3019,7 +3126,7 @@ error (*"your ticket and money are untouched"*).
 screenshot); two aspects: story 1080×1920 (leads social: *"I'm going."*, no
 amount) and square 1080×1080 (leads proof: *"Ticket secured ✓"*, amount
 shown). Both: wordmark, gathering, date/venue, footer `tx_ref · masked ref ·
-zuka.ug`. No QR, no person name — a shared image admits no one and
+zukaapp.com`. No QR, no person name — a shared image admits no one and
 identifies no one (DPPA-min). Amount-on-story is a founder-flippable choice
 (default off: flaunting price is not the vibe).
 
@@ -4239,6 +4346,18 @@ Background Midnight; cards `ink1` on `ink2` border (Ember-Edge family, chip-not-
 | 2026-07-25 | **§22 — no SIGNED-OUT state.** A signed-out deep link to `/tickets/:id` resolves through `myTicketsListProvider`'s empty-list-for-anon rule into **EMPTY** — "We can't find that ticket in your bucket", which is false. Needs its own state (§22.6): *"Sign in to open your bucket."* + [Sign in]. Small client change, no backend | §22 deep-link correctness | design (spec'd) + flutter |
 | 2026-07-25 | **§22 — no offline credential, by construction today.** The provider is `autoDispose` with no persistence, so a holder who loses signal at the gate has no code. SB-2 closes it. The forward guard is spec'd in §22.6/§22.11: a cached bucket credential **must never** carry A-03's "Saved Xh ago" staleness ribbon — that ribbon is legal for the legacy static per-ticket QR and is a **freshness channel** on a rotating bucket credential | §22 offline state · SB-2 | backend (SB-2) + zuka-security |
 | 2026-07-22 | **§18 CR-7 — Orders tab has no true offline state** (C3 has no cached queue; offline manifest + camera collect are C4, S027). A load failure currently reads as "wifi off." The tab is online-only today, unlike §17's offline-first manager — recorded as a state gap C4 closes | §18 offline queue | C4 build (backend/design) |
+| 2026-07-24 | **§23 — owner-scoped outstanding-balance READ** — to show the amount BEFORE commit (full-price-before-commit, no dark pattern) the /vendor entry + the Channel-B notice need a read of the own-company `commission_debt_ledger` outstanding balance. The gate-lock flag supplies X at scan time, but the console/checkout surfaces need their own read. Confirm the RPC (and that it exposes ONLY the balance, not other companies') | §23 balance display + Channel-B notice | backend (VS-integ) |
+| 2026-07-24 | **§23 — settlement-status poll/Realtime read** — SettlementPendingMeter must resolve SETTLED/FAILED/HELD after backgrounding via the webhook, so it needs a client poll (like §7 `my_tickets`) or a Realtime channel keyed to the `tx_ref`/company. Confirm the read that surfaces the three terminal states to the vendor | §23 pending → completion | backend (VS-integ) + zuka-security |
+| 2026-07-24 | **§23 — HELD is an unstyled real state, not an error** — confirm `complete_vendor_fee_settlement` surfaces HELD distinctly (vs FAILED) to the client, and that no client-visible field leaks WHY it was held (overpaid/double-pay is reconciliation detail, not vendor-facing). Also confirm no auto-refund copy is implied (money is held, not returned) | §23 HELD copy honesty | backend + zuka-legal |
+| 2026-07-24 | **§23 — masked-number source of truth** — does `get_vendor_payment_profile` return numbers pre-masked (`077 ••• 456`) + an opaque selection token (so raw secondary/third-party msisdns never sit in the client, DPPA minimisation), or raw numbers the client masks? The STK push needs the full number server-side; only "different number" free-entry should put a raw msisdn in the client | §23 PayFromPicker privacy | backend + zuka-legal |
+| 2026-07-24 | **§23 — `kyc_required` owner-read is boolean-only** — the owner affordance must read ONLY "verification required = true/false", never the reason/match/triggering company (trust-state RLS non-exposure invariant). Confirm the narrow owner-scoped read exists and exposes nothing else. Also: there is **no real KYC flow yet** — VerificationRequiredNote is a placeholder that gates nothing today; confirm the flag is not (yet) wired to block settle/register | §23 VerificationRequiredNote | zuka-security + founder |
+| 2026-07-24 | **§23 — Channel-B `bundled` opt-in wiring** — VS-2 builds the `bundled` purpose (credential + balance in one charge). Confirm the client can offer it as an *explicit, unticked* second choice on the new-credential checkout (never auto-bundled) and that declining it still completes the credential purchase cleanly | §23 OutstandingBalanceNotice | backend (VS-2) + founder |
+| 2026-07-24 | **§23 — first-party entry to the Settle-balance screen** — inherits §11's deferred vendor-affordance question. The gate-lock flag and the /vendor console/account are the two entry points named in the spec; where the /vendor "account" surface with the balance banner lives (vs the §17 booths mode) needs a placement ruling | §23 entry points | design + founder |
+| 2026-08-09 | **§24 — snapshot-staleness read for the push affordance** (the §17 row "`push_menu_template_to_live` needs its trigger context", now BITING on a shipped surface). The Menu tab offers **[Push updates to this event]** unconditionally, so a vendor cannot tell whether pushing would change anything — an unchanged push is a silent no-op indistinguishable from a real update. The client already holds `source_template_version` on the snapshot; it needs the lineage's **current active version** (or a server-computed `is_stale`) to say *"Your booth has newer items — push them"* vs *"This event has your latest menu."* | §24 CR-4 · honest push affordance | backend + design |
+| 2026-08-09 | **§24 — the C spec's "per-item availability toggles" is stale and should be corrected in the spec, not built.** `2026-07-21-vendor-live-dashboard-design.md` §5 promises the Menu tab carries per-item availability toggles that "may flow live"; the built backend REVOKEs INSERT/UPDATE/DELETE on `vendor_event_menu` from `anon, authenticated` and ships no per-item availability RPC, so F045 correctly made `available` display-only. Confirm the intent: (a) amend the spec to "availability is edited on the booth and lands on a push" (recommended — one writable surface, no divergent truth), or (b) add a scoped `set_event_menu_item_availability` RPC. Until ruled, §24's read-only treatment stands | §24 MenuItemRow · spec truth | founder + backend |
+| 2026-08-09 | **§24 — no gathering-state awareness on the Menu tab.** Import and push are offered on a PAUSED, CLOSED (terminal) or already-finished gathering; spec §9 says CLOSED "goes read-only for that event", and neither RPC is documented to guard on gathering state. Confirm whether `import_menu_template` / `push_menu_template_to_live` refuse a non-upcoming/CLOSED gathering; if not, the tab must branch to a read-only frozen menu with an honest line | §24 CR-5 · past/closed-event states | backend + design |
+| 2026-08-09 | **§24 — no ratified RADIUS scale (foundational token gap).** Vol 25 Ch5 ratified the spacing scale but not corner radii, so every surface hardcodes one: 12 (§17/§18/§24 cards) · 10 (§19 cards, VendorStatusNote) · 16 (reject sheet) · 8 (BoothLogo, text fields) · 6 (skeleton bars) · 999 (pills). Same for the unratified **2px** gap now used in four places across §18/§24 (off the 8px grid). Recommend a radius scale + an `xxs = 2` ruling into Vol 25 Ch5 and `zuka_spacing.dart`, then one normalising pass. F045 correctly matched its own file — this is a missing token, not a session defect | every card-class surface | design + founder (Vol 25 Ch5 amendment) |
+| 2026-08-09 | **§24 CR-1 — the ratified `ZukaButton` is bypassed on the whole vendor-hub surface.** `vendor_event_hub_screen.dart` builds its primaries from a raw `FilledButton.styleFrom(backgroundColor: emberGold)` with no `disabledBackgroundColor`, so the busy state resolves to Material 3's `onSurface@12%` fill while the spinner stays hardcoded `midnight` — a measured **~1.5:1** contrast, i.e. the in-flight feedback on the primary action is effectively invisible. Present on §24's push + import buttons AND §18's ManualCollectCard [Collect]. **Working ≠ disabled** (A-00 state set). Fix once, in ZukaButton, and route all hub primaries through it | §24 + §18 loading states | design (spec'd) + flutter |
 
 ---
 
@@ -4700,3 +4819,617 @@ inherit FLAG_SECURE, which is a `zuka-security` question, not a design one.
   an entry code" safety line must clear the contrast floor; one retry label. **Logged:**
   the light QR chip as a Bible deviation (Midnight base); five open items, two of them
   founder calls.
+### §23 — Vendor Settle-balance (VS-4 · pay ZUKA's platform fee → instant unlock)
+
+*The client face of the commission-settlement + anti-dodge back half — all built,
+dark, and security-clean on `session/VS-integ` (spec
+`docs/superpowers/specs/2026-07-23-vendor-commission-settlement-antidodge-design.md`,
+§3.2 Channel A, §3.3–3.4 picker, §5 anti-dodge). The accrual, the gate lock, and
+the tamper-proof `settle_commission_debt` terminal already exist; this section
+designs the **front half** — how a vendor sees the balance, pays it from a chosen
+MoMo number via a **direct STK push** (not the §7 hosted-checkout browser leg),
+and watches the debt clear and the listing unlock. It also covers the Channel-B
+at-next-purchase notice and the `kyc_required` placeholder. This is NOT the §11
+per-gathering console and NOT the §17 booths manager — it is the money surface
+those two link into. Money-domain: `zuka-security` + `zuka-legal` lead any build.*
+
+**1. PURPOSE**
+Let a vendor company member clear an outstanding **ZUKA platform fee** and get an
+already-locked listing back online — honestly framed (ZUKA's own B2B receivable,
+never the vendor's sales money), in the fewest calm taps, on a flaky 3G handset.
+
+**2. ENTRY POINTS**
+- **(a) The gate lock flag** (built) — a locked company's team scans at the gate,
+  presence does NOT activate, and the phone shows *"Listing locked. &lt;Company&gt;
+  has an unsettled platform fee of UGX X. Settle to go live."* That surface gains a
+  gold **[Settle balance]** action → this screen. (Lives on the §11/§10 scan
+  result.)
+- **(b) The /vendor console / account** — a calm balance banner in the vendor world
+  (placement between §17 booths mode vs a dedicated account surface is an open
+  ruling, §23.10) with **[Settle balance]**. Shown ONLY when a real outstanding
+  balance is read; **absent when the balance is zero** (never a dead/greyed entry).
+- **(c) Channel-B, indirect** — the §23 OutstandingBalanceNotice at a NEW-credential
+  checkout can route here (or bundle in place — see §23.7).
+- Entered as a **mode** (its own stack, T1 modal slide-up "you entered a mode",
+  per the Motion map), like `/host` and `/vendor`. Back = `pop()`, else `go('/')`.
+
+**3. FLOW (tap budget marked — a sacred-proof-adjacent money path, kept honest)**
+```
+SETTLE NOW (Channel A):
+  [Settle balance]  ①  (from gate lock OR /vendor account)
+    → Settle-balance screen: FeeBalanceCard (amount + posture line + lock line)
+                             + PayFromPicker (primary number PRE-SELECTED)
+    → (common case: default number is right → no extra tap)
+    → [Settle UGX X]  ②   (initiate_vendor_fee_settlement(company, payer_msisdn);
+                            server derives amount + mints tx_ref → STK push)
+    → STK push → MoMo PIN prompt on the vendor's handset  (external approve,
+                            mirrors the §7 "3rd action is off-app" honesty)
+    → SettlementPendingMeter (patient; survives backgrounding)
+    → webhook → complete_vendor_fee_settlement → SETTLED  → instant unlock
+```
+Two in-app taps + the external PIN approve — inside the 3–5 budget, and the amount
+is shown in full **before** commit (no dark pattern, no surprise total). Choosing a
+different number adds one tap (pick) + typing, never forced.
+
+**4. SCREEN INVENTORY**
+- **Settle-balance screen** (the mode's root) — FeeBalanceCard + PayFromPicker +
+  the gold [Settle UGX X] primary.
+- **SettlementPendingMeter** (in-place state swap on the same screen after commit —
+  not a new route, so a back-grounded return lands here).
+- **Completion states** rendered in place: **SETTLED** card · **FAILED** banner +
+  retry · **HeldNotice**.
+- **Instant-unlock confirmation** (SETTLED payoff) — routes back to the origin
+  (gate scan result / vendor account) showing the now-unlocked state.
+- **OutstandingBalanceNotice** — a banner/sheet on the *other* gathering's
+  new-credential checkout (§7 family), not a screen of its own.
+- **VerificationRequiredNote** — an inline placeholder note, not a flow.
+
+**5. COMPONENTS** (reuse shared **PriceText**, **ZukaButton**, **ZukaTextField**,
+**FormBanner**; the six new ones are catalogued in the Shared Component Library):
+- **FeeBalanceCard** — company · amount (PriceText, money-silent) · money-posture
+  line · calm lock line (neutral, never red).
+- **PayFromPicker** — registered (primary default-selected) · frequently-used (3+)
+  · "Pay from a different number →" free entry; masked rows, day-one-empty collapse.
+- **SettlementPendingMeter** — STK-push wait (PIN on handset, no browser),
+  background-safe, [I've approved it — check now].
+- **HeldNotice** — the `info`-blue "received, being matched, don't pay again"
+  surface; settle action suppressed.
+- **OutstandingBalanceNotice** — Channel-B informational banner + two unticked
+  choices.
+- **VerificationRequiredNote** — neutral `kyc_required` placeholder, gates nothing.
+
+**6. STATES** (every one reachable; empty + offline are first-class)
+*Settle-balance screen:*
+- **loading** — static skeleton for FeeBalanceCard + picker (T1, no shimmer loop).
+- **default** — balance read + picker with the primary number pre-selected.
+- **no-balance** — read returns zero outstanding → *"Nothing to settle —
+  &lt;Company&gt; is all clear."* (success green), no [Settle] button. (Reachable
+  if a teammate cleared it first — instant unlock is company-wide, §5 spec.)
+- **picker day-one-empty** — first-ever settlement, no usage history → the
+  "Frequently used" group is **absent** (not an empty box); picker = registered +
+  "different number". Must not read as broken.
+- **different-number** — free-entry `ZukaTextField` (MoMo numeric keyboard);
+  light client validation (digits / length), a non-match is **never a block**
+  (anti-drain — pay from any wallet).
+- **balance-read error / offline** — FormBanner, calm: *"You're offline — we
+  couldn't load your balance. It's safe; try again when you're back."* The [Settle]
+  button is withheld rather than firing on a stale/unknown amount.
+- **committing** — [Settle UGX X] shows inline spinner, NON-tappable; the picker
+  locks (commit-once — `initiate_vendor_fee_settlement` is not blind-idempotent).
+- **initiate error** — mapped FormBanner (offline variant on network); no STK push
+  fired = nothing charged; the vendor retries. Values untouched.
+
+*After commit (in-place swaps):*
+- **pending (STK push)** — SettlementPendingMeter: *"Enter your MoMo PIN on
+  077 ••• 456 to approve."* Indeterminate, no countdown, elapsed time in words.
+  **Background-safe:** if the app is backgrounded during the (possibly slow) MoMo
+  round-trip, returning lands back on this state; resolution is webhook-driven, not
+  tap-driven. Quiet [I've approved it — check now] re-polls.
+- **SETTLED** — success green: *"Fee settled — &lt;Company&gt;'s listing is
+  unlocked."* Then the instant-unlock beat (§23 below). Calm T1 confirmation, **not**
+  a coral bloom (unlock ≠ live).
+- **FAILED** — the charge didn't succeed (declined / no PIN / timeout): `error` red,
+  blame-free — *"The payment didn't go through. Nothing was charged. Try again, or
+  use a different number."* [Try again] returns to default (self-correcting: no
+  charge = no settlement).
+- **HELD** — money received but not applied (over/under/twice/balance-grew):
+  **HeldNotice** (`info` blue). *"We've received your payment — we're just matching
+  it to your balance. Nothing is lost, and you don't need to pay again. Our team is
+  on it and your listing will clear shortly."* + the PSP reference to quote. The
+  **[Settle] action is suppressed** here — a hard double-pay guard. No auto-refund
+  is promised (money is held for reconciliation, not returned).
+- **pending-timeout / indeterminate** — if the poke returns "still no charge seen",
+  stay patient (MoMo latency is real); never flip to FAILED prematurely. Offer
+  [Check again] + a plain *"Taking longer than usual — you can leave this and we'll
+  update the listing when it clears."*
+
+*Instant-unlock moment (SETTLED payoff):*
+- On SETTLED the backend emits `VendorCompanyUnlocked` → **every team member unlocks
+  instantly, no appeal queue** (§5 spec / §11 discipline). The screen routes back to
+  the origin: from the gate lock → the scan result now reads *"Settled — scan again,
+  your stall can open now"* (the stall still opens via the §11 toggle after gate
+  check-in; settling **unlocks**, it does not itself set LIVE — so **no coral**).
+  From /vendor account → the balance banner is gone, replaced by *"All clear."*
+
+*Channel-B (at next-purchase, on the OTHER gathering's checkout):*
+- **notice** — OutstandingBalanceNotice: balance + honest consequence, TWO unticked
+  choices (pay both together / credential only). Declining the fee still completes
+  the credential purchase.
+- **empty (no balance)** — the notice simply does not render (no manufactured
+  nudge).
+
+*kyc_required:*
+- **flagged** — VerificationRequiredNote appears as a calm inline note. It **gates
+  nothing today** (no KYC flow exists) — settle/register proceed normally; it is a
+  "coming" placeholder only.
+- **not flagged** — nothing renders.
+
+**7. CONTENT / COPY** (direct, present-tense, warm, no hype; money honest)
+- **Screen title:** *"Settle your platform fee"*.
+- **FeeBalanceCard posture line (load exactly):** *"This is ZUKA's platform fee for
+  orders your stall collected. It goes to ZUKA — it's not taken from your sales."*
+- **Lock line:** *"Your listing stays locked until this is settled. Settle it and
+  you're back on instantly."* (gate the vendor holds the key to — not a threat).
+- **Primary CTA:** **[Settle UGX X]** (amount in the label — full price before
+  commit).
+- **Picker labels:** section heads *"Registered"* · *"Frequently used"*; rows show
+  masked number + status (e.g. *"Primary"* / *"Also used often"*); *"Pay from a
+  different number →"*.
+- **Pending:** *"Enter your MoMo PIN on 077 ••• 456 to approve."* / poke
+  **[I've approved it — check now]**.
+- **SETTLED:** *"Fee settled — your listing is unlocked."* (gate origin adds
+  *"Scan again to open your stall."*)
+- **FAILED:** *"The payment didn't go through. Nothing was charged."* / **[Try
+  again]**.
+- **HELD (load exactly):** *"We've received your payment — we're just matching it to
+  your balance. Nothing is lost, and you don't need to pay again. Our team is on it;
+  your listing will clear shortly."* + *"Reference: &lt;tx_ref&gt;"*.
+- **Channel-B notice:** *"Heads up — &lt;Company&gt; has an unsettled ZUKA platform
+  fee of UGX X. Until it's settled, your listing won't activate at &lt;gathering&gt;
+  — you'll be asked to pay at the gate."* Choices: **[Pay both together]** /
+  **[Just the credential for now]** (neither preselected).
+- **VerificationRequiredNote:** *"A quick identity check will be needed here soon."*
+  (Never the reason, never who/what triggered it.)
+
+**8. COLOUR LOGIC** (the hard rule, held exactly — **no coral anywhere in §23**)
+- **No `liveCoral`, ever** — this whole flow contains no "live right now" state.
+  Settling *unlocks*; it does not make a stall LIVE (that is the §11 dot). The coral
+  fence holds cleanly here.
+- **Money is colour- and motion-silent** — the fee amount and all PriceText render
+  neutral `ink`, never a status colour, and never count up/animate (Vol 16 / §18).
+- **The lock is neutral, not red** — `ink3` + lock glyph. `error` red would frame a
+  gate the vendor controls as a failure/punishment (Vol 23) — wrong.
+- **`emberGold`** — the [Settle UGX X] primary and picker selection (gold's action
+  monopoly).
+- **`success` green** — SETTLED and no-balance "all clear" (a fee cleared is a
+  success, mirroring §11 register green).
+- **`error` red** — FAILED only (a genuine charge failure) and offline/RPC
+  FormBanners.
+- **`info` blue** — HELD (in-progress reconciliation, not a failure) and the
+  VerificationRequiredNote (routine, non-accusatory) — matching §17 SyncStatusChip's
+  calm `info`.
+
+**9. UX RULES**
+- **Money-posture honesty (SOUL / NPS Act):** always framed as *paying ZUKA's own
+  B2B fee to ZUKA*, never as ZUKA moving the vendor's sales money. No `subaccounts`
+  language, no "we deduct from your earnings".
+- **Full price before commit** — the amount is on the card AND in the button label.
+- **Anti-drain (Vol 23):** never enforce "pay only from a registered number" — a
+  non-match is a signal, never a block; "different number" is always present.
+- **Double-pay guard:** in HELD (and while pending) the settle action is suppressed;
+  the pending state never flips to FAILED prematurely on MoMo latency.
+- **Background-safe pending:** the STK-push wait resolves via the webhook; the client
+  polls but never assumes success from the tap. A cheap 2GB handset on 3G that
+  backgrounds mid-PIN must return to a correct state.
+- **Commit-once:** one in-flight `initiate_vendor_fee_settlement`; picker + button
+  lock while committing.
+- **No dark patterns:** Channel-B never auto-bundles, never pre-ticks, never invents
+  urgency; declining the fee still completes the credential buy.
+- **Trust-state non-exposure:** `kyc_required` shows only an actionable affordance —
+  never the reason, the match, or the other company. No trust number, ever.
+- **Locked terminology:** *stall / vendor company / gathering / platform fee*;
+  Person, never "user"; UGX integer via PriceText.
+- **Big tap targets, few taps** — ≥48dp rows/buttons; picker default-selected so the
+  common path is 2 taps.
+
+**10. OPEN QUESTIONS (backend/build dependencies — see the register for full rows)**
+- **Owner-scoped balance READ** for the /vendor account + Channel-B display (the
+  gate flag supplies X at scan, but the console needs its own read; must expose only
+  the own-company balance).
+- **Settlement-status poll/Realtime** so the pending meter resolves SETTLED/FAILED/
+  HELD after backgrounding (like §7 `my_tickets`).
+- **HELD surfaced distinctly** (vs FAILED) with **no leak of WHY** it was held; no
+  auto-refund implied.
+- **Masked-number source of truth** — does `get_vendor_payment_profile` return
+  pre-masked numbers + an opaque token (DPPA minimisation, so raw third-party
+  msisdns never sit in the client), or raw numbers the client masks?
+- **`kyc_required` owner-read is boolean-only** and (today) wired to gate nothing.
+- **Channel-B `bundled` opt-in** wiring (VS-2) as an explicit unticked choice.
+- **First-party entry placement** for the /vendor account balance banner (inherits
+  §11's deferred vendor-affordance question).
+
+**11. CHANGELOG**
+- *2026-07-24 (VS-4 design pass):* Section created against the built-but-dark
+  `session/VS-integ` back half. Designed: the honest FeeBalanceCard (ZUKA's own fee,
+  not vendor sales money), the saved-number PayFromPicker (masked, primary-default,
+  day-one-empty collapse, always-present "different number"), the **STK-push**
+  SettlementPendingMeter (distinct from §7's hosted-checkout handoff — no browser
+  leg, background-safe), the SETTLED instant-unlock beat, the honest **HELD**
+  HeldNotice (`info` blue, "don't pay again", settle suppressed, no auto-refund
+  promise), FAILED retry, the Channel-B OutstandingBalanceNotice (informational, two
+  unticked choices, no forced bundle), and the neutral **VerificationRequiredNote**
+  placeholder (gates nothing today, never exposes the reason). Coral is absent by
+  design — settling unlocks, it does not make a stall live. No Bible deviation
+  logged; the "Events" label question does not arise (this is a semantic vendor
+  surface — *platform fee / stall / gathering*). Seven backend dependencies filed
+  to the register.
+
+---
+
+### §24 — Vendor Hub · Menu tab (C2) — retroactive design-conformance pass (F045)
+
+*A retroactive `zuka-designer` pass over the **already-shipped** Menu-tab surface
+(F045, branch `session/F045`, commit `630ca43`,
+`lib/features/vendor/vendor_event_hub_screen.dart` +
+`vendor_menu_models.dart`/`vendor_menu_providers.dart`), closing review gate
+**F045-1** (RF045, MEDIUM — new pixels shipped with no design pass; RF033 named
+C2 by name as the recurrence to prevent, and it recurred). Same instrument as
+§18: a conformance verdict on a live surface, not a redesign. Read from the diff
+and the token source, not from the session's own prose. Grounded in spec
+`2026-07-21-vendor-live-dashboard-design.md` §5 ("Menu tab") + §9 (states),
+ADR-035 O1 (explicit push-to-live), and the locked tokens
+(`zuka_colors/typography/spacing`). C2 = the live snapshot, its first import, and
+the push — **online only**; the durable booth editor is §17/F035 and ordering is
+B2, both deliberately out of scope here.*
+
+**VERDICT — conforms; keep as shipped, with 14 tracked change-requests (0
+blocking, 6 MED, 8 LOW).** Nothing here is broken and no new visual language was
+invented: every colour, type step and space comes from the ratified tokens, and
+the card shape matches the Status/Orders tabs it sits between. The three
+structural things C2 had to get right, it got right — **money-blindness**
+(prices only through `PriceText`, no cart/quantity/total/pay word anywhere),
+**three honest states** (live menu · first-visit import · zero booths — never a
+blank and never a fabricated menu), and **never offering an action the server
+would refuse** (push is withheld in the first-visit state precisely because
+`push_menu_template_to_live` raises `no_data_found` there). The coral fence
+holds: coral is absent, correctly — a menu is not a live gathering.
+
+The findings that matter are two **legibility** defects (the in-flight spinner on
+the primary action is effectively invisible; the sold-out row dims below the AA
+floor), one **honesty** gap (the push button cannot tell you whether pushing
+would change anything), and one **cross-surface divergence** (the same sold-out
+item now reads two different ways to the vendor and to the attendee).
+
+**1. PURPOSE** Answer one question for a vendor at one gathering: *what are
+buyers here actually seeing, and how do I make it current?* Display + push only —
+the menu is edited in one place (§17's booth), and this tab is where it goes live.
+
+**2. ENTRY POINTS** `/vendor` → "My events" row → the per-event hub → the
+**Menu** tab (second of Status · Menu · Orders). Deep/cold entry is safe (the app
+bar falls back to a generic title). No polling / Realtime — **pull-to-refresh
+only** (ADR-021, Africa-first), and the last menu stays on screen through a
+refresh (`valueOrNull`), so a refetch never blanks the tab. Out to §17 via the
+footer's `/vendor/booths` deep link; back returns to the hub with the snapshot
+correctly unchanged (only a push changes it).
+
+**3. FLOW (as shipped)**
+- *First visit* — tab opens → a calm note + one card per importable booth →
+  **[Import your menu]** → snapshot frozen → the tab flips to the live menu with
+  the confirmation carried over. **1 tap.**
+- *Returning* — tab opens on the live menu → edit happens in §17 → back → **[Push
+  updates to this event]**. **1 tap** (plus the round trip to the editor).
+- *No booths* — an honest note + **[Build your menu]** → §17. **1 tap.**
+All well inside the 3–5 budget. **No sacred proof is on this path** (durable
+vendor live-ops, not discovery/go-live/ticket) — but nothing here may slow the
+hub's entry into them.
+
+**4. SCREEN INVENTORY & COMPONENTS** One tab body. `_MenuTab` resolves the acting
+team through the **same** `vendorConsoleContextProvider` the Status tab uses (the
+client never asserts a team id), then `_MenuBody` renders a pull-to-refresh
+`ListView` of exactly one of three arrangements: **LiveMenuCard** + `_SectionHeader`
+groups of **MenuItemRow** + **EditYourMenuFooter** · **HubNote** + N ×
+**ImportBoothCard** + footer · **HubNote** + footer. Settled feedback is
+**MenuActionBanner**; loading is `_MenuSkeleton`; failures reuse the console's
+`VendorInlineError`. Six components catalogued in the Shared Component Library
+above (LiveMenuCard · ImportBoothCard · MenuItemRow · MenuActionBanner ·
+EditYourMenuFooter · HubNote).
+
+**5. WHAT'S RIGHT (affirmed — do not change)**
+- **Money-blindness is structural.** `priceUgx` is `int` UGX rendered only through
+  the sanctioned `PriceText`; there is no cart, no quantity stepper, no total, no
+  "Order", no payment state. Ordering is B2 and is *absent*, not stubbed. Correct.
+- **The three states are honest, and the third one exists.** Most builds ship two
+  (has-data / empty). C2 distinguishes *"you have no menu here yet, and here are
+  the booths you could bring"* from *"you have never built a booth at all"* — two
+  genuinely different human situations with two different next actions. This is
+  the empty-state discipline the doc asks for, done properly.
+- **The tab only ever offers an action the server accepts.** Push is structurally
+  withheld in the first-visit state because the RPC would raise `no_data_found`
+  there. The button set is derived from server truth, exactly the §18
+  `legalActionsFor` discipline, arrived at independently.
+- **Skeleton, not spinner, on cold load.** `_MenuSkeleton` is a static, roughly
+  content-shaped `ink1` bar stack (card → header → rows) with **no shimmer loop** —
+  this is A-00's ratified loading language and it quietly **fixes §18's CR-3** for
+  this tab. Affirmed; make it the hub-wide pattern.
+- **Commit-once, and the ambiguity copy is exemplary.** Both writes replace the
+  snapshot, so a blind retry is a real double write — and the network-ambiguous
+  copy says *"We couldn't confirm your menu went live — refresh this tab before
+  pushing again"*, i.e. **refresh and look**, never *try again*. That is the
+  correct honest-state posture for a non-idempotent write and should be the
+  house pattern for every ambiguous commit in the app.
+- **The confirmation survives the state flip.** The action controller is keyed by
+  `(gathering, team)`, so after an import the tab flips to the live menu and the
+  *"Your menu is live at this event."* note re-renders under the push button
+  rather than vanishing with the card that fired it. Deliberate and right.
+- **Category grouping by FIRST APPEARANCE, never re-sorted.** `groupMenuSections`
+  preserves the vendor's own `sort_order` intent instead of alphabetising it —
+  and it is a pure function, so a test pins it without a widget. This also
+  **answers §19's CR-2** (attendee menu category grouping): the vendor side built
+  the grouper first; §19's `BoothMenuRow` list should adopt the same function
+  rather than growing a second one.
+- **The `available` flag is honestly framed as display-only** in the model's own
+  doc-comment, with the REVOKE that makes it so. The build refused to fake a
+  toggle the backend cannot honour — the correct call (see CR-4).
+
+**6. CHANGE REQUESTS**
+
+- **CR-1 (MED · highest priority · legibility) — the in-flight spinner on both
+  gold primaries is effectively invisible (~1.5:1), because the hub bypasses the
+  ratified `ZukaButton`.** Both buttons are raw
+  `FilledButton.styleFrom(backgroundColor: emberGold, foregroundColor: midnight)`
+  with **no `disabledBackgroundColor`**. When `onPressed` goes null during `busy`,
+  Material 3 resolves the fill to `colorScheme.onSurface.withOpacity(0.12)` —
+  `ink5`@12% over `ink1` ≈ `#343230` — while the indicator stays hardcoded
+  `ZukaColors.midnight` (`#0E0C0A`). Measured contrast **≈ 1.5:1**: the one moment
+  the vendor needs "it's working" feedback is the one moment the feedback
+  disappears, on a cheap screen in a bright market. The same defect sits in §18's
+  ManualCollectCard **[Collect]** (§18's per-row `_ActionButton` escapes it only
+  because its spinner inherits gold). **Root cause:** the ratified **ZukaButton**
+  — which already specifies "loading (inline spinner + label, NON-tappable)" — is
+  never imported by this file. **Rule:** *working ≠ disabled* (A-00 separates
+  loading from disabled). A busy ZUKA primary keeps a legible fill (gold, at
+  reduced alpha if it must recede) and a legible indicator; it must never adopt
+  Material's dead-grey. Fix once in ZukaButton and route every hub primary
+  through it. Owner: **design (spec'd) + flutter**.
+- **CR-2 (MED · WCAG AA) — a sold-out row dims to `ink3` on Midnight = 3.6:1,
+  below the 4.5:1 floor for 16px body text.** `_MenuItemRow` dims both the item
+  name and the price to `ink3` (`#6B6863`) on the `ink0` scaffold — and unlike
+  §19's carded attendee row it has *no* `ink1` surface lift, so it is the worst
+  case, not the best. §19 already solved this correctly by dimming to `ink4`
+  (`#A8A49E`, ≈7.1:1). **Re-map the sold-out dim to `ink4`.** A sold-out item is
+  still information the vendor must read; `ink3` is the placeholder/hint step, not
+  a de-emphasis step for real content. Owner: **design + flutter**.
+- **CR-3 (MED · cross-surface consistency) — one sold-out item now reads two
+  different ways on the two sides of the same data.** Attendee (§19
+  `BoothMenuRow`): strikethrough name + a "Sold out" `micro` tag + `ink4` dim.
+  Vendor (§24 `MenuItemRow`): no strike + a fully-rounded pill + `ink3` dim + a
+  pill whose **fill (`ink3`@14%) and label (`ink4`) are different colours**, which
+  also breaks §18's OrderStatusChip grammar (full-strength label over a 14%-alpha
+  fill of the *same* colour). Ratify ONE sold-out grammar for both audiences —
+  recommended: **`ink4` dim + an `ink4`-on-`ink4`@14% pill, no strikethrough**
+  (dropping the strike also removes the only place in the app where a price sits
+  under a line, which Vol 16's no-was/no-now rule makes worth avoiding even when
+  the strike is on the *name*). Owner: **design**.
+- **CR-4 (MED · honest affordance) — [Push updates to this event] is offered
+  unconditionally, with no way to know whether pushing would change anything.**
+  A vendor edits a booth, returns, and the button looks identical whether the
+  snapshot is current or three versions behind; pushing an unchanged menu is a
+  silent no-op indistinguishable from a real update. The client **already holds
+  `source_template_version`** on the snapshot and never renders or compares it —
+  it needs the lineage's current active version (or a server `is_stale`) to say
+  *"Your booth has newer items — push them to this event"* vs *"This event has
+  your latest menu."* This is the §17 register row ("`push_menu_template_to_live`
+  needs its trigger context") arriving on a shipped surface. Filed to the
+  register. Owner: **backend + design**.
+  > Related, and the reason this matters more than it looks: **spec §5's "per-item
+  > availability toggles… may flow live" is stale.** `vendor_event_menu`'s
+  > INSERT/UPDATE/DELETE are REVOKEd from `anon, authenticated` and no per-item
+  > availability RPC exists, so F045 correctly made `available` read-only. The
+  > build is right and the spec is wrong; the spec should be corrected rather than
+  > the toggle built (one writable surface, no divergent truth). Founder ruling
+  > filed to the register.
+- **CR-5 (MED · state gap) — no gathering-state awareness: import and push are
+  offered on a PAUSED, CLOSED (terminal) or already-finished gathering.** Spec §9
+  says CLOSED makes the hub read-only for that event; the Menu tab has no such
+  branch, and neither RPC is documented to guard on gathering state. A vendor can
+  therefore "push updates" to an event that ended last week. **Spec:** for an
+  ended/CLOSED gathering the tab shows the frozen menu **read-only**, with a calm
+  line — *"This event is over — this is the menu buyers saw."* — and no push, no
+  import. Owner: **design + backend (confirm the RPC guard)**.
+- **CR-6 (MED · action hierarchy) — the zero-booth empty state's ONLY action is a
+  recessive outline button.** `_EditYourMenuFooter(label: 'Build your menu')`
+  renders an `OutlinedButton` on a screen with no other action, while §17's
+  equivalent empty state carries a gold `[+ New booth]`. An empty state's single
+  next-best action must carry the primary. **Spec:** one component, two emphases
+  chosen by context — `emberGold` primary when the footer is the only action
+  (zero-booth), outline when a gold primary already sits above it (live-menu and
+  import states). Gold's action monopoly is preserved either way; there is never
+  more than one gold primary competing on screen. Owner: **design + flutter**.
+- **CR-7 (LOW · vocabulary) — "stall" and "booth" both appear in this one tab.**
+  The no-team note says *"We couldn't find your **stall** for this event"*; two
+  states later the copy says *"bring one of your **booths**"*. §17/§19 say booth;
+  §23 says stall. Both lines are almost certainly *already correct* under an
+  unwritten split, so ratify it rather than flatten it: **booth = the durable,
+  reusable menu you build once** (§17, `menu_template` lineage); **stall = your
+  presence at one gathering** (§11/§23, `vendor_presence`). Written down, the two
+  words teach the model; unwritten, they will drift into synonyms. Owner:
+  **design (ratify) + founder if he prefers a single word**.
+- **CR-8 (LOW · glyph honesty) — `restaurant_menu_rounded` is a food glyph on a
+  surface that also serves Merch and Service booths.** §17's curated schemas are
+  Food · Merch · Service; a t-shirt vendor's empty state currently shows cutlery.
+  Use a category-neutral glyph, or drive it from the booth's `vendor_category`
+  when one is known. Also unify the family — the tab mixes `storefront_outlined`
+  with `*_rounded`. Owner: **design**.
+- **CR-9 (LOW · shared component) — a FREE item ignores the sold-out dim, and
+  renders smaller than its priced neighbours.** `_MenuItemRow` passes `style:` to
+  `PriceText` but not `freeStyle:`, so a sold-out **free** item's "Free" stays at
+  full `ink4` while its name dims — brighter than the priced siblings it sits
+  beside. Underneath that is a **PriceText** default worth revisiting: `freeStyle`
+  defaults to `caption`/`ink4` while a price renders `body`/`ink5`, so in *any
+  list of prices* (this row, §19's BoothMenuRow, §6's TierRow) free items render
+  one step smaller and dimmer than paid ones — which quietly reads "less real",
+  the opposite of what a free listing should feel like. Recommend PriceText's free
+  label inherit the caller's size by default, and pass `freeStyle` here. Owner:
+  **design (shared component) + flutter**.
+- **CR-10 (LOW · settled-note lifetime + announcement) — the action banner never
+  self-clears and is never announced.** *"Your latest menu is live at this
+  event."* persists under the button until the next action or until the tab is
+  left — including **across a pull-to-refresh**, where a stale note can read as a
+  confirmation of the refresh. §18's collect note self-clears on the next
+  keystroke; there is no equivalent trigger here, so give it one: **clear on the
+  next pull-to-refresh**. Separately, the banner appears silently — a screen-reader
+  user gets no outcome at all; mark it a polite live region (§17's SyncStatusChip
+  already specifies exactly this and it was never generalised). Owner: **design +
+  flutter**.
+- **CR-11 (LOW · copy) — the item count is stated twice, adjacently.** *"Buyers at
+  this event order from these 5 items."* sits directly above a **"Menu (5)"**
+  section header whenever the menu is uncategorised (the common case for a small
+  booth). Suppress the `_SectionHeader` when there is exactly one section AND it
+  is the null/"Menu" group — the card line already said it. Owner: **design**.
+- **CR-12 (LOW · carried, now recurring) — every failure wears a wifi-off glyph,
+  and there is still no true offline state.** `VendorInlineError` hardcodes
+  `Icons.wifi_off_rounded`, so a `42501`, an RLS miss, or any RPC failure reads as
+  *"you're offline"*. This is **§18's CR-7 arriving on a second tab through a
+  shared component** — which makes it cheaper to fix once and more expensive to
+  leave. Use a neutral error glyph in `VendorInlineError`; keep the blame-free
+  retry copy. Separately record the real gap: the Menu tab has **no cached
+  snapshot**, so a vendor who loses signal mid-shift loses their menu view
+  entirely. That is defensible for C2 (offline is C4 territory) but it must be a
+  *recorded* gap, not an assumed one. Owner: **design now (glyph) · C4 (offline)**.
+- **CR-13 (LOW · foundational token gap) — there is still no ratified radius
+  scale, so every card picks a number.** This surface hardcodes 12 (cards), 999
+  (pill), 6 (skeleton); §19 uses 10; `VendorStatusNote` uses 10; the reject sheet
+  uses 16; BoothLogo and text fields use 8. Same story for the unratified **2px**
+  gap now used in four places across §18/§24, off the 8px grid. **F045 is not at
+  fault — it correctly matched its own file; the token is missing.** Recommend a
+  radius scale (e.g. `sm 6 · md 10 · lg 12 · sheet 16 · pill 999`) plus an
+  `xxs = 2` ruling into Vol 25 Ch5 and `zuka_spacing.dart`, then one normalising
+  pass. Filed to the register. Owner: **design + founder (Vol 25 Ch5 amendment)**.
+- **CR-14 (LOW · reserved-word collision) — "Your live menu" spends ZUKA's most
+  loaded word on "published".** One tab away, the Status tab's **LIVE** means the
+  stall is open right now, and §19 shows attendees "Open". A vendor whose stall is
+  not live still reads "Your live menu". No colour law is broken (there is no
+  coral here) — this is vocabulary, and vocabulary is how the colour law stays
+  learnable. Recommend **"Your menu at this event"**, and *"This event now has
+  your latest menu."* / *"Your menu is now at this event."* for the two
+  confirmations. Reserve *live* for liveness. Owner: **design**.
+
+**7. STATES (as shipped)**
+| State | Shipped behaviour | Verdict |
+|---|---|---|
+| loading (cold, context) | `_MenuSkeleton` — static `ink1` bars, no shimmer | **good — fixes §18 CR-3 for this tab** |
+| loading (cold, menu) | `_MenuSkeleton` inside the refreshable list | good |
+| refreshing | last menu stays visible (`valueOrNull`); pull ring only | good |
+| default · live menu | LiveMenuCard + category sections + footer | good (CR-11 header noise, CR-14 title) |
+| first-visit (importable) | HubNote + one ImportBoothCard per lineage + footer | good — the honest middle state |
+| empty · no booths at all | HubNote + [Build your menu] | good copy; **CR-6** (recessive sole action) |
+| no acting team | centred HubNote, *"We couldn't find your stall…"* | calm, non-error — right; **CR-7** wording |
+| error (context or menu) | `VendorInlineError` + [Retry] | blame-free + retry good; **CR-12** glyph |
+| offline | none — collapses into `error`, no cached snapshot | **CR-12** — record the gap (C4) |
+| action in flight | button disables, per-card spinner, siblings lock (commit-once) | correct behaviour; **CR-1** invisible feedback |
+| action done | `success` + check, carried across the state flip | good; **CR-10** never clears / not announced |
+| action error | `error` + glyph, mapped copy, *refresh-don't-retry* on ambiguity | **exemplary — make it the house pattern** |
+| sold out (item) | `ink3` dim + pill | **CR-2** (3.6:1) + **CR-3** (diverges from §19) |
+| free item | "Free" via PriceText, dim not applied | **CR-9** |
+| PAUSED / CLOSED / past gathering | none — push and import stay offered | **CR-5** — missing branch |
+| first-time vs returning | structurally distinct (import vs push) | good — the tab teaches itself |
+
+**8. COLOUR LOGIC (verdict — the hard rule held)**
+- **`liveCoral`: absent. Correct.** A menu — even at a live gathering — is not a
+  live gathering. The fence holds for the fourth vendor surface running (§17 spine
+  excepted, which is truthful). Do not let a future "this event is live now" cue
+  onto this tab without the presence read behind it.
+- **`emberGold`:** the two primaries only ([Push updates to this event], [Import
+  your menu]). Gold's action monopoly intact. **CR-6** would extend it to the
+  zero-booth CTA, which *strengthens* the monopoly rather than diluting it (one
+  gold primary per screen, always the real next action).
+- **`success` green / `error` red:** the settled banner only — a confirmation is
+  green, never coral (§10 discipline).
+- **Neutral `ink` ramp:** everything else — cards (`ink1`/`ink2`), headers,
+  captions, the Sold-out pill, and **all money**. Money stays colour- **and**
+  motion-silent here: no price animates, no price wears a status colour. Held.
+- **The one colour defect is a *value* choice, not a token choice** — `ink3` where
+  `ink4` belongs (**CR-2**), plus a mismatched pill fill/label pair (**CR-3**).
+  No unratified colour was introduced anywhere on this surface.
+
+**9. COPY (verdict — largely on-voice: direct, present, warm, no hype)**
+Affirmed: *"Buyers at this event order from these 5 items."* (states the
+consequence, not the feature) · *"This event doesn't have your menu yet — bring
+one of your booths so buyers can order."* · *"You haven't built a menu yet. Build
+a booth — its items and prices — then bring it to this event."* (direction, not
+mood — the A-00 empty-state law) · *"Items, prices and sold-out changes happen on
+your booth — push them here when you want buyers to see them."* (teaches the
+one-writable-surface model in one line) · every mapped error, especially the
+network-ambiguous pair. Changes owed: **CR-14** ("live" → "at this event"),
+**CR-7** (stall/booth ratification), **CR-11** (the doubled count).
+
+**10. UX RULES (a developer must honour)**
+- **Display + push only.** The booth (§17) is the single writable surface. Never
+  add an in-place item, price, or availability edit to this tab, even if a future
+  RPC makes it possible — two writable surfaces for one menu is how the vendor
+  loses track of what buyers see.
+- **Never render an action the server would refuse** — push stays absent until a
+  snapshot exists; import stays absent once one does; and (CR-5) neither is
+  offered on a closed or finished gathering.
+- **Working ≠ disabled** — a busy primary keeps a legible fill and a legible
+  indicator (CR-1); route every hub primary through **ZukaButton**.
+- **Commit-once, and never auto-retry a non-idempotent write** (ADR-021) — both
+  RPCs replace the snapshot. Ambiguity copy says *refresh and look*, never *try
+  again*.
+- **Money-blind forever** — listed prices via `PriceText` only. No cart, no
+  quantity, no total, no "Order", no payment state. Ordering is B2 and lands as
+  its own surface.
+- **Coral is forbidden here** (a menu is not a live gathering); "live" as a *word*
+  is reserved for liveness too (CR-14).
+- **Sold-out is visible-but-labelled, never colour-only** — the word "Sold out"
+  always carries the meaning; the dim is a redundant cue, and it dims to `ink4`
+  (CR-2), never below the AA floor.
+- **Pull-to-refresh only; no polling/Realtime; never blank the tab on refetch.**
+- **The client never asserts a team id** — the acting team comes from the shared
+  SECURITY DEFINER resolver, and a cross-company booth is never offered (the
+  server's `42501` is the control; the client filter is only an affordance).
+- **Locked terminology** — *booth · stall · gathering · Person*; "event" is
+  permitted as a consumer-facing label (Bible-sanctioned) and is used correctly
+  here in vendor-facing copy.
+
+**11. OPEN QUESTIONS** (filed in the register above)
+- Snapshot-staleness read for the push affordance (CR-4) — the §17 register row,
+  now biting a shipped surface.
+- Spec §5's "per-item availability toggles" is stale vs the built REVOKE — amend
+  the spec (recommended) or add a scoped RPC. **Founder ruling.**
+- Do `import_menu_template` / `push_menu_template_to_live` guard on gathering
+  state (PAUSED / CLOSED / past)? (CR-5)
+- No ratified **radius** scale, and an unratified 2px gap — Vol 25 Ch5 amendment
+  (CR-13). **Founder ruling.**
+- `ZukaButton` is bypassed across the whole vendor hub (CR-1) — fix once, in the
+  component, then re-route §18 and §24 together.
+
+**12. CHANGELOG**
+- *2026-08-09 (retro pass, closes RF045 / F045-1):* Section created as a
+  conformance verdict over the shipped C2 Menu tab. **PASS** — money-blindness
+  structural, coral fence held, three honest states (including the rarely-built
+  third), server-truth-derived action set, skeleton-not-spinner loading (which
+  fixes §18's CR-3 for this tab), commit-once with exemplary *refresh-don't-retry*
+  ambiguity copy, and a pure first-appearance category grouper that §19 should
+  adopt. Filed 14 change-requests: **CR-1** the ratified ZukaButton is bypassed so
+  the busy primary's spinner measures ~1.5:1 (also hits §18) [MED]; **CR-2**
+  sold-out dim `ink3` = 3.6:1, below AA [MED]; **CR-3** the vendor and attendee
+  sold-out grammars diverge [MED]; **CR-4** the push affordance has no staleness
+  signal [MED]; **CR-5** no PAUSED/CLOSED/past-gathering branch [MED]; **CR-6**
+  the empty state's sole action is recessive [MED]; CR-7 stall/booth vocabulary;
+  CR-8 food glyph on a multi-category surface; CR-9 free-item render + a PriceText
+  default; CR-10 banner never clears, never announced; CR-11 doubled item count;
+  CR-12 wifi-off glyph for any failure + no offline state (§18 CR-7 recurring
+  through a shared component); CR-13 no ratified radius scale [foundational];
+  CR-14 "live" spent on "published". Catalogued six shared components (LiveMenuCard
+  · ImportBoothCard · MenuItemRow · MenuActionBanner · EditYourMenuFooter ·
+  HubNote) and recorded the centred-vs-carded note rule. Five rows filed to the
+  Open Questions register. **No Bible deviation** — coral fence, Person/Gathering
+  terminology, money posture, never-a-raw-score, and no-dark-patterns all held;
+  the "Events" consumer label is used correctly and needs no waiver.
+- *Process note:* this is the **second** retro-pass in the C track (after §18 /
+  F033-F1). RF045's own recommendation stands and is endorsed here: put a
+  machine-checkable *"design pass: required / waived"* field on any UI-shipping
+  backlog row — starting with `vendor-hub-orders-offline-c4` — so the third
+  reviewer does not write this paragraph a third time. A prediction that lives
+  only in review prose is a memo, not a gate.

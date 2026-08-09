@@ -213,7 +213,54 @@ Ticketmaster's balance sheet.
 
 ---
 
-## 12. Sources
+## 12. Adoption decisions — what ZUKA takes, defers, refuses
+
+Filter applied: adopt mechanics that serve the MVP user cheaply; refuse anything that breaks a
+locked proof (60s Go Live · zero-login discovery · 3-tap ticket) or the money posture. Do **not**
+fight Quicket on feature depth — that plays to its strength (reality-checker discipline).
+
+### ✅ Adopt now (MVP-aligned, cheap, high-leverage)
+| From Quicket | Adopt for ZUKA | Why it's safe/aligned |
+|---|---|---|
+| Auto-account-on-email/phone at checkout | Silently provision a Person at ticket time; ticket stays recoverable, no login wall | Reinforces zero-login discovery + 3-tap ticket; reuse `register_person` self-provision (ADR-010) |
+| Absorb-vs-pass-on fee toggle | Organiser chooses to eat the ZUKA fee or add it to ticket price | Tiny build, big organiser goodwill; feeds the revenue model |
+| Free Gatherings are free | No commission on free-entry Gatherings | Acquisition wedge — try ZUKA at zero risk, monetise paid |
+| Offline scanner robustness | Manual code entry + USB scanner + multi-device sync + true offline | Quicket's real moat; Scanner Pro must match, not lag — Africa-gate reality |
+| SEO-friendly geo discovery URLs | Clean location-addressable web pages (`/kampala/…`) Google indexes | Cheap, compounding; feeds zero-login discovery from search |
+| Promo / access / comp codes | Reveal hidden tiers, discounts, VIP comps | Useful at MVP — keep **behind** Go Live, off the 60s critical path |
+| Radical fee transparency | Publish "no setup fee, no contract, pay-per-Gathering" up front | ZUKA can out-transparent them; vendor-direct money is a better story |
+
+### 🕓 Adopt later / keep dormant (respect readiness)
+Reserved seating, recurring Gatherings, public REST API + integrations, custom checkout questions
+(DPPA-sensitive — consent framing), ratings/reviews (trust-adjacent — gated by DRL/CRL). Branded
+event pages already in progress via Resource Templates (ADR-037) — continue. None belong in the MVP.
+
+### ❌ Do NOT adopt (breaks a locked rule)
+- **Holding attendee funds / aggregator settlement** — Quicket collects money and pays organisers
+  T+3 by bank. ZUKA's constitution is the opposite: *not an aggregator, vendor money is
+  vendor-direct* (NPS Act 2020, wallet frozen). Biggest "don't copy."
+- **Approval-gated publish ("Submit for Approval")** — would kill 60-second Go Live. Stay instant
+  self-serve; handle trust/safety as *post-publish* flagging (ADR-014: systems flag, people act).
+- **~6-step OTP-heavy card checkout** — heavier than the 3-tap proof. Keep MoMo-first minimal flow.
+- **Foreign/SA-governed privacy posture** — ZUKA is DPPA-native; that's a differentiator.
+
+### First three to act on
+1. Match Quicket's offline scanner robustness (defensible parity).
+2. Ship the absorb/pass-on fee toggle + free-Gathering pricing (organiser acquisition).
+3. Add geo-addressable discovery pages (cheap, compounding, on-brand).
+
+### On the founder refund note (`docs/NOTES.md`, 2026-07-27)
+Two ideas — only one is adoptable as-is:
+- ✅ **Refund toggle** (Quicket's per-event refund on/off) — adopt; cheap, organiser-friendly.
+- ❌ **ZUKA holding funds 48h post-event** — that *is* the aggregator pattern above. Cannot ship
+  without a formal ADR + `zuka-legal` + `zuka-security`, because it puts ZUKA in custody of vendor
+  money (NPS Act exposure). Compliant path to the same goal: a **PSP-side hold/refund window
+  (Flutterwave)** or a **vendor-direct reversal flow** ZUKA orchestrates without custodying cash.
+  → Being worked up as an ADR candidate (see companion brief).
+
+---
+
+## 13. Sources
 
 **Quicket (primary):**
 - [quicket.co.ug/events/uganda](https://www.quicket.co.ug/events/uganda/)

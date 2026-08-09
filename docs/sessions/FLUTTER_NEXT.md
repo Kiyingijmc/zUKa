@@ -1,16 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F048"
-last_status:    "DONE"
-date:           "2026-08-09"
-next_mode:      "awaiting-promote"
-review_owed:    "RF048"
+session_id:    "F049"
+date:          "2026-08-09"
+slug:          "rf048-2b-vendor-menu-push-staleness"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "flutter_client"
+spec_state:    "approved"
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F048 · 2026-08-09 · "vendor-hub-menu-c2"
+### Session F049 · 2026-08-09 · "rf048-2b-vendor-menu-push-staleness"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F048 -b session/F048
-  cd .claude/worktrees/F048
+  git worktree add .claude/worktrees/F049 -b session/F049
+  cd .claude/worktrees/F049
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,63 +171,81 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**PREMISE IS STALE — this session is a duplicate, not a build.** This is the
-SAME pattern as F047 (`vendor-order-client-b2`, retired the previous run):
-a "discovered"-source backlog row describing a slice a separately-tracked
-"brainstorm"-source row already promoted and shipped. This row's own
-description — *"live event menu (`vendor_event_menu`) + availability
-toggles + the ADR-035 O1 'push updates to live event' action + deep-link
-into A's template editor"* — is slice **C2** of sub-project C, and C2 was
-built and shipped as **F045** (`vendor-live-dashboard-brainstorm`, main sha
-`c365474`, plus its remediation follow-up `zuka-designer` retro-pass).
-Confirmed live, not from memory: `lib/features/vendor/vendor_event_hub_screen.dart`
-has a real `_MenuTab` (`:128`) wired in at `:83`, replacing the
-`_ComingSoonTab` placeholder — grepped directly, this session, before
-touching anything.
+**Task title:** Vendor Menu tab (C2) — push-staleness signal (CR-4) + terminal-gathering read-only gate (CR-5)
 
-**The one genuine gap named in this row that F045 correctly did NOT build:**
-per-item live availability *toggling* (the row says "availability toggles";
-F045's own spec review found the design spec's promise of a live toggle
-doesn't match what's buildable — `vendor_event_menu` has no client write
-path and no per-item toggle RPC exists — and recommended amending the spec
-rather than building the toggle; F045 shipped item availability as
-DISPLAY-ONLY, correctly). That gap is backend work (`schema_change` domain),
-not this row's Flutter scope, and was already flagged as discovered work in
-F045's own hand-off.
-
-**Task title:** No-op — retire the duplicate scope; the one real remainder
-(a live per-item availability toggle RPC) is backend work, already noted
-elsewhere
-
-**Why it matters / what it unblocks:** Prevents re-building F045's already-
-shipped Menu tab, and stops this stale row from being re-promoted again.
+**Why it matters / what it unblocks:** F045 shipped the Menu tab but its "Push
+updates to this event" button offers no way to know whether pushing would
+change anything (a silent no-op looks identical to a real update), and offers
+push/import on a gathering that has already ended. Both are live UX defects on
+a **shipped** surface, flagged by the zuka-designer retro-pass
+(`docs/design/ZUKA_DESIGN_LIVING_DOC.md` §24 CR-4/CR-5) and carried forward
+from F048 as `rf048-2b-vendor-menu-push-staleness`.
 
 **Exact scope (what "doing this task" means):**
-- Confirm the premise above against the live tree (done, cited above) — no
-  code changes this session.
-- Mark this session `BLOCKED` / `DONE — no-op` with the evidence, per the
-  template's own premise-check protocol.
-- Resolve this row's own dangling `needs` cell (`vendor-hub-status-c1`) as
-  part of retiring it — that hub shell shipped as F032, so the cell was
-  already satisfied, just never cleared (same class of staleness as
-  `_BACKLOG.md:157` item 6 already named).
-- In the hand-off (§7)/next-session prompt (§6), name the one real remaining
-  gap precisely: a **live per-item availability toggle RPC** on
-  `vendor_event_menu` — genuinely unbuilt, `schema_change` domain, its own
-  session, not scoped further here.
+- **CR-4 (staleness signal):** add a direct RLS-scoped read of
+  `menu_template` (already `GRANT SELECT … TO authenticated`,
+  `20260708100000_vendor_menu_templates.sql:185`) filtered by
+  `(vendor_company_id, name, active = true)` — resolved from the live
+  snapshot's own `source_template_id` (already selected client-side,
+  `vendor_menu_repository.dart:74`) — to get the lineage's CURRENT active
+  `menu_template.version`. Compare it against the snapshot's own
+  `source_template_version` (already held). When they differ, replace the
+  unconditional push affordance's copy with *"Your booth has newer items —
+  push them to this event."* When equal, show *"This event has your latest
+  menu."* and keep the action available (pushing an unchanged menu is still a
+  safe no-op, just now an honest one).
+- **CR-5 (lifecycle gate):** add a direct RLS-scoped read of `gathering.status`
+  for the tab's `gatheringId` (already `GRANT SELECT … TO authenticated`,
+  RLS `USING (true)`, `20260630140006_rls_discovery.sql:40-49` — an
+  unrestricted read for any authenticated caller, no ownership scoping
+  needed since gathering status is not sensitive). Reuse the SAME terminal
+  set already defined client-side (`VendorEvent._terminal = {'ENDED',
+  'CLOSED', 'CANCELLED'}`, `vendor_models.dart:180`) rather than inventing a
+  second one. When the gathering's status is terminal: render the live
+  snapshot **read-only** with the line *"This event is over — this is the
+  menu buyers saw."* and hide both the push and import actions entirely
+  (not just disable them).
+- Both reads join the existing `_guardTableRead` error-mapping discipline in
+  `vendor_menu_repository.dart` (PostgrestException → mapped, offline →
+  `isNetwork`, generic catch-all) — the same pattern the file already
+  documents as "the one place raw `_supabase` access is allowed."
+- Extend `VendorEventMenuView`/the provider layer so the two new facts
+  (staleness bool, terminal-gate bool) are available to
+  `vendor_event_hub_screen.dart`'s `_MenuBody`/`_LiveMenuCard` without a
+  second round trip beyond the two new reads above (batch alongside the
+  existing `loadEventMenu` call, not a separate fetch-on-render).
+- Tests: pure-function coverage for the staleness comparison and the
+  terminal-status branch (mirroring `VendorEvent.bucket()`'s own pure-function
+  test, not a widget re-pump — per the standing F041 lesson), plus a
+  repository test proving the two new reads are only issued when a live
+  snapshot exists (no wasted reads on the first-visit/import-offer state).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any Flutter code — the Menu tab is DONE (F045); do not re-touch it.
-- Building the availability-toggle RPC itself — this session only re-files
-  it correctly scoped.
-- Sub-project C's remaining real gap, C4 (`vendor-hub-orders-offline-c4`,
-  `_BACKLOG.md:84`) — genuinely unbuilt, correctly blocked on the scanner
-  camera-dep ADR, not a duplicate, not this session's job either.
+- CR-6 — already fixed in F045 (`_EditYourMenuFooter.primary`, verified this
+  session).
+- Any backend/RPC/migration change. Confirmed via the premise check below
+  that none is required — `menu_template` and `gathering.status` are already
+  directly readable under existing grants/RLS. Do not add a new RPC, a new
+  `is_stale` column, or a gathering-state guard inside
+  `push_menu_template_to_live`/`import_menu_template`'s SQL bodies — that
+  would be genuine defense-in-depth hardening, real, but a SEPARATE
+  backend-domain session (see the discovered-work note below), not this one.
+- The Status tab and the Orders tab (C1/C3) — untouched.
+- Any change to `import_menu_template`/`push_menu_template_to_live` call
+  signatures or argument order.
 
-**Relevant Bible volume(s) / ADRs:** None — backlog hygiene, not a
-Bible-governed capability. Design spec
-`docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md` §7, §11
-(C2 slice + its backend note); F045's own archive record.
+**Discovered work to carry, not build here:** the two RPCs having no
+server-side gathering-state guard is a real gap — a client-side gate is
+sufficient for the honest-UX scope of this session (an attacker calling the
+RPC directly bypasses no invariant CR-5 cares about; the RPCs' own auth/
+membership/ownership checks still hold), but a belt-and-suspenders guard
+inside the RPCs themselves is legitimate future hardening. File as a carry
+for a `schema_change`-domain session (`zuka-reviewer.md` + `zuka-backend.md`
+gate per CLAUDE.md's routing table) rather than building it here.
+
+**Relevant Bible volume(s) / ADRs:** `docs/design/ZUKA_DESIGN_LIVING_DOC.md`
+§24 (CR-4/CR-5); F045 archive (`docs/sessions/archive/F045-…`); ADR-035 O1
+(`push_menu_template_to_live`); ADR-028 (Flutter state mgmt).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -244,6 +271,37 @@ citing `file:line`. Then:
 > never checked the registry's actual state first; the independent review caught it as
 > CRITICAL. Verify the gap against the live tree before editing; never trust the prompt's
 > claim alone, and never invert an edit to force the diff to match the prompt.
+
+**Premise check — ALREADY DONE for this session (spec-time research, F049 mint,
+2026-08-09).** Both gaps confirmed genuinely present, and the carry's own
+"backend-dependent" label is confirmed **stale/over-broad** — do not re-litigate
+either point, just build:
+- `push_menu_template_to_live` full body read
+  (`supabase/migrations/20260722100001_fn_menu_template_category_guards.sql`) —
+  no `gathering.status` reference anywhere. Confirmed gap.
+- `import_menu_template` full body read
+  (`supabase/migrations/20260708100001_fn_vendor_menu_templates.sql:185-320`) —
+  only checks the gathering EXISTS (`IF NOT EXISTS (SELECT 1 FROM
+  public.gathering g WHERE g.id = p_gathering_id)`, no status branch anywhere.
+  Confirmed gap — CR-5's premise holds.
+- `menu_template`: `GRANT SELECT ON TABLE public.menu_template TO
+  authenticated` (`20260708100000_vendor_menu_templates.sql:185`), RLS policy
+  `menu_template_select_owner_or_member` (line 177) already scopes it to the
+  caller's own company. **The client can already read the lineage's current
+  active version directly — no new RPC needed for CR-4.**
+- `gathering`: `GRANT SELECT ON TABLE public.gathering TO anon, authenticated`
+  (`20260630140006_rls_discovery.sql:49`), `authenticated` RLS policy
+  `USING (true)` (line 40-43, unrestricted — any authenticated caller reads
+  any gathering row, including `status`); only `anon` is narrowed to
+  `is_discoverable = true` rows and later has SELECT revoked entirely
+  (`20260630150000_harden_table_grants.sql:51`). **The client can already
+  read `gathering.status` directly — no new RPC needed for CR-5.**
+- Conclusion: the carry (`docs/sessions/_BACKLOG.md`,
+  `rf048-2b-vendor-menu-push-staleness`) says "Both are backend-dependent per
+  the retro zuka-designer pass" — that was the design agent's own read at
+  spec-writing time, not a backend-grants audit. A precise audit (above)
+  shows **neither finding requires new backend work.** F049 stays a single
+  `flutter_client` session; no ADR, no S-track split.
 
 ### 2a · Before proposing any new architecture/engine/abstraction (ADR-027)
 
@@ -300,16 +358,25 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The premise-false finding is confirmed live (`_MenuTab` exists in
-      `vendor_event_hub_screen.dart`; cite the exact path/line, not this
-      prompt's paraphrase).
-- [ ] Session concludes `BLOCKED` (or `DONE — no-op`) — no `lib/` edit made.
-- [ ] The live-availability-toggle RPC gap named precisely in the hand-off
-      (`schema_change` domain, future session).
-- [ ] The dangling `needs` cell (`vendor-hub-status-c1`) on THIS row is
-      resolved as part of retiring the row (F032 already shipped it).
-- [ ] C4 (`vendor-hub-orders-offline-c4`) confirmed still genuinely blocked
-      on the scanner camera-dep ADR — not touched, not re-scoped here.
+- [ ] CR-4: the Menu tab reads the lineage's current active `menu_template.version`
+      and shows "Your booth has newer items — push them to this event." when it
+      differs from the snapshot's `source_template_version`, else "This event has
+      your latest menu."
+- [ ] CR-5: the Menu tab reads `gathering.status`; for a terminal gathering
+      (`ENDED`/`CLOSED`/`CANCELLED`) it renders the frozen menu READ-ONLY with
+      "This event is over — this is the menu buyers saw." and hides push/import.
+- [ ] No new RPC, migration, or SQL change — both reads use ALREADY-granted
+      table access (verified in the premise check above); `flutter analyze` and
+      `flutter test` are the only verification gates this session needs.
+- [ ] Pure-function tests cover the staleness comparison and the terminal-status
+      branch without a widget re-pump (F041 lesson: drive state via a `live`
+      `StateProvider` on one persistent tree if any widget test needs multiple
+      states, never repeated `pumpWidget(_app(...))` calls).
+- [ ] The two pre-existing, unrelated `bucket_credential_screen_test.dart`
+      date-drift failures (if still present) are named and NOT conflated with
+      this session's own results.
+- [ ] The RPC-side gathering-state-guard gap (defense-in-depth, discussed above)
+      is filed as a carry for a future `schema_change`-domain session, not built here.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -462,14 +529,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F048-2026-08-09-vendor-hub-menu-c2.md
+   docs/sessions/archive/F049-2026-08-09-rf048-2b-vendor-menu-push-staleness.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F048 | 2026-08-09 | vendor-hub-menu-c2 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F049 | 2026-08-09 | rf048-2b-vendor-menu-push-staleness | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -499,12 +566,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F048 — {{status}}
+SESSION F049 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF048
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF049
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

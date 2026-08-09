@@ -35,7 +35,25 @@ import 'package:zuka/features/tickets/ticket_status_pill.dart';
 const _secureChannel = MethodChannel('africa.zuka.zuka/secure_window');
 const _brightnessChannel = MethodChannel('africa.zuka.zuka/screen_brightness');
 
-final _now = DateTime(2026, 7, 25, 20);
+/// The clock every fixture below is anchored to.
+///
+/// This MUST track the real clock. The pure-`BucketContext` tests inject it
+/// (`now: _now`) and would be happy with any fixed instant, but the
+/// `testWidgets` cases go through `BucketDetailScreen`, which builds its
+/// context with `now: DateTime.now()` (ticket_detail_screen.dart) — there is no
+/// clock seam to override. A hardcoded anchor therefore does not freeze time
+/// for those tests; it only decides how long they keep passing.
+///
+/// It was `DateTime(2026, 7, 25, 20)`. Fixtures four and five days ahead of that
+/// were genuinely upcoming when written on 07-25 and silently became finished
+/// gatherings on 07-29, taking the UPCOMING credential card and the
+/// "Also in your bucket" list down with them — green for four days, then red
+/// for a reason nothing in the diff explained.
+///
+/// Keep offsets coarse. The narrowest margin here is a +30min start against
+/// `kBucketDoorsOpenLead` of 2h, so ~90min of headroom absorbs any drift
+/// between this initialiser and the widget's own `DateTime.now()`.
+final _now = DateTime.now();
 
 HeldTicket _t({
   String id = 'tk-1',

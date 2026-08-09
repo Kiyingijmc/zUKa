@@ -6,7 +6,7 @@ slug:          "organiser-subaccount-split-fail-closed"
 parent_session: "none"
 status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
 task_domain:   "payment_rails"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+spec_state:    "approved"
 unblocks:      "lds-organiser-tranche-drafts-draft-lds"            # advisory cross-track dep (ADR-031)
 touches_money: true                 # true → extra plan-gate required (corrected 2026-07-25: Flutterwave subaccount split routes buyer money — auto-drafter mis-stamped false; see orchestrator-gate-honor-money-identity-flags)
 touches_trust_or_identity: false    # true → extra plan-gate required
