@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F043"
+last_session:   "F044"
 last_status:    "DONE"
-date:           "2026-08-08"
+date:           "2026-08-09"
 next_mode:      "awaiting-promote"
-review_owed:    "RF043"
+review_owed:    "RF044"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F043 · 2026-08-08 · "rf037-d-credential-screen-brightness-burns"
+### Session F044 · 2026-08-08 · "rf037-f-from"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F043 -b session/F043
-  cd .claude/worktrees/F043
+  git worktree add .claude/worktrees/F044 -b session/F044
+  cd .claude/worktrees/F044
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,56 +162,59 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** RF037-D — scope the credential screen's brightness boost to
-READY only, so UPCOMING stops burning `BRIGHTNESS_OVERRIDE_FULL`
+**Task title:** Triage a malformed backlog-harvest artifact — no build expected
 
-**Why it matters / what it unblocks:** `_CredentialAreaState.initState()`
-(`ticket_detail_screen.dart:278-281`) boosts brightness to full unconditionally
-on mount. `_CredentialArea` mounts whenever `bucket.offersCredential`
-(`ticket_detail_screen.dart:228`), which is `ready || (upcoming &&
-!windowClosed)` (`bucket_context.dart:88-90`) — so a holder idly opening a
-ticket for a gathering days away (UPCOMING) drives a 2GB Android to full
-brightness for a code nobody is scanning yet. `_CredentialArea` is passed
-`quiet: !ready` (`:232`) and already renders the UPCOMING code smaller
-(168 vs 232, `:291`) precisely because it isn't for use yet — the brightness
-boost should honour that same distinction (RF037.md:222-236, confirmed LOW,
-Africa-first/battery lens).
+**Why it matters / what it unblocks:** This backlog row's own description is
+garbled: `RF037-F` from (from RF042)` — a truncated fragment, not a real task
+statement. This session's real job is the premise check itself.
+
+**PRE-VERIFIED FINDING (do not re-derive from scratch — confirm and cite, then
+conclude fast):** This row is a **harvest-parsing artifact**, not a genuine
+carry. `docs/session-reviews/RF042.md:124-125` and
+`docs/session-reviews/RF043.md:161-162` each contain the sentence *"this is a
+backlog-carry remediation (`ZUKA-CARRY: F RF037-F`) executed directly from the
+review finding's stated fix"* (RF043.md says `RF037-D`) — a **self-referential
+note explaining that F042/F043 themselves already closed RF037-F/RF037-D**,
+not a new finding. Whatever harvest step ran at F042/F043's `zuka confirm`
+mis-parsed this sentence (and its sibling in the same paragraph) as fresh
+carries, producing FOUR malformed rows in `docs/sessions/_BACKLOG.md`:
+`rf037-f-from` (line 161, THIS session), `rf037-f-executed-directly-from-the`
+(line 162, inbox), `rf037-d` (line 163, inbox),
+`rf037-d-executed-directly-from-the` (line 164, inbox) — all four are the same
+bug, none is real work.
+
+RF037-F is genuinely closed: `bucket_credential_source.dart`'s
+`BucketCredentialMalformed` subtype, shipped F042, main sha `83ba843`.
+RF037-D is genuinely closed: `_CredentialAreaState`'s `didUpdateWidget`
+brightness scoping, shipped F043, main sha `0bc13b8`. Both are independently
+verified (flutter analyze clean, new tests passing) per F042/F043's own
+archive records.
 
 **Exact scope (what "doing this task" means):**
-- In `_CredentialAreaState`, boost brightness on mount ONLY when
-  `!widget.quiet` (i.e. READY) — not unconditionally.
-- Add a `didUpdateWidget` edge: when `quiet` flips `true → false` (UPCOMING
-  door opens → READY), boost; when it flips `false → true` (READY closes back
-  to UPCOMING, or the window changes), restore. Track local boost state so
-  `dispose()` restores exactly once and only if currently boosted (mirror the
-  existing ref-count discipline already proven in this file for the
-  READY↔CHECKED-IN unmount case — see "the brightness ref-count survives a
-  state change WHILE mounted…", `test/bucket_credential_screen_test.dart:956`).
-- Loading/failure branches inside `_CredentialArea` stay boosted regardless of
-  `quiet` state changes mid-fetch — this is deliberate per the widget's own
-  docstring (`:257-259`, "the code may arrive a frame later and the holder is
-  already at the door") and must not regress.
-- Add/extend a widget test proving: (a) mounting directly in UPCOMING
-  (`quiet: true`) never calls `setMaxBrightness(max: true)`; (b) a READY→
-  UPCOMING→READY flip while mounted boosts, restores, and re-boosts exactly
-  once per edge (no double-boost, no leaked override).
+- Confirm the finding above against the live files (one `grep`/`git log` cite
+  each is enough — this is not asking you to re-run flutter).
+- Conclude this session `BLOCKED` (or `DONE — no-op`), citing the file:lines
+  above as the evidence the premise is false.
+- Do NOT write any code. Do NOT touch `bucket_credential_source.dart` or
+  `ticket_detail_screen.dart`.
+- In your hand-off (§7) / next-session prompt (§6), flag the harvest-parsing
+  bug itself as a candidate follow-up (which script/step produces
+  `docs/sessions/_BACKLOG.md`'s "review-carry" rows from an `RF0NN.md` file,
+  and why it treats a `ZUKA-CARRY:` sentence appearing *inside a citation of
+  someone else's prose* as a new carry) — but do not attempt to fix that
+  script this session; that is a separate, larger task.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- `FLAG_SECURE` — stays screen-level and unconditional, untouched (`:260`).
-- The `quiet` sizing (168 vs 232) or any other UPCOMING/READY visual — only the
-  brightness boost's scoping changes.
-- `resolveBucketContext`/`offersCredential`/`_doorOpen` logic in
-  `bucket_context.dart` — not touched.
-- RF037-F (already closed, F042) and RF037-E (a separate, PLAUSIBLE-forward
-  carry about a null-Person guard) — not this session's job.
-- The pre-existing, already-flagged date-drift bug in
-  `bucket_credential_screen_test.dart` (`_now` vs `ticket_detail_screen.dart`'s
-  `DateTime.now()` read) — unrelated, tracked separately.
-- No ADR needed — the review states `needs-ADR? no`.
+- Any code change to `lib/` or `test/`.
+- Fixing the backlog-harvest parser itself (name it as a candidate, don't build it).
+- The other three malformed rows (`rf037-f-executed-directly-from-the`,
+  `rf037-d`, `rf037-d-executed-directly-from-the`) — note their existence in
+  the hand-off so a future session (or the founder) can retire them the same
+  way, but this session closes only the ONE row it was promoted for.
 
-**Relevant Bible volume(s) / ADRs:** Africa-first / 2GB-Android battery
-discipline (`CLAUDE.md` §5); Vol 14 Ticketing / Smart Bucket credential seam
-(design doc §22); `docs/session-reviews/RF037.md:222-236` (RF037-D).
+**Relevant Bible volume(s) / ADRs:** None — this is orchestrator/tooling
+hygiene, not a Bible-governed capability. `docs/session-reviews/RF042.md`,
+`docs/session-reviews/RF043.md`.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -293,24 +296,18 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] Mounting `_CredentialArea` directly in UPCOMING (`quiet: true`) never
-      calls `setMaxBrightness(max: true)` — proven by a widget test, not
-      inspection.
-- [ ] A READY→UPCOMING→READY flip while `_CredentialArea` stays mounted boosts
-      once, restores once, and re-boosts once — no double-boost, no leaked
-      override on unmount (ref-count discipline matches the existing
-      `test/bucket_credential_screen_test.dart:956` pattern).
-- [ ] Loading/failure branches inside `_CredentialArea` still boost regardless
-      of `quiet`, unchanged from today (`:257-259` docstring rationale) — a
-      regression test confirms this did NOT change.
-- [ ] `FLAG_SECURE` behaviour (screen-level, unconditional) is unchanged —
-      existing FLAG_SECURE tests still pass with zero edits.
-- [ ] `flutter analyze` clean (independently run, not just the headless verdict).
-- [ ] `flutter test test/bucket_credential_screen_test.dart` run independently;
-      no NEW failures beyond the 2 already-known, unrelated date-drift failures
-      ("UPCOMING renders the same code, quieter" / "lists the other live/upcoming
-      tickets…") — cite the count if those 2 are still present, don't silently
-      absorb a 3rd.
+- [ ] The premise-false finding is confirmed against the LIVE files (cite
+      `docs/session-reviews/RF042.md:124-125` and
+      `docs/session-reviews/RF043.md:161-162` directly, not by trusting this
+      prompt's paraphrase).
+- [ ] RF037-F's closure is confirmed live (`bucket_credential_source.dart`
+      has `BucketCredentialMalformed`, sha `83ba843` reachable from `main`).
+- [ ] RF037-D's closure is confirmed live (`_CredentialAreaState` has
+      `didUpdateWidget` brightness scoping, sha `0bc13b8` reachable from `main`).
+- [ ] Session concludes `BLOCKED` (or `DONE — no-op`) — no `lib/`/`test/` edit
+      made.
+- [ ] The other three sibling malformed rows are named in the §7 hand-off
+      (not retired this session — out of scope, see §2).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -463,14 +460,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F043-2026-08-08-rf037-d-credential-screen-brightness-burns.md
+   docs/sessions/archive/F044-2026-08-08-rf037-f-from.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F043 | 2026-08-08 | rf037-d-credential-screen-brightness-burns | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F044 | 2026-08-08 | rf037-f-from | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -500,12 +497,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F043 — {{status}}
+SESSION F044 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF043
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF044
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
