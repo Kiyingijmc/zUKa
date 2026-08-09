@@ -187,6 +187,23 @@ BEGIN
     IF v_t2 <> v_t1 THEN RAISE NOTICE '[PASS][8] distinct tier key → distinct tier id';
     ELSE RAISE EXCEPTION '[FAIL][8] distinct tier key returned the same tier id'; END IF;
 
+    -- S093 fixture repair: [6]'s first paid tier registered v_g1a and (at L0)
+    -- consumed organiser A's one-concurrent-paid-gathering slot. [9] and [10]
+    -- deliberately reuse the SAME organiser A on fresh gatherings — that shared
+    -- organiser is the very thing [9] is proving isolation for (tier keys are
+    -- gathering-scoped, not organiser-scoped), so we do not split the organiser
+    -- the way the other S093 fixture repairs do. Instead, retire v_g1a: push it
+    -- into the past so it no longer satisfies the live predicate
+    -- (`_platform_live_exposure_ugx` / the concurrency count both require
+    -- `now() < COALESCE(ends_at, starts_at + 24h)`), which frees the slot for
+    -- the next gathering to register. v_g1a is not read again after this point
+    -- (its remaining uses, [11]/[13], both fail before the exposure gate runs —
+    -- a NULL client_key and an anon EXECUTE denial, respectively).
+    UPDATE public.gathering
+       SET starts_at = now() - interval '2 hours',
+           ends_at   = now() - interval '1 hour'
+     WHERE id = v_g1a;
+
     -- =====================================================================
     -- [9] Cross-gathering same-key ISOLATION — reuse tk1 on a second gathering
     -- =====================================================================
@@ -200,6 +217,15 @@ BEGIN
     SELECT count(*) INTO v_cnt FROM public.gathering_tier WHERE client_key = tk1;
     IF v_cnt = 2 THEN RAISE NOTICE '[PASS][9.2] two tiers share key tk1 across two gatherings, no conflict';
     ELSE RAISE EXCEPTION '[FAIL][9.2] % tiers carry tk1 (expected 2)', v_cnt; END IF;
+
+    -- S093 fixture repair: [9]'s tier registered v_g_for_tier, again consuming
+    -- organiser A's one concurrent slot (v_g1a was already retired above). [10]
+    -- registers yet another fresh gathering for the same organiser A — retire
+    -- v_g_for_tier the same way. It is not read again after this point.
+    UPDATE public.gathering
+       SET starts_at = now() - interval '2 hours',
+           ends_at   = now() - interval '1 hour'
+     WHERE id = v_g_for_tier;
 
     -- =====================================================================
     -- [10] 8th-tier replay CONVERGES (does not trip the cap); 9th distinct trips

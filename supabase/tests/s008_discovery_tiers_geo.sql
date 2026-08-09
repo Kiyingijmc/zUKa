@@ -65,14 +65,24 @@ BEGIN;
 
 INSERT INTO auth.users (id) VALUES
     ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008'),
-    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0008');
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0008'),
+    ('cccccccc-cccc-cccc-cccc-cccccccc0008'),
+    ('dddddddd-dddd-dddd-dddd-dddddddd0008');
 
 INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
 VALUES
     ('11111111-1111-1111-1111-111111110008',
      'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008', 'Organiser S008', '+256700000201', true),
     ('22222222-2222-2222-2222-222222220008',
-     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0008', 'Bystander S008', '+256700000202', true);
+     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0008', 'Bystander S008', '+256700000202', true),
+    -- S093 fixture repair: gatherings that acquire paid exposure of their OWN
+    -- (tests 7 and 19) must NOT share organiser 0008 with gathering 002's [1]
+    -- paid tier — organiser 0008 already holds the one L0 concurrency slot
+    -- from [1]'s registration, and neither test is testing organiser-sharing.
+    ('66666666-6666-6666-6666-666666660008',
+     'cccccccc-cccc-cccc-cccc-cccccccc0008', 'Organiser Cap S008', '+256700000203', true),
+    ('77777777-7777-7777-7777-777777770008',
+     'dddddddd-dddd-dddd-dddd-dddddddd0008', 'Organiser E2E S008', '+256700000204', true);
 
 INSERT INTO public.venue (id, name, slug, is_active, geo)
 VALUES
@@ -127,7 +137,8 @@ VALUES
      '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
      'Cancelled S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'CANCELLED', false, 'physical', ARRAY['concert']),
     ('44444444-0000-0000-0000-00000000000a'::uuid,
-     '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
+     '33333333-3333-3333-3333-333333330001'::uuid, '66666666-6666-6666-6666-666666660008',
+     -- S093 fixture repair: own organiser (not 0008) — see person-seed comment above.
      'Cap Test S008', now() + interval '2 hours', now() + interval '2 hours' + interval '4 hours', 'DRAFT', false, 'physical', ARRAY['concert']);
 
 -- Tiers for g_price: active 15000, active 12000, inactive 5000 (cheaper but must be excluded)
@@ -150,7 +161,7 @@ BEGIN
     SELECT count(*) INTO v_gatherings FROM public.gathering WHERE title LIKE '%S008';
     SELECT count(*) INTO v_tiers FROM public.gathering_tier
         WHERE gathering_id IN (SELECT id FROM public.gathering WHERE title LIKE '%S008');
-    RAISE NOTICE '[SETUP] persons=% venues=% gatherings=% tiers=% (expect 2, 4, 10, 4)',
+    RAISE NOTICE '[SETUP] persons=% venues=% gatherings=% tiers=% (expect 4, 4, 10, 4)',
         v_persons, v_venues, v_gatherings, v_tiers;
 END $$;
 
@@ -313,9 +324,12 @@ END $$;
 
 -- =====================================================================
 -- [7] 8-tier cap: g_captest starts with 0 tiers. Create 8, expect the 9th to fail.
+-- g_captest's organiser is the dedicated 'cccccccc'/0008-Cap person (S093 fixture
+-- repair) so this loop's own paid potential is gated purely on the 8-tier cap,
+-- not on organiser 0008's [1] concurrency slot.
 -- =====================================================================
 RESET ROLE;
-SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008';
+SET LOCAL "request.jwt.claim.sub" TO 'cccccccc-cccc-cccc-cccc-cccccccc0008';
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE i INT; v_ok INT := 0; v_ninth_blocked BOOLEAN := false;
@@ -602,14 +616,17 @@ BEGIN
         (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
     VALUES
         ('44444444-0000-0000-0000-00000000000c'::uuid,
-         '33333333-3333-3333-3333-333333330001'::uuid, '11111111-1111-1111-1111-111111110008',
+         '33333333-3333-3333-3333-333333330001'::uuid, '77777777-7777-7777-7777-777777770008',
+         -- S093 fixture repair: own organiser (not 0008) — organiser 0008 already
+         -- holds its one L0 concurrency slot from [1]'s registration on gathering
+         -- 002, and this e2e chain is not testing organiser-sharing either.
          'E2E Proof S008', now() + interval '4 hours', now() + interval '4 hours' + interval '4 hours', 'DRAFT', false, 'physical', ARRAY['concert']);
     RAISE NOTICE '[SETUP][19] fresh DRAFT gathering for e2e proof';
 END $$;
 
 -- organiser builds a tier via the NEW create_tier RPC
 RESET ROLE;
-SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008';
+SET LOCAL "request.jwt.claim.sub" TO 'dddddddd-dddd-dddd-dddd-dddddddd0008';
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE v_tier UUID;
@@ -661,7 +678,7 @@ END $$;
 
 -- organiser opens scanner session
 RESET ROLE;
-SET LOCAL "request.jwt.claim.sub" TO 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0008';
+SET LOCAL "request.jwt.claim.sub" TO 'dddddddd-dddd-dddd-dddd-dddddddd0008';
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN

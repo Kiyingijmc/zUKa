@@ -102,15 +102,21 @@ seed() {
   " >/dev/null
   # Pin the ceiling to CURRENT live exposure + exactly one DELTA. Measured, not
   # hardcoded: this target may carry other live registrations.
-  # The soft ceiling is dropped to 0 alongside it — the ordering CHECK added by
-  # 20260809160000 forbids hard < soft, and this harness deliberately pins the
-  # hard ceiling far below the 30,000,000 default. The soft line enforces
-  # nothing (it only feeds the hourly alert sweep), so dropping it for the ~80s
-  # of this run costs nothing but a possibly-suppressed alert; purge() restores
-  # both.
+  # The soft ceiling is pinned to the SAME value alongside it — the ordering
+  # CHECK added by 20260809160000 forbids hard < soft, and this harness
+  # deliberately pins the hard ceiling far below the 30,000,000 default, so
+  # soft must move down with it or the UPDATE itself would violate the CHECK.
+  # S093 fixture repair: this used to drop soft_ceiling_ugx to 0, which is
+  # backwards — `_exposure_soft_line_sweep` (20260809140000) fires whenever
+  # `v_live > v_soft`, so soft=0 against ANY live exposure would make the
+  # hourly cron append a SPURIOUS PlatformExposureSoftLineCrossed row to the
+  # append-only event store for the ~80s this harness runs, which purge()
+  # cannot remove (append-only forbids DELETE). Pinning soft to the SAME
+  # `live + DELTA` value as hard keeps `live <= soft` (no spurious alert) while
+  # still satisfying `hard >= soft`; purge() restores both saved values.
   obs "UPDATE public.platform_money_config
-          SET soft_ceiling_ugx = 0,
-              hard_ceiling_ugx = public._platform_live_exposure_ugx() + $DELTA WHERE id;" >/dev/null
+          SET hard_ceiling_ugx = public._platform_live_exposure_ugx() + $DELTA,
+              soft_ceiling_ugx = public._platform_live_exposure_ugx() + $DELTA WHERE id;" >/dev/null
 }
 
 # The real chokepoint. Level 3 (its own gathering row) then level 4 (global).

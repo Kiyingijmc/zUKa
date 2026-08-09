@@ -67,15 +67,26 @@ SET search_path = public, extensions;
 --   Owner Beta: owns vendor_company Beta + team (the acquirer for [3])
 -- =========================================================================
 INSERT INTO auth.users (id) VALUES
-    ('a21a0000-0000-0000-0000-00000000000a'),  -- organiser
+    ('a21a0000-0000-0000-0000-00000000000a'),  -- organiser (G)
     ('b21b0000-0000-0000-0000-00000000000b'),  -- attendee buyer
-    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0021');   -- owner beta (vendor)
+    ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0021'),  -- owner beta (vendor)
+    -- S093 fixture repair: GL and GD each need their OWN organiser, distinct
+    -- from G's and from each other. G/GL/GD each get a paid (non-vendor)
+    -- attendee tier so [5] can exercise all three discovery_feed_nearby
+    -- sections; at L0 the FIRST such tier registers its gathering and consumes
+    -- the platform's one-concurrent-paid-gathering slot, so three gatherings
+    -- sharing one organiser would trip organiser_cap_exceeded on an
+    -- organiser-sharing question this suite never intended to ask.
+    ('a21a0000-0000-0000-0000-00000000000c'),  -- organiser (GL)
+    ('a21a0000-0000-0000-0000-00000000000d');  -- organiser (GD)
 
 INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
 VALUES
-    ('a2100000-0000-0000-0000-0000000000aa','a21a0000-0000-0000-0000-00000000000a','Organiser S026','+256700000210',true),
-    ('b2100000-0000-0000-0000-0000000000bb','b21b0000-0000-0000-0000-00000000000b','Attendee S026','+256700000211',true),
-    ('22222222-2222-2222-2222-222222220021','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0021','Owner Beta S026','+256700000212',true);
+    ('a2100000-0000-0000-0000-0000000000aa','a21a0000-0000-0000-0000-00000000000a','Organiser S026',   '+256700000210',true),
+    ('b2100000-0000-0000-0000-0000000000bb','b21b0000-0000-0000-0000-00000000000b','Attendee S026',    '+256700000211',true),
+    ('22222222-2222-2222-2222-222222220021','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbb0021','Owner Beta S026',   '+256700000212',true),
+    ('a2100000-0000-0000-0000-0000000000cc','a21a0000-0000-0000-0000-00000000000c','Organiser GL S026', '+256700000213',true),
+    ('a2100000-0000-0000-0000-0000000000dd','a21a0000-0000-0000-0000-00000000000d','Organiser GD S026', '+256700000214',true);
 
 -- Venue with a geo point (Kampala) — required for the nearby feed [5].
 INSERT INTO public.venue (id, name, slug, is_active, geo)
@@ -94,9 +105,11 @@ INSERT INTO public.gathering
 VALUES
     ('62100000-0000-0000-0000-000000000001','c2100000-0000-0000-0000-0000000000cc','a2100000-0000-0000-0000-0000000000aa',
      'S026 G', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'], NULL),
-    ('62100000-0000-0000-0000-000000000002','c2100000-0000-0000-0000-0000000000cc','a2100000-0000-0000-0000-0000000000aa',
+    ('62100000-0000-0000-0000-000000000002','c2100000-0000-0000-0000-0000000000cc','a2100000-0000-0000-0000-0000000000cc',
+     -- S093 fixture repair: GL's organiser is 'cc', not 'aa' — see person-seed comment above.
      'S026 GL (live)', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL),
-    ('62100000-0000-0000-0000-000000000003',NULL,'a2100000-0000-0000-0000-0000000000aa',
+    ('62100000-0000-0000-0000-000000000003',NULL,'a2100000-0000-0000-0000-0000000000dd',
+     -- S093 fixture repair: GD's organiser is 'dd', not 'aa' — see person-seed comment above.
      'S026 GD (digital)', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'], NULL);
 
 -- Platform reference data: FOOD, fully-trackable, fee 500 (DELIBERATELY LOWER than
@@ -119,7 +132,7 @@ BEGIN
     PERFORM set_config('s021.team_beta', v_team::text, true);
 END $$;
 
--- Organiser authors terms + the two tiers (attendee via create_tier, vendor via
+-- Organiser authors terms + the G tier pair (attendee via create_tier, vendor via
 -- create_vendor_tier). The attendee tier is priced 5000; the vendor tier derives
 -- 500 from the fee.
 RESET ROLE;
@@ -139,11 +152,28 @@ BEGIN
         '62100000-0000-0000-0000-000000000001',
         'ca210000-0000-0000-0000-0000000000f0','Food Pitch S026', 4);
     PERFORM set_config('s021.vendor_tier', v_vendor::text, true);
+END $$;
 
-    -- GL (live) + GD (digital): attendee @5000 + vendor @500 each, so nearby's
-    -- live_now and digital_only MIN subqueries also see a vendor tier to exclude.
+-- GL (live): attendee @5000 + vendor @500, under ITS OWN organiser 'cc' (S093
+-- fixture repair — see person-seed comment above), so nearby's live_now MIN
+-- subquery also sees a vendor tier to exclude.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'a21a0000-0000-0000-0000-00000000000c';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
     PERFORM public.create_tier('62100000-0000-0000-0000-000000000002','General GL', 5000, 100, gen_random_uuid());
     PERFORM public.create_vendor_tier('62100000-0000-0000-0000-000000000002','ca210000-0000-0000-0000-0000000000f0','Food Pitch GL', 4);
+END $$;
+
+-- GD (digital): attendee @5000 + vendor @500, under ITS OWN organiser 'dd' (S093
+-- fixture repair), so nearby's digital_only MIN subquery also sees a vendor tier
+-- to exclude.
+RESET ROLE;
+SET LOCAL "request.jwt.claim.sub" TO 'a21a0000-0000-0000-0000-00000000000d';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
     PERFORM public.create_tier('62100000-0000-0000-0000-000000000003','General GD', 5000, 100, gen_random_uuid());
     PERFORM public.create_vendor_tier('62100000-0000-0000-0000-000000000003','ca210000-0000-0000-0000-0000000000f0','Food Pitch GD', 4);
 END $$;

@@ -23,6 +23,18 @@
 #         ON CONFLICT → the loser hard-errors 23505 unique_violation. Proves the
 #         partial unique index makes a same-key duplicate impossible even if the
 #         FOR UPDATE serialization were ever refactored away. Raw rows purged.
+#
+# S093 fixture repair: the real create_tier calls below (ct_line / the matching
+# raw winner in lock_insert_tier_line) price at 100000 x capacity 20, NOT the
+# original x200. This suite predates S093's per-gathering exposure cap gate
+# (5,000,000 UGX at ladder rung L0); 100000 x 200 = 20,000,000 trips
+# organiser_cap_exceeded before the idempotency race under test ever runs. The
+# identical 200 -> 20 correction (100000 x 20 = 2,000,000, comfortably under the
+# L0 cap) was already applied to supabase/tests/s048_hosting_idempotency.sql —
+# this was the one place that correction was missed. DO NOT restore 200: this
+# suite proves idempotency-key convergence, not price/capacity, so the number
+# is free to move and must stay under the cap for the suite to reach [14a-c] at
+# all.
 # =====================================================================
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -62,10 +74,11 @@ seed() {
 }
 
 # Real create_tier as the authenticated organiser, inside the open txn.
-ct_line() { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_A'; SELECT 'MK='||public.create_tier('$GATH'::uuid,'Ordinary',100000,200,'$KEY'::uuid)::text;"; }
+ct_line() { echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$AUTH_A'; SELECT 'MK='||public.create_tier('$GATH'::uuid,'Ordinary',100000,20,'$KEY'::uuid)::text;"; }
 # Winner: take the SAME parent FOR UPDATE lock create_tier takes, then RAW-insert
 # the tier (no event). $1 = tier.id. The lock is what S2's create_tier blocks on.
-lock_insert_tier_line() { echo "SELECT id FROM public.gathering WHERE id='$GATH' FOR UPDATE; INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,client_key) VALUES ('$1','$GATH','Raw Tier',100000,200,'$KEY'); SELECT 'INS=$1';"; }
+# Capacity 20 (not 200) — see the S093 fixture-repair note in the file header.
+lock_insert_tier_line() { echo "SELECT id FROM public.gathering WHERE id='$GATH' FOR UPDATE; INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,client_key) VALUES ('$1','$GATH','Raw Tier',100000,20,'$KEY'); SELECT 'INS=$1';"; }
 # Teeth: raw insert with NO lock and NO ON CONFLICT — contends only on the unique index.
 raw_tier_line() { echo "INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,client_key) VALUES ('$1','$GATH','Raw Tier','$2',10,'$KEY'); SELECT 'RAWINS=$1';"; }
 

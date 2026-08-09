@@ -308,33 +308,53 @@ END $$;
 -- These are NEW coverage, not a port of an existing test.
 -- =========================================================================
 INSERT INTO auth.users (id) VALUES
-    ('03300000-0000-0000-0000-00000000000a'),   -- organiser
-    ('03300000-0000-0000-0000-00000000000b');   -- attendee (the buyer under test)
+    ('03300000-0000-0000-0000-00000000000a'),   -- organiser (GP)
+    ('03300000-0000-0000-0000-00000000000b'),   -- attendee (the buyer under test)
+    -- S093 fixture repair: GD needs its OWN organiser. GP's [11]/[13] paid+free
+    -- tiers make GP the first gathering to acquire paid exposure for organiser a;
+    -- at L0 that consumes the platform's one-concurrent-paid-gathering slot for
+    -- organiser a, so GD's paid tier (below) would otherwise trip
+    -- organiser_cap_exceeded on an organiser-sharing question this suite never
+    -- intended to ask — GD/GP are isolating the STATUS vs ACTIVE gate, not testing
+    -- shared-organiser concurrency.
+    ('03300000-0000-0000-0000-00000000000c');   -- organiser (GD)
 
 INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
 VALUES
-    ('03300000-0000-0000-0000-0000000000a0','03300000-0000-0000-0000-00000000000a','Organiser S044','+256700000330',true),
-    ('03300000-0000-0000-0000-0000000000b0','03300000-0000-0000-0000-00000000000b','Attendee S044','+256700000331',true);
+    ('03300000-0000-0000-0000-0000000000a0','03300000-0000-0000-0000-00000000000a','Organiser S044',    '+256700000330',true),
+    ('03300000-0000-0000-0000-0000000000b0','03300000-0000-0000-0000-00000000000b','Attendee S044',     '+256700000331',true),
+    ('03300000-0000-0000-0000-0000000000c0','03300000-0000-0000-0000-00000000000c','Organiser GD S044', '+256700000332',true);
 
 -- GP: PUBLISHED (ticketable) -> isolates the TIER-ACTIVE gate.
 -- GD: DRAFT (non-ticketable) -> isolates the GATHERING-STATUS gate.
+-- GD's organiser is 'c' (S093 fixture repair — see person-seed comment above),
+-- not 'a'; the two gatherings are deliberately owned by different organisers.
 INSERT INTO public.gathering
     (id, venue_id, organiser_id, title, starts_at, ends_at, status, is_discoverable,
      gathering_medium, gathering_types, max_capacity)
 VALUES
     ('03310000-0000-0000-0000-000000000001',NULL,'03300000-0000-0000-0000-0000000000a0',
      'S044 GP published', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'digital',ARRAY['livestream'],NULL),
-    ('03310000-0000-0000-0000-000000000002',NULL,'03300000-0000-0000-0000-0000000000a0',
+    ('03310000-0000-0000-0000-000000000002',NULL,'03300000-0000-0000-0000-0000000000c0',
      'S044 GD draft',     now()+interval '2h', now()+interval '6h','DRAFT',    false,'digital',ARRAY['livestream'],NULL);
 
 -- Tiers authored via the real RPC (both paid + roomy, so ONLY the gate under test
 -- can reject: price > 0 clears the price guard, capacity 50/0 sold clears sold-out).
+-- Each gathering's tier is created under ITS OWN organiser's identity (S093
+-- fixture repair split this into two role switches for that reason).
 SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000a';
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     PERFORM set_config('s044.tier_inactive',
         public.create_tier('03310000-0000-0000-0000-000000000001','S044 Inactive Tier', 5000, 50, gen_random_uuid())::text, true);
+END $$;
+RESET ROLE;
+
+SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000c';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
     PERFORM set_config('s044.tier_draft_g',
         public.create_tier('03310000-0000-0000-0000-000000000002','S044 Draft Gathering Tier', 5000, 50, gen_random_uuid())::text, true);
 END $$;
@@ -422,6 +442,10 @@ RESET ROLE;
 --   claim_inactive : free, roomy (cap 50), on the PUBLISHED gathering, deactivated
 --   claim_draft_g  : free, roomy, on the DRAFT gathering
 --   claim_soldout  : free, capacity 1, on the PUBLISHED gathering, pre-filled to 1
+-- GD (gathering 002) is owned by organiser 'c' (S093 fixture repair, see the
+-- [11]/[12] setup above) — its tier is created under that identity below.
+-- Free tiers never reach the exposure chokepoint (price 0), so this split is
+-- purely to satisfy create_tier's ownership guard, not the cap gate.
 -- =========================================================================
 SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000a';
 SET LOCAL ROLE authenticated;
@@ -429,10 +453,17 @@ DO $$
 BEGIN
     PERFORM set_config('s044.claim_inactive',
         public.create_tier('03310000-0000-0000-0000-000000000001','S054 Free Inactive', 0, 50, gen_random_uuid())::text, true);
-    PERFORM set_config('s044.claim_draft_g',
-        public.create_tier('03310000-0000-0000-0000-000000000002','S054 Free Draft Gathering', 0, 50, gen_random_uuid())::text, true);
     PERFORM set_config('s044.claim_soldout',
         public.create_tier('03310000-0000-0000-0000-000000000001','S054 Free Cap1', 0, 1, gen_random_uuid())::text, true);
+END $$;
+RESET ROLE;
+
+SET LOCAL "request.jwt.claim.sub" TO '03300000-0000-0000-0000-00000000000c';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
+    PERFORM set_config('s044.claim_draft_g',
+        public.create_tier('03310000-0000-0000-0000-000000000002','S054 Free Draft Gathering', 0, 50, gen_random_uuid())::text, true);
 END $$;
 RESET ROLE;
 

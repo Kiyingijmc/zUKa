@@ -67,13 +67,21 @@ SET search_path = public, extensions;
 --                also the non-organiser actor for [3]
 -- =========================================================================
 INSERT INTO auth.users (id) VALUES
-    ('a20a0000-0000-0000-0000-00000000000a'),  -- organiser
-    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0020');   -- owner alpha (vendor + non-organiser)
+    ('a20a0000-0000-0000-0000-00000000000a'),  -- organiser (G1)
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0020'),   -- owner alpha (vendor + non-organiser)
+    -- S093 fixture repair: G2 needs its OWN organiser, distinct from G1's. [8]
+    -- gives G1's organiser a paid tier, which registers G1 and (at L0) consumes
+    -- the platform's one-concurrent-paid-gathering slot; [10]'s 4 paid attendee
+    -- tiers on G2 would otherwise trip organiser_cap_exceeded on the SAME
+    -- organiser holding two live paid gatherings — a question [10] (the shared
+    -- 8-tier cap) never intended to ask.
+    ('a20a0000-0000-0000-0000-00000000000b');  -- organiser (G2)
 
 INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
 VALUES
-    ('a2000000-0000-0000-0000-0000000000aa','a20a0000-0000-0000-0000-00000000000a','Organiser S024','+256700000200',true),
-    ('11111111-1111-1111-1111-111111110020','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0020','Owner Alpha S024','+256700000201',true);
+    ('a2000000-0000-0000-0000-0000000000aa','a20a0000-0000-0000-0000-00000000000a','Organiser S024',    '+256700000200',true),
+    ('11111111-1111-1111-1111-111111110020','aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaa0020','Owner Alpha S024',  '+256700000201',true),
+    ('a2000000-0000-0000-0000-0000000000bb','a20a0000-0000-0000-0000-00000000000b','Organiser G2 S024', '+256700000202',true);
 
 INSERT INTO public.venue (id, name, slug, is_active)
 VALUES ('c2000000-0000-0000-0000-0000000000cc','Kampala S024','kampala-s024',true);
@@ -86,7 +94,10 @@ INSERT INTO public.gathering
 VALUES
     ('62000000-0000-0000-0000-000000000001','c2000000-0000-0000-0000-0000000000cc','a2000000-0000-0000-0000-0000000000aa',
      'S024 G1', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL),
-    ('62000000-0000-0000-0000-000000000002','c2000000-0000-0000-0000-0000000000cc','a2000000-0000-0000-0000-0000000000aa',
+    ('62000000-0000-0000-0000-000000000002','c2000000-0000-0000-0000-0000000000cc','a2000000-0000-0000-0000-0000000000bb',
+     -- S093 fixture repair: G2's organiser is 'bb', not 'aa' — see person-seed
+     -- comment above. G2 was already "isolated from G1 state" by design; this
+     -- just extends that isolation to the new exposure-cap axis.
      'S024 G2 (cap)', now()-interval '1h', now()+interval '4h','LIVE',true,'physical',ARRAY['concert'], NULL);
 
 -- Platform reference data (direct INSERT as superuser — no client write path).
@@ -442,9 +453,10 @@ END $$;
 -- =========================================================================
 -- [10] Shared 8-tier cap (D2). Fill G2 to 8 (mixed attendee + vendor), then the
 --      9th create_vendor_tier is rejected — vendor tiers count toward the ceiling.
+--      G2's organiser is 'b' (S093 fixture repair — see person-seed comment).
 -- =========================================================================
 RESET ROLE;
-SET LOCAL "request.jwt.claim.sub" TO 'a20a0000-0000-0000-0000-00000000000a';
+SET LOCAL "request.jwt.claim.sub" TO 'a20a0000-0000-0000-0000-00000000000b';
 SET LOCAL ROLE authenticated;
 DO $$
 DECLARE i INT; v_cnt INT; v_msg TEXT := '';

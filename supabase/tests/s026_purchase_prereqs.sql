@@ -54,19 +54,26 @@ SET search_path = public, extensions;
 -- FIXTURES (suffix ...0026)
 -- =========================================================================
 INSERT INTO auth.users (id) VALUES
-    ('0260a000-0000-0000-0000-00000000000a'),  -- organiser
+    ('0260a000-0000-0000-0000-00000000000a'),  -- organiser (G1)
     ('0260b000-0000-0000-0000-00000000000b'),  -- attendee A
     ('0260c000-0000-0000-0000-00000000000c'),  -- attendee B
     ('0260d000-0000-0000-0000-00000000000d'),  -- attendee C
-    ('0260e000-0000-0000-0000-00000000000e');  -- attendee D
+    ('0260e000-0000-0000-0000-00000000000e'),  -- attendee D
+    -- S093 fixture repair: G2 needs its OWN organiser, distinct from G1's. G1's
+    -- [99] paid tier registers G1's organiser and (at L0) consumes the platform's
+    -- one-concurrent-paid-gathering slot; G2's paid race tier would otherwise
+    -- trip organiser_cap_exceeded on the SAME organiser holding two live paid
+    -- gatherings — a question these race fixtures never intended to ask.
+    ('0260f000-0000-0000-0000-00000000000f');  -- organiser (G2)
 
 INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
 VALUES
-    ('02600000-0000-0000-0000-0000000000a0','0260a000-0000-0000-0000-00000000000a','Organiser S029','+256700000260',true),
-    ('02600000-0000-0000-0000-0000000000b0','0260b000-0000-0000-0000-00000000000b','Attendee A S029','+256700000261',true),
-    ('02600000-0000-0000-0000-0000000000c0','0260c000-0000-0000-0000-00000000000c','Attendee B S029','+256700000262',true),
-    ('02600000-0000-0000-0000-0000000000d0','0260d000-0000-0000-0000-00000000000d','Attendee C S029','+256700000263',true),
-    ('02600000-0000-0000-0000-0000000000e0','0260e000-0000-0000-0000-00000000000e','Attendee D S029','+256700000264',true);
+    ('02600000-0000-0000-0000-0000000000a0','0260a000-0000-0000-0000-00000000000a','Organiser S029',    '+256700000260',true),
+    ('02600000-0000-0000-0000-0000000000b0','0260b000-0000-0000-0000-00000000000b','Attendee A S029',   '+256700000261',true),
+    ('02600000-0000-0000-0000-0000000000c0','0260c000-0000-0000-0000-00000000000c','Attendee B S029',   '+256700000262',true),
+    ('02600000-0000-0000-0000-0000000000d0','0260d000-0000-0000-0000-00000000000d','Attendee C S029',   '+256700000263',true),
+    ('02600000-0000-0000-0000-0000000000e0','0260e000-0000-0000-0000-00000000000e','Attendee D S029',   '+256700000264',true),
+    ('02600000-0000-0000-0000-0000000000f1','0260f000-0000-0000-0000-00000000000f','Organiser G2 S029', '+256700000265',true);
 
 -- Venue WITH geo (so venue_lat/lng populate) — a Kampala point.
 INSERT INTO public.venue (id, name, slug, address_text, geo, is_active)
@@ -84,7 +91,8 @@ INSERT INTO public.gathering
 VALUES
     ('02610000-0000-0000-0000-000000000001','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
      'S029 G1 shape', now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'],'Detail desc S029', NULL),
-    ('02610000-0000-0000-0000-000000000002','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
+    ('02610000-0000-0000-0000-000000000002','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000f1',
+     -- S093 fixture repair: G2's organiser is 'f1', not 'a0' — see person-seed comment above.
      'S029 G2 race',  now()+interval '2h', now()+interval '6h','PUBLISHED',true,'physical',ARRAY['concert'],NULL, NULL),
     ('02610000-0000-0000-0000-000000000003','02600000-0000-0000-0000-0000000000f0','02600000-0000-0000-0000-0000000000a0',
      'S029 G3 hidden', now()+interval '2h', now()+interval '6h','PUBLISHED',false,'physical',ARRAY['concert'],NULL, NULL);
@@ -107,7 +115,15 @@ BEGIN
     -- paid row, and [2] below is the only test that covers it.
     PERFORM set_config('s026.g1_sold',    public.create_tier('02610000-0000-0000-0000-000000000001','Sold out',       6000, 1, gen_random_uuid())::text, true);
     PERFORM set_config('s026.g1_inact',   public.create_tier('02610000-0000-0000-0000-000000000001','Inactive',       7000, 50, gen_random_uuid())::text, true);
-    -- G2 race tiers.
+END $$;
+RESET ROLE;
+
+-- G2 race tiers, authored by G2's OWN organiser 'f1' (S093 fixture repair — see
+-- person-seed comment above).
+SET LOCAL "request.jwt.claim.sub" TO '0260f000-0000-0000-0000-00000000000f';
+SET LOCAL ROLE authenticated;
+DO $$
+BEGIN
     PERFORM set_config('s026.g2_free1',   public.create_tier('02610000-0000-0000-0000-000000000002','Free cap1',      0,   1, gen_random_uuid())::text, true);
     PERFORM set_config('s026.g2_paid1',   public.create_tier('02610000-0000-0000-0000-000000000002','Paid cap1',      5000, 1, gen_random_uuid())::text, true);
 END $$;
