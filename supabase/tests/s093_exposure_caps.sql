@@ -1134,4 +1134,234 @@ BEGIN
     PERFORM set_config('request.jwt.claim.sub', NULL, true);
 END $$;
 
+-- ── §D · fix round 1 (I1 re-registration, I2 converge compensation) ────────
+-- State inherited from §C:
+--   gp1 73.. org_p  LIVE, registered, potential 5,000,000, frozen cap 5,000,000
+--   gq1 76.. org_q  LIVE, registered, potential   100,000, frozen cap 5,000,000
+--   gr1 7a.. org_r  PUBLISHED, one paid tier 1000 x 10 = 10,000, NOT registered
+--                   ([C9b] refused its go_live on the pinned ceiling, which was
+--                   then restored to 60,000,000)
+--   ladder = the real 4 rungs; hard_ceiling = 60,000,000
+
+DO $$
+DECLARE
+    v_reg      public.gathering_exposure_registration%ROWTYPE;
+    v_reg_after public.gathering_exposure_registration%ROWTYPE;
+BEGIN
+    -- [D1] I1 — a gathering registers ONCE. The upsert this replaces silently
+    -- re-froze nothing (it never refreshed cap_ugx_at_golive) while the gate
+    -- above it enforced the freshly resolved LIVE ladder cap, and it
+    -- double-counted its own potential against the platform ceiling.
+    --
+    -- (a) POSITIVE CONTROL FIRST, on the very gathering [D1b] then re-registers.
+    -- Without this, [D1b]'s raise could be any precondition failing — cap,
+    -- concurrency, ceiling, receivable. Proving the same call SUCCEEDS one
+    -- statement earlier pins the refusal to the conflict branch and nothing
+    -- else.
+    PERFORM public._register_gathering_exposure(
+        '7a930000-0000-0000-0000-000000000093'::uuid,
+        '79930000-0000-0000-0000-000000000093'::uuid);
+
+    SELECT * INTO v_reg FROM public.gathering_exposure_registration
+     WHERE gathering_id = '7a930000-0000-0000-0000-000000000093'::uuid;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '[FAIL][D1a] first registration of gr1 wrote no row';
+    END IF;
+    IF v_reg.cap_ugx_at_golive <> 5000000 OR v_reg.potential_ugx <> 10000 THEN
+        RAISE EXCEPTION '[FAIL][D1a] gr1 registered with cap=% potential=% (expected 5000000 / 10000)',
+            v_reg.cap_ugx_at_golive, v_reg.potential_ugx;
+    END IF;
+    RAISE NOTICE '[PASS][D1a] control: an UNregistered paid gathering registers cleanly (cap 5000000, potential 10000)';
+
+    -- (b) the same call again must be REFUSED, not silently upserted.
+    BEGIN
+        PERFORM public._register_gathering_exposure(
+            '7a930000-0000-0000-0000-000000000093'::uuid,
+            '79930000-0000-0000-0000-000000000093'::uuid);
+        RAISE EXCEPTION '[FAIL][D1b] re-registration was accepted — the silently-wrong upsert branch is still reachable';
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%gathering_already_registered%' THEN
+            RAISE EXCEPTION '[FAIL][D1b] wrong error: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][D1b] re-registration refused (gathering_already_registered)';
+    END;
+
+    -- (c) the refusal wrote NOTHING. Under the old ON CONFLICT DO UPDATE this
+    -- call would have succeeded and bumped updated_at while leaving
+    -- cap_ugx_at_golive stale — the exact divergence I1 names.
+    SELECT * INTO v_reg_after FROM public.gathering_exposure_registration
+     WHERE gathering_id = '7a930000-0000-0000-0000-000000000093'::uuid;
+    IF v_reg_after.cap_ugx_at_golive <> v_reg.cap_ugx_at_golive
+       OR v_reg_after.potential_ugx <> v_reg.potential_ugx
+       OR v_reg_after.updated_at IS DISTINCT FROM v_reg.updated_at THEN
+        RAISE EXCEPTION '[FAIL][D1c] the refused re-registration still mutated the row (cap % -> %, potential % -> %, updated_at % -> %)',
+            v_reg.cap_ugx_at_golive, v_reg_after.cap_ugx_at_golive,
+            v_reg.potential_ugx,     v_reg_after.potential_ugx,
+            v_reg.updated_at,        v_reg_after.updated_at;
+    END IF;
+    RAISE NOTICE '[PASS][D1c] the refused re-registration left the row byte-identical';
+END $$;
+
+DO $$
+DECLARE v_cap BIGINT; v_frozen BIGINT;
+BEGIN
+    -- [D2] I1's actual harm: a ladder shrink must not retro-bind through the
+    -- REGISTRATION path either. [C7] proved this for the amend path only.
+    --
+    -- Under the old upsert this call would have SUCCEEDED (potential 10,000
+    -- clears the shrunk live cap of 1,000,000, and the ceiling had headroom),
+    -- leaving cap_ugx_at_golive frozen at 5,000,000 while the gate had just
+    -- enforced 1,000,000 — stored cap and enforced cap diverged, permanently.
+    PERFORM public.set_platform_money_config(
+        '71930000-0000-0000-0000-000000000093'::uuid,
+        '[
+            {"clean_events": 0, "cap_ugx": 1000000,   "max_concurrent": 1},
+            {"clean_events": 1, "cap_ugx": 20000000,  "max_concurrent": 2},
+            {"clean_events": 3, "cap_ugx": 50000000,  "max_concurrent": 3},
+            {"clean_events": 5, "cap_ugx": 150000000, "max_concurrent": 3}
+        ]'::jsonb, NULL, NULL, NULL, NULL);
+
+    SELECT o_cap_ugx INTO v_cap FROM public._organiser_cap('79930000-0000-0000-0000-000000000093'::uuid);
+    IF v_cap <> 1000000 THEN
+        RAISE EXCEPTION '[FAIL][D2] the ladder shrink did not take (live cap %) — this test would be vacuous', v_cap;
+    END IF;
+
+    BEGIN
+        PERFORM public._register_gathering_exposure(
+            '7a930000-0000-0000-0000-000000000093'::uuid,
+            '79930000-0000-0000-0000-000000000093'::uuid);
+        RAISE EXCEPTION '[FAIL][D2] a re-registration under a SHRUNK ladder was accepted — the retro-bind path is open';
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%gathering_already_registered%' THEN
+            RAISE EXCEPTION '[FAIL][D2] wrong error: %', SQLERRM;
+        END IF;
+    END;
+
+    SELECT cap_ugx_at_golive INTO v_frozen FROM public.gathering_exposure_registration
+     WHERE gathering_id = '7a930000-0000-0000-0000-000000000093'::uuid;
+    IF v_frozen <> 5000000 THEN
+        RAISE EXCEPTION '[FAIL][D2] frozen cap is now % (expected 5000000) — the shrink retro-bound the registration', v_frozen;
+    END IF;
+    RAISE NOTICE '[PASS][D2] a ladder shrink cannot retro-bind through the registration path (frozen cap still 5000000)';
+
+    PERFORM public.set_platform_money_config(
+        '71930000-0000-0000-0000-000000000093'::uuid,
+        '[
+            {"clean_events": 0, "cap_ugx": 5000000,   "max_concurrent": 1},
+            {"clean_events": 1, "cap_ugx": 20000000,  "max_concurrent": 2},
+            {"clean_events": 3, "cap_ugx": 50000000,  "max_concurrent": 3},
+            {"clean_events": 5, "cap_ugx": 150000000, "max_concurrent": 3}
+        ]'::jsonb, NULL, NULL, NULL, NULL);
+END $$;
+
+DO $$
+BEGIN
+    -- [D3] the branch is unreachable through the PRODUCTION path today, and
+    -- this records why behaviourally rather than by assertion in a comment.
+    -- gp1 is already LIVE; go_live's own status guard refuses before
+    -- _register_gathering_exposure is ever called, so an organiser can never
+    -- see gathering_already_registered. (Confirmed statically too: on live
+    -- pg_proc, publish_gathering is DRAFT -> PUBLISHED only and nothing in
+    -- public writes a gathering back to PUBLISHED or ACTIVE.)
+    PERFORM set_config('request.jwt.claim.sub', '00930000-7171-7171-7171-000000000093', true);
+    BEGIN
+        PERFORM public.go_live('73930000-0000-0000-0000-000000000093'::uuid);
+        RAISE EXCEPTION '[FAIL][D3] a second go_live on a LIVE gathering was accepted';
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM LIKE '%gathering_already_registered%' THEN
+            RAISE EXCEPTION '[FAIL][D3] go_live reached the registration branch — it should be stopped by the status guard first: %', SQLERRM;
+        END IF;
+        IF SQLERRM NOT LIKE '%cannot go live from status LIVE%' THEN
+            RAISE EXCEPTION '[FAIL][D3] wrong error: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][D3] go_live''s status guard stops a second go_live before registration — the refused branch is unreachable in production';
+    END;
+    PERFORM set_config('request.jwt.claim.sub', NULL, true);
+END $$;
+
+DO $$
+DECLARE
+    v_before BIGINT;
+    v_mid    BIGINT;
+    v_after  BIGINT;
+    v_derived BIGINT;
+BEGIN
+    -- [D4] I2, behavioural half — the create_tier converge backstop
+    -- compensates its charge with an EXACT negation. The backstop itself
+    -- cannot be reached from one connection (the level-3 FOR UPDATE plus the
+    -- idempotency pre-SELECT make ON CONFLICT DO NOTHING unreachable in a
+    -- single transaction — which is the whole reason the defect was latent),
+    -- so what is proven here is the mechanism it depends on: a +X then -X pair
+    -- through the chokepoint returns the registration to EXACTLY its prior
+    -- value, with no GREATEST(0, ...) clamp and no drift from the tier-derived
+    -- potential.
+    SELECT potential_ugx INTO v_before FROM public.gathering_exposure_registration
+     WHERE gathering_id = '76930000-0000-0000-0000-000000000093'::uuid;
+    IF v_before <> 100000 THEN
+        RAISE EXCEPTION '[FAIL][D4] gq1 baseline potential is % (expected 100000)', v_before;
+    END IF;
+
+    PERFORM public._apply_paid_exposure_delta(
+        '76930000-0000-0000-0000-000000000093'::uuid,
+        '72930000-0000-0000-0000-000000000093'::uuid, 37000);
+    SELECT potential_ugx INTO v_mid FROM public.gathering_exposure_registration
+     WHERE gathering_id = '76930000-0000-0000-0000-000000000093'::uuid;
+    IF v_mid <> v_before + 37000 THEN
+        RAISE EXCEPTION '[FAIL][D4] the charge did not land (% -> %, expected +37000)', v_before, v_mid;
+    END IF;
+
+    PERFORM public._apply_paid_exposure_delta(
+        '76930000-0000-0000-0000-000000000093'::uuid,
+        '72930000-0000-0000-0000-000000000093'::uuid, -37000);
+    SELECT potential_ugx INTO v_after FROM public.gathering_exposure_registration
+     WHERE gathering_id = '76930000-0000-0000-0000-000000000093'::uuid;
+    IF v_after <> v_before THEN
+        RAISE EXCEPTION '[FAIL][D4] compensation is not exact (% -> % -> %, expected back to %)',
+            v_before, v_mid, v_after, v_before;
+    END IF;
+
+    -- and the compensated round trip left no (a)/(c) drift behind
+    v_derived := public._gathering_paid_potential_ugx('76930000-0000-0000-0000-000000000093'::uuid);
+    IF v_after <> v_derived THEN
+        RAISE EXCEPTION '[FAIL][D4] drift after a compensated round trip: registration %, tier-derived %',
+            v_after, v_derived;
+    END IF;
+    RAISE NOTICE '[PASS][D4] a charge and its compensation cancel exactly (% -> % -> %), no drift', v_before, v_mid, v_after;
+END $$;
+
+DO $$
+DECLARE
+    v_src   TEXT;
+    v_calls INT;
+BEGIN
+    -- [D5] I2, structural half — create_tier's converge branch actually
+    -- carries the compensation. This is a source assertion, not a behavioural
+    -- one, precisely because the branch is unreachable from one connection
+    -- (see [D4]). It is still worth having: it fails if a future edit deletes
+    -- the compensating call while leaving the charge, which is the realistic
+    -- regression.
+    SELECT p.prosrc INTO v_src FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'create_tier';
+
+    IF v_src NOT LIKE '%S093-I2 converge compensation%' THEN
+        RAISE EXCEPTION '[FAIL][D5] create_tier''s converge branch has lost the I2 compensation marker';
+    END IF;
+
+    -- exactly two call sites: the charge before the INSERT and the
+    -- compensation in the converge branch. The literal `PERFORM
+    -- public._apply_paid_exposure_delta(` appears only as a call, never in a
+    -- comment in this body.
+    v_calls := (length(v_src) - length(replace(v_src, 'PERFORM public._apply_paid_exposure_delta(', '')))
+               / length('PERFORM public._apply_paid_exposure_delta(');
+    IF v_calls <> 2 THEN
+        RAISE EXCEPTION '[FAIL][D5] create_tier has % chokepoint call sites (expected exactly 2: charge + compensation)', v_calls;
+    END IF;
+
+    -- and the second one is NEGATED, not a second charge
+    IF v_src NOT LIKE '%-(p_price_ugx * p_capacity::BIGINT)%' THEN
+        RAISE EXCEPTION '[FAIL][D5] the converge branch does not pass a NEGATED delta — it would charge twice, not compensate';
+    END IF;
+    RAISE NOTICE '[PASS][D5] create_tier carries exactly 2 chokepoint calls: one charge, one negated compensation';
+END $$;
+
 ROLLBACK;
