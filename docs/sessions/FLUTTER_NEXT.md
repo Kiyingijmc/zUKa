@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F044"
+last_session:   "F045"
 last_status:    "DONE"
 date:           "2026-08-09"
 next_mode:      "awaiting-promote"
-review_owed:    "RF044"
+review_owed:    "RF045"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F044 · 2026-08-08 · "rf037-f-from"
+### Session F045 · 2026-08-09 · "vendor-live-dashboard-brainstorm"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F044 -b session/F044
-  cd .claude/worktrees/F044
+  git worktree add .claude/worktrees/F045 -b session/F045
+  cd .claude/worktrees/F045
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,59 +162,98 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** Triage a malformed backlog-harvest artifact — no build expected
+**PREMISE CORRECTION (read first).** The backlog slug says "Awaiting founder
+spec review," dated 2026-07-21 — that is stale. Since then: **C1 shipped**
+(`F032`, `_INDEX.md:141`, "vendor-hub-status-c1"), **sub-project A shipped**
+(`F035`, `_INDEX.md:151`, "vendor-template-manager-flutter" — this IS "My
+booths"), and **C3 shipped** (`F033`, `_INDEX.md:145`, "vendor-hub-orders-c3").
+The live hub (`lib/features/vendor/vendor_event_hub_screen.dart`) already has
+all three tabs wired — Status and Orders are real; **Menu (C2) is an explicit,
+self-documenting placeholder**: `_ComingSoonTab`, whose own docstring says "no
+RPC calls, no data fetch; its real build is a separate slice" (`:22-23,
+121-123`). **This session is that slice: C2 — the Menu tab.** C4 (offline +
+camera collect) remains blocked on the scanner camera-dep ADR and is not this
+session's job.
 
-**Why it matters / what it unblocks:** This backlog row's own description is
-garbled: `RF037-F` from (from RF042)` — a truncated fragment, not a real task
-statement. This session's real job is the premise check itself.
+**Task title:** Slice C2 — build the vendor hub's Menu tab (live menu display
++ push-to-live), replacing the `_ComingSoonTab` placeholder
 
-**PRE-VERIFIED FINDING (do not re-derive from scratch — confirm and cite, then
-conclude fast):** This row is a **harvest-parsing artifact**, not a genuine
-carry. `docs/session-reviews/RF042.md:124-125` and
-`docs/session-reviews/RF043.md:161-162` each contain the sentence *"this is a
-backlog-carry remediation (`ZUKA-CARRY: F RF037-F`) executed directly from the
-review finding's stated fix"* (RF043.md says `RF037-D`) — a **self-referential
-note explaining that F042/F043 themselves already closed RF037-F/RF037-D**,
-not a new finding. Whatever harvest step ran at F042/F043's `zuka confirm`
-mis-parsed this sentence (and its sibling in the same paragraph) as fresh
-carries, producing FOUR malformed rows in `docs/sessions/_BACKLOG.md`:
-`rf037-f-from` (line 161, THIS session), `rf037-f-executed-directly-from-the`
-(line 162, inbox), `rf037-d` (line 163, inbox),
-`rf037-d-executed-directly-from-the` (line 164, inbox) — all four are the same
-bug, none is real work.
-
-RF037-F is genuinely closed: `bucket_credential_source.dart`'s
-`BucketCredentialMalformed` subtype, shipped F042, main sha `83ba843`.
-RF037-D is genuinely closed: `_CredentialAreaState`'s `didUpdateWidget`
-brightness scoping, shipped F043, main sha `0bc13b8`. Both are independently
-verified (flutter analyze clean, new tests passing) per F042/F043's own
-archive records.
+**Why it matters / what it unblocks:** The hub has had a dead "Menu" tab slot
+since F032 (2026-07-22). The backend has been fully ready since S022/F035:
+`vendor_event_menu` (the live per-event snapshot) is RLS-readable directly by
+the owning team (`vendor_event_menu_select_owner_or_member`,
+`20260708100000_vendor_menu_templates.sql:210-223`, `GRANT SELECT … TO
+authenticated`, anon/PUBLIC revoked), and `push_menu_template_to_live(p_vendor_team_id,
+p_gathering_id)` (ADR-035 O1, `20260722100001_fn_menu_template_category_guards.sql:494`)
+refreshes it from the vendor's current active template. No backend work is needed —
+this is pure Flutter, consuming what already ships.
 
 **Exact scope (what "doing this task" means):**
-- Confirm the finding above against the live files (one `grep`/`git log` cite
-  each is enough — this is not asking you to re-run flutter).
-- Conclude this session `BLOCKED` (or `DONE — no-op`), citing the file:lines
-  above as the evidence the premise is false.
-- Do NOT write any code. Do NOT touch `bucket_credential_source.dart` or
-  `ticket_detail_screen.dart`.
-- In your hand-off (§7) / next-session prompt (§6), flag the harvest-parsing
-  bug itself as a candidate follow-up (which script/step produces
-  `docs/sessions/_BACKLOG.md`'s "review-carry" rows from an `RF0NN.md` file,
-  and why it treats a `ZUKA-CARRY:` sentence appearing *inside a citation of
-  someone else's prose* as a new carry) — but do not attempt to fix that
-  script this session; that is a separate, larger task.
+- Replace the Menu tab's `_ComingSoonTab` in `vendor_event_hub_screen.dart`
+  with a real `_MenuTab` widget, scoped to `(vendorTeamId, gatheringId)` —
+  reuse `vendorConsoleContextProvider(gatheringId)` for `vendorTeamId`, the
+  same source the Status tab already uses.
+- **Live-menu state:** read `vendor_event_menu` directly (RLS-scoped table
+  read, no new RPC) for this `(vendor_team_id, gathering_id)`. Render the
+  frozen `items` JSONB (`name`, `price_ugx` via `PriceText`, `category`
+  grouping, `sort_order`) — each item's `available` flag shown as a visual
+  state (e.g. dimmed/"Sold out" badge), **display-only, not an inline
+  toggle** (see Out-of-scope). A **"Push updates to this event"** action calls
+  `push_menu_template_to_live(vendorTeamId, gatheringId)` and shows the
+  refreshed snapshot on success.
+- **No-live-menu-yet (first-visit) state:** `vendor_event_menu` has no row for
+  this `(team, gathering)` yet — `push_menu_template_to_live` itself raises
+  `no_data_found` in this case ("import a menu before pushing updates",
+  `:549-553`), so the empty state must NOT show the push button. Instead:
+  read the caller's active `menu_template` lineage(s)
+  (`vendor_company_id = …, active = true`) and offer an **"Import your menu"**
+  action per lineage, calling `import_menu_template(template_id, gatheringId,
+  vendorTeamId)` — this exact client-side first-import flow does not exist
+  anywhere yet (grepped `lib/features/vendor/` for `import_menu_template` —
+  zero hits) and is a real, in-scope gap this slice must close, or the Menu
+  tab is unusable on every vendor's first visit.
+- **Zero active template** (vendor never built a menu via F035/A): honest
+  empty state — "You haven't built a menu yet" + a deep-link to
+  `/vendor/booths` (F035's editor) — never a fabricated/blank menu.
+- **Edit entry point:** a visible "Edit your menu" action deep-links to
+  `/vendor/booths` (F035) — editing (including per-item availability) happens
+  on the durable template; this tab's job is display + push, matching how
+  "structural/price edits require the push" already reads for price/structure
+  (design spec §5).
+- Loading/error states follow the same shape as `_StatusTab`/`_OrdersTab`
+  (skeleton on load, `VendorInlineError` + retry on failure) for visual
+  consistency across the three tabs.
+- Money-blind throughout (SOUL #4): `price_ugx` via `PriceText` only, no
+  payment state, no counts/analytics (DRL-safe).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any code change to `lib/` or `test/`.
-- Fixing the backlog-harvest parser itself (name it as a candidate, don't build it).
-- The other three malformed rows (`rf037-f-executed-directly-from-the`,
-  `rf037-d`, `rf037-d-executed-directly-from-the`) — note their existence in
-  the hand-off so a future session (or the founder) can retire them the same
-  way, but this session closes only the ONE row it was promoted for.
+- **Per-item live availability toggle.** The `items` JSONB carries an
+  `available` bool per item (frozen at import/push), but there is **no RPC**
+  to flip a single item's availability on the live snapshot without a full
+  re-push — confirmed by grepping `supabase/migrations/` for an
+  availability-toggle function (none exists) and by `vendor_event_menu`'s own
+  RLS (`REVOKE INSERT, UPDATE, DELETE … FROM anon, authenticated` — no client
+  write path at all, `:216-218`). Design spec §5 says "availability toggles
+  may flow live" as an aspiration; today they require editing the template
+  (F035) and pushing, same as any structural edit. Building a live-toggle RPC
+  is `schema_change` domain (needs `zuka-backend` + `zuka-reviewer`), not this
+  `flutter_client` session — **record it as discovered work for a future
+  S-track session in §6**, do not build it here.
+- C1 (Status tab) and C3 (Orders tab) — already shipped (F032, F033); do not
+  re-touch unless this slice's own diff genuinely requires it.
+- C4 (offline + camera collect) — blocked on the scanner camera-dep ADR, not
+  this session.
+- Any change to F035's booth/template editor itself (`booth_editor_screen.dart`,
+  `booths_list_screen.dart`) — Menu tab only deep-links into it, unchanged.
+- Any change to `import_menu_template` or `push_menu_template_to_live`
+  themselves (both are already correct and tested per S022/ADR-035) — this
+  session calls them, does not modify them.
 
-**Relevant Bible volume(s) / ADRs:** None — this is orchestrator/tooling
-hygiene, not a Bible-governed capability. `docs/session-reviews/RF042.md`,
-`docs/session-reviews/RF043.md`.
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing (vendor domain);
+ADR-035 (vendor template category, O1 push-to-live — ACCEPTED, founder
+2026-07-21); design spec
+`docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md` §5, §11
+(C2 slice definition).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -296,18 +335,36 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The premise-false finding is confirmed against the LIVE files (cite
-      `docs/session-reviews/RF042.md:124-125` and
-      `docs/session-reviews/RF043.md:161-162` directly, not by trusting this
-      prompt's paraphrase).
-- [ ] RF037-F's closure is confirmed live (`bucket_credential_source.dart`
-      has `BucketCredentialMalformed`, sha `83ba843` reachable from `main`).
-- [ ] RF037-D's closure is confirmed live (`_CredentialAreaState` has
-      `didUpdateWidget` brightness scoping, sha `0bc13b8` reachable from `main`).
-- [ ] Session concludes `BLOCKED` (or `DONE — no-op`) — no `lib/`/`test/` edit
-      made.
-- [ ] The other three sibling malformed rows are named in the §7 hand-off
-      (not retired this session — out of scope, see §2).
+- [ ] `_ComingSoonTab` in the Menu slot is replaced by a real `_MenuTab`;
+      `vendor_event_hub_screen.dart`'s own docstring updated to drop the
+      "Menu (C2) is still an inert placeholder" line (it's stale once C2 ships).
+- [ ] Live-menu state renders `vendor_event_menu`'s frozen items (name, price
+      via `PriceText`, category, `available` shown as a visual state) via a
+      direct RLS-scoped table read — no new RPC authored.
+- [ ] "Push updates to this event" calls `push_menu_template_to_live` and the
+      tab reflects the refreshed snapshot.
+- [ ] First-visit (no `vendor_event_menu` row) state offers "Import your
+      menu" per active template lineage, calling `import_menu_template` —
+      proven with a test fixture that has an active template but no prior
+      import.
+- [ ] Zero-active-template state shows the honest empty note + deep-link to
+      `/vendor/booths`, never a blank/fabricated menu.
+- [ ] "Edit your menu" deep-links to `/vendor/booths` (F035), unchanged.
+- [ ] Money-blind: no payment state, `price_ugx` only via `PriceText`, no
+      analytics/counts.
+- [ ] `flutter analyze` clean (independently run in this session, not only
+      the headless verdict).
+- [ ] `flutter test` run independently on the touched files/screen — new
+      widget tests cover: live-menu display, push success, first-visit
+      import, zero-template empty state, error+retry.
+- [ ] RF037-D/F041-style discipline: any multi-state widget test drives state
+      via a `live` `StateProvider` on one persistent tree, never repeated
+      `pumpWidget(_app(...))` calls constructing a fresh router/ProviderScope
+      per state (confirmed-fragile pattern, `test/bucket_credential_screen_test.dart`
+      history) — if this session's test harness needs a multi-state pattern,
+      follow that precedent.
+- [ ] Per-item live availability toggle recorded as discovered work (§6,
+      future S-track session) — not built here.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -460,14 +517,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F044-2026-08-08-rf037-f-from.md
+   docs/sessions/archive/F045-2026-08-09-vendor-live-dashboard-brainstorm.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F044 | 2026-08-08 | rf037-f-from | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F045 | 2026-08-09 | vendor-live-dashboard-brainstorm | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -481,12 +538,12 @@ Once I confirm conclusion, do all of the following:
      Definition of Done
    Save it as:
    ```
-   docs/sessions/archive/{{next_id}}-2026-08-08-{{next_slug}}.md
+   docs/sessions/archive/{{next_id}}-2026-08-09-{{next_slug}}.md
    ```
 
 4. **Refresh the pointer** so tomorrow you open one file:
    ```bash
-   cp docs/sessions/archive/{{next_id}}-2026-08-08-{{next_slug}}.md docs/sessions/NEXT.md
+   cp docs/sessions/archive/{{next_id}}-2026-08-09-{{next_slug}}.md docs/sessions/NEXT.md
    ```
 
 5. **Commit** the session records and next prompt (forward-only, clear message).
@@ -497,12 +554,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F044 — {{status}}
+SESSION F045 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF044
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF045
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
