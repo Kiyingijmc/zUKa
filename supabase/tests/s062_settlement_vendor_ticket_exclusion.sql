@@ -100,8 +100,13 @@
 --       lacks the vendor exclusion. This is the guard that trips on future code.
 --   [2] Part B — PREMISE (armed, not vacuous): assert (a) >0 objects reference
 --       `ticket` (the introspection sees REAL definitions, not nothing) and
---       (b) the settlement-shaped count is exactly 0 today (documents that no
---       settlement code exists yet — ADR-026 §2 — rather than silently assuming it).
+--       (b) the settlement-shaped set is EXACTLY the acknowledged set declared
+--       in that block. RELAXED from "exactly 0" in S093 Task 4 fix round 1 —
+--       a purchase-path object (the exposure-cap gross backstop) now aggregates
+--       ticket.price_ugx, and the shaped classifier cannot tell that from a
+--       payout. Still documents ADR-026 §2 rather than assuming it: anything
+--       shaped-and-unacknowledged trips, a rotted acknowledgement trips, and
+--       nothing settlement-NAMED may be acknowledged at all.
 --   [3] Part C — REGRESSION PIN: assert `settle_commission_debt` (ZUKA's only real
 --       "settlement"-named function) does NOT reference `public.ticket`. Locks in
 --       the confirmed fact so a future edit adding a ticket join is forced through
@@ -111,6 +116,11 @@
 --       re-run the detector, and assert the bad one is flagged an offender while
 --       the good one is cleared. Proves the guard actually bites. (An external
 --       before/after teeth run is also recorded in the S067 session file.)
+--   [5] TEETH FOR THE RELAXATION (S093 Task 4 fix round 1): re-run [1]'s and
+--       [2]'s asserts VERBATIM against two live unacknowledged fakes — one a
+--       genuine ADR-026 §5 violation, one fully compliant — and prove both
+--       asserts still act. A relaxation that made [2] blind would pass [4] and
+--       fail here.
 --
 -- CLEANUP: one ROLLBACK transaction; the temp view + teeth functions vanish with it.
 -- =====================================================================
@@ -226,24 +236,94 @@ END $$;
 -- =========================================================================
 -- [2] PART B — PREMISE (armed, not vacuous). The trip-wire in [1] is only
 --     meaningful if it is parsing REAL definitions. Assert (a) the ticket-
---     referencing pool is non-empty, and (b) the settlement-shaped (matched-
---     candidate) count is exactly 0 today — documenting, not assuming, that no
---     settlement code exists yet (ADR-026 §2). When settlement DOES land, this
---     assertion trips ON PURPOSE to force a human to acknowledge it (relax [2],
---     keep [1] enforcing).
+--     referencing pool is non-empty, and (b) the set of settlement-shaped
+--     objects is EXACTLY the acknowledged set below — no more, no less.
+--
+--     RELAXED, S093 Task 4 fix round 1. This assert used to demand
+--     `v_shaped = 0`, and it named its own remedy for the day that stopped
+--     being true. That day arrived — but NOT because settlement landed.
+--     ADR-026 §2's real premise still holds: there is still no organiser
+--     settlement/payout implementation (Vol 14 Ch 13 is still gated on
+--     counsel sign-off + subaccount onboarding). What changed is that a
+--     PURCHASE-path object started aggregating `ticket.price_ugx`:
+--     `initiate_ticket_purchase` gained the S093 exposure-cap gross backstop
+--     (20260809120000), and the `SUM(price_ugx)` arm of the shaped classifier
+--     is a heuristic that cannot tell a purchase-time cap check from a payout.
+--
+--     So the premise is now expressed as an ACKNOWLEDGEMENT SET rather than a
+--     zero. The properties the old assert had are all kept:
+--       · a genuinely NEW settlement-shaped object still trips [2] and still
+--         forces a human to look at it — being shaped is enough; being
+--         compliant does not buy silence;
+--       · an acknowledged entry that vanishes or stops being shaped ALSO
+--         trips, so the list cannot rot into a lie;
+--       · the list is an acknowledgement, NOT an exemption. [1] enforces the
+--         vendor exclusion over EVERY shaped object with no reference to this
+--         list whatsoever — an allowlisted offender is still an offender and
+--         still aborts the suite at [1], before this block ever runs.
+--       · nothing on the list may be settlement-NAMED. The list exists to
+--         record "a non-settlement path happens to aggregate price_ugx"; it
+--         must never become the place a real `settle_`/`payout_` function is
+--         waved through.
+--     [5] proves all of that against live fakes rather than asserting it.
 -- =========================================================================
 DO $$
-DECLARE v_pool INT; v_shaped INT; v_needs_review INT;
+DECLARE
+    v_pool INT; v_needs_review INT;
+    v_shaped TEXT[]; v_unack TEXT := ''; v_stale TEXT := ''; v_named TEXT := '';
+    o TEXT;
+    -- ── ACKNOWLEDGED settlement-shaped objects ────────────────────────────
+    -- Adding a row here is a deliberate human act. Read the block header
+    -- first: it is an acknowledgement that the object is shaped, never a
+    -- licence to skip the vendor exclusion.
+    --   initiate_ticket_purchase — S093 exposure-cap purchase backstop. Sums
+    --     ticket.price_ugx to compare a gathering's GROSS against its
+    --     settlement cap before a purchase commits. It is a refusal gate on
+    --     the collection side; it moves no money and pays nobody. It carries
+    --     `ticket_type <> 'vendor'` because vendor credential fees are ZUKA's
+    --     B2B revenue and must not consume an organiser's cap.
+    v_ack TEXT[] := ARRAY[
+        'initiate_ticket_purchase(p_gathering_id uuid, p_tier_id uuid, p_idempotency_key uuid)'
+    ];
 BEGIN
-    SELECT count(*) INTO v_pool   FROM _s067_settlement_ticket_objects;
-    SELECT count(*) INTO v_shaped FROM _s067_settlement_ticket_objects WHERE is_settlement_shaped;
+    SELECT count(*) INTO v_pool FROM _s067_settlement_ticket_objects;
 
     IF v_pool = 0 THEN
         RAISE EXCEPTION '[FAIL][2] NO public object references public.ticket — the trip-wire is parsing NOTHING (vacuous). The ticket table or all its callers vanished; re-derive this guard.';
     END IF;
 
-    IF v_shaped <> 0 THEN
-        RAISE EXCEPTION '[FAIL][2] % settlement/payout-shaped object(s) already touch public.ticket — the "no settlement code exists yet" premise (ADR-026 §2) is now STALE. A settlement build has landed: [1] now enforces the vendor exclusion on it (that is correct and MUST stay). RELAX this [2] premise assert to reflect that settlement code now exists.', v_shaped;
+    SELECT COALESCE(array_agg(objname ORDER BY objname), ARRAY[]::TEXT[]) INTO v_shaped
+      FROM _s067_settlement_ticket_objects WHERE is_settlement_shaped;
+
+    -- (b-i) nothing shaped that a human has not acknowledged
+    FOREACH o IN ARRAY v_shaped LOOP
+        IF NOT (o = ANY (v_ack)) THEN v_unack := v_unack || o || '; '; END IF;
+    END LOOP;
+    IF v_unack <> '' THEN
+        RAISE EXCEPTION '[FAIL][2] UNACKNOWLEDGED settlement/payout-shaped object(s) touch public.ticket: % — either a Vol 14 Ch 13 settlement build has landed (ADR-026 §2''s premise is then genuinely stale), or a non-settlement path started aggregating ticket.price_ugx. Both need a human. [1] already enforces the vendor exclusion on them (that is correct and MUST stay); once you have READ the object and confirmed what it is, add its exact objname to v_ack above WITH a one-line justification.', v_unack;
+    END IF;
+
+    -- (b-ii) the acknowledgement set cannot rot: every entry must still exist
+    -- and still be shaped, or the list is describing a codebase that is gone.
+    FOREACH o IN ARRAY v_ack LOOP
+        IF NOT (o = ANY (v_shaped)) THEN v_stale := v_stale || o || '; '; END IF;
+    END LOOP;
+    IF v_stale <> '' THEN
+        RAISE EXCEPTION '[FAIL][2] STALE acknowledgement(s) in v_ack: % — the object was renamed, re-signatured, deleted, or no longer aggregates ticket.price_ugx. A list that no longer describes the code cannot document a premise. Re-derive it against the current detector output.', v_stale;
+    END IF;
+
+    -- (b-iii) an acknowledged object may never be settlement-NAMED. This is
+    -- the abuse the relaxation must not open: waving a real payout function
+    -- through by adding it to a list.
+    FOR o IN
+        SELECT objname FROM _s067_settlement_ticket_objects
+         WHERE is_settlement_shaped
+           AND split_part(objname, '(', 1) ~* '(settl|payout|reconcil|disburse|remit|split|revenue)'
+    LOOP
+        v_named := v_named || o || '; ';
+    END LOOP;
+    IF v_named <> '' THEN
+        RAISE EXCEPTION '[FAIL][2] settlement-NAMED object(s) are shaped and sitting in the acknowledgement set: % — v_ack exists to record that a NON-settlement path happens to aggregate price_ugx, never to acknowledge settlement itself. A settlement/payout build must be reviewed against ADR-026 §5 by a human and gated by the ADR-026 pre-build gate, not listed here.', v_named;
     END IF;
 
     -- RS067-F1 residual-coverage disclosure (non-fatal). The two hard signals in [1]
@@ -258,7 +338,7 @@ BEGIN
 
     RAISE NOTICE '[INFO][2] residual-coverage pool: % object(s) read ticket.price_ugx but are NOT settlement-shaped and carry NO vendor exclusion — today all are purchase/issue/discovery paths, NOT settlement. This guard is NECESSARY-BUT-NOT-SUFFICIENT: a future organiser payout that is BOTH row-wise (no price_ugx aggregate) AND oddly-named (outside settl|payout|reconcil|disburse|remit|split|revenue) would hide in exactly this pool undetected. The Vol 14 Ch 13 settlement build MUST hand-verify the ticket_type <> ''vendor'' exclusion on every payout path regardless of a green suite (RS067-F1).', v_needs_review;
 
-    RAISE NOTICE '[PASS][2] premise armed & non-vacuous: % object(s) reference public.ticket, 0 are settlement/payout-shaped (no settlement code exists yet — ADR-026 §2 gate holds)', v_pool;
+    RAISE NOTICE '[PASS][2] premise armed & non-vacuous: % object(s) reference public.ticket; the settlement/payout-shaped set is EXACTLY the % acknowledged non-settlement entr(y/ies) in v_ack, none of them settlement-named — no organiser settlement/payout implementation exists yet (ADR-026 §2 gate holds)', v_pool, cardinality(v_ack);
 END $$;
 
 -- =========================================================================
@@ -352,6 +432,99 @@ END $$;
 
 DROP FUNCTION public._s067_teeth_settle_bad();
 DROP FUNCTION public._s067_teeth_settle_good();
+
+-- =========================================================================
+-- [5] TEETH FOR THE RELAXATION (S093 Task 4 fix round 1). [4] proves the
+--     DETECTOR still classifies correctly. This proves the two ASSERTS still
+--     act on that classification now that [2] compares against a list instead
+--     of against zero — the exact failure mode a relaxation introduces is an
+--     assert that has quietly stopped asserting.
+--
+--     Two live fakes, neither of them acknowledged in v_ack:
+--       bad  — settlement-shaped, reads public.ticket, NO vendor exclusion,
+--              and named like a payout. A genuine ADR-026 §5 violation.
+--       ok   — settlement-shaped and fully COMPLIANT (carries the exclusion).
+--              Included because the whole point of [2] is that arriving
+--              settlement code must be noticed even when it is well behaved:
+--              compliance does not buy silence.
+--
+--     Both asserts are re-run VERBATIM against the live detector, then both
+--     fakes are dropped. Everything here is inside the suite's single
+--     rolled-back transaction.
+-- =========================================================================
+CREATE FUNCTION public._s067_teeth_payout_unguarded() RETURNS bigint LANGUAGE sql AS $teeth$
+    SELECT COALESCE(sum(price_ugx), 0) FROM public.ticket
+$teeth$;
+
+CREATE FUNCTION public._s067_teeth_capsum_compliant() RETURNS bigint LANGUAGE sql AS $teeth$
+    SELECT COALESCE(sum(price_ugx), 0) FROM public.ticket WHERE ticket_type <> 'vendor'
+$teeth$;
+
+DO $$
+DECLARE
+    v_offenders TEXT := '';
+    v_unack     TEXT := '';
+    v_shaped    TEXT[];
+    o           TEXT;
+    -- the SAME acknowledgement set [2] uses; kept in sync by [5c] below.
+    v_ack TEXT[] := ARRAY[
+        'initiate_ticket_purchase(p_gathering_id uuid, p_tier_id uuid, p_idempotency_key uuid)'
+    ];
+BEGIN
+    -- [5a] PART A still bites: re-run [1]'s offender query verbatim. The
+    -- unguarded fake must be named; the compliant one must NOT be.
+    SELECT COALESCE(string_agg(objname, '; ' ORDER BY objname), '') INTO v_offenders
+      FROM _s067_settlement_ticket_objects
+     WHERE is_settlement_shaped AND NOT has_vendor_exclusion;
+
+    IF v_offenders NOT LIKE '%_s067_teeth_payout_unguarded()%' THEN
+        RAISE EXCEPTION '[FAIL][5a] Part A did NOT flag an unguarded settlement fn reading public.ticket (offenders: "%") — the exclusion guard has gone blind; the relaxation in [2] must not be what made it so.', v_offenders;
+    END IF;
+    IF v_offenders LIKE '%_s067_teeth_capsum_compliant()%' THEN
+        RAISE EXCEPTION '[FAIL][5a] Part A flagged the COMPLIANT twin as an offender (offenders: "%") — it would false-positive on correct settlement code.', v_offenders;
+    END IF;
+    -- and the acknowledged real object is still NOT an offender: the list is
+    -- an acknowledgement, and it must not have become an exemption either way.
+    IF v_offenders LIKE '%initiate_ticket_purchase%' THEN
+        RAISE EXCEPTION '[FAIL][5a] the acknowledged object is an offender: % — v_ack must never let an unguarded object past [1].', v_offenders;
+    END IF;
+    RAISE NOTICE '[PASS][5a] Part A still bites under the relaxation: the unguarded fake is flagged, the compliant twin is cleared, and the acknowledged real object is clean';
+
+    -- [5b] PART B still bites: re-run [2]'s (b-i) check verbatim. BOTH fakes
+    -- are unacknowledged, so both must be reported — including the compliant
+    -- one, which is the property that makes [2] a premise guard and not a
+    -- second copy of [1].
+    SELECT COALESCE(array_agg(objname ORDER BY objname), ARRAY[]::TEXT[]) INTO v_shaped
+      FROM _s067_settlement_ticket_objects WHERE is_settlement_shaped;
+    FOREACH o IN ARRAY v_shaped LOOP
+        IF NOT (o = ANY (v_ack)) THEN v_unack := v_unack || o || '; '; END IF;
+    END LOOP;
+
+    IF v_unack NOT LIKE '%_s067_teeth_payout_unguarded()%'
+    OR v_unack NOT LIKE '%_s067_teeth_capsum_compliant()%' THEN
+        RAISE EXCEPTION '[FAIL][5b] the relaxed [2] premise did NOT report both unacknowledged shaped fakes (unacknowledged: "%") — the acknowledgement set has made the premise assert blind, which is worse than the red it replaced.', v_unack;
+    END IF;
+    IF v_unack LIKE '%initiate_ticket_purchase%' THEN
+        RAISE EXCEPTION '[FAIL][5b] the acknowledged object was reported as unacknowledged: % — v_ack and the live objname have drifted apart.', v_unack;
+    END IF;
+    RAISE NOTICE '[PASS][5b] the relaxed [2] premise still trips on BOTH unacknowledged shaped objects — including the fully COMPLIANT one, so arriving settlement code cannot land silently just by being correct';
+
+    -- [5c] the settlement-NAME arm is still fatal even for a shaped object
+    -- someone might try to acknowledge: the unguarded fake is named
+    -- `_s067_teeth_payout_unguarded`, which matches `payout`.
+    IF NOT EXISTS (
+        SELECT 1 FROM _s067_settlement_ticket_objects
+         WHERE is_settlement_shaped
+           AND split_part(objname, '(', 1) ~* '(settl|payout|reconcil|disburse|remit|split|revenue)'
+           AND objname LIKE '_s067_teeth_payout_unguarded%'
+    ) THEN
+        RAISE EXCEPTION '[FAIL][5c] a payout-NAMED shaped object was not caught by the name arm — [2] (b-iii) could not stop a real settlement build being added to v_ack.';
+    END IF;
+    RAISE NOTICE '[PASS][5c] a settlement-NAMED shaped object is still detected as such — v_ack cannot be used to wave a real payout build through';
+END $$;
+
+DROP FUNCTION public._s067_teeth_payout_unguarded();
+DROP FUNCTION public._s067_teeth_capsum_compliant();
 
 DO $$
 BEGIN
