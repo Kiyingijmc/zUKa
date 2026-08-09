@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F047"
+last_session:   "F048"
 last_status:    "DONE"
 date:           "2026-08-09"
 next_mode:      "awaiting-promote"
-review_owed:    "RF047"
+review_owed:    "RF048"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F047 · 2026-08-09 · "vendor-order-client-b2"
+### Session F048 · 2026-08-09 · "vendor-hub-menu-c2"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F047 -b session/F047
-  cd .claude/worktrees/F047
+  git worktree add .claude/worktrees/F048 -b session/F048
+  cd .claude/worktrees/F048
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,64 +162,63 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**PREMISE IS STALE — this session is a duplicate, not a build.** This row's
-description — *"order composer (items+qty → place_vendor_order) framed
-'pay UGX X at the booth' + My-order status (PLACED→PREPARING→READY) showing
-the pickup QR + cancel-while-PLACED"* — is the SAME B2 scope the very
-previous F-track session, **F046** (`vendor-attendee-order-pay-brainstorm`),
-just built and shipped (main sha `ec92ce3`, this same run). Confirmed live,
-not from memory: `lib/features/vendor/attendee/vendor_order_composer_screen.dart`,
-`my_vendor_orders_screen.dart`, and `order_pickup_qr.dart` all exist on `main`
-right now. This is the class of duplicate-mint the project has hit before
-(two backlog rows — a "brainstorm" row and a "discovered" row — describing
-the same sub-project slice, neither retired when the other shipped).
+**PREMISE IS STALE — this session is a duplicate, not a build.** This is the
+SAME pattern as F047 (`vendor-order-client-b2`, retired the previous run):
+a "discovered"-source backlog row describing a slice a separately-tracked
+"brainstorm"-source row already promoted and shipped. This row's own
+description — *"live event menu (`vendor_event_menu`) + availability
+toggles + the ADR-035 O1 'push updates to live event' action + deep-link
+into A's template editor"* — is slice **C2** of sub-project C, and C2 was
+built and shipped as **F045** (`vendor-live-dashboard-brainstorm`, main sha
+`c365474`, plus its remediation follow-up `zuka-designer` retro-pass).
+Confirmed live, not from memory: `lib/features/vendor/vendor_event_hub_screen.dart`
+has a real `_MenuTab` (`:128`) wired in at `:83`, replacing the
+`_ComingSoonTab` placeholder — grepped directly, this session, before
+touching anything.
 
-**What genuinely remains from this row's own description:** ONLY the
-**READY/REJECTED FCM push notifications** clause. F046's own independent
-review (`RF046-9`, ADVISORY) named exactly this gap, confirmed it was
-declared rather than hidden, and *deliberately did not mint a harvester carry
-for it* — its own words: *"to avoid duplicating rows the orchestrator's
-backlog may already hold."* This row is that backlog row. The `needs` cell
-(`vendor-my-orders-read-rpc`) is ALSO stale — that RPC shipped as
-`my_vendor_orders` (S078) and F046 already consumes it; already flagged in
-the dangling-needs sweep (`_BACKLOG.md:157`, item 5).
+**The one genuine gap named in this row that F045 correctly did NOT build:**
+per-item live availability *toggling* (the row says "availability toggles";
+F045's own spec review found the design spec's promise of a live toggle
+doesn't match what's buildable — `vendor_event_menu` has no client write
+path and no per-item toggle RPC exists — and recommended amending the spec
+rather than building the toggle; F045 shipped item availability as
+DISPLAY-ONLY, correctly). That gap is backend work (`schema_change` domain),
+not this row's Flutter scope, and was already flagged as discovered work in
+F045's own hand-off.
 
-**Task title:** No-op — retire the duplicate scope, re-file the one genuine
-remainder (FCM notifications) as its own narrow future item
+**Task title:** No-op — retire the duplicate scope; the one real remainder
+(a live per-item availability toggle RPC) is backend work, already noted
+elsewhere
 
-**Why it matters / what it unblocks:** Prevents this session from re-building
-what F046 already shipped, and stops this stale row from being re-promoted a
-third time.
+**Why it matters / what it unblocks:** Prevents re-building F045's already-
+shipped Menu tab, and stops this stale row from being re-promoted again.
 
 **Exact scope (what "doing this task" means):**
-- Confirm the premise above against the live tree (done, cited above) —
-  no code changes this session.
+- Confirm the premise above against the live tree (done, cited above) — no
+  code changes this session.
 - Mark this session `BLOCKED` / `DONE — no-op` with the evidence, per the
   template's own premise-check protocol.
-- In the hand-off (§7)/next-session prompt (§6), name the ONE real remaining
-  gap precisely: **FCM push on order status transitions to READY/REJECTED**
-  — needs FCM token registration + a send path (likely a Postgres trigger →
-  Edge Function or similar, since `vendor_order`'s status transitions are
-  server-side RPCs) — a `notification` domain concern, not `flutter_client`
-  alone, and genuinely its own session (backend + client both).
-- Also note the OTHER RF046-9 gap for completeness (not this row's original
-  scope, but adjacent): the bounded REJECTED reason isn't returned by
-  `my_vendor_orders` yet — a small RPC column addition, `schema_change`
-  domain, separate from the FCM work.
+- Resolve this row's own dangling `needs` cell (`vendor-hub-status-c1`) as
+  part of retiring it — that hub shell shipped as F032, so the cell was
+  already satisfied, just never cleared (same class of staleness as
+  `_BACKLOG.md:157` item 6 already named).
+- In the hand-off (§7)/next-session prompt (§6), name the one real remaining
+  gap precisely: a **live per-item availability toggle RPC** on
+  `vendor_event_menu` — genuinely unbuilt, `schema_change` domain, its own
+  session, not scoped further here.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- Any Flutter code — the composer/My-Orders/cancel/pickup-QR surface is
-  DONE (F046); do not re-touch it.
-- Building the FCM notification path itself — this session only re-files it
-  correctly scoped; the actual build is a future session's job (needs a
-  founder call on the notification-infrastructure approach first — FCM
-  token lifecycle, Edge Function vs pg_cron poll, etc. — not a decision to
-  make inline in a retirement session).
-- Fixing the dangling-needs sweep's other 7 rows (`_BACKLOG.md:157`) — this
-  session only closes item 5, which is a side effect of retiring this row.
+- Any Flutter code — the Menu tab is DONE (F045); do not re-touch it.
+- Building the availability-toggle RPC itself — this session only re-files
+  it correctly scoped.
+- Sub-project C's remaining real gap, C4 (`vendor-hub-orders-offline-c4`,
+  `_BACKLOG.md:84`) — genuinely unbuilt, correctly blocked on the scanner
+  camera-dep ADR, not a duplicate, not this session's job either.
 
-**Relevant Bible volume(s) / ADRs:** None — this is backlog hygiene, not a
-Bible-governed capability. `docs/session-reviews/RF046.md` (RF046-9).
+**Relevant Bible volume(s) / ADRs:** None — backlog hygiene, not a
+Bible-governed capability. Design spec
+`docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md` §7, §11
+(C2 slice + its backend note); F045's own archive record.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -301,17 +300,16 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The premise-false finding is confirmed live (the three named files exist
-      on `main`; cite the exact paths, not this prompt's paraphrase).
+- [ ] The premise-false finding is confirmed live (`_MenuTab` exists in
+      `vendor_event_hub_screen.dart`; cite the exact path/line, not this
+      prompt's paraphrase).
 - [ ] Session concludes `BLOCKED` (or `DONE — no-op`) — no `lib/` edit made.
-- [ ] The FCM-notifications gap is named precisely in the hand-off as a future
-      session candidate (domain: notification-infrastructure, needs a founder
-      call on approach — not scoped further here).
-- [ ] The bounded-reject-reason gap is named for completeness (separate,
-      smaller, `schema_change` domain).
-- [ ] The dangling `needs` cell (`vendor-my-orders-read-rpc`) on THIS row is
-      resolved as part of retiring the row (already-shipped RPC is
-      `my_vendor_orders`).
+- [ ] The live-availability-toggle RPC gap named precisely in the hand-off
+      (`schema_change` domain, future session).
+- [ ] The dangling `needs` cell (`vendor-hub-status-c1`) on THIS row is
+      resolved as part of retiring the row (F032 already shipped it).
+- [ ] C4 (`vendor-hub-orders-offline-c4`) confirmed still genuinely blocked
+      on the scanner camera-dep ADR — not touched, not re-scoped here.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -464,14 +462,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F047-2026-08-09-vendor-order-client-b2.md
+   docs/sessions/archive/F048-2026-08-09-vendor-hub-menu-c2.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F047 | 2026-08-09 | vendor-order-client-b2 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F048 | 2026-08-09 | vendor-hub-menu-c2 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -501,12 +499,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F047 — {{status}}
+SESSION F048 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF047
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF048
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
