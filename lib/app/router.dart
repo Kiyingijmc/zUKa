@@ -15,8 +15,10 @@ import '../features/scanner/scanner_links.dart';
 import '../features/shelves/shelf_screen.dart';
 import '../features/tickets/ticket_detail_screen.dart';
 import '../features/tickets/tickets_screen.dart';
+import '../features/vendor/attendee/my_vendor_orders_screen.dart';
 import '../features/vendor/attendee/vendor_booth_screen.dart';
 import '../features/vendor/attendee/vendor_feed_screen.dart';
+import '../features/vendor/attendee/vendor_order_composer_screen.dart';
 import '../features/vendor/booth_editor_screen.dart';
 import '../features/vendor/booths_list_screen.dart';
 import '../features/vendor/vendor_console_screen.dart';
@@ -274,8 +276,41 @@ GoRouter buildRouter({String initialLocation = '/'}) {
                     presenceId: state.pathParameters['presenceId']!,
                   ),
                 ),
+                routes: [
+                  // §4.3 the ORDER COMPOSER (F046 · B2) — a child of the booth
+                  // it orders from, because a basket only means anything against
+                  // one booth's frozen menu snapshot. Offered by the detail
+                  // screen only for a LIVE booth; the screen re-checks that
+                  // itself so a deep link can't route around the gate.
+                  GoRoute(
+                    path: 'order',
+                    name: 'vendor-order-composer',
+                    pageBuilder: (context, state) => zukaFadeThroughPage(
+                      key: state.pageKey,
+                      child: VendorOrderComposerScreen(
+                        gatheringId: state.pathParameters['gatheringId']!,
+                        presenceId: state.pathParameters['presenceId']!,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
+          ),
+          // §4.4 MY ORDERS (F046 · B2) — a SIBLING of `booths`, not a child of
+          // it: an attendee comes back to check on an order long after leaving
+          // the booth they ordered from, so it is addressed by the GATHERING.
+          // Being a sibling also keeps it off `booths/:presenceId`'s path, where
+          // a static `orders` segment would sit ambiguously beside the param.
+          GoRoute(
+            path: 'orders',
+            name: 'vendor-my-orders',
+            pageBuilder: (context, state) => zukaFadeThroughPage(
+              key: state.pageKey,
+              child: MyVendorOrdersScreen(
+                gatheringId: state.pathParameters['gatheringId']!,
+              ),
+            ),
           ),
         ],
       ),

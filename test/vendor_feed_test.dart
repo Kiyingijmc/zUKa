@@ -155,8 +155,11 @@ void main() {
         (t) async {
       await _pumpFeed(t, FakeFeedRepo());
       expect(find.textContaining('No vendors live yet'), findsOneWidget);
-      // Never an order affordance anywhere in B1.
-      expect(find.textContaining('Order'), findsNothing);
+      // The feed itself never orders — ordering is a BOOTH action (F046 · B2).
+      // The one order-adjacent affordance here is the app bar's "My orders",
+      // which is deliberately present even on the empty state.
+      expect(find.text('My orders'), findsOneWidget);
+      expect(find.textContaining('Order from'), findsNothing);
     });
 
     testWidgets('RPC error → inline error + Retry', (t) async {
@@ -189,8 +192,9 @@ void main() {
       expect(find.text('Paused'), findsOneWidget);
       expect(find.text('Sold out'), findsOneWidget);
       expect(find.text('Open'), findsOneWidget);
-      // No order action in B1.
-      expect(find.textContaining('Order'), findsNothing);
+      // The feed lists booths; it never orders from one (F046 · B2 put the
+      // order action on the BOOTH detail, LIVE-only).
+      expect(find.textContaining('Order from'), findsNothing);
     });
 
     testWidgets('tapping a booth opens its detail with the menu', (t) async {
@@ -213,8 +217,9 @@ void main() {
       expect(find.text('Menu'), findsOneWidget);
       expect(find.text('Rolex'), findsOneWidget);
       expect(find.text('UGX 5,000'), findsOneWidget);
-      // Still no order affordance on the detail.
-      expect(find.textContaining('Order'), findsNothing);
+      // A LIVE booth with an available item DOES offer the order action since
+      // F046 · B2 — the LIVE-only gate itself is pinned in vendor_order_test.
+      expect(find.text('Order from this booth'), findsOneWidget);
     });
   });
 

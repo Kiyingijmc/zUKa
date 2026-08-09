@@ -253,6 +253,53 @@ painter seam with the two policy widgets on top — not to keep adding rows to t
 
 ---
 
+## Amendment 2 — the third surface, and the painter seam the rule called for (2026-08-09, F046)
+
+F046 (attendee vendor ordering, sub-project B2) needs a **pickup-token QR**: the
+`vendor_order.order_qr_token` the vendor scans at handover to mark an order COLLECTED.
+That is the third surface, so the standing rule above fires — and it is explicit about
+what to do, which is **not** to add a third row to that table. The seam was built.
+
+```
+lib/core/widgets/zuka_qr.dart          ZukaQrCode  — the ONLY pretty_qr_code call site
+  ├── features/templates/deep_link_qr.dart          DeepLinkQr    (magnet)
+  ├── features/tickets/bucket_qr.dart               BucketQr      (credential, ADR-036)
+  └── features/vendor/attendee/order_pickup_qr.dart OrderPickupQr (pickup token)
+```
+
+**What the seam owns:** the package call, and contrast — every ZUKA code paints dark
+modules on a light chip, because the app is dark and a camera needs the quiet zone. It
+takes `data`, `size`, `padding`, `modules` (`smooth`/`square`) and `chipRadius`.
+
+**What each policy widget still owns, at its own call site:** its payload, its audience,
+and its render settings. Collapsing the three into one widget remains forbidden for the
+reason Amendment 1 gave — a shared *default* is exactly how a credential ends up rendered
+with a magnet's settings, or a magnet's audience. The square-module setting is stated in
+`bucket_qr.dart` and `order_pickup_qr.dart` individually, so a painter swap inside the
+seam cannot silently restore module rounding at the door.
+
+**Settings as shipped:**
+
+| Widget | Payload | Modules | Chip | Size |
+|---|---|---|---|---|
+| `DeepLinkQr` | https magnet URL (public funnel) | smooth (package default rounding) | sharp | 88 |
+| `BucketQr` | `ZUKA:BKT:v1:…` Ed25519 credential | square (`roundFactor: 0`) | r12 | 232 (gate) |
+| `OrderPickupQr` | `order_qr_token` UUID | square (`roundFactor: 0`) | r12 | 200 (counter) |
+
+`errorCorrectLevel` is **M for all three** and currently lives inside the seam. If one
+surface ever needs a different level, the fix is a per-surface parameter **on the seam** —
+not a fourth direct `pretty_qr_code` call site.
+
+**Consequence for the swap:** swapping the QR painter now touches **one** file again
+(`zuka_qr.dart`), which is the property Amendment 1 was protecting and had lost. No new
+dependency; no change to the Tier-2 pick.
+
+**Standing rule, restated:** a new QR surface is a new **policy widget on `ZukaQrCode`**,
+plus a row in the table above. It is never a new `pretty_qr_code` import. A direct import
+outside `lib/core/widgets/zuka_qr.dart` is a review failure.
+
+---
+
 ## Addendum — incoming-link handling: `app_links` PROPOSED (2026-08-01, F040)
 
 ```

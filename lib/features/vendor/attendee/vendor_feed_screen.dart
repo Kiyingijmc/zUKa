@@ -18,10 +18,14 @@ import 'vendor_feed_providers.dart';
 /// gated RPC).
 ///
 /// It is NOT the F009 vendor CONSOLE at `/g/:id/vendors` (the vendor's own
-/// register/toggle surface) — a distinct path, a distinct audience. B1 is
-/// read-only: there is NO "Order" action anywhere (B2 scope). A caller who is not
-/// checked in gets zero rows from the RPC → the honest "check in to see vendors"
-/// empty state, never an error.
+/// register/toggle surface) — a distinct path, a distinct audience. A caller who
+/// is not checked in gets zero rows from the RPC → the honest "check in to see
+/// vendors" empty state, never an error.
+///
+/// F046 (B2) added the one persistent affordance in the app bar: **My orders**,
+/// to `/g/:id/orders`. It is shown unconditionally — including on the empty and
+/// error states — because an attendee whose order was placed on a flaky
+/// connection needs a way back to it even when the booth list won't load.
 class VendorFeedScreen extends ConsumerWidget {
   const VendorFeedScreen({super.key, required this.gatheringId});
 
@@ -45,6 +49,13 @@ class VendorFeedScreen extends ConsumerWidget {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.canPop() ? context.pop() : context.go('/'),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => context.push('/g/$gatheringId/orders'),
+            style: TextButton.styleFrom(foregroundColor: ZukaColors.emberGold),
+            child: const Text('My orders'),
+          ),
+        ],
       ),
       body: SafeArea(
         top: false,

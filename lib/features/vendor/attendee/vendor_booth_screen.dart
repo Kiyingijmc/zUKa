@@ -17,10 +17,12 @@ import 'vendor_feed_screen.dart' show BoothLogo, BoothStatusChip;
 /// the booth's display status and location. Selected from the SAME cached feed
 /// read as the list ([boothByPresenceProvider]) — no second network call.
 ///
-/// **Read-only, payment-blind.** There is NO "Order" action anywhere in this
-/// slice — ordering (`place_vendor_order`, the composer, pay-at-booth) is B2. A
-/// paused / sold-out booth is shown with its status labelled, its menu still
-/// readable; the attendee simply cannot act yet.
+/// **Payment-blind.** F046 (B2) added the ONE action this screen carries: an
+/// "Order" entry point into the composer at `…/:presenceId/order`, shown ONLY
+/// when the booth is `LIVE`. A paused / sold-out / unknown booth stays exactly
+/// as read-only as B1 shipped it — status labelled, menu still readable, no way
+/// to act. Ordering is in-app; PAYING is not, and never will be from here: the
+/// attendee hands the vendor MoMo or cash at pickup (SOUL red line 4).
 class VendorBoothScreen extends ConsumerWidget {
   const VendorBoothScreen({
     super.key,
@@ -65,8 +67,9 @@ class VendorBoothScreen extends ConsumerWidget {
               onRetry: () => ref.invalidate(vendorFeedProvider(gatheringId)),
             ),
           ),
-          data: (booth) =>
-              booth == null ? const _BoothGone() : _BoothDetail(booth: booth),
+          data: (booth) => booth == null
+              ? const _BoothGone()
+              : _BoothDetail(booth: booth, gatheringId: gatheringId),
         ),
       ),
     );
@@ -74,9 +77,10 @@ class VendorBoothScreen extends ConsumerWidget {
 }
 
 class _BoothDetail extends StatelessWidget {
-  const _BoothDetail({required this.booth});
+  const _BoothDetail({required this.booth, required this.gatheringId});
 
   final VendorBooth booth;
+  final String gatheringId;
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +174,29 @@ class _BoothDetail extends StatelessWidget {
               style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
             ),
           ],
+        ],
+        // The ONE action on this screen (F046 · B2), and only for a booth that
+        // is actually open for business. `status.isOpen` is true for `LIVE`
+        // alone — paused, sold-out, and the forward-guard `unknown` all keep the
+        // screen read-only, which is exactly the posture B1 shipped.
+        //
+        // Also withheld when nothing on the menu is available: a composer with
+        // no orderable line is a dead end, and the server would reject an empty
+        // order with `check_violation` anyway.
+        if (booth.status.isOpen &&
+            booth.menuItems.any((i) => i.available)) ...[
+          const SizedBox(height: ZukaSpacing.lg),
+          SizedBox(
+            height: 48,
+            child: FilledButton(
+              onPressed: () => context.push(
+                '/g/$gatheringId/booths/${booth.vendorPresenceId}/order',
+              ),
+              // "Order" — never "Buy" / "Pay". Placing the order is the in-app
+              // act; the money changes hands at the booth (SOUL red line 4).
+              child: const Text('Order from this booth'),
+            ),
+          ),
         ],
       ],
     );
