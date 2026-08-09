@@ -1,15 +1,17 @@
 # ADR-040 — Supabase CLI upgrade (v2.108.0 → v2.113.0) to restore local stack provisioning
 
 ```
-Status:   ACCEPTED then ROLLED BACK  2026-08-09 — upgrade performed, acceptance
-                    test NEVER COMPLETED, binary restored to v2.108.0 on
-                    founder instruction. See §Outcome.
-                    THE HYPOTHESIS REMAINS UNTESTED — this ADR is NOT
-                    superseded and NOT confirmed. Do not cite the rollback as
-                    evidence that v2.113.0 fails to fix the provisioning bugs;
-                    it was never given the chance to try.
-Date:     2026-08-09 (drafted + accepted + rolled back)
-Deciders: Kiyingi James (founder) — ACCEPTED, then rollback directed
+Status:   WITHDRAWN — MIS-TARGETED  2026-08-09. Upgrade performed and rolled
+                    back; the acceptance test never ran; and the experiment was
+                    INVALID BY CONSTRUCTION (see §Correction). This ADR does
+                    NOT establish anything about v2.113.0, and its premise —
+                    that "the CLI" is a single upgradable binary — was wrong.
+                    Supersede it with a correctly-targeted ADR if the upgrade
+                    is attempted again; do not cite this one as evidence in
+                    either direction.
+Date:     2026-08-09 (drafted + accepted + rolled back + withdrawn)
+Deciders: Kiyingi James (founder) — ACCEPTED, then rollback directed, then
+                    correction directed
 Amends:   ADR-024 (Development-Tooling Ratification) §1 — "any tooling change
           (add/remove/UPGRADE of a layer) ⇒ ADR first". This is that record.
 Context:  Sub-project B (ORR §2.1) blocked on generating the contract baseline,
@@ -209,15 +211,79 @@ Rollback does not fix DNS; it removes the dependency on it.
 instruction. The reversible-by-file-copy property in §Rollback is what made
 this cheap, and it earned its place.
 
+## Correction (2026-08-09) — the experiment was invalid by construction
+
+**The Supabase CLI on this host is TWO binaries, not one.**
+
+- `~/.local/bin/supabase` — a **launcher** (109 MB)
+- `/home/kiyingijmc/zuka/supabase-go` — the binary that does the work (100 MB),
+  located via the `SUPABASE_GO_BINARY` environment variable
+
+Both were at **2.108.0**. Unsetting `SUPABASE_GO_BINARY` and running `supabase
+stop` / `supabase start` fails immediately, exit 1, with:
+
+```
+• @supabase/cli-linux-x64-musl (npm package not installed)
+To fix, do one of:
+  • Extract the release tarball into a directory and add it to PATH
+    (DO NOT MOVE `supabase` SOMEWHERE `supabase-go` DOESN'T FOLLOW)
+  • Set SUPABASE_GO_BINARY to the absolute path of `supabase-go`
+```
+
+The shim is **mandatory**, not a workaround. Memory
+`project_zuka_run_path_shim_env` already recorded this.
+
+**What this ADR actually did:** upgraded the launcher to v2.113.0 and left
+`supabase-go` at 2.108.0 — creating exactly the mismatched pair the tool's own
+error message warns against. Provisioning would have continued to run at
+2.108.0 regardless. **Any result from that configuration would have been
+uninterpretable**, including a success.
+
+So the §Outcome framing — "DNS broke the test" — is true but secondary and
+misleading as the headline. DNS did fail (v2.113.0 pins different images,
+which had to be pulled, and the Docker VM resolver was broken). But even with
+perfect networking, this experiment could not have answered its own question.
+
+**The evidence was available before the upgrade was proposed.** The
+`SUPABASE_GO_BINARY` value appeared in this session's own output while
+investigating how the CLI was installed, and the memory entry names the shim.
+Neither was followed. The cost was a full download / install / failed-start /
+rollback cycle that established nothing.
+
+**What remains genuinely unknown, and is the real blocker:** with a MATCHED
+2.108.0 pair and all 13 images resolving from local cache — no network needed —
+`supabase start` still fails:
+
+```
+ db  Skipped - Image is already present locally
+Starting database...
+{"_tag":"Error","error":{"code":"PlatformError","message":
+ "Unknown: ChildProcess.exitCode (/home/kiyingijmc/zuka/supabase-go
+  --output json start --ignore-health-check)"}}
+```
+
+That is a failure of the working configuration, and it — not DNS, not the
+launcher version — is what has blocked local provisioning throughout.
+
 ### If this is retried
 
+0. **UPGRADE BOTH BINARIES TOGETHER.** `~/.local/bin/supabase` AND the
+   `supabase-go` that `SUPABASE_GO_BINARY` points at. Back up both; verify both
+   report the same version afterwards. Upgrading either alone is not a test —
+   it is a mismatched pair.
 1. Fix Docker Desktop VM DNS first (`wsl --shutdown` from Windows, restart
    Docker Desktop) and confirm with `docker run --rm alpine nslookup
    registry-1.docker.io` BEFORE upgrading.
-2. Pre-pull the v2.113.0 image set while DNS is healthy, so the acceptance test
-   is not gated on the network.
-3. Only then upgrade and run the §Decision acceptance test, which terminates on
+2. Pre-pull the new image set while DNS is healthy, so the acceptance test is
+   not gated on the network.
+3. Only then run the §Decision acceptance test, which terminates on
    `storage.buckets` existing.
+
+**But diagnose before upgrading again.** The blocker is the `ChildProcess.
+exitCode` failure at "Starting database..." on a matched, fully-cached 2.108.0
+pair. Nothing in this ADR's evidence points at the version as the cause. The
+untried diagnostic named in §Open items — `supabase start --debug` — should
+come first, and would cost minutes rather than a download cycle.
 
 Re-reading the ADR's own §Alternatives: "do nothing" was rejected because it
 leaves the clean-apply oracle unavailable. That remains true, and remains the
