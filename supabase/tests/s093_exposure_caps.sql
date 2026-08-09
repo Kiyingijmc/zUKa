@@ -1689,4 +1689,174 @@ BEGIN
     PERFORM set_config('request.jwt.claim.sub', NULL, true);
 END $$;
 
+-- ── §F · soft-line sweep (Task 5, circuit-breaker ALERT) ────────────────────
+-- ADR-014 posture under test: the sweep FLAGS (appends a domain event), it
+-- never ACTS — no config mutation, no refusal, nothing disabled. The hard
+-- ceiling needs no sweep (it is enforced synchronously elsewhere); this is
+-- purely the founder-facing early-warning line.
+--
+-- §F builds its OWN registration fixture rather than depending on whatever
+-- §A-§E happened to leave "live" (several of their gatherings are still
+-- inside their now()+2h/+6h window and so still count toward
+-- _platform_live_exposure_ugx()). Every threshold below is computed relative
+-- to the TOTAL live exposure measured after the fixture lands, so §F proves
+-- the sweep's own logic regardless of what earlier sections contributed.
+--
+-- §F fixtures (suffix ...0093, prefix 91/98 unused by §A-§E):
+--   org_f  91.. — organiser of the fixture gathering (no purchases; the
+--                 registration's potential is inserted directly, not earned
+--                 through the chokepoint — §F is not re-testing Tasks 1-4).
+--   gf     98.. — PUBLISHED, future (now+2h..+6h), so it is unconditionally
+--                 "live" per _platform_live_exposure_ugx()'s own predicate.
+
+INSERT INTO auth.users (id) VALUES
+    ('00930000-9191-9191-9191-000000000093');   -- org_f auth
+
+INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
+VALUES
+    ('91930000-0000-0000-0000-000000000093'::uuid, '00930000-9191-9191-9191-000000000093', 'Organiser F S093', '+256700000961', true);
+
+INSERT INTO public.gathering
+    (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+VALUES
+    ('98930000-0000-0000-0000-000000000093'::uuid, '91930000-0000-0000-0000-000000000093'::uuid, 'Org F Soft-Line Fixture Gathering S093',
+     now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', false, 'physical', ARRAY['concert']);
+
+DO $$
+DECLARE
+    v_base       BIGINT;   -- whatever §A-§E left "live" before §F's own fixture
+    v_fixture    CONSTANT BIGINT := 10000000;
+    v_total      BIGINT;   -- v_base + v_fixture, the number the sweep must react to
+    v_cnt_before INT;
+    v_cnt_after  INT;
+    v_cfg_before RECORD;
+    v_cfg_after  RECORD;
+    v_payload    JSONB;
+BEGIN
+    v_base := public._platform_live_exposure_ugx();
+
+    INSERT INTO public.gathering_exposure_registration
+        (gathering_id, organiser_id, cap_ugx_at_golive, potential_ugx)
+    VALUES
+        ('98930000-0000-0000-0000-000000000093'::uuid, '91930000-0000-0000-0000-000000000093'::uuid,
+         v_fixture, v_fixture);
+
+    v_total := public._platform_live_exposure_ugx();
+    IF v_total <> v_base + v_fixture THEN
+        RAISE EXCEPTION '[FAIL][F0] fixture registration did not land in live exposure as expected (base % + fixture % <> total %) — this section would be vacuous',
+            v_base, v_fixture, v_total;
+    END IF;
+    RAISE NOTICE '[PASS][F0] §F fixture landed: live exposure now % (base % + fixture %)', v_total, v_base, v_fixture;
+
+    -- [F1] soft line comfortably ABOVE total live exposure -> sweep appends
+    -- nothing. A genuine RAISE-worthy failure here is an event appearing
+    -- when nothing has crossed anything.
+    PERFORM public.set_platform_money_config(
+        '91930000-0000-0000-0000-000000000093'::uuid,
+        NULL, NULL, NULL, v_total + 1000000, NULL);
+
+    SELECT count(*) INTO v_cnt_before FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed';
+    PERFORM public._exposure_soft_line_sweep();
+    SELECT count(*) INTO v_cnt_after FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed';
+
+    IF v_cnt_after <> v_cnt_before THEN
+        RAISE EXCEPTION '[FAIL][F1] sweep appended an event (% -> %) while live exposure % was BELOW the soft line %',
+            v_cnt_before, v_cnt_after, v_total, v_total + 1000000;
+    END IF;
+    RAISE NOTICE '[PASS][F1] live exposure % below soft line % -> sweep appended nothing', v_total, v_total + 1000000;
+
+    -- [F2] shrink the soft line below total live exposure -> sweep appends
+    -- EXACTLY ONE PlatformExposureSoftLineCrossed, whose payload carries
+    -- both live_exposure_ugx and soft_ceiling_ugx. Also proves the sweep
+    -- never mutates platform_money_config itself (ADR-014: flag, don't act).
+    PERFORM public.set_platform_money_config(
+        '91930000-0000-0000-0000-000000000093'::uuid,
+        NULL, NULL, NULL, v_total - 1, NULL);
+
+    SELECT id, ladder, clean_window_days, grace_days, soft_ceiling_ugx, hard_ceiling_ugx
+      INTO v_cfg_before FROM public.platform_money_config WHERE id;
+    SELECT count(*) INTO v_cnt_before FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed';
+
+    PERFORM public._exposure_soft_line_sweep();
+
+    SELECT id, ladder, clean_window_days, grace_days, soft_ceiling_ugx, hard_ceiling_ugx
+      INTO v_cfg_after FROM public.platform_money_config WHERE id;
+    SELECT count(*) INTO v_cnt_after FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed';
+
+    IF v_cnt_after <> v_cnt_before + 1 THEN
+        RAISE EXCEPTION '[FAIL][F2] shrinking the soft line under live exposure % (soft %) did not append exactly one event (% -> %)',
+            v_total, v_total - 1, v_cnt_before, v_cnt_after;
+    END IF;
+
+    SELECT payload INTO v_payload FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed'
+     ORDER BY recorded_at DESC LIMIT 1;
+    IF (v_payload->>'live_exposure_ugx')::BIGINT <> v_total THEN
+        RAISE EXCEPTION '[FAIL][F2] event payload live_exposure_ugx (%) does not match actual live exposure (%)',
+            v_payload->>'live_exposure_ugx', v_total;
+    END IF;
+    IF (v_payload->>'soft_ceiling_ugx')::BIGINT <> v_total - 1 THEN
+        RAISE EXCEPTION '[FAIL][F2] event payload soft_ceiling_ugx (%) does not match the configured soft line (%)',
+            v_payload->>'soft_ceiling_ugx', v_total - 1;
+    END IF;
+
+    IF v_cfg_before.ladder             IS DISTINCT FROM v_cfg_after.ladder
+    OR v_cfg_before.clean_window_days  IS DISTINCT FROM v_cfg_after.clean_window_days
+    OR v_cfg_before.grace_days         IS DISTINCT FROM v_cfg_after.grace_days
+    OR v_cfg_before.soft_ceiling_ugx   IS DISTINCT FROM v_cfg_after.soft_ceiling_ugx
+    OR v_cfg_before.hard_ceiling_ugx   IS DISTINCT FROM v_cfg_after.hard_ceiling_ugx THEN
+        RAISE EXCEPTION '[FAIL][F2] platform_money_config changed across a sweep that fired — the sweep must never ACT, only flag';
+    END IF;
+    RAISE NOTICE '[PASS][F2] soft line % crossed by live exposure % -> exactly one event, payload correct, config UNCHANGED', v_total - 1, v_total;
+
+    -- [F3] a second sweep inside the same 24h window appends NO second
+    -- event, even though the soft line is still crossed (v_total > v_total-1
+    -- unchanged since [F2]). A genuine failure here is a duplicate alert.
+    SELECT count(*) INTO v_cnt_before FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed';
+    PERFORM public._exposure_soft_line_sweep();
+    SELECT count(*) INTO v_cnt_after FROM public.domain_events
+     WHERE event_type = 'PlatformExposureSoftLineCrossed';
+
+    IF v_cnt_after <> v_cnt_before THEN
+        RAISE EXCEPTION '[FAIL][F3] a second sweep inside the 24h dedupe window appended another event (% -> %)',
+            v_cnt_before, v_cnt_after;
+    END IF;
+    RAISE NOTICE '[PASS][F3] a second sweep within the 24h window appended NO second event — dedupe holds';
+
+    -- restore the soft line so §F leaves no artefact behind that could
+    -- confuse a later section (there is none after §F today, but this keeps
+    -- the section self-contained if one is ever appended).
+    PERFORM public.set_platform_money_config(
+        '91930000-0000-0000-0000-000000000093'::uuid,
+        NULL, NULL, NULL, 30000000, NULL);
+END $$;
+
+-- [F4] the cron job exists, named per this project's hyphenated convention,
+-- on an HOURLY schedule (fixed minute, every hour, every day, every month,
+-- every day-of-week — a 5-field cron expression of the shape "M * * * *").
+DO $$
+DECLARE
+    v_schedule TEXT;
+    v_active   BOOLEAN;
+BEGIN
+    SELECT schedule, active INTO v_schedule, v_active
+      FROM cron.job WHERE jobname = 'exposure-soft-line-sweep';
+
+    IF v_schedule IS NULL THEN
+        RAISE EXCEPTION '[FAIL][F4] no cron.job row named ''exposure-soft-line-sweep''';
+    END IF;
+    IF v_active IS DISTINCT FROM true THEN
+        RAISE EXCEPTION '[FAIL][F4] exposure-soft-line-sweep cron job exists but is not active';
+    END IF;
+    IF v_schedule !~ '^[0-9]+\s+\*\s+\*\s+\*\s+\*$' THEN
+        RAISE EXCEPTION '[FAIL][F4] exposure-soft-line-sweep schedule ''%'' is not hourly (expected "<minute> * * * *")', v_schedule;
+    END IF;
+    RAISE NOTICE '[PASS][F4] cron job exposure-soft-line-sweep exists, active, hourly (schedule ''%'')', v_schedule;
+END $$;
+
 ROLLBACK;
