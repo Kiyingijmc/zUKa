@@ -59,6 +59,23 @@
 --                               two ceiling paths cannot drift apart again.
 --   5. gathering_exposure_registration ROW   SELECT ... FOR UPDATE / upsert
 --
+-- *** WARNING — ONE PRE-EXISTING INVERSION, ONE EDGE FROM A DEADLOCK CYCLE ***
+-- `remove_vendor` (20260731100000 / 20260801100000) takes the gathering row
+-- lock (level 3) and THEN updates a VENDOR `gathering_tier` row (level 2). That
+-- is a 3 -> 2 inversion against the order above, and it predates this
+-- migration. It is NOT reachable as a deadlock today, because no path anywhere
+-- holds a `gathering_tier` row lock (level 2) and then wants that gathering's
+-- row (level 3): `amend_tier` is the only 2-then-3 path and it REFUSES vendor
+-- tiers outright, so the two can never contend on the same tier row.
+--   BUT: extending the S093 purchase backstop to `register_vendor_credential`
+--   — the obvious next step, since that RPC calls `_issue_pending_ticket`
+--   directly and therefore inherits NO cap backstop today — would take a
+--   VENDOR tier row lock (level 2, inside the engine) and then the gathering
+--   row (level 3, the backstop). That closes the cycle with `remove_vendor`
+--   and produces a DETERMINISTIC deadlock, not a rare one.
+-- Before writing that edge: fix `remove_vendor` to take level 2 before level 3,
+-- or give the vendor path an ordering of its own. Do not discover this at 2am.
+--
 -- Why level 4 sits AFTER the gathering row lock, not before it:
 --   * create_tier takes the gathering row lock before it knows whether the
 --     tier is paid. Putting the global lock first would force EVERY tier

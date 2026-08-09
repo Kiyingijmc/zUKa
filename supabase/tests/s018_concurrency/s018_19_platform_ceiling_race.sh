@@ -55,12 +55,17 @@ DELTA=1000000        # each racer's exposure increase, in UGX minor units
 BIGCAP=500000000     # per-gathering frozen cap — deliberately not the binding gate
 
 _CEIL_SAVED=""
+_SOFT_SAVED=""
 
 purge() {
   # Restore the shared config FIRST — a half-torn-down run must never leave a
-  # pinned ceiling behind on a shared target.
-  if [[ -n "$_CEIL_SAVED" ]]; then
-    obs "UPDATE public.platform_money_config SET hard_ceiling_ugx = $_CEIL_SAVED WHERE id;" >/dev/null 2>&1 || true
+  # pinned ceiling behind on a shared target. Both ceilings move together:
+  # 20260809160000 added CHECK (hard_ceiling_ugx >= soft_ceiling_ugx), so
+  # pinning the hard ceiling below the 30,000,000 soft line without moving the
+  # soft line with it is now (correctly) rejected by the table.
+  if [[ -n "$_CEIL_SAVED" && -n "$_SOFT_SAVED" ]]; then
+    obs "UPDATE public.platform_money_config
+            SET hard_ceiling_ugx = $_CEIL_SAVED, soft_ceiling_ugx = $_SOFT_SAVED WHERE id;" >/dev/null 2>&1 || true
   fi
   obs "DELETE FROM public.gathering_exposure_registration WHERE gathering_id IN ('$GATH_A','$GATH_B');
        DELETE FROM public.gathering_tier WHERE gathering_id IN ('$GATH_A','$GATH_B');
@@ -97,8 +102,15 @@ seed() {
   " >/dev/null
   # Pin the ceiling to CURRENT live exposure + exactly one DELTA. Measured, not
   # hardcoded: this target may carry other live registrations.
+  # The soft ceiling is dropped to 0 alongside it — the ordering CHECK added by
+  # 20260809160000 forbids hard < soft, and this harness deliberately pins the
+  # hard ceiling far below the 30,000,000 default. The soft line enforces
+  # nothing (it only feeds the hourly alert sweep), so dropping it for the ~80s
+  # of this run costs nothing but a possibly-suppressed alert; purge() restores
+  # both.
   obs "UPDATE public.platform_money_config
-          SET hard_ceiling_ugx = public._platform_live_exposure_ugx() + $DELTA WHERE id;" >/dev/null
+          SET soft_ceiling_ugx = 0,
+              hard_ceiling_ugx = public._platform_live_exposure_ugx() + $DELTA WHERE id;" >/dev/null
 }
 
 # The real chokepoint. Level 3 (its own gathering row) then level 4 (global).
@@ -118,6 +130,8 @@ trap 'harness_teardown; purge' EXIT INT TERM
 harness_init
 _CEIL_SAVED=$(obs "SELECT hard_ceiling_ugx FROM public.platform_money_config WHERE id" | tr -d '[:space:]')
 [[ "$_CEIL_SAVED" =~ ^[0-9]+$ ]] || { fail "[19] could not read the current hard ceiling (got '$_CEIL_SAVED')"; exit 1; }
+_SOFT_SAVED=$(obs "SELECT soft_ceiling_ugx FROM public.platform_money_config WHERE id" | tr -d '[:space:]')
+[[ "$_SOFT_SAVED" =~ ^[0-9]+$ ]] || { fail "[19] could not read the current soft ceiling (got '$_SOFT_SAVED')"; exit 1; }
 seed
 
 ceil=$(obs "SELECT hard_ceiling_ugx FROM public.platform_money_config WHERE id")

@@ -72,6 +72,56 @@ BEGIN
     RAISE NOTICE '[PASS][A4] config patch + event';
 END $$;
 
+DO $$
+DECLARE
+    v_rls_cfg  BOOLEAN;
+    v_rls_reg  BOOLEAN;
+    v_pol      INT;
+    v_norls    INT;
+BEGIN
+    -- [A6] I2(a): both S093 tables carry RLS with NO policies. `postgres` and
+    -- `service_role` are BYPASSRLS and every reader is a SECURITY DEFINER
+    -- function owned by `postgres`, so nothing operational changes — this is
+    -- defence in depth against a future blanket-grant change (this repo has
+    -- already shipped one).
+    SELECT c.relrowsecurity INTO v_rls_cfg FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relname = 'platform_money_config';
+    SELECT c.relrowsecurity INTO v_rls_reg FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relname = 'gathering_exposure_registration';
+    IF v_rls_cfg IS DISTINCT FROM true THEN
+        RAISE EXCEPTION '[FAIL][A6] platform_money_config has RLS disabled';
+    END IF;
+    IF v_rls_reg IS DISTINCT FROM true THEN
+        RAISE EXCEPTION '[FAIL][A6] gathering_exposure_registration has RLS disabled';
+    END IF;
+
+    SELECT count(*) INTO v_pol FROM pg_policies
+     WHERE schemaname = 'public'
+       AND tablename IN ('platform_money_config','gathering_exposure_registration');
+    IF v_pol <> 0 THEN
+        RAISE EXCEPTION '[FAIL][A6] % policy/policies exist on the S093 tables (expected 0 — RLS on, nothing readable)', v_pol;
+    END IF;
+
+    -- and the grants are still exactly as tight as they were: no client role
+    -- may SELECT either table.
+    IF has_table_privilege('anon', 'public.gathering_exposure_registration', 'SELECT')
+    OR has_table_privilege('authenticated', 'public.gathering_exposure_registration', 'SELECT') THEN
+        RAISE EXCEPTION '[FAIL][A6] a client role can SELECT gathering_exposure_registration';
+    END IF;
+
+    -- the wider claim this closes: NO base table in `public` is left without
+    -- RLS. If a future migration adds one, this is where it surfaces.
+    SELECT count(*) INTO v_norls FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relkind = 'r' AND NOT c.relrowsecurity;
+    IF v_norls <> 0 THEN
+        RAISE EXCEPTION '[FAIL][A6] % base table(s) in public still have RLS disabled', v_norls;
+    END IF;
+    RAISE NOTICE '[PASS][A6] both S093 tables have RLS enabled with zero policies; no table in public lacks RLS';
+END $$;
+
 -- ── §B · helpers + chokepoint ─────────────────────────────────────────────
 -- Fixtures: two organisers.
 --   org_a: no gathering history at all (resolves to ladder rung L0).
@@ -144,17 +194,19 @@ VALUES
 -- gath_c: org_a's LIVE gathering, REGISTERED with a frozen go-live cap
 -- (3,000,000) deliberately LOWER than org_a's current live ladder cap
 -- (5,000,000, L0) — [B12] proves the frozen cap governs, not the live one.
+--
+-- ORDERING (whole-branch review C1): the gathering row is created here but its
+-- REGISTRATION row is inserted immediately before [B12], not here. Since
+-- 20260809150000 the chokepoint registers a gathering on its first positive
+-- delta, and org_a is L0 (max_concurrent = 1) — so a gath_c registration
+-- sitting here would make [B4]'s legitimate under-cap delta on gath_a trip the
+-- concurrency gate for a reason [B4] is not testing.
 INSERT INTO public.gathering
     (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
 VALUES
     ('cc930000-0000-0000-0000-000000000093'::uuid, '11930000-0000-0000-0000-000000000093'::uuid, 'Org A Registered Live Gathering S093',
      now() + interval '2 hours', now() + interval '6 hours',
      'PUBLISHED', false, 'physical', ARRAY['concert']);
-
-INSERT INTO public.gathering_exposure_registration
-    (gathering_id, organiser_id, cap_ugx_at_golive, potential_ugx)
-VALUES
-    ('cc930000-0000-0000-0000-000000000093'::uuid, '11930000-0000-0000-0000-000000000093'::uuid, 3000000, 0);
 
 -- gath_d: org_a's gathering, used only to host a NULL-capacity paid tier
 -- for the RULING 1 / C1 check ([B9]) — kept separate from gath_a so it
@@ -169,6 +221,8 @@ VALUES
 DO $$
 DECLARE
     v_cap BIGINT; v_conc INT; v_clean INT;
+    v_reg public.gathering_exposure_registration%ROWTYPE;
+    v_live BIGINT;
 BEGIN
     -- [B1] receivable seam is truthfully zero (no fronting rails exist yet)
     IF public._organiser_receivable_outstanding_ugx('11930000-0000-0000-0000-000000000093'::uuid) <> 0 THEN
@@ -206,13 +260,48 @@ BEGIN
         END IF;
         RAISE NOTICE '[PASS][B4] organiser_cap_exceeded raised';
     END;
+    -- a refused delta must leave NO registration behind
+    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
+                WHERE r.gathering_id = '33930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][B4] the refused over-cap delta still registered gath_a';
+    END IF;
+
     PERFORM public._apply_paid_exposure_delta('33930000-0000-0000-0000-000000000093'::uuid, '11930000-0000-0000-0000-000000000093'::uuid, 4000000);
     RAISE NOTICE '[PASS][B4] under-cap delta accepted';
 
-    -- [B5] negative/zero delta always allowed (reductions never gate)
+    -- [B4b] WHOLE-BRANCH REVIEW C1: the first positive delta on an
+    -- UNREGISTERED gathering must now CREATE the registration, freezing the
+    -- then-current ladder cap. Before 20260809150000 this wrote nothing at all
+    -- — the exposure existed but was invisible to `_platform_live_exposure_ugx`
+    -- (and therefore to the hard ceiling, the concurrency bound and the
+    -- soft-line sweep) for the rest of the gathering's life.
+    SELECT * INTO v_reg FROM public.gathering_exposure_registration
+     WHERE gathering_id = '33930000-0000-0000-0000-000000000093'::uuid;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '[FAIL][B4b] the accepted 4,000,000 delta created no exposure registration — that exposure is invisible to the platform ceiling';
+    END IF;
+    IF v_reg.cap_ugx_at_golive <> 5000000 OR v_reg.potential_ugx <> 4000000
+       OR v_reg.organiser_id <> '11930000-0000-0000-0000-000000000093'::uuid THEN
+        RAISE EXCEPTION '[FAIL][B4b] registration created as cap=% potential=% organiser=% (expected 5000000 / 4000000 / org_a)',
+            v_reg.cap_ugx_at_golive, v_reg.potential_ugx, v_reg.organiser_id;
+    END IF;
+    v_live := public._platform_live_exposure_ugx();
+    IF v_live < 4000000 THEN
+        RAISE EXCEPTION '[FAIL][B4b] platform live exposure is % — it does not include the 4,000,000 just registered', v_live;
+    END IF;
+    RAISE NOTICE '[PASS][B4b] the first positive delta registers the gathering (cap 5000000 frozen, potential 4000000) and the platform ceiling sees it';
+
+    -- [B5] negative/zero delta always allowed (reductions never gate), and a
+    -- reduction on the now-registered gathering keeps its potential current.
     PERFORM public._apply_paid_exposure_delta('33930000-0000-0000-0000-000000000093'::uuid, '11930000-0000-0000-0000-000000000093'::uuid, -1000000);
     PERFORM public._apply_paid_exposure_delta('33930000-0000-0000-0000-000000000093'::uuid, '11930000-0000-0000-0000-000000000093'::uuid, 0);
-    RAISE NOTICE '[PASS][B5] reductions pass';
+    IF (SELECT potential_ugx FROM public.gathering_exposure_registration
+         WHERE gathering_id = '33930000-0000-0000-0000-000000000093'::uuid) <> 3000000 THEN
+        RAISE EXCEPTION '[FAIL][B5] gath_a potential after -1,000,000 and 0 is % (expected 3000000)',
+            (SELECT potential_ugx FROM public.gathering_exposure_registration
+              WHERE gathering_id = '33930000-0000-0000-0000-000000000093'::uuid);
+    END IF;
+    RAISE NOTICE '[PASS][B5] reductions pass and keep the registration current (potential 3000000)';
 END $$;
 
 -- [B6] REWRITTEN in fix round 1 (I5). The original version was near-vacuous:
@@ -388,6 +477,15 @@ BEGIN
     END;
 END $$;
 
+-- gath_c's registration — hand-built HERE rather than in §B's fixture block
+-- (see the ordering note there). A raw INSERT bypasses the chokepoint on
+-- purpose: [B12] needs a frozen cap of 3,000,000, deliberately LOWER than
+-- org_a's live ladder cap of 5,000,000, which no gated path would ever write.
+INSERT INTO public.gathering_exposure_registration
+    (gathering_id, organiser_id, cap_ugx_at_golive, potential_ugx)
+VALUES
+    ('cc930000-0000-0000-0000-000000000093'::uuid, '11930000-0000-0000-0000-000000000093'::uuid, 3000000, 0);
+
 DO $$
 DECLARE v_potential BIGINT;
 BEGIN
@@ -442,8 +540,11 @@ BEGIN
     -- (d) platform-ceiling re-check: lower the hard ceiling below what the
     -- frozen cap would otherwise allow, and prove the chokepoint refuses on
     -- the CEILING specifically (not the organiser cap).
+    -- The SOFT ceiling moves with it: 20260809160000 added a CHECK that
+    -- hard_ceiling_ugx >= soft_ceiling_ugx, so a lone hard-ceiling shrink
+    -- below the 30,000,000 soft line is now (correctly) impossible.
     PERFORM public.set_platform_money_config(
-        '11930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, 1000000);
+        '11930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, 1000000, 1000000);
     BEGIN
         PERFORM public._apply_paid_exposure_delta(
             'cc930000-0000-0000-0000-000000000093'::uuid,
@@ -456,9 +557,9 @@ BEGIN
         END IF;
         RAISE NOTICE '[PASS][B12d] platform hard-ceiling re-check fires for a registered gathering';
     END;
-    -- restore the real hard ceiling
+    -- restore the real soft + hard ceilings
     PERFORM public.set_platform_money_config(
-        '11930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, 60000000);
+        '11930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, 30000000, 60000000);
 END $$;
 
 -- ── fix round 2 addition (RULING 2 regression proof) ───────────────────────
@@ -573,6 +674,59 @@ BEGIN
     RAISE NOTICE '[PASS][B13d] positive control: ISSUED-only history DOES count (1) — proves B13a-c are the exclusion working';
 END $$;
 
+DO $$
+DECLARE
+    v_actor UUID;
+    v_soft  BIGINT;
+    v_hard  BIGINT;
+    v_soft2 BIGINT;
+    v_hard2 BIGINT;
+BEGIN
+    -- [B14] I2(b): a hard ceiling BELOW the soft ceiling is not a
+    -- configuration — the founder alert would then only fire after the
+    -- automatic hard stop had already refused every new paid go-live. The
+    -- CHECK added by 20260809160000 must refuse it, and must leave the row
+    -- exactly as it was.
+    -- org_a, a fixture person §B has already created — so this block can
+    -- never SKIP the way [A4] does on a DB with no pre-existing person rows
+    -- (staging has none; that is exactly how the first draft of this
+    -- assertion silently ran zero times).
+    v_actor := '11930000-0000-0000-0000-000000000093'::uuid;
+
+    SELECT soft_ceiling_ugx, hard_ceiling_ugx INTO v_soft, v_hard
+      FROM public.platform_money_config WHERE id;
+    -- non-vacuity: the attempted hard ceiling must really be below the soft
+    -- one, or this proves nothing.
+    IF v_soft - 1 >= v_soft THEN
+        RAISE EXCEPTION '[FAIL][B14] arithmetic guard failed';
+    END IF;
+
+    BEGIN
+        PERFORM public.set_platform_money_config(v_actor, NULL, NULL, NULL, NULL, v_soft - 1);
+        RAISE EXCEPTION '[FAIL][B14] a hard ceiling of % below the soft ceiling of % was accepted', v_soft - 1, v_soft;
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%ceilings_ordered%' THEN
+            RAISE EXCEPTION '[FAIL][B14] wrong error (expected the ceilings_ordered CHECK): %', SQLERRM;
+        END IF;
+    END;
+
+    SELECT soft_ceiling_ugx, hard_ceiling_ugx INTO v_soft2, v_hard2
+      FROM public.platform_money_config WHERE id;
+    IF v_soft2 <> v_soft OR v_hard2 <> v_hard THEN
+        RAISE EXCEPTION '[FAIL][B14] the refused config write still mutated the row (soft % -> %, hard % -> %)',
+            v_soft, v_soft2, v_hard, v_hard2;
+    END IF;
+
+    -- control: the SAME shape with the ordering respected is accepted, so
+    -- [B14] refused on the ordering and not on some unrelated precondition.
+    PERFORM public.set_platform_money_config(v_actor, NULL, NULL, NULL, v_soft - 1, v_hard);
+    IF (SELECT soft_ceiling_ugx FROM public.platform_money_config WHERE id) <> v_soft - 1 THEN
+        RAISE EXCEPTION '[FAIL][B14] control: the ordered write did not land';
+    END IF;
+    PERFORM public.set_platform_money_config(v_actor, NULL, NULL, NULL, v_soft, v_hard);
+    RAISE NOTICE '[PASS][B14] hard_ceiling_ugx < soft_ceiling_ugx is refused by the CHECK; the ordered control write lands';
+END $$;
+
 -- ── §C · gate wiring (Task 3) ──────────────────────────────────────────────
 -- §C exercises the three PRODUCTION RPCs (create_tier / amend_tier / go_live)
 -- end to end, not the helpers directly. It deliberately mints its OWN
@@ -667,6 +821,7 @@ DO $$
 DECLARE
     v_tier UUID;
     v_potential BIGINT;
+    v_reg public.gathering_exposure_registration%ROWTYPE;
 BEGIN
     PERFORM set_config('request.jwt.claim.sub', '00930000-7171-7171-7171-000000000093', true);
 
@@ -684,10 +839,16 @@ BEGIN
         RAISE NOTICE '[PASS][C1] create_tier refuses an over-cap paid tier (organiser_cap_exceeded)';
     END;
 
-    -- the over-cap attempt must have persisted NOTHING
+    -- the over-cap attempt must have persisted NOTHING — no tier row, and
+    -- (since 20260809150000, which registers on the first positive delta) no
+    -- exposure registration either.
     IF EXISTS (SELECT 1 FROM public.gathering_tier gt
                 WHERE gt.gathering_id = '73930000-0000-0000-0000-000000000093'::uuid) THEN
         RAISE EXCEPTION '[FAIL][C1] the refused over-cap tier was still inserted';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
+                WHERE r.gathering_id = '73930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][C1] the refused over-cap create_tier still registered gp1''s exposure';
     END IF;
 
     v_tier := public.create_tier('73930000-0000-0000-0000-000000000093'::uuid,
@@ -700,6 +861,21 @@ BEGIN
         RAISE EXCEPTION '[FAIL][C1] potential after the under-cap tier is % (expected 2000000)', v_potential;
     END IF;
     RAISE NOTICE '[PASS][C1] create_tier accepts an under-cap paid tier (potential 2000000)';
+
+    -- [C1b] WHOLE-BRANCH REVIEW C1, through the PRODUCTION RPC: the accepted
+    -- paid tier registered gp1's exposure right there, at the first paid
+    -- tier — not at go_live. The cap in force at that moment is frozen into
+    -- the row and governs every later increase.
+    SELECT * INTO v_reg FROM public.gathering_exposure_registration
+     WHERE gathering_id = '73930000-0000-0000-0000-000000000093'::uuid;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '[FAIL][C1b] create_tier accepted 2,000,000 of paid exposure and registered nothing — invisible to the platform ceiling';
+    END IF;
+    IF v_reg.cap_ugx_at_golive <> 5000000 OR v_reg.potential_ugx <> 2000000 THEN
+        RAISE EXCEPTION '[FAIL][C1b] gp1 registered as cap=% potential=% (expected 5000000 / 2000000)',
+            v_reg.cap_ugx_at_golive, v_reg.potential_ugx;
+    END IF;
+    RAISE NOTICE '[PASS][C1b] the first paid tier registers the gathering (cap 5000000 frozen, potential 2000000) — before any go_live';
 
     -- [C2] the FREE path is never routed through the chokepoint. Two teeth:
     --   (a) the gathering is driven to EXACTLY its cap first, and one more
@@ -742,19 +918,41 @@ END $$;
 DO $$
 DECLARE
     v_reg public.gathering_exposure_registration%ROWTYPE;
+    v_before public.gathering_exposure_registration%ROWTYPE;
     v_status TEXT;
     v_events INT;
 BEGIN
     PERFORM set_config('request.jwt.claim.sub', '00930000-7171-7171-7171-000000000093', true);
 
-    -- [C3] go_live registers the exposure: the ladder cap is FROZEN into the
-    -- row and the potential is snapshotted, with exactly one domain event.
-    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
-                WHERE r.gathering_id = '73930000-0000-0000-0000-000000000093'::uuid) THEN
-        RAISE EXCEPTION '[FAIL][C3] gp1 was already registered before go_live';
+    -- [C3] go_live ADOPTS the registration the chokepoint already created, and
+    -- announces it with exactly one domain event.
+    --
+    -- Rewritten for the C1 fix (20260809150000). Before it, this block asserted
+    -- gp1 was UNregistered until go_live — which is precisely the hole: the
+    -- 5,000,000 of paid capacity created in [C1]/[C2] existed and was
+    -- completely invisible to the platform ceiling until (and unless) someone
+    -- called go_live. Now the registration exists from the first paid tier, and
+    -- go_live's job at the boundary is to adopt it WITHOUT re-freezing the cap,
+    -- WITHOUT re-consuming a concurrency slot, and — the interaction that would
+    -- otherwise have broken every paid go-live on the platform — WITHOUT
+    -- raising `gathering_already_registered`.
+    SELECT * INTO v_before FROM public.gathering_exposure_registration
+     WHERE gathering_id = '73930000-0000-0000-0000-000000000093'::uuid;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '[FAIL][C3] gp1 is not registered before go_live — [C1b] should have registered it at the first paid tier';
+    END IF;
+    IF v_before.potential_ugx <> 5000000 THEN
+        RAISE EXCEPTION '[FAIL][C3] gp1 pre-go-live potential is % (expected 5000000)', v_before.potential_ugx;
     END IF;
 
-    PERFORM public.go_live('73930000-0000-0000-0000-000000000093'::uuid);
+    BEGIN
+        PERFORM public.go_live('73930000-0000-0000-0000-000000000093'::uuid);
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM LIKE '%gathering_already_registered%' THEN
+            RAISE EXCEPTION '[FAIL][C3] go_live refused a gathering the CHOKEPOINT had registered — gathering_already_registered must only fire on a genuine re-registration of an already-LIVE gathering: %', SQLERRM;
+        END IF;
+        RAISE EXCEPTION '[FAIL][C3] go_live refused: %', SQLERRM;
+    END;
 
     SELECT status INTO v_status FROM public.gathering
      WHERE id = '73930000-0000-0000-0000-000000000093'::uuid;
@@ -765,7 +963,7 @@ BEGIN
     SELECT * INTO v_reg FROM public.gathering_exposure_registration
      WHERE gathering_id = '73930000-0000-0000-0000-000000000093'::uuid;
     IF NOT FOUND THEN
-        RAISE EXCEPTION '[FAIL][C3] go_live did not register the gathering exposure';
+        RAISE EXCEPTION '[FAIL][C3] the registration disappeared across go_live';
     END IF;
     IF v_reg.cap_ugx_at_golive <> 5000000 THEN
         RAISE EXCEPTION '[FAIL][C3] cap_ugx_at_golive is % (expected the L0 cap 5000000)', v_reg.cap_ugx_at_golive;
@@ -776,6 +974,17 @@ BEGIN
     IF v_reg.organiser_id <> '71930000-0000-0000-0000-000000000093'::uuid THEN
         RAISE EXCEPTION '[FAIL][C3] registration organiser_id is %', v_reg.organiser_id;
     END IF;
+    -- adoption is a NO-OP on the row: not one column moved, so the frozen cap
+    -- cannot have been silently re-resolved against the live ladder.
+    IF v_reg.cap_ugx_at_golive IS DISTINCT FROM v_before.cap_ugx_at_golive
+       OR v_reg.potential_ugx  IS DISTINCT FROM v_before.potential_ugx
+       OR v_reg.registered_at  IS DISTINCT FROM v_before.registered_at
+       OR v_reg.updated_at     IS DISTINCT FROM v_before.updated_at THEN
+        RAISE EXCEPTION '[FAIL][C3] go_live mutated the adopted registration (cap % -> %, potential % -> %, updated_at % -> %)',
+            v_before.cap_ugx_at_golive, v_reg.cap_ugx_at_golive,
+            v_before.potential_ugx,     v_reg.potential_ugx,
+            v_before.updated_at,        v_reg.updated_at;
+    END IF;
 
     SELECT count(*) INTO v_events FROM public.domain_events de
      WHERE de.aggregate_id = '73930000-0000-0000-0000-000000000093'::uuid
@@ -783,7 +992,7 @@ BEGIN
     IF v_events <> 1 THEN
         RAISE EXCEPTION '[FAIL][C3] % GatheringExposureRegistered events for gp1 (expected exactly 1)', v_events;
     END IF;
-    RAISE NOTICE '[PASS][C3] go_live registers exposure (cap 5000000 frozen, potential 5000000) + exactly one event';
+    RAISE NOTICE '[PASS][C3] go_live adopts the chokepoint''s registration unchanged (cap 5000000 frozen, potential 5000000) + exactly one event, and does NOT raise gathering_already_registered';
 END $$;
 
 DO $$
@@ -797,15 +1006,15 @@ BEGIN
     -- [C4] concurrency: L0 allows ONE concurrent live PAID gathering. gp1 is
     -- already live and registered, so gp2 must be refused — and gp3, which is
     -- free-only, must still go live untouched.
-    v_tier := public.create_tier('74930000-0000-0000-0000-000000000093'::uuid,
-        'Small Paid S093', 1000, 10, '77930000-0000-0000-0000-000000000006'::uuid);
-    IF v_tier IS NULL THEN
-        RAISE EXCEPTION '[FAIL][C4] fixture tier on gp2 was not created';
-    END IF;
-
+    --
+    -- Since the C1 fix the concurrency gate bites EARLIER: the paid tier is
+    -- what consumes the slot, so gp2's second paid gathering is refused at
+    -- create_tier, before go_live is ever reachable. That is the point — the
+    -- bound now applies wherever the exposure arises.
     BEGIN
-        PERFORM public.go_live('74930000-0000-0000-0000-000000000093'::uuid);
-        RAISE EXCEPTION '[FAIL][C4] a SECOND concurrent live paid gathering was accepted at max_concurrent = 1';
+        v_tier := public.create_tier('74930000-0000-0000-0000-000000000093'::uuid,
+            'Small Paid S093', 1000, 10, '77930000-0000-0000-0000-000000000006'::uuid);
+        RAISE EXCEPTION '[FAIL][C4] a SECOND concurrent paid gathering took a tier at max_concurrent = 1 (tier %)', v_tier;
     EXCEPTION WHEN check_violation THEN
         IF SQLERRM NOT LIKE '%organiser_cap_exceeded%' THEN
             RAISE EXCEPTION '[FAIL][C4] wrong error: %', SQLERRM;
@@ -813,7 +1022,36 @@ BEGIN
         IF SQLERRM NOT LIKE '%concurrent live paid gathering%' THEN
             RAISE EXCEPTION '[FAIL][C4] the refusal does not name the concurrency limit (organiser would not know what to fix): %', SQLERRM;
         END IF;
-        RAISE NOTICE '[PASS][C4] second concurrent live PAID gathering refused, naming the concurrency limit';
+        RAISE NOTICE '[PASS][C4] a second concurrent PAID gathering is refused at create_tier, naming the concurrency limit';
+    END;
+
+    -- the refusal must have persisted nothing at all
+    IF EXISTS (SELECT 1 FROM public.gathering_tier gt
+                WHERE gt.gathering_id = '74930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][C4] the refused create_tier still inserted a tier on gp2';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
+                WHERE r.gathering_id = '74930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][C4] the refused create_tier still registered gp2';
+    END IF;
+
+    -- go_live's OWN concurrency gate still exists and still bites. It is now
+    -- only reachable for a gathering whose paid tier arrived by a non-RPC write
+    -- (legacy data, a fixture, a future path that bypasses the chokepoint), so
+    -- the tier is raw-INSERTed here on purpose — routing it through create_tier
+    -- would be refused one line above and this gate would never be exercised.
+    INSERT INTO public.gathering_tier (gathering_id, tier_name, price_ugx, capacity, is_active)
+    VALUES ('74930000-0000-0000-0000-000000000093'::uuid, 'Raw Paid S093', 1000, 10, true);
+
+    BEGIN
+        PERFORM public.go_live('74930000-0000-0000-0000-000000000093'::uuid);
+        RAISE EXCEPTION '[FAIL][C4] a SECOND concurrent live paid gathering went live at max_concurrent = 1';
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%organiser_cap_exceeded%'
+           OR SQLERRM NOT LIKE '%concurrent live paid gathering%' THEN
+            RAISE EXCEPTION '[FAIL][C4] wrong error from the go-live concurrency gate: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][C4] go_live''s own concurrency gate still refuses a second live paid gathering';
     END;
 
     -- the refusal must have left gp2 untouched
@@ -850,6 +1088,124 @@ BEGIN
     RAISE NOTICE '[PASS][C4] a FREE-only gathering still goes live, with no registration and no exposure event';
 END $$;
 
+-- ── [C4b-e] · WHOLE-BRANCH REVIEW C1 — the free-go-live bypass, closed ─────
+-- [C4] above proves a FREE-only gathering goes live with no registration and
+-- no exposure event. That is correct and stays correct. This is its sibling:
+-- what happens when that same LIVE gathering acquires paid capacity afterwards.
+--
+-- Before 20260809150000 the answer was "nothing": `_register_gathering_exposure`
+-- had already returned early with no row (potential was 0 at go-live),
+-- `create_tier` explicitly permits adding tiers mid-LIVE, and the chokepoint
+-- skipped the ceiling check entirely when there was no registration. So an
+-- organiser could put UGX 5,000,000 of paid tickets on sale that
+-- `_platform_live_exposure_ugx()` reported as 0 — forever — and that consumed
+-- no concurrency slot. Twenty L0 organisers reach the UGX 100,000,000 the
+-- spec's own §5 opening names, against a 60,000,000 hard ceiling that never
+-- sees a shilling; the hourly soft-line sweep reads the same blind sum, so the
+-- founder alert is blind too.
+--
+-- Run against the pre-fix code this block fails at [C4c] with
+-- "created NO exposure registration". Both transcripts are in the fix report.
+--
+-- org_u gets its own gatherings rather than reusing gp3, because org_p is
+-- already at max_concurrent = 1 (gp1) and the refusal would then mask the
+-- assertion this block exists to make.
+INSERT INTO auth.users (id) VALUES
+    ('00930000-6c6c-6c6c-6c6c-000000000093');   -- org_u auth
+
+INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
+VALUES
+    ('6c930000-0000-0000-0000-000000000093'::uuid, '00930000-6c6c-6c6c-6c6c-000000000093', 'Organiser U S093', '+256700000971', true);
+
+INSERT INTO public.gathering
+    (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+VALUES
+    ('6d930000-0000-0000-0000-000000000093'::uuid, '6c930000-0000-0000-0000-000000000093'::uuid, 'Org U Free-Then-Paid Gathering S093',
+     now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', false, 'physical', ARRAY['concert']),
+    ('6e930000-0000-0000-0000-000000000093'::uuid, '6c930000-0000-0000-0000-000000000093'::uuid, 'Org U Second Free Gathering S093',
+     now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', false, 'physical', ARRAY['concert']);
+
+DO $$
+DECLARE
+    v_l0     BIGINT;
+    v_l1     BIGINT;
+    v_tier   UUID;
+    v_reg    public.gathering_exposure_registration%ROWTYPE;
+    v_status TEXT;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', '00930000-6c6c-6c6c-6c6c-000000000093', true);
+
+    -- [C4b] setup, and the [C4] invariant restated on org_u's own fixture: a
+    -- FREE gathering goes live carrying no registration.
+    PERFORM public.create_tier('6d930000-0000-0000-0000-000000000093'::uuid,
+        'Free RSVP U S093', 0, 500, '6f930000-0000-0000-0000-000000000001'::uuid);
+    PERFORM public.go_live('6d930000-0000-0000-0000-000000000093'::uuid);
+
+    SELECT status INTO v_status FROM public.gathering
+     WHERE id = '6d930000-0000-0000-0000-000000000093'::uuid;
+    IF v_status <> 'LIVE' THEN
+        RAISE EXCEPTION '[FAIL][C4b] gu1 did not go live (status %)', v_status;
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
+                WHERE r.gathering_id = '6d930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][C4b] the FREE go-live created a registration — the bypass fixture is not set up as intended';
+    END IF;
+    RAISE NOTICE '[PASS][C4b] gu1 is LIVE and FREE, holding no exposure registration';
+
+    v_l0 := public._platform_live_exposure_ugx();
+
+    -- [C4c] add UGX 5,000,000 of paid capacity to the already-LIVE gathering.
+    -- create_tier permits this by design. It must now register the exposure.
+    v_tier := public.create_tier('6d930000-0000-0000-0000-000000000093'::uuid,
+        'Paid Mid-Live U S093', 100000, 50, '6f930000-0000-0000-0000-000000000002'::uuid);
+    IF v_tier IS NULL THEN
+        RAISE EXCEPTION '[FAIL][C4c] the mid-LIVE paid tier was not created';
+    END IF;
+
+    SELECT * INTO v_reg FROM public.gathering_exposure_registration
+     WHERE gathering_id = '6d930000-0000-0000-0000-000000000093'::uuid;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION '[FAIL][C4c] a 5,000,000 UGX paid tier on a LIVE gathering created NO exposure registration — that exposure is invisible to the platform hard ceiling forever and consumed no concurrency slot';
+    END IF;
+    IF v_reg.cap_ugx_at_golive <> 5000000 OR v_reg.potential_ugx <> 5000000 THEN
+        RAISE EXCEPTION '[FAIL][C4c] gu1 registered as cap=% potential=% (expected 5000000 / 5000000)',
+            v_reg.cap_ugx_at_golive, v_reg.potential_ugx;
+    END IF;
+    RAISE NOTICE '[PASS][C4c] paid capacity added mid-LIVE registers exposure (cap 5000000 frozen, potential 5000000)';
+
+    -- [C4d] and the CEILING can see it. This is the assertion the hole was
+    -- invisible to: `_platform_live_exposure_ugx` is the single number the hard
+    -- ceiling and the hourly soft-line sweep both read.
+    v_l1 := public._platform_live_exposure_ugx();
+    IF v_l1 <> v_l0 + 5000000 THEN
+        RAISE EXCEPTION '[FAIL][C4d] platform live exposure went % -> % after 5,000,000 UGX of paid capacity went on sale (expected +5000000) — the hard ceiling and the soft-line sweep are blind to it',
+            v_l0, v_l1;
+    END IF;
+    RAISE NOTICE '[PASS][C4d] platform live exposure rose % -> % — the hard ceiling and the soft-line sweep both see it', v_l0, v_l1;
+
+    -- [C4e] and the CONCURRENCY bound has really been consumed: org_u is L0
+    -- (max_concurrent = 1), so a second gathering may go live free but may not
+    -- acquire paid capacity. Pre-fix, one L0 organiser could run unlimited
+    -- concurrent paid gatherings this way.
+    PERFORM public.create_tier('6e930000-0000-0000-0000-000000000093'::uuid,
+        'Free RSVP U2 S093', 0, 500, '6f930000-0000-0000-0000-000000000003'::uuid);
+    PERFORM public.go_live('6e930000-0000-0000-0000-000000000093'::uuid);
+
+    BEGIN
+        v_tier := public.create_tier('6e930000-0000-0000-0000-000000000093'::uuid,
+            'Paid Mid-Live U2 S093', 1000, 10, '6f930000-0000-0000-0000-000000000004'::uuid);
+        RAISE EXCEPTION '[FAIL][C4e] a SECOND concurrent live paid gathering was accepted at max_concurrent = 1 (tier %) — one L0 organiser can run unlimited concurrent paid gatherings', v_tier;
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%organiser_cap_exceeded%'
+           OR SQLERRM NOT LIKE '%concurrent live paid gathering%' THEN
+            RAISE EXCEPTION '[FAIL][C4e] wrong error: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][C4e] the second concurrent live paid gathering is refused — the slot gu1 took is real';
+    END;
+
+    PERFORM set_config('request.jwt.claim.sub', NULL, true);
+END $$;
+
 DO $$
 DECLARE
     v_tier UUID;
@@ -867,8 +1223,9 @@ BEGIN
         RAISE EXCEPTION '[FAIL][C5] gq1 fixture potential wrong';
     END IF;
 
+    -- soft moves with hard: 20260809160000's CHECK forbids hard < soft.
     PERFORM public.set_platform_money_config(
-        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, 1000000);
+        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, 1000000, 1000000);
 
     BEGIN
         PERFORM public.go_live('76930000-0000-0000-0000-000000000093'::uuid);
@@ -883,7 +1240,7 @@ BEGIN
     -- restore, then the SAME call must succeed — proving [C5] failed on the
     -- ceiling specifically and not on some unrelated precondition.
     PERFORM public.set_platform_money_config(
-        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, 60000000);
+        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, 30000000, 60000000);
     PERFORM public.go_live('76930000-0000-0000-0000-000000000093'::uuid);
     SELECT * INTO v_reg FROM public.gathering_exposure_registration
      WHERE gathering_id = '76930000-0000-0000-0000-000000000093'::uuid;
@@ -1089,10 +1446,14 @@ BEGIN
     v_tier := public.create_tier('7a930000-0000-0000-0000-000000000093'::uuid,
         'R Tier S093', 1000, 10, '77930000-0000-0000-0000-000000000009'::uuid);
 
+    -- soft moves with hard (20260809160000's ordering CHECK).
     PERFORM public.set_platform_money_config(
-        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, v_live);
+        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, v_live, v_live);
 
-    -- path B: go-live registration
+    -- path B: the go-live boundary. Since the C1 fix gr1 was registered by the
+    -- create_tier above, so this exercises the ADOPT branch's ceiling re-check
+    -- (`live > hard`, non-double-counting) rather than the first-registration
+    -- one. Same quantity, same threshold, same lock, same error.
     BEGIN
         PERFORM public.go_live('7a930000-0000-0000-0000-000000000093'::uuid);
         RAISE EXCEPTION '[FAIL][C9b] go-live path crossed a ceiling pinned at the current live exposure (%)', v_live;
@@ -1120,10 +1481,10 @@ BEGIN
     END;
     RAISE NOTICE '[PASS][C9b] both the go-live path and the chokepoint path refuse at the SAME pinned ceiling (%)', v_live;
 
-    -- control: restore the real ceiling and prove the chokepoint rise was only
+    -- control: restore the real ceilings and prove the chokepoint rise was only
     -- ever blocked by the ceiling.
     PERFORM public.set_platform_money_config(
-        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, NULL, 60000000);
+        '71930000-0000-0000-0000-000000000093'::uuid, NULL, NULL, NULL, 30000000, 60000000);
     PERFORM * FROM public.amend_tier(v_tier, NULL, NULL, 200, NULL);
     IF (SELECT r.potential_ugx FROM public.gathering_exposure_registration r
          WHERE r.gathering_id = '76930000-0000-0000-0000-000000000093'::uuid) <> 100000 THEN
@@ -1138,9 +1499,14 @@ END $$;
 -- State inherited from §C:
 --   gp1 73.. org_p  LIVE, registered, potential 5,000,000, frozen cap 5,000,000
 --   gq1 76.. org_q  LIVE, registered, potential   100,000, frozen cap 5,000,000
---   gr1 7a.. org_r  PUBLISHED, one paid tier 1000 x 10 = 10,000, NOT registered
---                   ([C9b] refused its go_live on the pinned ceiling, which was
---                   then restored to 60,000,000)
+--   gr1 7a.. org_r  PUBLISHED, one paid tier 1000 x 10 = 10,000, REGISTERED by
+--                   the chokepoint at [C9b]'s create_tier (potential 10,000,
+--                   frozen cap 5,000,000). Its go_live was refused there on the
+--                   pinned ceiling, since restored to 60,000,000 — so it is the
+--                   one fixture in the suite sitting in the
+--                   registered-but-not-yet-LIVE state [D1] needs.
+--   gu1 6d.. org_u  LIVE, registered (potential 5,000,000) — the [C4b-e] C1
+--                   reproduction. gu2 6e.. is LIVE and free.
 --   ladder = the real 4 rungs; hard_ceiling = 60,000,000
 
 DO $$
@@ -1153,37 +1519,70 @@ BEGIN
     -- above it enforced the freshly resolved LIVE ladder cap, and it
     -- double-counted its own potential against the platform ceiling.
     --
-    -- (a) POSITIVE CONTROL FIRST, on the very gathering [D1b] then re-registers.
-    -- Without this, [D1b]'s raise could be any precondition failing — cap,
-    -- concurrency, ceiling, receivable. Proving the same call SUCCEEDS one
-    -- statement earlier pins the refusal to the conflict branch and nothing
-    -- else.
-    PERFORM public._register_gathering_exposure(
-        '7a930000-0000-0000-0000-000000000093'::uuid,
-        '79930000-0000-0000-0000-000000000093'::uuid);
-
+    -- REWRITTEN for the C1 fix (20260809150000), which split the conflict case
+    -- in two. gr1 was registered by the CHOKEPOINT at [C9b]'s create_tier and
+    -- is still PUBLISHED (its go_live was refused there on a pinned ceiling,
+    -- since restored). So:
+    --
+    -- (a) On a registered-but-not-yet-LIVE gathering, `_register_gathering_
+    --     exposure` must ADOPT — succeed, and touch nothing. This is the normal
+    --     paid go-live now, and refusing it would break every one of them. It
+    --     doubles as the POSITIVE CONTROL for (b): the identical call succeeds
+    --     one statement earlier, so (b)'s raise cannot be some unrelated
+    --     precondition (cap, concurrency, ceiling, receivable) failing.
     SELECT * INTO v_reg FROM public.gathering_exposure_registration
      WHERE gathering_id = '7a930000-0000-0000-0000-000000000093'::uuid;
     IF NOT FOUND THEN
-        RAISE EXCEPTION '[FAIL][D1a] first registration of gr1 wrote no row';
+        RAISE EXCEPTION '[FAIL][D1a] gr1 is not registered — [C9b]''s create_tier should have registered it';
     END IF;
     IF v_reg.cap_ugx_at_golive <> 5000000 OR v_reg.potential_ugx <> 10000 THEN
         RAISE EXCEPTION '[FAIL][D1a] gr1 registered with cap=% potential=% (expected 5000000 / 10000)',
             v_reg.cap_ugx_at_golive, v_reg.potential_ugx;
     END IF;
-    RAISE NOTICE '[PASS][D1a] control: an UNregistered paid gathering registers cleanly (cap 5000000, potential 10000)';
 
-    -- (b) the same call again must be REFUSED, not silently upserted.
+    PERFORM public._register_gathering_exposure(
+        '7a930000-0000-0000-0000-000000000093'::uuid,
+        '79930000-0000-0000-0000-000000000093'::uuid);
+
+    SELECT * INTO v_reg_after FROM public.gathering_exposure_registration
+     WHERE gathering_id = '7a930000-0000-0000-0000-000000000093'::uuid;
+    IF v_reg_after.cap_ugx_at_golive IS DISTINCT FROM v_reg.cap_ugx_at_golive
+       OR v_reg_after.potential_ugx  IS DISTINCT FROM v_reg.potential_ugx
+       OR v_reg_after.updated_at     IS DISTINCT FROM v_reg.updated_at THEN
+        RAISE EXCEPTION '[FAIL][D1a] adoption mutated the registration (cap % -> %, potential % -> %, updated_at % -> %)',
+            v_reg.cap_ugx_at_golive, v_reg_after.cap_ugx_at_golive,
+            v_reg.potential_ugx,     v_reg_after.potential_ugx,
+            v_reg.updated_at,        v_reg_after.updated_at;
+    END IF;
+    RAISE NOTICE '[PASS][D1a] control: a registered, not-yet-LIVE gathering is ADOPTED (no raise) and its row is untouched';
+
+    -- (b) once the gathering is actually LIVE, the same call is a GENUINE
+    -- re-registration — a second consumption of a concurrency slot it already
+    -- holds, against a cap that is already frozen — and must be REFUSED, not
+    -- silently upserted. Drive gr1 live through the production RPC first
+    -- (which also re-proves [C3]'s interaction on a second fixture: go_live
+    -- must NOT raise on a chokepoint-registered gathering).
+    PERFORM set_config('request.jwt.claim.sub', '00930000-7979-7979-7979-000000000093', true);
+    PERFORM public.go_live('7a930000-0000-0000-0000-000000000093'::uuid);
+    PERFORM set_config('request.jwt.claim.sub', NULL, true);
+    IF (SELECT status FROM public.gathering
+         WHERE id = '7a930000-0000-0000-0000-000000000093'::uuid) <> 'LIVE' THEN
+        RAISE EXCEPTION '[FAIL][D1b] gr1 did not go live — the re-registration case would be untested';
+    END IF;
+
+    SELECT * INTO v_reg FROM public.gathering_exposure_registration
+     WHERE gathering_id = '7a930000-0000-0000-0000-000000000093'::uuid;
+
     BEGIN
         PERFORM public._register_gathering_exposure(
             '7a930000-0000-0000-0000-000000000093'::uuid,
             '79930000-0000-0000-0000-000000000093'::uuid);
-        RAISE EXCEPTION '[FAIL][D1b] re-registration was accepted — the silently-wrong upsert branch is still reachable';
+        RAISE EXCEPTION '[FAIL][D1b] re-registration of an already-LIVE gathering was accepted — the silently-wrong upsert branch is still reachable';
     EXCEPTION WHEN check_violation THEN
         IF SQLERRM NOT LIKE '%gathering_already_registered%' THEN
             RAISE EXCEPTION '[FAIL][D1b] wrong error: %', SQLERRM;
         END IF;
-        RAISE NOTICE '[PASS][D1b] re-registration refused (gathering_already_registered)';
+        RAISE NOTICE '[PASS][D1b] re-registration of an already-LIVE gathering refused (gathering_already_registered)';
     END;
 
     -- (c) the refusal wrote NOTHING. Under the old ON CONFLICT DO UPDATE this
@@ -1538,7 +1937,15 @@ BEGIN
         IF SQLERRM NOT LIKE '%organiser_cap_exceeded%' THEN
             RAISE EXCEPTION '[FAIL][E1b] wrong error: %', SQLERRM;
         END IF;
-        RAISE NOTICE '[PASS][E1b] the over-cap purchase is refused (organiser_cap_exceeded)';
+        -- I1 (whole-branch review): this RAISE is seen by an arbitrary BUYER.
+        -- It must carry the structured NAME and NOT the organiser's numbers —
+        -- the old wording disclosed the gathering's gross to the shilling
+        -- (40000) and the organiser's settlement cap (30000). Spec §7 permits
+        -- showing a cap to the ORGANISER, not to whoever tapped Buy.
+        IF SQLERRM LIKE '%40000%' OR SQLERRM LIKE '%30000%' OR SQLERRM LIKE '%20000%' THEN
+            RAISE EXCEPTION '[FAIL][E1b] the buyer-facing refusal discloses the organiser''s gross and/or cap: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][E1b] the over-cap purchase is refused (organiser_cap_exceeded) with no revenue figures in the buyer-facing message';
     END;
 
     -- [E1c] the refusal unwound EVERYTHING the engine had already done. The
@@ -1617,18 +2024,31 @@ DECLARE
     v_tid  UUID;
     v_cap  BIGINT;
 BEGIN
-    -- [E3] a gathering can sell BEFORE it goes live (PUBLISHED is ticketable),
-    -- so there is no frozen cap to read. The backstop must then resolve the
-    -- organiser's cap LIVE from the ladder — otherwise a pre-go-live
-    -- gathering is ungated at purchase time.
+    -- [E3] the backstop's UNREGISTERED branch: with no registration there is no
+    -- frozen cap to read, so it must resolve the organiser's cap LIVE from the
+    -- ladder rather than fail open.
+    --
+    -- The tier is RAW-INSERTed, not created through create_tier. Since the C1
+    -- fix (20260809150000) every RPC route to positive paid potential registers
+    -- the gathering, so a create_tier here would give ge2 a frozen cap of
+    -- 5,000,000 and this branch would become unreachable. That change of
+    -- reachability is exactly right — but the branch is still live code, still
+    -- guards rows that arrive by a non-RPC write (fixtures, legacy data, a
+    -- future path), and must still gate. This fixture is the only honest way to
+    -- reach it.
     IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
                 WHERE r.gathering_id = '89930000-0000-0000-0000-000000000093'::uuid) THEN
         RAISE EXCEPTION '[FAIL][E3] ge2 is registered — this test needs the UNregistered branch';
     END IF;
 
-    PERFORM set_config('request.jwt.claim.sub', '00930000-8484-8484-8484-000000000093', true);
-    v_tier := public.create_tier('89930000-0000-0000-0000-000000000093'::uuid,
-        'Unregistered Tier S093', 20000, 100, '8a930000-0000-0000-0000-000000000002'::uuid);
+    v_tier := '8c930000-0000-0000-0000-000000000002'::uuid;
+    INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, is_active)
+    VALUES (v_tier, '89930000-0000-0000-0000-000000000093'::uuid,
+            'Unregistered Tier S093', 20000, 100, true);
+    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
+                WHERE r.gathering_id = '89930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][E3] the raw tier insert somehow registered ge2 — the fixture is not exercising the unregistered branch';
+    END IF;
 
     -- shrink the L0 rung under the ticket price. org_t has no clean history,
     -- so this is the rung it resolves to.

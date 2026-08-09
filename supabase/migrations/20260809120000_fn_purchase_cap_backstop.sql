@@ -84,10 +84,21 @@
 --   status IN (PAYMENT_PENDING, ISSUED, CHECKED_IN, REFUND_QUEUED)
 --                            money that is in flight, collected, or queued for
 --                            a human refund that has not happened yet. FAILED /
---                            EXPIRED / REFUNDED / REVOKED / gift-lifecycle
---                            states are excluded: no settlement is owed on
---                            them, and leaving them in would ratchet the gross
---                            upward forever on a gathering with retries.
+--                            EXPIRED / REFUNDED / REVOKED are excluded because
+--                            no settlement is owed on them, and leaving them in
+--                            would ratchet the gross upward forever on a
+--                            gathering with retries.
+--                            [CORRECTED 2026-08-09, comment-only — no DDL in
+--                            this file changed; see 20260809160000 I2(c).]
+--                            The GIFT/TRANSFER-lifecycle statuses are also
+--                            excluded, and the original claim that no
+--                            settlement is owed on them was FALSE: a paid
+--                            ticket in a gift or transfer state carries money
+--                            the organiser is owed, exactly like an ISSUED one.
+--                            The exclusion is safe only because those statuses
+--                            are UNREACHABLE today — the gift/transfer
+--                            lifecycle is unbuilt. IT MUST BE REVISITED WHEN
+--                            THAT LIFECYCLE LANDS.
 --
 -- Money is BIGINT UGX minor units throughout.
 -- ============================================================================

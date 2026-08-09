@@ -35,12 +35,38 @@ touches_dormant_capability: "none"  # none | <Appendix J capability name> — se
 
 Spec: `docs/superpowers/specs/2026-08-08-exposure-capped-direct-settlement-design.md`
 (ADR-026 Alt-A companion). Builds the **exposure-cap enforcement framework** that
-bounds ZUKA's posture-X worst-case fronting liability (per-organiser cap ladder +
-per-gathering registration + platform-wide hard/soft ceilings) *before* any paid
-ticket money moves. It is enforcement infrastructure landing **ahead of** counsel
-clearance and ahead of the refund engine's R1 activation — `paidTicketingEnabled`
-stays `const false` throughout. This build collects nothing, holds nothing, and
-pays nothing.
+bounds ZUKA's posture-X worst-case fronting liability *before* any paid ticket
+money moves. As the branch now stands, three bounds compose:
+
+- a **per-organiser cap ladder** (`_organiser_cap`, arithmetic on the delivery
+  record) that limits Σ(price × capacity) per gathering;
+- a **per-gathering exposure registration** created at the FIRST positive paid
+  exposure — the first paid `create_tier`, not go-live — which freezes that
+  organiser's then-current ladder cap and consumes one of their concurrency
+  slots; and
+- **platform-wide hard/soft ceilings** read off the sum of those registrations,
+  the hard one refusing any further increase or paid go-live and the soft one
+  raising an hourly founder alert.
+
+Every route by which paid exposure can grow — `create_tier`, `amend_tier`,
+`go_live`, and the `initiate_ticket_purchase` gross backstop — passes through
+that set of gates.
+
+> **History, so the record is legible:** as originally built (Tasks 1–5) the last
+> two bounds were **bypassable**. A registration was only ever created by
+> `go_live`, which returned early for a gathering whose paid potential was 0 —
+> so an organiser could go live FREE, then add paid tiers mid-LIVE (which
+> `create_tier` deliberately permits) and carry unlimited exposure that the
+> platform ceiling, the concurrency bound and the soft-line sweep all reported
+> as zero. The same hole was reachable without `go_live` at all, since
+> PUBLISHED is a ticketable status. The whole-branch review found this as its
+> single Critical; it is closed by `20260809150000`, which moves registration to
+> the chokepoint. §1's claim above describes the code **after** that fix and was
+> not true before it.
+
+It is enforcement infrastructure landing **ahead of** counsel clearance and ahead
+of the refund engine's R1 activation — `paidTicketingEnabled` stays `const false`
+throughout. This build collects nothing, holds nothing, and pays nothing.
 
 **Branch:** `session/S093`, base `b58ad6f`. Worktree:
 `/home/kiyingijmc/zuka/.claude/worktrees/S093`.
@@ -57,9 +83,19 @@ pays nothing.
   cleared the s062 regression this task caused
 - `15f1210` — T5: hourly soft-line sweep appends `PlatformExposureSoftLineCrossed`
 
+- **whole-branch review fix wave** — `20260809150000` (C1: the chokepoint
+  registers exposure on the first positive delta, with the concurrency and
+  hard-ceiling gates, under the level-4 lock; `_register_gathering_exposure`
+  adopts an existing registration at go-live and refuses only a genuine
+  re-registration of an already-LIVE gathering) and `20260809160000`
+  (I1: strip the organiser's gross and cap from the buyer-facing
+  `organiser_cap_exceeded`; I2a: RLS on `platform_money_config` and
+  `gathering_exposure_registration`, no policies; I2b: `CHECK (hard_ceiling_ugx
+  >= soft_ceiling_ugx)`; I2c: correct the false gift-lifecycle comment).
+
 Migrations added: `20260808120000`, `20260808120001`, `20260808120500`,
 `20260809100000`, `20260809110000`, `20260809120000`, `20260809130000`,
-`20260809140000`.
+`20260809140000`, `20260809150000`, `20260809160000`.
 
 Every task (1–5) closed its own review round at **quality APPROVED, 0 Critical**
 before the next task opened. Full review history, every Important/Minor finding,
@@ -101,29 +137,69 @@ reachable Postgres this entire branch had.
 
 | Gate | Ran? | Where | What it proves |
 |---|---|---|---|
-| `s093_exposure_caps.sql` (§A–§F, this session) | **YES** — re-run 2026-08-09 | staging, via psql/pooler | **59 `[PASS]`, 0 `[FAIL]`**, clean `ROLLBACK`. Section breakdown: A=3, B=20, C=17, D=7, E=7, F=5. Full transcript below. |
-| `s062_settlement_vendor_ticket_exclusion.sql` | **YES** — re-run 2026-08-09 | staging | Green (7 `[PASS]` blocks, 0 fail), clean `ROLLBACK`. Confirms the Task 4 regression (this branch's own `_gathering_paid_potential_ugx`/settlement-shaped `initiate_ticket_purchase` tripping the ADR-026 §5 trip-wire) stays fixed. |
-| `s018_17_gathering_cap_race.sh` / `s018_18_tier_cap_race.sh` / `s018_19_platform_ceiling_race.sh` (NEW, this session) | **YES**, at Task 4 build time | staging, with cleanup traps | 10 `[PASS]` across the three; staging swept clean (0 leftover rows / 8 tables) per Task 4 review. `s018_19` independently judged the strongest: asserts `waitkinds == "advisory"` exactly, measures headroom, proves a 2x UGX breach. Not re-run in Task 6 (no code changed since; re-running a race harness against shared staging for a no-op re-check was judged not worth the shared-ceiling risk named in this task's own guardrails). |
+| `s093_exposure_caps.sql` (§A–§F, this session) | **YES** — re-run 2026-08-09 after the fix wave | staging, via psql/pooler | **68 `[PASS]`, 0 `[FAIL]`, 1 `[SKIP]`**, clean `ROLLBACK`. Section breakdown: A=4 (+1 `[SKIP][A4]`, pre-existing: staging carries no persistent `person` row), B=22, C=23, D=7, E=7, F=5. Full transcript below. |
+| `s062_settlement_vendor_ticket_exclusion.sql` | **YES** — re-run 2026-08-09 after the fix wave | staging | Green (7 `[PASS]` blocks, 0 fail), clean `ROLLBACK`. Still green after `20260809160000` re-stated `initiate_ticket_purchase`. Confirms the Task 4 regression (this branch's own `_gathering_paid_potential_ugx`/settlement-shaped `initiate_ticket_purchase` tripping the ADR-026 §5 trip-wire) stays fixed. |
+| `s018_18_tier_cap_race.sh` / `s018_19_platform_ceiling_race.sh` (NEW, this session) | **YES** — re-run 2026-08-09 after the fix wave | staging, with cleanup traps | `s018_18`: 4 `[PASS]`. `s018_19`: 3 `[PASS]`. Both re-run because the C1 fix (`20260809150000`) changes code they exercise — `_apply_paid_exposure_delta` gained a registration-creating branch, and `s018_19` additionally needed its ceiling pin to move the soft ceiling with the hard one now that `20260809160000` forbids `hard < soft`. `s018_19` remains the strongest of the three: asserts `waitkinds == "advisory"` exactly, measures its own headroom, and proves a 2× UGX breach with the lock removed. |
+| `s018_17_gathering_cap_race.sh` (NEW, this session) | **YES**, at Task 4 build time; **not** re-run in the fix wave | staging, with cleanup traps | 3 `[PASS]` at Task 4. Not re-run: unlike 18/19 it drives only `initiate_ticket_purchase` against a **hand-built** registration row (its `seed()` direct-INSERTs everything, precisely so no RPC emits an event), so the C1 fix's new branch — which only fires for an UNregistered gathering — is unreachable from it, and `20260809160000` changed only the text of a `RAISE` it does not assert on. |
 | The other **17** `s018_concurrency/*.sh` proofs (`s018_01`–`s018_16`, `s090`) + `harness.sh`'s **LOCAL** code path | **NO — UNMET.** | — | Environmentally blocked, not a code failure: these commit real fixtures and append append-only `domain_events` rows that **cannot be cleaned from shared staging** (unlike the three new S093 harnesses, which ship cleanup traps precisely because they were written knowing staging was the only reachable target). **This must close on local Docker before merge to main.** No claim is made that these still pass — they were last known green pre-branch; this branch did not re-verify them. |
-| Clean-apply grant oracle | **PARTIAL.** | staging | A genuine ordered clean apply of the 21 migrations pending at the time (ledger 140→161) passed with **no ordering/privilege drift** — but that run happened mid-branch and covered only Tasks 1–2's three migrations (`20260808120000`, `120001`, `120500`). Tasks 3–5's five migrations (`20260809100000`, `110000`, `120000`, `130000`, `140000`) were each applied **incrementally** to staging as they were built, never as part of a single ordered clean apply. **CI `db reset` (or an equivalent full clean apply) is still owed** for the complete 8-migration set before merge. Do not read the Task 1–2 clean-apply result as covering the whole branch. |
+| Clean-apply grant oracle | **PARTIAL.** | staging | A genuine ordered clean apply of the 21 migrations pending at the time (ledger 140→161) passed with **no ordering/privilege drift** — but that run happened mid-branch and covered only Tasks 1–2's three migrations (`20260808120000`, `120001`, `120500`). Tasks 3–5's five migrations (`20260809100000`, `110000`, `120000`, `130000`, `140000`) and the fix wave's two (`20260809150000`, `160000`) were each applied **incrementally** to staging as they were built, never as part of a single ordered clean apply. **CI `db reset` (or an equivalent full clean apply) is still owed** for the complete 10-migration set before merge. Do not read the Task 1–2 clean-apply result as covering the whole branch. |
 | Flutter gates (`flutter analyze` / `flutter test`) | **N/A.** | — | This branch touches no Dart — no client surface, `paidTicketingEnabled` untouched. |
 
 ### s093 suite — captured transcript (section tallies, staging, 2026-08-09)
 
 ```
 $ psql <staging pooler> -v ON_ERROR_STOP=1 -f supabase/tests/s093_exposure_caps.sql
-[PASS][A1] .. [A3]                    (3)  — platform_money_config + change event
-[PASS][B1] .. [B13d]                  (20) — cap-ladder helpers, exposure registration,
-                                              chokepoint, RULING 1+2 incl. negative cases
-[PASS][C0] .. [C9b]                   (17) — gate wiring: create_tier/amend_tier/go_live,
-                                              drift checks, single-helper lock consistency
-[PASS][D1a] .. [D5]                   (7)  — registration path, re-registration refusal
-[PASS][E0] .. [E3b]                   (7)  — purchase backstop, gross-cap refusal,
+[PASS][A1] .. [A6]                    (4)  — platform_money_config + change event,
+                                              RLS-on/zero-policies on both S093 tables
+[SKIP][A4]                            (1)  — no persistent person row on staging (pre-existing)
+[PASS][B1] .. [B14]                   (22) — cap-ladder helpers, exposure registration
+                                              (incl. [B4b]: the chokepoint registers on the
+                                              first positive delta), chokepoint, RULING 1+2
+                                              incl. negative cases, hard>=soft CHECK
+[PASS][C0] .. [C9b]                   (23) — gate wiring: create_tier/amend_tier/go_live,
+                                              [C1b]/[C3] register-then-adopt, [C4b-e] the
+                                              C1 free-go-live bypass closed, drift checks,
+                                              single-helper lock consistency
+[PASS][D1a] .. [D5]                   (7)  — adopt vs. genuine re-registration refusal
+[PASS][E0] .. [E3b]                   (7)  — purchase backstop, gross-cap refusal with no
+                                              revenue figures in the buyer-facing message,
                                               unregistered-gathering ladder gate
 [PASS][F0] .. [F4]                    (5)  — soft-line sweep, dedupe, config invariance,
                                               cron job present/active/hourly
-TOTAL: 59 [PASS], 0 [FAIL]
+TOTAL: 68 [PASS], 0 [FAIL], 1 [SKIP]
 ROLLBACK
+```
+
+Teeth for the fix wave's new assertions were run by injecting a reverting
+prelude into the suite's own transaction (rolled back with it), so the real
+assertions fire against the pre-fix code:
+
+```
+teeth (C1)   revert _apply_paid_exposure_delta + _register_gathering_exposure
+             -> ERROR: [FAIL][B4b] the accepted 4,000,000 delta created no exposure
+                registration — that exposure is invisible to the platform ceiling
+teeth (I1)   revert initiate_ticket_purchase's RAISE
+             -> ERROR: [FAIL][E1b] the buyer-facing refusal discloses the organiser's
+                gross and/or cap: organiser_cap_exceeded: gathering gross 40000 UGX
+                (including this 20000 UGX ticket) exceeds the settlement cap of 30000 UGX
+teeth (I2a)  ALTER TABLE platform_money_config DISABLE ROW LEVEL SECURITY
+             -> ERROR: [FAIL][A6] platform_money_config has RLS disabled
+teeth (I2b)  DROP CONSTRAINT platform_money_config_ceilings_ordered
+             -> ERROR: [FAIL][B14] a hard ceiling of 29999999 below the soft ceiling
+                of 30000000 was accepted
+```
+
+The C1 hole was additionally reproduced standalone against the pre-fix schema
+before `20260809150000` was applied — same fixtures, same assertions as
+`[C4b-e]`:
+
+```
+before: [PASS][R0] free gathering is LIVE with no exposure registration
+        ERROR:  [FAIL][R1] a 5,000,000 UGX paid tier on a LIVE gathering created NO
+                exposure registration — that exposure is invisible to the platform
+                hard ceiling forever and consumed no concurrency slot
+after:  [PASS][R0] .. [PASS][R1] .. [PASS][R2] platform live exposure rose 0 -> 5000000
+        [PASS][R3] the second concurrent live paid gathering is refused
 ```
 (Raw log retained for this session at
 `/tmp/claude-1000/-home-kiyingijmc-zuka/85fd0d89-0a9e-422a-bbcb-93d14efbd712/scratchpad/s093_run.log`
@@ -167,17 +243,28 @@ ROLLBACK
 **Task 4:**
 - Seed-before-trap ordering in `s018_17`/`s018_18` leaves a leak window on a
   kill mid-run.
-- `s018_19` lowers the **shared** `hard_ceiling` for ~80s during its run, so
-  concurrent staging sessions can see a spurious `platform_ceiling_reached`
-  in that window.
-- The gift-lifecycle exclusion comment is factually wrong (paid gifts do
-  carry owed settlement) — safe today only because that path is unreachable.
+- `s018_19` lowers the **shared** `hard_ceiling` (and, since the fix wave, the
+  shared `soft_ceiling` too) for ~80s during its run, so concurrent staging
+  sessions can see a spurious `platform_ceiling_reached` in that window.
+- `s018_17` seeds `potential_ugx = 4,000,000` into the **shared**
+  `gathering_exposure_registration` for the duration of its run — same class of
+  shared-state hazard as `s018_19`'s ceiling pin, and previously unrecorded.
+  While it runs, every other session's platform ceiling sees 4,000,000 UGX of
+  exposure that is not real. Its `purge()` trap removes the row.
+- ~~The gift-lifecycle exclusion comment is factually wrong~~ — **FIXED** in the
+  fix wave (`20260809160000` I2c; the wrong sentence in `20260809120000`'s
+  header was also corrected in place, comment-only). The exclusion is now
+  documented as safe *only* because those statuses are unreachable, with an
+  explicit must-revisit when the gift/transfer lifecycle lands.
 - `[17c]` proves staleness, not a measured breach.
 - `[17a]`'s pass text over-claims.
 - `[E0]` is a `LIKE` that spans arbitrary text.
 - `remove_vendor`'s pre-existing 3→2 lock order is now one reachable edge
   from a deadlock cycle with this branch's new lock ordering — flagged, not
-  fixed (out of this branch's scope; `remove_vendor` itself unchanged).
+  fixed (out of this branch's scope; `remove_vendor` itself unchanged). The
+  fix wave added an explicit warning to `20260809100000`'s lock-ordering
+  header naming the exact edge that would close the cycle: extending the
+  purchase backstop to `register_vendor_credential`.
 - `[5b]`/`[5c]` (the s062 fix's live fakes) textually reimplement `[2]`'s
   loop rather than sharing code (DO blocks can't share) — a future edit to
   `[2]` not mirrored in `[5]` lets `[5]` pass while `[2]` drifts.
@@ -202,15 +289,33 @@ resolved by this branch — recorded as open questions, not silently defaulted:
    is exactly when refunds fire, so the liability is realized, not released
    — but this behavior is unspecified by the spec and was never an explicit
    ruling.
-2. **`set_platform_money_config` accepts `hard_ceiling < soft_ceiling`.** No
-   guard prevents a config write where the hard ceiling is set below the
-   soft one, which would make the soft-line sweep's warning threshold
-   meaningless relative to the hard stop.
+2. ~~**`set_platform_money_config` accepts `hard_ceiling < soft_ceiling`.**~~
+   **CLOSED** by the fix wave: `20260809160000` adds
+   `CHECK (hard_ceiling_ugx >= soft_ceiling_ugx)` on `platform_money_config`,
+   which binds the raw-UPDATE path as well as the RPC. Proven by `[B14]`
+   (refusal + unchanged row + an ordered control write that lands).
 3. **Idempotent purchase replay after a cap shrink now `RAISE`s instead of
    converging.** A retried purchase that was valid under the old cap but
    would exceed a since-shrunk cap fails closed rather than settling to the
    already-issued state. Fail-closed is the safe default, but whether it
    should instead converge is an undecided product ruling.
+4. **A DRAFT gathering with a paid tier now holds an exposure registration**
+   (new, from the C1 fix). It consumes one of the organiser's concurrency
+   slots and counts toward the platform ceiling even though
+   `_issue_pending_ticket` will not sell for it — so at L0 (`max_concurrent`
+   = 1) an organiser cannot draft a second paid gathering while one is live.
+   Conservative and deliberate: excluding DRAFT would reopen the hole for
+   DRAFT → create paid tier → publish → sell-without-`go_live`. Narrowing the
+   registration trigger to ticketable statuses is a **spec** decision, and is
+   recorded in `20260809150000`'s header rather than taken here.
+5. **The ladder counts EVENTS, not VOLUME** (whole-branch review I3,
+   spec-faithful, so a spec question rather than a defect): five completed
+   gatherings of one UGX 1,000 ticket each — about UGX 5,000 of genuine
+   delivery — step an organiser to L3 and a UGX 150,000,000 per-gathering cap,
+   2.5× the entire platform hard ceiling. The platform ceiling still bounds
+   the aggregate, but the per-organiser ladder is trivially farmable. A volume
+   or value term in the "clean" definition would close it; that is a spec
+   amendment, not a wiring change.
 
 ---
 
@@ -259,30 +364,57 @@ See the diff on that file in this same commit for the exact wording.
   `harness.sh`'s local path** — explicitly forbidden by this task's own
   environment guardrails (shared-project fixture/event pollution risk) and
   recorded above as UNMET, not silently skipped.
-- **No re-run of `s018_17`/`18`/`19`** — no code changed since their Task 4
-  run; re-running a race harness against shared staging with no code delta
-  to prove would only spend shared-ceiling risk for zero new information.
+- **`s018_18` and `s018_19` WERE re-run in the fix wave** (both green — see
+  the gate table). The earlier justification recorded here for *not* re-running
+  them at Task 6 — "no code changed since" — was **factually wrong**:
+  `20260809130000` had redefined `_gathering_paid_potential_ugx` (which
+  `s018_18` exercises through `create_tier`) and `20260809140000` had added an
+  hourly cron job reading `_platform_live_exposure_ugx()`. The *conclusion* was
+  still right, for a different and narrower reason: `20260809130000`'s only
+  change was the wording of a `RAISE` message that these harnesses never assert
+  on, and the `EXISTS` / `SUM` predicates are byte-identical either side of it;
+  `20260809140000` added no code path either harness enters. The fix wave then
+  changed that: `20260809150000` gave `_apply_paid_exposure_delta` a
+  registration-creating branch and `20260809160000` added an ordering CHECK
+  that `s018_19`'s ceiling pin had to respect — real deltas in code both
+  harnesses exercise, so both were re-run.
+- **No re-run of `s018_17`** — see the gate table row for why its fixtures make
+  the changed branches unreachable.
 
 ---
 
 ## 9 · Hand-off summary
 
 ```
-SESSION S093 — DONE (Task 6: verification + bookkeeping)
-Did:        Re-ran s093 (59/59 PASS) + s062 (green) against zuka-staging;
-            produced the honest gate table above (2 UNMET, 1 PARTIAL, rest MET);
-            wrote this session record; cross-linked _BACKLOG.md.
-Changed:    docs/sessions/archive/S093-2026-08-09-exposure-capped-direct-settlement.md (new)
-            docs/sessions/_BACKLOG.md (2 row appends)
+SESSION S093 — DONE (Task 6 + whole-branch-review fix wave)
+Did:        Closed the whole-branch review's Critical (C1) and its Important
+            items (I1, I2a/b/c, I4) in one wave: migrations 20260809150000 and
+            20260809160000. Re-ran s093 (68 PASS / 0 FAIL / 1 SKIP), s062
+            (green), s018_18 (4 PASS) and s018_19 (3 PASS) against zuka-staging;
+            reproduced C1 against the pre-fix schema and captured teeth for
+            every new assertion; produced the honest gate table above
+            (1 UNMET, 1 PARTIAL, rest MET); corrected this record.
+Changed:    supabase/migrations/20260809150000_close_unregistered_exposure_hole.sql (new)
+            supabase/migrations/20260809160000_exposure_table_rls_and_config_guard.sql (new)
+            supabase/migrations/20260809100000_… (comment-only: lock-order warning)
+            supabase/migrations/20260809120000_… (comment-only: gift-lifecycle correction)
+            supabase/tests/s093_exposure_caps.sql
+            supabase/tests/s018_concurrency/s018_19_platform_ceiling_race.sh
+            docs/sessions/archive/S093-2026-08-09-exposure-capped-direct-settlement.md
 Next:       Local Docker recovery → run the 17 pre-existing s018_concurrency
             proofs + harness.sh local path → a genuine single clean apply of
-            all 8 S093 migrations (CI db reset or equivalent) → zuka-security
-            review of the whole branch diff → founder disposition of the 3
-            open items in §5 → THEN the whole-branch review + ff-merge to main.
-Watch-outs: Do not read the Task 1–2 clean-apply as covering Tasks 3–5's
-            migrations. Do not re-run s018_17/18/19 or any of the other 17
-            proofs against staging — they either add no new information
-            (17/18/19, no code changed) or cannot be cleaned up (the other 17).
+            all 10 S093 migrations (CI db reset or equivalent) → zuka-security
+            review of the whole branch diff → founder disposition of the 5
+            open items in §5 → THEN the scoped re-review + ff-merge to main.
+Watch-outs: Do not read the Task 1–2 clean-apply as covering Tasks 3–5's or the
+            fix wave's migrations. Do not run the 17 other s018 proofs against
+            staging — they cannot be cleaned up. The three S093 harnesses CAN be
+            run there but they mutate SHARED state for the duration of a run:
+            s018_19 pins the shared soft+hard ceilings (~80s) and s018_17 seeds
+            potential_ugx = 4,000,000 into the shared
+            gathering_exposure_registration — a concurrent session will see a
+            spurious platform_ceiling_reached or an inflated platform exposure
+            in those windows. Both restore via their purge() traps.
 ```
 
 ---
