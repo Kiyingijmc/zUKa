@@ -98,7 +98,13 @@ BEGIN
     PERFORM set_config('s026.g1_free',    public.create_tier('02610000-0000-0000-0000-000000000001','Free GA',        0,   100, gen_random_uuid())::text, true);
     PERFORM set_config('s026.g1_lowrem',  public.create_tier('02610000-0000-0000-0000-000000000001','Low remaining',  3000, 8, gen_random_uuid())::text, true);
     PERFORM set_config('s026.g1_highrem', public.create_tier('02610000-0000-0000-0000-000000000001','High remaining', 4000, 100, gen_random_uuid())::text, true);
-    PERFORM set_config('s026.g1_unl',     public.create_tier('02610000-0000-0000-0000-000000000001','Unlimited',      5000, NULL, gen_random_uuid())::text, true);
+    -- 'Unlimited' (paid, NULL capacity) is created BELOW as a direct fixture
+    -- INSERT, not through create_tier. S093 wired the exposure cap gate into
+    -- create_tier, and a PAID tier with no capacity is now refused there
+    -- (paid_tier_requires_capacity — unbounded exposure). The row itself is
+    -- still worth having: gathering_detail's NULL-capacity branch ("unlimited,
+    -- remaining hidden") must keep working for free tiers and for any legacy
+    -- paid row, and [2] below is the only test that covers it.
     PERFORM set_config('s026.g1_sold',    public.create_tier('02610000-0000-0000-0000-000000000001','Sold out',       6000, 1, gen_random_uuid())::text, true);
     PERFORM set_config('s026.g1_inact',   public.create_tier('02610000-0000-0000-0000-000000000001','Inactive',       7000, 50, gen_random_uuid())::text, true);
     -- G2 race tiers.
@@ -115,6 +121,13 @@ UPDATE public.gathering_tier SET is_active = false WHERE id = current_setting('s
 INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, tickets_sold, is_active, vendor_category_id)
 VALUES ('026a1000-0000-0000-0000-0000000000a1','02610000-0000-0000-0000-000000000001','Vendor pitch',4000,50,0,true,
         '026ca000-0000-0000-0000-0000000000f0');   -- vendor tier -> must be ABSENT
+
+-- 'Unlimited': paid, capacity NULL. See the note at the create_tier block above
+-- — S093's gate refuses this shape through the RPC, so it is inserted directly
+-- (same "fixture, not a client write path" posture as the vendor tier).
+INSERT INTO public.gathering_tier (id, gathering_id, tier_name, price_ugx, capacity, tickets_sold, is_active)
+VALUES ('026a1000-0000-0000-0000-0000000000b1'::uuid,'02610000-0000-0000-0000-000000000001','Unlimited',5000,NULL,0,true);
+SELECT set_config('s026.g1_unl', '026a1000-0000-0000-0000-0000000000b1', true);
 
 -- =========================================================================
 -- [1] gathering_detail HAPPY (as anon) — one row, venue + tiers, vendor/inactive absent.

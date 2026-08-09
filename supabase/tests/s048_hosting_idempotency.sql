@@ -156,8 +156,14 @@ BEGIN
     -- =====================================================================
     -- [6] Tier same-key convergence (on A's gathering v_g1a)
     -- =====================================================================
-    v_t1     := public.create_tier(v_g1a, 'Ordinary', 100000, 200, tk1);
-    v_t1_rep := public.create_tier(v_g1a, 'Ordinary (replay)', 100000, 200, tk1);
+    -- S093: capacities lowered (200 -> 20 here, 50 -> 10 at [8]) so this
+    -- gathering's paid potential (2,000,000 + 2,500,000 = 4,500,000) stays
+    -- under the L0 exposure cap of 5,000,000. Nothing in §§6-9 reads price or
+    -- capacity — they assert idempotency-key convergence — so the numbers are
+    -- free to move. At the ORIGINAL 100,000 x 200 = 20,000,000 the new
+    -- create_tier gate correctly refuses the fixture.
+    v_t1     := public.create_tier(v_g1a, 'Ordinary', 100000, 20, tk1);
+    v_t1_rep := public.create_tier(v_g1a, 'Ordinary (replay)', 100000, 20, tk1);
     IF v_t1 = v_t1_rep THEN RAISE NOTICE '[PASS][6.1] same key → same tier id returned';
     ELSE RAISE EXCEPTION '[FAIL][6.1] same tier key returned different ids (% vs %)', v_t1, v_t1_rep; END IF;
 
@@ -177,7 +183,7 @@ BEGIN
     -- =====================================================================
     -- [8] Distinct key → distinct tier
     -- =====================================================================
-    v_t2 := public.create_tier(v_g1a, 'VIP', 250000, 50, tk2);
+    v_t2 := public.create_tier(v_g1a, 'VIP', 250000, 10, tk2);   -- S093: 50 -> 10, see [6]
     IF v_t2 <> v_t1 THEN RAISE NOTICE '[PASS][8] distinct tier key → distinct tier id';
     ELSE RAISE EXCEPTION '[FAIL][8] distinct tier key returned the same tier id'; END IF;
 
@@ -187,7 +193,7 @@ BEGIN
     v_g_for_tier := public.create_gathering(
         c_org_a, c_venue, 'S048 Second Gathering', v_start, v_end, ARRAY['music'], 'physical',
         '11110480-0000-0000-0000-0000000000f2');
-    v_t_cross := public.create_tier(v_g_for_tier, 'Ordinary', 100000, 200, tk1);
+    v_t_cross := public.create_tier(v_g_for_tier, 'Ordinary', 100000, 20, tk1);   -- S093: 200 -> 20, see [6]
     IF v_t_cross <> v_t1 THEN RAISE NOTICE '[PASS][9.1] same tier key on a DIFFERENT gathering → a distinct tier (index is gathering-scoped)';
     ELSE RAISE EXCEPTION '[FAIL][9.1] same tier key across gatherings collided (cross-gathering leak!)'; END IF;
 
