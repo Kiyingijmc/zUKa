@@ -1,9 +1,15 @@
 # ADR-040 — Supabase CLI upgrade (v2.108.0 → v2.113.0) to restore local stack provisioning
 
 ```
-Status:   PROPOSED  2026-08-09 — DRAFT, needs founder acceptance.
-Date:     2026-08-09
-Deciders: Kiyingi James (founder) — pending
+Status:   ACCEPTED then ROLLED BACK  2026-08-09 — upgrade performed, acceptance
+                    test NEVER COMPLETED, binary restored to v2.108.0 on
+                    founder instruction. See §Outcome.
+                    THE HYPOTHESIS REMAINS UNTESTED — this ADR is NOT
+                    superseded and NOT confirmed. Do not cite the rollback as
+                    evidence that v2.113.0 fails to fix the provisioning bugs;
+                    it was never given the chance to try.
+Date:     2026-08-09 (drafted + accepted + rolled back)
+Deciders: Kiyingi James (founder) — ACCEPTED, then rollback directed
 Amends:   ADR-024 (Development-Tooling Ratification) §1 — "any tooling change
           (add/remove/UPGRADE of a layer) ⇒ ADR first". This is that record.
 Context:  Sub-project B (ORR §2.1) blocked on generating the contract baseline,
@@ -161,6 +167,61 @@ scratch database for a clean-apply oracle is the wrong blast radius.
 check memory records as the only reliable detector of grant drift and duplicate
 migration timestamps. That is a standing correctness gap, not just an
 inconvenience.
+
+## Outcome (2026-08-09) — upgraded, never tested, rolled back
+
+**Performed:** backup taken and verified byte-for-byte (109,734,208 both files)
+→ v2.113.0 downloaded → verified in scratch before install (`2.113.0`) →
+installed → `supabase stop --no-backup` **exit 0**.
+
+**Then the acceptance test never reached its subject.** `supabase start` failed
+during image pull, before any container was created:
+
+```
+LegacyImagePrepullError: failed to pull docker image from all registries
+  dial tcp: lookup registry-1.docker.io: no such host
+  lookup ghcr.io: getaddrinfow: ... no response from an authoritative server
+  lookup http.docker.internal on 192.168.65.7:53: i/o timeout
+  WSL ERROR: UtilAcceptVsock:273: accept4 failed 110
+  error getting credentials - err: exit status 1
+  short read: expected 48626899 bytes but got 13905984: unexpected EOF
+```
+
+**DNS inside Docker Desktop's WSL VM is broken.** Every registry —
+`registry-1.docker.io`, `ghcr.io`, `public.ecr.aws`, and Docker's own
+`http.docker.internal` — failed to resolve across three attempts each. A
+subsequent `docker run --rm alpine` could not fetch alpine either. Some images
+DID pull (realtime, logflare), so it is an intermittent resolver failure, not a
+dead link.
+
+**Neither failure mode was exercised.** No container was created, so the name
+conflict never had the chance to occur; no migration ran, so the double-apply
+never had the chance to occur. **The hypothesis in §Decision is untested.**
+
+**An unanticipated cost of upgrading, and the reason for rollback:** v2.113.0
+pins DIFFERENT image versions from v2.108.0. A host whose stack images were
+already cached suddenly needed the entire set re-downloaded — over a connection
+that cannot reliably resolve a registry. v2.108.0's images remain cached
+locally, so rolling back restores the ability to provision WITHOUT the network.
+Rollback does not fix DNS; it removes the dependency on it.
+
+**Rolled back** by restoring `~/.local/bin/supabase-2.108.0.bak`, on founder
+instruction. The reversible-by-file-copy property in §Rollback is what made
+this cheap, and it earned its place.
+
+### If this is retried
+
+1. Fix Docker Desktop VM DNS first (`wsl --shutdown` from Windows, restart
+   Docker Desktop) and confirm with `docker run --rm alpine nslookup
+   registry-1.docker.io` BEFORE upgrading.
+2. Pre-pull the v2.113.0 image set while DNS is healthy, so the acceptance test
+   is not gated on the network.
+3. Only then upgrade and run the §Decision acceptance test, which terminates on
+   `storage.buckets` existing.
+
+Re-reading the ADR's own §Alternatives: "do nothing" was rejected because it
+leaves the clean-apply oracle unavailable. That remains true, and remains the
+open cost.
 
 ## Open items
 
