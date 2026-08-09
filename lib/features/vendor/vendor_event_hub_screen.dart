@@ -266,7 +266,7 @@ class _MenuBody extends ConsumerWidget {
             'prices — then bring it to this event.',
       ),
       SizedBox(height: ZukaSpacing.md),
-      _EditYourMenuFooter(label: 'Build your menu'),
+      _EditYourMenuFooter(label: 'Build your menu', primary: true),
     ];
   }
 }
@@ -317,6 +317,14 @@ class _LiveMenuCard extends ConsumerWidget {
               style: FilledButton.styleFrom(
                 backgroundColor: ZukaColors.emberGold,
                 foregroundColor: ZukaColors.midnight,
+                // RF045 design retro-pass CR-1: without these, Material 3
+                // resolves the DISABLED fill to `onSurface@12%` while the
+                // spinner stays midnight — ~1.5:1, so the in-flight feedback on
+                // this screen's one write action goes invisible. Busy ≠
+                // disabled-looking: keep the same gold/midnight pair while the
+                // request is in flight, `onPressed: null` is what stops the tap.
+                disabledBackgroundColor: ZukaColors.emberGold,
+                disabledForegroundColor: ZukaColors.midnight,
               ),
               child: busy
                   ? const SizedBox(
@@ -386,6 +394,14 @@ class _ImportBoothCard extends ConsumerWidget {
               style: FilledButton.styleFrom(
                 backgroundColor: ZukaColors.emberGold,
                 foregroundColor: ZukaColors.midnight,
+                // RF045 design retro-pass CR-1: without these, Material 3
+                // resolves the DISABLED fill to `onSurface@12%` while the
+                // spinner stays midnight — ~1.5:1, so the in-flight feedback on
+                // this screen's one write action goes invisible. Busy ≠
+                // disabled-looking: keep the same gold/midnight pair while the
+                // request is in flight, `onPressed: null` is what stops the tap.
+                disabledBackgroundColor: ZukaColors.emberGold,
+                disabledForegroundColor: ZukaColors.midnight,
               ),
               child: action.isWorking && mine
                   ? const SizedBox(
@@ -458,8 +474,12 @@ class _MenuItemRow extends StatelessWidget {
           Expanded(
             child: Text(
               item.name,
+              // RF045 design retro-pass CR-2: `ink3` on Midnight body text is
+              // ~3.6:1 — under the 4.5:1 AA floor. `ink4` (~7.1:1, §19's own
+              // dimmed-item colour) is the floor-clearing choice for this exact
+              // "sold out, still legible" state.
               style: ZukaTypography.body
-                  .copyWith(color: dim ? ZukaColors.ink3 : ZukaColors.ink5),
+                  .copyWith(color: dim ? ZukaColors.ink4 : ZukaColors.ink5),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -470,8 +490,13 @@ class _MenuItemRow extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                 horizontal: ZukaSpacing.sm, vertical: 2,
               ),
+              // RF045 design retro-pass CR-3: one colour drives both the fill
+              // alpha and the label, matching `_StatusChip`'s own grammar
+              // (`color.withValues(alpha: 0.14)` + the SAME `color` on the
+              // text) — the previous `ink3` fill / `ink4` label pairing was an
+              // internally inconsistent one-off.
               decoration: BoxDecoration(
-                color: ZukaColors.ink3.withValues(alpha: 0.14),
+                color: ZukaColors.ink4.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
@@ -484,7 +509,7 @@ class _MenuItemRow extends StatelessWidget {
           PriceText(
             item.priceUgx,
             style: ZukaTypography.body
-                .copyWith(color: dim ? ZukaColors.ink3 : ZukaColors.ink5),
+                .copyWith(color: dim ? ZukaColors.ink4 : ZukaColors.ink5),
           ),
         ],
       ),
@@ -496,10 +521,21 @@ class _MenuItemRow extends StatelessWidget {
 /// place a menu is actually edited. Unchanged by this slice; the Menu tab just
 /// points at it.
 class _EditYourMenuFooter extends StatelessWidget {
-  const _EditYourMenuFooter({this.label = 'Edit your menu', this.note});
+  const _EditYourMenuFooter({
+    this.label = 'Edit your menu',
+    this.note,
+    this.primary = false,
+  });
 
   final String label;
   final String? note;
+
+  /// RF045 design retro-pass CR-6: the zero-booth state's ONLY action was a
+  /// recessive `OutlinedButton` — for that state (and only that one) this
+  /// deep-link is the entire path forward, so it earns the gold `FilledButton`
+  /// treatment. The live-menu and first-visit footers stay outlined: there the
+  /// push/import button above is already the primary action.
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -515,10 +551,19 @@ class _EditYourMenuFooter extends StatelessWidget {
         ],
         Align(
           alignment: Alignment.centerLeft,
-          child: OutlinedButton(
-            onPressed: () => context.push('/vendor/booths'),
-            child: Text(label),
-          ),
+          child: primary
+              ? FilledButton(
+                  onPressed: () => context.push('/vendor/booths'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: ZukaColors.emberGold,
+                    foregroundColor: ZukaColors.midnight,
+                  ),
+                  child: Text(label),
+                )
+              : OutlinedButton(
+                  onPressed: () => context.push('/vendor/booths'),
+                  child: Text(label),
+                ),
         ),
       ],
     );
