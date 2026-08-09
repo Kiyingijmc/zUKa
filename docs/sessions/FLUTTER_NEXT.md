@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F045"
+last_session:   "F046"
 last_status:    "DONE"
 date:           "2026-08-09"
 next_mode:      "awaiting-promote"
-review_owed:    "RF045"
+review_owed:    "RF046"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F045 · 2026-08-09 · "vendor-live-dashboard-brainstorm"
+### Session F046 · 2026-08-09 · "vendor-attendee-order-pay-brainstorm"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F045 -b session/F045
-  cd .claude/worktrees/F045
+  git worktree add .claude/worktrees/F046 -b session/F046
+  cd .claude/worktrees/F046
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -163,97 +163,102 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 ## 2 · THE ONE TASK (scope is sacred)
 
 **PREMISE CORRECTION (read first).** The backlog slug says "Awaiting founder
-spec review," dated 2026-07-21 — that is stale. Since then: **C1 shipped**
-(`F032`, `_INDEX.md:141`, "vendor-hub-status-c1"), **sub-project A shipped**
-(`F035`, `_INDEX.md:151`, "vendor-template-manager-flutter" — this IS "My
-booths"), and **C3 shipped** (`F033`, `_INDEX.md:145`, "vendor-hub-orders-c3").
-The live hub (`lib/features/vendor/vendor_event_hub_screen.dart`) already has
-all three tabs wired — Status and Orders are real; **Menu (C2) is an explicit,
-self-documenting placeholder**: `_ComingSoonTab`, whose own docstring says "no
-RPC calls, no data fetch; its real build is a separate slice" (`:22-23,
-121-123`). **This session is that slice: C2 — the Menu tab.** C4 (offline +
-camera collect) remains blocked on the scanner camera-dep ADR and is not this
-session's job.
+spec review," dated 2026-07-21 — stale, same class of drift F045 found on
+sub-project C. Since then: **B1 shipped** (`F034`, `_INDEX.md:150`,
+"vendor-feed-attendee-b1" — `lib/features/vendor/attendee/vendor_feed_screen.dart`
++ `vendor_booth_screen.dart`, read-only booth browsing). `vendor_booth_screen.dart`'s
+own docstring says: *"There is NO 'Order' action anywhere in this slice —
+ordering (`place_vendor_order`, the composer, pay-at-booth) is B2."*
+**This session is B2.** All three backend RPCs it needs already exist and are
+unmodified by any client code today (grepped `lib/` — zero hits for
+`place_vendor_order`/`cancel_vendor_order`/`my_vendor_orders`):
+`place_vendor_order(p_gathering_id, p_vendor_team_id, p_items)`
+(`20260710100001_fn_vendor_order.sql:91`), `cancel_vendor_order(p_order_id)`
+(`:377`, PLACED-only guard), `my_vendor_orders(p_gathering_id DEFAULT NULL)`
+(`20260723100000_fn_my_vendor_orders.sql:73`). The backlog's own `needs` cell
+(`vendor-my-orders-read-rpc`) is a dangling reference (flagged in
+`_BACKLOG.md:157`, item 5) — the RPC it names shipped under the name
+`my_vendor_orders`, just never got the `needs` cell repointed.
 
-**Task title:** Slice C2 — build the vendor hub's Menu tab (live menu display
-+ push-to-live), replacing the `_ComingSoonTab` placeholder
+**Task title:** Slice B2 — the attendee order composer + My Orders screen
+(place, cancel, pickup QR), consuming the three already-shipped RPCs
 
-**Why it matters / what it unblocks:** The hub has had a dead "Menu" tab slot
-since F032 (2026-07-22). The backend has been fully ready since S022/F035:
-`vendor_event_menu` (the live per-event snapshot) is RLS-readable directly by
-the owning team (`vendor_event_menu_select_owner_or_member`,
-`20260708100000_vendor_menu_templates.sql:210-223`, `GRANT SELECT … TO
-authenticated`, anon/PUBLIC revoked), and `push_menu_template_to_live(p_vendor_team_id,
-p_gathering_id)` (ADR-035 O1, `20260722100001_fn_menu_template_category_guards.sql:494`)
-refreshes it from the vendor's current active template. No backend work is needed —
-this is pure Flutter, consuming what already ships.
+**Why it matters / what it unblocks:** `VendorBoothScreen` (B1) shows a
+read-only menu with an explicit "ordering is B2" forward-pointer. B2 closes
+the attendee half of the fulfilment loop that F045 (C2/vendor menu) and the
+existing C3 (vendor Orders tab, F033) already serve from the vendor side —
+today a CHECKED_IN attendee can browse a booth's live menu but has no way to
+actually order from it in-app.
 
 **Exact scope (what "doing this task" means):**
-- Replace the Menu tab's `_ComingSoonTab` in `vendor_event_hub_screen.dart`
-  with a real `_MenuTab` widget, scoped to `(vendorTeamId, gatheringId)` —
-  reuse `vendorConsoleContextProvider(gatheringId)` for `vendorTeamId`, the
-  same source the Status tab already uses.
-- **Live-menu state:** read `vendor_event_menu` directly (RLS-scoped table
-  read, no new RPC) for this `(vendor_team_id, gathering_id)`. Render the
-  frozen `items` JSONB (`name`, `price_ugx` via `PriceText`, `category`
-  grouping, `sort_order`) — each item's `available` flag shown as a visual
-  state (e.g. dimmed/"Sold out" badge), **display-only, not an inline
-  toggle** (see Out-of-scope). A **"Push updates to this event"** action calls
-  `push_menu_template_to_live(vendorTeamId, gatheringId)` and shows the
-  refreshed snapshot on success.
-- **No-live-menu-yet (first-visit) state:** `vendor_event_menu` has no row for
-  this `(team, gathering)` yet — `push_menu_template_to_live` itself raises
-  `no_data_found` in this case ("import a menu before pushing updates",
-  `:549-553`), so the empty state must NOT show the push button. Instead:
-  read the caller's active `menu_template` lineage(s)
-  (`vendor_company_id = …, active = true`) and offer an **"Import your menu"**
-  action per lineage, calling `import_menu_template(template_id, gatheringId,
-  vendorTeamId)` — this exact client-side first-import flow does not exist
-  anywhere yet (grepped `lib/features/vendor/` for `import_menu_template` —
-  zero hits) and is a real, in-scope gap this slice must close, or the Menu
-  tab is unusable on every vendor's first visit.
-- **Zero active template** (vendor never built a menu via F035/A): honest
-  empty state — "You haven't built a menu yet" + a deep-link to
-  `/vendor/booths` (F035's editor) — never a fabricated/blank menu.
-- **Edit entry point:** a visible "Edit your menu" action deep-links to
-  `/vendor/booths` (F035) — editing (including per-item availability) happens
-  on the durable template; this tab's job is display + push, matching how
-  "structural/price edits require the push" already reads for price/structure
-  (design spec §5).
-- Loading/error states follow the same shape as `_StatusTab`/`_OrdersTab`
-  (skeleton on load, `VendorInlineError` + retry on failure) for visual
-  consistency across the three tabs.
-- Money-blind throughout (SOUL #4): `price_ugx` via `PriceText` only, no
-  payment state, no counts/analytics (DRL-safe).
+- **Order composer** — reached from `VendorBoothScreen` via a new "Order"
+  entry point, shown ONLY when `booth.status == BoothStatus.live` (paused/
+  sold-out/unknown booths stay read-only, matching B1's own existing gate).
+  Per-item quantity stepper over `booth.menuItems.where((i) => i.available)`
+  only (unavailable items are not orderable — matches B1's "Sold out"
+  treatment). A running total via `PriceText`. Commit-once "Place order — pay
+  UGX X at the booth" action (money-blind framing per SOUL #4 — this is a
+  pay-AT-booth composer, never an in-app payment) → `place_vendor_order`
+  with `p_items` shaped `[{"name": ..., "quantity": ...}, ...]` (matching the
+  live RPC's own item-resolution query, `:157-186`). On success, show the
+  order confirmation with the pickup QR (`order_qr_token`, returned directly
+  by `place_vendor_order`) — no extra read needed for the confirmation beat.
+- **My Orders screen** — reads `my_vendor_orders(p_gathering_id: gatheringId)`
+  (scoped to the gathering the attendee is browsing, matching B1's own
+  per-gathering context; the RPC's `NULL` "all gatherings" mode is not used
+  here — no existing nav surface calls for a cross-gathering order list, and
+  inventing one is scope creep). Reachable from the order confirmation AND
+  from a persistent entry point on `VendorFeedScreen` (the gathering's booth
+  list). Renders every order's status (PLACED/PREPARING/READY/COLLECTED/
+  REJECTED/CANCELLED/EXPIRED — the full `vendor_order.status` domain per the
+  RPC's return, not just the four the backlog row's shorthand names), the
+  pickup QR for a READY order (the same credential the vendor's C3 Orders tab
+  scans via `collect_vendor_order`), and a **cancel** action shown ONLY while
+  `status == 'PLACED'` (the server's own guard, `:398-400` — never offer a
+  cancel the RPC would refuse).
+- Money-blind throughout (SOUL #4): `listed_value_ugx` via `PriceText`,
+  framed as "pay UGX X at the booth" / "collect UGX X at pickup" — never a
+  payment state, never "Paid".
+- Commit-once discipline on both writes (`place_vendor_order`,
+  `cancel_vendor_order`) — no auto-retry (ADR-021); a network-ambiguous call
+  MAY have landed, so the screen re-reads (`my_vendor_orders`) rather than
+  trusting a local guess, matching the pattern F045 (C2) already established
+  for `import_menu_template`/`push_menu_template_to_live`.
+- Error mapping for every documented hard-fail on both write RPCs (read the
+  live function bodies for the exact `ERRCODE`s — don't guess): the
+  attendance gate (`insufficient_privilege`, "must be checked in"), no menu
+  at this gathering (`no_data_found`), unknown/unavailable/bad-quantity items
+  (`check_violation`), and cancel's not-yours / not-PLACED guards.
+- Update `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` with the three RPCs'
+  contracts (mirroring how F045 documented `import_menu_template`/
+  `push_menu_template_to_live` — hard-fails → copy, bound/shape notes).
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **Per-item live availability toggle.** The `items` JSONB carries an
-  `available` bool per item (frozen at import/push), but there is **no RPC**
-  to flip a single item's availability on the live snapshot without a full
-  re-push — confirmed by grepping `supabase/migrations/` for an
-  availability-toggle function (none exists) and by `vendor_event_menu`'s own
-  RLS (`REVOKE INSERT, UPDATE, DELETE … FROM anon, authenticated` — no client
-  write path at all, `:216-218`). Design spec §5 says "availability toggles
-  may flow live" as an aspiration; today they require editing the template
-  (F035) and pushing, same as any structural edit. Building a live-toggle RPC
-  is `schema_change` domain (needs `zuka-backend` + `zuka-reviewer`), not this
-  `flutter_client` session — **record it as discovered work for a future
-  S-track session in §6**, do not build it here.
-- C1 (Status tab) and C3 (Orders tab) — already shipped (F032, F033); do not
-  re-touch unless this slice's own diff genuinely requires it.
-- C4 (offline + camera collect) — blocked on the scanner camera-dep ADR, not
-  this session.
-- Any change to F035's booth/template editor itself (`booth_editor_screen.dart`,
-  `booths_list_screen.dart`) — Menu tab only deep-links into it, unchanged.
-- Any change to `import_menu_template` or `push_menu_template_to_live`
-  themselves (both are already correct and tested per S022/ADR-035) — this
-  session calls them, does not modify them.
+- **FCM push notifications on READY/REJECTED.** The backlog row names this,
+  but it is a genuinely separate notification-infrastructure concern (FCM
+  token registration + a push-sending path, likely backend/Edge Function
+  work) — not pure Flutter-RPC wiring like the rest of B2. The My Orders
+  screen must still reflect an updated status correctly on open/pull-to-
+  refresh; it just doesn't proactively nudge the attendee. **Record as
+  discovered work for a future session** — do not build it here.
+- B1 (`vendor_feed_screen.dart`/`vendor_booth_screen.dart`) — already shipped
+  (F034); touch only to add the "Order"/My-Orders entry points named above,
+  nothing else.
+- Sub-project C (vendor-side console/hub/menu/orders) — F032/F033/F045,
+  already shipped, not this session.
+- The `_BACKLOG.md:157` dangling-needs sweep itself (item 5, this row's own
+  stale `needs` cell, plus the other 7 flagged rows) — note it's stale in
+  this spec (done above), don't run the full sweep; that's its own session.
+- Any change to `place_vendor_order` / `cancel_vendor_order` /
+  `my_vendor_orders` themselves — all three are already correct and tested
+  (S025/S077); this session calls them, does not modify them.
+- Any in-app payment path — B is pay-AT-booth by design (SOUL #4); there is
+  no PAID state to build toward.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing (vendor domain);
-ADR-035 (vendor template category, O1 push-to-live — ACCEPTED, founder
-2026-07-21); design spec
-`docs/superpowers/specs/2026-07-21-vendor-live-dashboard-design.md` §5, §11
-(C2 slice definition).
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing (vendor domain); SOUL.md
+red line 4 (no PAID state on vendor orders); design spec
+`docs/superpowers/specs/2026-07-21-vendor-attendee-order-feed-design.md`
+(sub-project B, commit `5747a8b`).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -335,36 +340,33 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] `_ComingSoonTab` in the Menu slot is replaced by a real `_MenuTab`;
-      `vendor_event_hub_screen.dart`'s own docstring updated to drop the
-      "Menu (C2) is still an inert placeholder" line (it's stale once C2 ships).
-- [ ] Live-menu state renders `vendor_event_menu`'s frozen items (name, price
-      via `PriceText`, category, `available` shown as a visual state) via a
-      direct RLS-scoped table read — no new RPC authored.
-- [ ] "Push updates to this event" calls `push_menu_template_to_live` and the
-      tab reflects the refreshed snapshot.
-- [ ] First-visit (no `vendor_event_menu` row) state offers "Import your
-      menu" per active template lineage, calling `import_menu_template` —
-      proven with a test fixture that has an active template but no prior
-      import.
-- [ ] Zero-active-template state shows the honest empty note + deep-link to
-      `/vendor/booths`, never a blank/fabricated menu.
-- [ ] "Edit your menu" deep-links to `/vendor/booths` (F035), unchanged.
-- [ ] Money-blind: no payment state, `price_ugx` only via `PriceText`, no
-      analytics/counts.
-- [ ] `flutter analyze` clean (independently run in this session, not only
-      the headless verdict).
-- [ ] `flutter test` run independently on the touched files/screen — new
-      widget tests cover: live-menu display, push success, first-visit
-      import, zero-template empty state, error+retry.
-- [ ] RF037-D/F041-style discipline: any multi-state widget test drives state
-      via a `live` `StateProvider` on one persistent tree, never repeated
+- [ ] The "Order" entry point on `VendorBoothScreen` appears only when
+      `booth.status == BoothStatus.live`; a paused/sold-out/unknown booth
+      stays exactly as read-only as B1 shipped it.
+- [ ] The composer offers quantity only for `available` items; the running
+      total matches `Σ(unit_price_ugx × quantity)` exactly; the commit button
+      states the total UGX and is framed pay-at-booth, never a payment.
+- [ ] `place_vendor_order` is commit-once (no double-fire while in flight);
+      on success the pickup QR renders from the RPC's own return, no extra read.
+- [ ] Every documented hard-fail on `place_vendor_order` (attendance gate /
+      no menu at gathering / unknown-unavailable-bad-quantity item) maps to
+      vendor-facing copy, never a raw server string — proven by a test per code.
+- [ ] My Orders reads `my_vendor_orders(p_gathering_id: gatheringId)` and
+      renders every one of the 7 statuses correctly (not just PLACED/
+      PREPARING/READY/COLLECTED — REJECTED/CANCELLED/EXPIRED too).
+- [ ] The READY state's pickup QR renders from the read row directly.
+- [ ] Cancel is offered ONLY on a `PLACED` order and calls `cancel_vendor_order`
+      commit-once; after cancel the screen re-reads rather than locally
+      flipping the status.
+- [ ] FCM push for READY/REJECTED recorded as discovered work (§6) — not built.
+- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` updated for all three RPCs.
+- [ ] `flutter analyze` clean (independently run, not just the headless verdict).
+- [ ] `flutter test` run independently on the new/touched files; every
+      multi-state widget test drives state via a fake repository/`live`
+      StateProvider on one persistent tree, never repeated
       `pumpWidget(_app(...))` calls constructing a fresh router/ProviderScope
-      per state (confirmed-fragile pattern, `test/bucket_credential_screen_test.dart`
-      history) — if this session's test harness needs a multi-state pattern,
-      follow that precedent.
-- [ ] Per-item live availability toggle recorded as discovered work (§6,
-      future S-track session) — not built here.
+      per state (the confirmed-fragile pattern from
+      `test/bucket_credential_screen_test.dart`'s history — see F041/F045).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -517,14 +519,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F045-2026-08-09-vendor-live-dashboard-brainstorm.md
+   docs/sessions/archive/F046-2026-08-09-vendor-attendee-order-pay-brainstorm.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F045 | 2026-08-09 | vendor-live-dashboard-brainstorm | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F046 | 2026-08-09 | vendor-attendee-order-pay-brainstorm | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -554,12 +556,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F045 — {{status}}
+SESSION F046 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF045
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF046
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
