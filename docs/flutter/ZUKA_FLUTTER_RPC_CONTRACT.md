@@ -595,6 +595,23 @@ and retires the prior one. Emits `MenuTemplateSaved` (ADR-015). Grant posture:
 | **Plan-cap on new lineages (free = 3 active booths)** | A brand-new named lineage on a `free`-plan company is rejected **`23514`** once the company already has 3 active templates (*"…at its free plan cap of 3 active templates…"*). A **re-version** of an existing name is never capped (active count unchanged). The console shows the cap state and points to deactivating a booth or upgrading (real paid plans are sub-project E, not built yet). |
 | **Hard-fails → copy** | `23514` (`check_violation`: empty name / non-array or empty items / negative price / inactive category / **plan cap** / **category locked**) → the specific message above · `42501` (no session / no Person / not a member of the company) → *"Your account isn't set up…"* · network/timeout → the save **MAY** have landed (a new version) → re-read the lineage before retrying rather than blind-resubmitting. |
 
+### `import_menu_template(p_menu_template_id uuid, p_gathering_id uuid, p_vendor_team_id uuid) → uuid` — S022
+
+The **FIRST** import of a booth lineage into an event: freezes the template's
+items into a new `(team, gathering)` `vendor_event_menu` snapshot and emits
+`MenuTemplateImported`. Supersede-by-replace (it DELETEs any prior snapshot for
+the pair, then INSERTs). Returns the snapshot id. Grant posture:
+`REVOKE … FROM PUBLIC, anon` + `GRANT authenticated`. Consumed by the vendor hub's
+**Menu tab** (F045 · C2, `/vendor/g/:id` → Menu) — the only client surface that
+calls it.
+
+| Property | Contract the client MUST honour |
+|---|---|
+| **It is the first-visit action; `push` is not** | With no snapshot, `push_menu_template_to_live` raises `no_data_found` — so a tab with no `vendor_event_menu` row must offer **"Import your menu"**, never a push button. Once a snapshot exists the roles invert: push refreshes it, import is not shown. |
+| **Own-company templates only** | The booth must belong to the SAME company as `p_vendor_team_id` → otherwise `42501`. The client offers only lineages from the acting team's own company (filter `my_vendor_booths` by the team's `vendor_company_id`), so a cross-company row is never a dead end. |
+| **An empty booth cannot be imported** | A lineage with zero items raises **`23514`** — render *"that booth has no items yet,"* pointing at the F035 editor, never a raw error. |
+| **Hard-fails → copy** | `23514` (no items) · `no_data_found` P0002/02000 (booth / team / gathering gone) · `42501` (no session / no Person / not a member / another company's booth) · network/timeout → the import **MAY** have landed → re-read the snapshot, never blind-retry (ADR-021). |
+
 ### `push_menu_template_to_live(p_vendor_team_id uuid, p_gathering_id uuid) → uuid` — S075/ADR-035 (O1)
 
 Re-imports a booth's **current active version** into an already-imported
@@ -655,10 +672,11 @@ authenticated`.
 | **Other codes** | `42501` (not a member) · `no_data_found` (already gone → refresh) · network/timeout → the delete MAY have landed → re-check, never auto-retry. |
 | **No reactivate / no Undo** | There is no reactivate RPC — a removed booth cannot be un-removed in-app (the design's "Undo toast" is deferred until a reactivate exists); the confirm dialog is the human gate (ADR-014). Its category-lineage history is kept. |
 
-### `vendor_team` / `vendor_category` / `vendor_menu_item` — direct RLS-scoped table reads
+### `vendor_team` / `vendor_category` / `vendor_menu_item` / `vendor_event_menu` — direct RLS-scoped table reads
 
 | Read | Shape / bound | Contract |
 |---|---|---|
-| `vendor_team.select('vendor_company_id')` | the caller's own team rows (RLS-scoped) | The company-id source for the entry gate (see the note above). Distinct the ids client-side; usually one at MVP. |
+| `vendor_team.select('vendor_company_id')` | the caller's own team rows (RLS-scoped) | The company-id source for the entry gate (see the note above). Distinct the ids client-side; usually one at MVP. Also read `.eq('id', teamId)` by the hub Menu tab to scope the importable-booth list to the acting team's company. |
+| `vendor_event_menu.select('id,source_template_id,source_template_version,items,imported_at')` | **at most ONE row** per `(vendor_team_id, gathering_id)` — the table's UNIQUE guarantees it | The vendor hub **Menu tab**'s live-listing read (F045 · C2). No read RPC exposes it on the vendor side (`vendor_feed` is the ATTENDEE path). Policy `vendor_event_menu_select_owner_or_member` scopes it to the caller's own companies' teams; `GRANT SELECT authenticated`, and **INSERT/UPDATE/DELETE are REVOKEd from `anon, authenticated`** — there is **no client write path at all**, so `items[].available` is DISPLAY-ONLY: a per-item availability flip means editing the booth in F035 and pushing, never an inline toggle. `items` is the frozen array `{name, price_ugx, category, sort_order, available}`, pre-ordered `sort_order, name` — render in array order, never re-sorted. **Zero rows = first visit** (offer `import_menu_template`), not an error. |
 | `vendor_category.select('id,name,sort_order').eq('active',true)` | active platform categories, `sort_order` then `name` | The CategorySelector options. A shared lookup (`GRANT SELECT authenticated`, no per-caller RLS). Production category **names are free-text with no canonical kind** — the curated Body schema (Food/Merch/Service) is resolved by a **name heuristic** with a **generic fallback**; a future `category_kind` column would make it exact. |
 | `vendor_menu_item.select(...).eq('menu_template_id', id)` | one booth's items, `sort_order` | Editor prefill (no read RPC exposes items). RLS scopes to the caller's own company templates. Maps to the `save_menu_template` items shape: `name` · `price_ugx` · `category` (Food section) · `available` · `attributes.{note,variant,duration_min}`. |

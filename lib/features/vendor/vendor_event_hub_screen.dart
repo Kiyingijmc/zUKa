@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/rpc/zuka_rpc_exception.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
 import '../../core/widgets/price_text.dart';
 import '../organiser/widgets/form_banner.dart' show FormBannerSlot;
+import 'vendor_booths_models.dart' show VendorBooth;
 import 'vendor_console_screen.dart';
+import 'vendor_menu_models.dart';
+import 'vendor_menu_providers.dart';
 import 'vendor_models.dart';
 import 'vendor_providers.dart';
 
@@ -19,8 +23,8 @@ import 'vendor_providers.dart';
 /// go LIVE / pause / "Close for today" (CLOSED terminal, confirmed), the
 /// pre-checkin calm note, and the unresolved-context calm note, all unchanged.
 /// **Orders** (C3) is wired live below ([_OrdersTab]) — the fulfilment queue.
-/// **Menu** (C2) is still an inert "coming soon" placeholder here — no RPC
-/// calls, no data fetch; its real build is a separate slice.
+/// **Menu** (C2) is wired live below ([_MenuTab]) — the frozen `vendor_event_menu`
+/// snapshot, its first import, and the ADR-035 O1 push-to-live.
 ///
 /// It is NOT the F009 console (`/g/:id/vendors`, still live and unchanged) and NOT
 /// the attendee vendor feed. Money-blind throughout (SOUL #4): no payment state,
@@ -76,13 +80,7 @@ class VendorEventHubScreen extends ConsumerWidget {
           child: TabBarView(
             children: [
               _StatusTab(gatheringId: gatheringId),
-              const _ComingSoonTab(
-                icon: Icons.restaurant_menu_rounded,
-                title: 'Your live menu',
-                body:
-                    "You'll edit this event's menu and push updates live here — "
-                    'coming soon.',
-              ),
+              _MenuTab(gatheringId: gatheringId),
               _OrdersTab(gatheringId: gatheringId),
             ],
           ),
@@ -118,44 +116,438 @@ class _StatusTab extends ConsumerWidget {
   }
 }
 
-/// An inert placeholder for the Menu (C2) tab — no RPC calls, no data fetch.
-/// States what the tab will do, honestly, without pretending to hold data it
-/// can't yet load. (Orders (C3) is live now — see [_OrdersTab].)
-class _ComingSoonTab extends StatelessWidget {
-  const _ComingSoonTab({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
+// ===========================================================================
+// Menu tab (C2) — the event's LIVE listing: the frozen `vendor_event_menu`
+// snapshot (a direct RLS-scoped table read, no new RPC), its first import
+// (`import_menu_template`), and the ADR-035 O1 refresh
+// (`push_menu_template_to_live`). DISPLAY + PUSH only: the durable booth in
+// `/vendor/booths` (F035) is the one writable surface, so item, price AND
+// availability edits happen there and land here on a push. Money-blind: prices
+// go through `PriceText`, nothing else. No polling / Realtime — pull-to-refresh.
+// ===========================================================================
+class _MenuTab extends ConsumerWidget {
+  const _MenuTab({required this.gatheringId});
 
-  final IconData icon;
-  final String title;
-  final String body;
+  final String gatheringId;
 
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(ZukaSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 40, color: ZukaColors.ink3),
-            const SizedBox(height: ZukaSpacing.md),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Same team resolver the Status tab uses (SECURITY DEFINER, own-team-scoped)
+    // — the client never chooses or asserts a team id.
+    final contextAsync = ref.watch(vendorConsoleContextProvider(gatheringId));
+    final teamId = contextAsync.valueOrNull?.vendorTeamId;
+    if (teamId != null) {
+      return _MenuBody(gatheringId: gatheringId, vendorTeamId: teamId);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        ZukaSpacing.md, ZukaSpacing.md, ZukaSpacing.md, ZukaSpacing.xxl,
+      ),
+      children: [
+        if (contextAsync.isLoading)
+          const _MenuSkeleton()
+        else if (contextAsync.hasError)
+          VendorInlineError(
+            message: "We couldn't load your menu for this event.",
+            onRetry: () =>
+                ref.invalidate(vendorConsoleContextProvider(gatheringId)),
+          )
+        else
+          // Resolved, but the caller has no acting team here — the same calm,
+          // non-error state the console shows for an unresolved context.
+          const _HubNote(
+            icon: Icons.storefront_outlined,
+            text: "We couldn't find your stall for this event — your menu lives "
+                "on the events you're registered for.",
+          ),
+      ],
+    );
+  }
+}
+
+/// The Menu tab once the acting team is known. Renders exactly ONE of the three
+/// honest states ([VendorEventMenuView]) — live menu · first-visit import · no
+/// booths at all — never a blank or fabricated menu.
+class _MenuBody extends ConsumerWidget {
+  const _MenuBody({required this.gatheringId, required this.vendorTeamId});
+
+  final String gatheringId;
+  final String vendorTeamId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final menuKey = (gatheringId: gatheringId, vendorTeamId: vendorTeamId);
+    final menuAsync = ref.watch(vendorEventMenuProvider(menuKey));
+
+    return RefreshIndicator(
+      color: ZukaColors.emberGold,
+      backgroundColor: ZukaColors.ink1,
+      onRefresh: () async {
+        ref.invalidate(vendorEventMenuProvider(menuKey));
+        try {
+          await ref.read(vendorEventMenuProvider(menuKey).future);
+        } on Object {
+          // The error state renders from the provider; the spinner just ends.
+          // No auto-retry (ADR-021).
+        }
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          ZukaSpacing.md, ZukaSpacing.md, ZukaSpacing.md, ZukaSpacing.xxl,
+        ),
+        children: _body(ref, menuKey, menuAsync),
+      ),
+    );
+  }
+
+  /// Keeps the last menu visible during a pull-to-refresh (reads `valueOrNull`),
+  /// exactly like the Orders queue.
+  List<Widget> _body(
+    WidgetRef ref,
+    VendorMenuKey menuKey,
+    AsyncValue<VendorEventMenuView> menuAsync,
+  ) {
+    final view = menuAsync.valueOrNull;
+    if (view == null) {
+      if (menuAsync.hasError) {
+        final e = menuAsync.error;
+        return [
+          VendorInlineError(
+            message: e is ZukaRpcException
+                ? e.userMessage
+                : "We couldn't load your menu — try again.",
+            onRetry: () => ref.invalidate(vendorEventMenuProvider(menuKey)),
+          ),
+        ];
+      }
+      return const [_MenuSkeleton()];
+    }
+
+    if (view.hasLiveMenu) {
+      final live = view.live!;
+      return [
+        _LiveMenuCard(menuKey: menuKey, itemCount: live.items.length),
+        const SizedBox(height: ZukaSpacing.lg),
+        for (final section in groupMenuSections(live.items)) ...[
+          _SectionHeader(section.category ?? 'Menu',
+              count: section.items.length),
+          for (final item in section.items) _MenuItemRow(item),
+          const SizedBox(height: ZukaSpacing.md),
+        ],
+        const _EditYourMenuFooter(
+          note: 'Items, prices and sold-out changes happen on your booth — push '
+              'them here when you want buyers to see them.',
+        ),
+      ];
+    }
+
+    if (view.canImport) {
+      return [
+        const _HubNote(
+          icon: Icons.restaurant_menu_rounded,
+          text: "This event doesn't have your menu yet — bring one of your "
+              'booths so buyers can order.',
+        ),
+        const SizedBox(height: ZukaSpacing.md),
+        for (final booth in view.importable)
+          _ImportBoothCard(menuKey: menuKey, booth: booth),
+        const SizedBox(height: ZukaSpacing.md),
+        const _EditYourMenuFooter(),
+      ];
+    }
+
+    // No active booth lineage at all — the honest first-time state.
+    return const [
+      _HubNote(
+        icon: Icons.restaurant_menu_rounded,
+        text: "You haven't built a menu yet. Build a booth — its items and "
+            'prices — then bring it to this event.',
+      ),
+      SizedBox(height: ZukaSpacing.md),
+      _EditYourMenuFooter(label: 'Build your menu'),
+    ];
+  }
+}
+
+/// The live-menu header: what buyers see, plus the ONE write action this tab owns
+/// — "Push updates to this event" (ADR-035 O1). Commit-once via the controller.
+class _LiveMenuCard extends ConsumerWidget {
+  const _LiveMenuCard({required this.menuKey, required this.itemCount});
+
+  final VendorMenuKey menuKey;
+  final int itemCount;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final action = ref.watch(vendorMenuActionControllerProvider(menuKey));
+    final busy = action.isWorking;
+
+    return Container(
+      padding: const EdgeInsets.all(ZukaSpacing.md),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ZukaColors.ink2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your live menu',
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+          ),
+          const SizedBox(height: ZukaSpacing.xs),
+          Text(
+            itemCount == 1
+                ? 'Buyers at this event order from this 1 item.'
+                : 'Buyers at this event order from these $itemCount items.',
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+          const SizedBox(height: ZukaSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: busy
+                  ? null
+                  : () => ref
+                      .read(vendorMenuActionControllerProvider(menuKey).notifier)
+                      .push(),
+              style: FilledButton.styleFrom(
+                backgroundColor: ZukaColors.emberGold,
+                foregroundColor: ZukaColors.midnight,
+              ),
+              child: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2, color: ZukaColors.midnight,
+                      ),
+                    )
+                  : const Text('Push updates to this event'),
             ),
-            const SizedBox(height: ZukaSpacing.xs),
+          ),
+          _MenuActionBanner(action),
+        ],
+      ),
+    );
+  }
+}
+
+/// One importable booth lineage — the FIRST-visit affordance. `push` is NOT
+/// offered here: with no snapshot `push_menu_template_to_live` raises
+/// `no_data_found`, so the tab only ever shows the action the server would accept.
+class _ImportBoothCard extends ConsumerWidget {
+  const _ImportBoothCard({required this.menuKey, required this.booth});
+
+  final VendorMenuKey menuKey;
+  final VendorBooth booth;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final action = ref.watch(vendorMenuActionControllerProvider(menuKey));
+    final mine = action.actingTemplateId == booth.templateId;
+
+    return Container(
+      margin: const EdgeInsets.only(top: ZukaSpacing.sm),
+      padding: const EdgeInsets.all(ZukaSpacing.md),
+      decoration: BoxDecoration(
+        color: ZukaColors.ink1,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ZukaColors.ink2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            booth.name,
+            style: ZukaTypography.bodyStrong.copyWith(color: ZukaColors.ink5),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (booth.categoryName != null) ...[
+            const SizedBox(height: 2),
             Text(
-              body,
-              textAlign: TextAlign.center,
+              booth.categoryName!,
               style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
             ),
           ],
-        ),
+          const SizedBox(height: ZukaSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: action.isWorking
+                  ? null
+                  : () => ref
+                      .read(vendorMenuActionControllerProvider(menuKey).notifier)
+                      .importBooth(booth.templateId),
+              style: FilledButton.styleFrom(
+                backgroundColor: ZukaColors.emberGold,
+                foregroundColor: ZukaColors.midnight,
+              ),
+              child: action.isWorking && mine
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2, color: ZukaColors.midnight,
+                      ),
+                    )
+                  : const Text('Import your menu'),
+            ),
+          ),
+          if (mine) _MenuActionBanner(action),
+        ],
       ),
+    );
+  }
+}
+
+/// The settled note under an import/push — a calm confirmation or mapped error.
+/// Never a raw server string (the classifiers own the copy).
+class _MenuActionBanner extends StatelessWidget {
+  const _MenuActionBanner(this.action);
+
+  final VendorMenuActionState action;
+
+  @override
+  Widget build(BuildContext context) {
+    return FormBannerSlot(
+      banner: action.phase == MenuActionPhase.done && action.doneMessage != null
+          ? Padding(
+              key: const ValueKey('menu-done'),
+              padding: const EdgeInsets.only(top: ZukaSpacing.sm),
+              child: _InlineNote(
+                icon: Icons.check_circle_rounded,
+                color: ZukaColors.success,
+                text: action.doneMessage!,
+              ),
+            )
+          : action.phase == MenuActionPhase.error && action.error != null
+              ? Padding(
+                  key: const ValueKey('menu-error'),
+                  padding: const EdgeInsets.only(top: ZukaSpacing.sm),
+                  child: _InlineNote(
+                    icon: Icons.error_outline_rounded,
+                    color: ZukaColors.error,
+                    text: action.error!,
+                  ),
+                )
+              : null,
+    );
+  }
+}
+
+/// One frozen menu line. `available` is a VISUAL state only — there is no client
+/// write path to the snapshot, so a sold-out item is fixed by editing the booth
+/// and pushing, never by a toggle here.
+class _MenuItemRow extends StatelessWidget {
+  const _MenuItemRow(this.item);
+
+  final VendorEventMenuItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final dim = !item.available;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: ZukaSpacing.xs),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              item.name,
+              style: ZukaTypography.body
+                  .copyWith(color: dim ? ZukaColors.ink3 : ZukaColors.ink5),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (dim) ...[
+            const SizedBox(width: ZukaSpacing.sm),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ZukaSpacing.sm, vertical: 2,
+              ),
+              decoration: BoxDecoration(
+                color: ZukaColors.ink3.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'Sold out',
+                style: ZukaTypography.micro.copyWith(color: ZukaColors.ink4),
+              ),
+            ),
+          ],
+          const SizedBox(width: ZukaSpacing.sm),
+          PriceText(
+            item.priceUgx,
+            style: ZukaTypography.body
+                .copyWith(color: dim ? ZukaColors.ink3 : ZukaColors.ink5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The deep-link into F035's durable booth manager (`/vendor/booths`) — the only
+/// place a menu is actually edited. Unchanged by this slice; the Menu tab just
+/// points at it.
+class _EditYourMenuFooter extends StatelessWidget {
+  const _EditYourMenuFooter({this.label = 'Edit your menu', this.note});
+
+  final String label;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (note != null) ...[
+          Text(
+            note!,
+            style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+          ),
+          const SizedBox(height: ZukaSpacing.sm),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            onPressed: () => context.push('/vendor/booths'),
+            child: Text(label),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MenuSkeleton extends StatelessWidget {
+  const _MenuSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          margin: const EdgeInsets.only(bottom: ZukaSpacing.sm),
+          decoration: BoxDecoration(
+            color: ZukaColors.ink1,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        bar(double.infinity, 96),
+        const SizedBox(height: ZukaSpacing.sm),
+        bar(140, 14),
+        bar(double.infinity, 20),
+        bar(double.infinity, 20),
+      ],
     );
   }
 }
@@ -214,7 +606,7 @@ class _OrdersTab extends ConsumerWidget {
     if (orders == null) {
       if (ordersAsync.hasError) {
         return const [
-          _OrdersNote(
+          _HubNote(
             icon: Icons.wifi_off_rounded,
             text: "We couldn't load your orders — pull down to try again.",
           ),
@@ -241,7 +633,7 @@ class _OrdersTab extends ConsumerWidget {
 
     if (live.isEmpty && terminal.isEmpty) {
       return const [
-        _OrdersNote(
+        _HubNote(
           icon: Icons.receipt_long_rounded,
           text: 'No orders yet. When someone orders, it lands here.',
         ),
@@ -254,7 +646,7 @@ class _OrdersTab extends ConsumerWidget {
         for (final o in live)
           _OrderCard(order: o, gatheringId: gatheringId),
       ] else
-        const _OrdersNote(
+        const _HubNote(
           icon: Icons.check_circle_outline_rounded,
           text: 'Nothing waiting right now. You’re all caught up.',
         ),
@@ -703,8 +1095,8 @@ class _ActionButton extends StatelessWidget {
   }
 }
 
-class _OrdersNote extends StatelessWidget {
-  const _OrdersNote({required this.icon, required this.text});
+class _HubNote extends StatelessWidget {
+  const _HubNote({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
