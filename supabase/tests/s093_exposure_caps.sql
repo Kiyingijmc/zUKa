@@ -1364,4 +1364,329 @@ BEGIN
     RAISE NOTICE '[PASS][D5] create_tier carries exactly 2 chokepoint calls: one charge, one negated compensation';
 END $$;
 
+-- ── §E · purchase-time backstop (Task 4) ──────────────────────────────────
+-- §C/§D proved the ORGANISER-facing gates (create_tier / amend_tier /
+-- go_live). Those all bound POTENTIAL — price x capacity, what could be sold.
+-- They are the whole of the design only for as long as potential is the only
+-- way exposure can grow. It is not:
+--
+--   * the frozen `cap_ugx_at_golive` can be lowered administratively after a
+--     gathering is already selling (risk decision, dispute, chargeback),
+--   * a future tier-mutating path could bypass the chokepoint and move (a)
+--     without moving (c) (the drift the 20260809100000 header names),
+--   * a gathering can be selling before it is registered at all (PUBLISHED is
+--     a ticketable status; go_live is a separate act).
+--
+-- In every one of those the tier gate has already been passed and cannot be
+-- consulted again. So the LAST thing before money is committed to a purchase
+-- re-checks the one number the organiser gates never look at: TICKET GROSS —
+-- quantity (b) in the 20260809100000 header. That is this section.
+--
+-- Placement note (why the check reads gross INCLUDING the new ticket): the
+-- production wrapper delegates to `_issue_pending_ticket`, which owns lock
+-- levels 1 (per-Person advisory) and 2 (tier row FOR UPDATE). The backstop
+-- therefore runs AFTER the engine returns, taking lock level 3 (the gathering
+-- row) — the only placement that does not INVERT the lock-order contract. The
+-- pending ticket already exists at that point, so the comparison is
+-- `gross_including_this_ticket > cap`, and a refusal unwinds the insert, the
+-- capacity reserve and the PaymentIntentCreated event with it. [E1c] asserts
+-- exactly that unwind rather than taking it on trust.
+--
+-- §E fixtures (suffix ...0093, prefixes 81-8a are unused by §A-§D):
+--   org_s   81.. — no history -> ladder L0. Owns ge1.
+--   buyer_u 82.. — first buyer (takes the last headroom in [E1]).
+--   buyer_v 83.. — second buyer (refused in [E1], accepted in [E2]).
+--   org_t   84.. — no history -> L0. Owns ge2 (never goes live).
+--   buyer_w 85.. — buyer on the UNREGISTERED gathering ([E3]).
+--   ge1     88.. — org_s, PUBLISHED, future. Registered via go_live.
+--   ge2     89.. — org_t, PUBLISHED, future. Deliberately NEVER registered.
+--
+-- The hard ceiling is raised for §E only. §E is not testing the platform
+-- ceiling (that race is proven under real contention by
+-- s018_concurrency/s018_19_platform_ceiling_race.sh); leaving it at
+-- 60,000,000 would let §B/§C's accumulated registrations decide whether §E's
+-- go_live succeeds, which would make these assertions depend on unrelated
+-- sections.
+
+INSERT INTO auth.users (id) VALUES
+    ('00930000-8181-8181-8181-000000000093'),   -- org_s auth
+    ('00930000-8282-8282-8282-000000000093'),   -- buyer_u auth
+    ('00930000-8383-8383-8383-000000000093'),   -- buyer_v auth
+    ('00930000-8484-8484-8484-000000000093'),   -- org_t auth
+    ('00930000-8585-8585-8585-000000000093');   -- buyer_w auth
+
+INSERT INTO public.person (id, auth_user_id, display_name, phone_e164, consent_data_processing)
+VALUES
+    ('81930000-0000-0000-0000-000000000093'::uuid, '00930000-8181-8181-8181-000000000093', 'Organiser S S093', '+256700000951', true),
+    ('82930000-0000-0000-0000-000000000093'::uuid, '00930000-8282-8282-8282-000000000093', 'Buyer U S093',     '+256700000952', true),
+    ('83930000-0000-0000-0000-000000000093'::uuid, '00930000-8383-8383-8383-000000000093', 'Buyer V S093',     '+256700000953', true),
+    ('84930000-0000-0000-0000-000000000093'::uuid, '00930000-8484-8484-8484-000000000093', 'Organiser T S093', '+256700000954', true),
+    ('85930000-0000-0000-0000-000000000093'::uuid, '00930000-8585-8585-8585-000000000093', 'Buyer W S093',     '+256700000955', true);
+
+INSERT INTO public.gathering
+    (id, organiser_id, title, starts_at, ends_at, status, is_discoverable, gathering_medium, gathering_types)
+VALUES
+    ('88930000-0000-0000-0000-000000000093'::uuid, '81930000-0000-0000-0000-000000000093'::uuid, 'Org S Registered Gathering S093',
+     now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', false, 'physical', ARRAY['concert']),
+    ('89930000-0000-0000-0000-000000000093'::uuid, '84930000-0000-0000-0000-000000000093'::uuid, 'Org T Unregistered Gathering S093',
+     now() + interval '2 hours', now() + interval '6 hours', 'PUBLISHED', false, 'physical', ARRAY['concert']);
+
+-- Deterministic config for §E (see the fixture note above for the ceiling).
+SELECT public.set_platform_money_config(
+    '81930000-0000-0000-0000-000000000093'::uuid,
+    '[
+        {"clean_events": 0, "cap_ugx": 5000000,   "max_concurrent": 1},
+        {"clean_events": 1, "cap_ugx": 20000000,  "max_concurrent": 2},
+        {"clean_events": 3, "cap_ugx": 50000000,  "max_concurrent": 3},
+        {"clean_events": 5, "cap_ugx": 150000000, "max_concurrent": 3}
+    ]'::jsonb, 7, 14, 30000000, 900000000);
+
+DO $$
+DECLARE v_src TEXT; v_calls INT;
+BEGIN
+    -- [E0] structural — the backstop is IN `initiate_ticket_purchase`, and it
+    -- takes the level-3 gathering row lock. The behavioural half of the lock
+    -- claim cannot be shown from one connection (a lock is only observable
+    -- against a second session); that is proven under real contention by
+    -- s018_concurrency/s018_17_gathering_cap_race.sh. What this asserts is the
+    -- realistic regression: a future body-only CREATE OR REPLACE that keeps
+    -- the arithmetic and drops the lock, leaving the gate readable-but-racy.
+    SELECT p.prosrc INTO v_src FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+     WHERE n.nspname = 'public' AND p.proname = 'initiate_ticket_purchase';
+
+    IF v_src NOT LIKE '%S093 exposure-cap purchase backstop%' THEN
+        RAISE EXCEPTION '[FAIL][E0] initiate_ticket_purchase carries no exposure-cap backstop';
+    END IF;
+    IF v_src NOT LIKE '%FROM public.gathering g%FOR UPDATE%' THEN
+        RAISE EXCEPTION '[FAIL][E0] the backstop does not take the level-3 gathering row lock — the gross read is unserialised';
+    END IF;
+    -- vendor + zero-price exclusions are part of the gate's definition, not an
+    -- optimisation: a vendor listing fee is vendor-direct money that never
+    -- passes through the organiser's settlement, so counting it would refuse
+    -- attendee sales for exposure ZUKA does not carry.
+    IF v_src NOT LIKE '%t.ticket_type <> ''vendor''%' THEN
+        RAISE EXCEPTION '[FAIL][E0] the gross sum does not exclude vendor tickets';
+    END IF;
+    -- the engine must still be the only thing that mints the ticket — exactly
+    -- one delegation, not a re-implemented purchase path.
+    v_calls := (length(v_src) - length(replace(v_src, 'public._issue_pending_ticket(', '')))
+               / length('public._issue_pending_ticket(');
+    IF v_calls <> 1 THEN
+        RAISE EXCEPTION '[FAIL][E0] initiate_ticket_purchase has % engine call sites (expected exactly 1)', v_calls;
+    END IF;
+    RAISE NOTICE '[PASS][E0] initiate_ticket_purchase carries the backstop, the level-3 lock and the vendor exclusion, over exactly one engine call';
+END $$;
+
+DO $$
+DECLARE
+    v_tier   UUID;
+    v_reg    public.gathering_exposure_registration%ROWTYPE;
+    v_tid    UUID;
+    v_amount BIGINT;
+    v_n      INT;
+    v_sold   INT;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8181-8181-8181-000000000093', true);
+
+    -- 20,000 x 100 = 2,000,000 potential, comfortably under org_s's L0 cap of
+    -- 5,000,000 — the ORGANISER gates all pass. Everything §E refuses below is
+    -- refused by the purchase backstop alone.
+    v_tier := public.create_tier('88930000-0000-0000-0000-000000000093'::uuid,
+        'Backstop Tier S093', 20000, 100, '8a930000-0000-0000-0000-000000000001'::uuid);
+    IF v_tier IS NULL THEN
+        RAISE EXCEPTION '[FAIL][E1] fixture tier was not created';
+    END IF;
+
+    PERFORM public.go_live('88930000-0000-0000-0000-000000000093'::uuid);
+
+    SELECT * INTO v_reg FROM public.gathering_exposure_registration
+     WHERE gathering_id = '88930000-0000-0000-0000-000000000093'::uuid;
+    IF v_reg.gathering_id IS NULL OR v_reg.cap_ugx_at_golive <> 5000000 THEN
+        RAISE EXCEPTION '[FAIL][E1] ge1 did not register with the L0 cap (row %, cap %)',
+            v_reg.gathering_id, v_reg.cap_ugx_at_golive;
+    END IF;
+
+    -- Administrative shrink of the FROZEN cap — the exact situation no
+    -- organiser gate can see, because they all already ran. 30,000 leaves room
+    -- for exactly ONE 20,000 ticket.
+    UPDATE public.gathering_exposure_registration
+       SET cap_ugx_at_golive = 30000
+     WHERE gathering_id = '88930000-0000-0000-0000-000000000093'::uuid;
+
+    -- [E1a] first purchase: gross 0 + 20,000 = 20,000 <= 30,000 — accepted.
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8282-8282-8282-000000000093', true);
+    SELECT p.ticket_id, p.amount_ugx INTO v_tid, v_amount
+      FROM public.initiate_ticket_purchase(
+            '88930000-0000-0000-0000-000000000093'::uuid, v_tier,
+            '8b930000-0000-0000-0000-000000000001'::uuid) p;
+    IF v_tid IS NULL OR v_amount <> 20000 THEN
+        RAISE EXCEPTION '[FAIL][E1a] the first (within-cap) purchase did not succeed (ticket %, amount %)', v_tid, v_amount;
+    END IF;
+    RAISE NOTICE '[PASS][E1a] a purchase that keeps gross within the frozen cap is accepted (20000 <= 30000)';
+
+    -- [E1b] second purchase, DIFFERENT person: gross 20,000 + 20,000 = 40,000
+    -- > 30,000 — refused by the backstop. Every organiser gate passed; only
+    -- the purchase-time gross check can stop this.
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8383-8383-8383-000000000093', true);
+    BEGIN
+        SELECT p.ticket_id INTO v_tid
+          FROM public.initiate_ticket_purchase(
+                '88930000-0000-0000-0000-000000000093'::uuid, v_tier,
+                '8b930000-0000-0000-0000-000000000002'::uuid) p;
+        RAISE EXCEPTION '[FAIL][E1b] a purchase taking gross to 40000 against a 30000 cap was ACCEPTED (ticket %) — no purchase backstop', v_tid;
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%organiser_cap_exceeded%' THEN
+            RAISE EXCEPTION '[FAIL][E1b] wrong error: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][E1b] the over-cap purchase is refused (organiser_cap_exceeded)';
+    END;
+
+    -- [E1c] the refusal unwound EVERYTHING the engine had already done. The
+    -- backstop fires after the pending ticket exists, so "it raised" is not
+    -- the same claim as "it wrote nothing" — assert the second one.
+    SELECT count(*) INTO v_n FROM public.ticket
+     WHERE gathering_id = '88930000-0000-0000-0000-000000000093'::uuid;
+    IF v_n <> 1 THEN
+        RAISE EXCEPTION '[FAIL][E1c] % ticket rows on ge1 (expected exactly 1 — the refused purchase persisted a ticket)', v_n;
+    END IF;
+    SELECT tickets_sold INTO v_sold FROM public.gathering_tier WHERE id = v_tier;
+    IF v_sold <> 1 THEN
+        RAISE EXCEPTION '[FAIL][E1c] tickets_sold is % (expected 1 — the refused purchase kept its capacity reserve)', v_sold;
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.domain_events
+                WHERE event_type = 'PaymentIntentCreated'
+                  AND recorded_by = '83930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][E1c] the refused purchase left a PaymentIntentCreated event behind';
+    END IF;
+    RAISE NOTICE '[PASS][E1c] the refused purchase unwound completely: 1 ticket, tickets_sold=1, no PaymentIntentCreated from the loser';
+END $$;
+
+DO $$
+DECLARE
+    v_tier   UUID;
+    v_tid    UUID;
+    v_vend   BIGINT;
+    v_all    BIGINT;
+BEGIN
+    SELECT id INTO v_tier FROM public.gathering_tier
+     WHERE gathering_id = '88930000-0000-0000-0000-000000000093'::uuid
+       AND client_key = '8a930000-0000-0000-0000-000000000001'::uuid;
+
+    -- [E2] vendor money is VENDOR-DIRECT (ADR / money posture): it never
+    -- passes through the organiser's settlement, so it must be invisible to
+    -- the gross sum. Raise the cap to 50,000 — room for a second 20,000
+    -- attendee ticket (20,000 + 20,000 = 40,000) but NOT if the 25,000 vendor
+    -- listing fee were counted (20,000 + 25,000 + 20,000 = 65,000 > 50,000).
+    -- The test is therefore non-vacuous: it fails if the exclusion is dropped.
+    UPDATE public.gathering_exposure_registration
+       SET cap_ugx_at_golive = 50000
+     WHERE gathering_id = '88930000-0000-0000-0000-000000000093'::uuid;
+
+    INSERT INTO public.ticket (gathering_id, ticket_type, status, price_ugx, provenance_origin)
+    VALUES ('88930000-0000-0000-0000-000000000093'::uuid, 'vendor', 'ISSUED', 25000, 'vendor_listing_fee');
+    -- a price-0 comp ticket rides along; its exclusion is arithmetic (it adds
+    -- zero either way), so this is a regression guard on the predicate, not an
+    -- independent proof.
+    INSERT INTO public.ticket (gathering_id, ticket_type, status, price_ugx, provenance_origin)
+    VALUES ('88930000-0000-0000-0000-000000000093'::uuid, 'comp', 'ISSUED', 0, 'comp_issue');
+
+    -- non-vacuity: the vendor row really is there, really is 25,000, and
+    -- really would bust the 50,000 cap if counted.
+    SELECT COALESCE(SUM(t.price_ugx), 0) INTO v_vend FROM public.ticket t
+     WHERE t.gathering_id = '88930000-0000-0000-0000-000000000093'::uuid AND t.ticket_type = 'vendor';
+    SELECT COALESCE(SUM(t.price_ugx), 0) INTO v_all FROM public.ticket t
+     WHERE t.gathering_id = '88930000-0000-0000-0000-000000000093'::uuid;
+    IF v_vend <> 25000 OR v_all + 20000 <= 50000 THEN
+        RAISE EXCEPTION '[FAIL][E2] fixture is vacuous (vendor gross %, all-ticket gross %, cap 50000)', v_vend, v_all;
+    END IF;
+
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8383-8383-8383-000000000093', true);
+    SELECT p.ticket_id INTO v_tid
+      FROM public.initiate_ticket_purchase(
+            '88930000-0000-0000-0000-000000000093'::uuid, v_tier,
+            '8b930000-0000-0000-0000-000000000003'::uuid) p;
+    IF v_tid IS NULL THEN
+        RAISE EXCEPTION '[FAIL][E2] the purchase was refused — a vendor listing fee is being counted as organiser gross';
+    END IF;
+    RAISE NOTICE '[PASS][E2] vendor (25000) and price-0 tickets are invisible to the gross sum — the attendee purchase is accepted (40000 <= 50000)';
+END $$;
+
+DO $$
+DECLARE
+    v_tier UUID;
+    v_tid  UUID;
+    v_cap  BIGINT;
+BEGIN
+    -- [E3] a gathering can sell BEFORE it goes live (PUBLISHED is ticketable),
+    -- so there is no frozen cap to read. The backstop must then resolve the
+    -- organiser's cap LIVE from the ladder — otherwise a pre-go-live
+    -- gathering is ungated at purchase time.
+    IF EXISTS (SELECT 1 FROM public.gathering_exposure_registration r
+                WHERE r.gathering_id = '89930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][E3] ge2 is registered — this test needs the UNregistered branch';
+    END IF;
+
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8484-8484-8484-000000000093', true);
+    v_tier := public.create_tier('89930000-0000-0000-0000-000000000093'::uuid,
+        'Unregistered Tier S093', 20000, 100, '8a930000-0000-0000-0000-000000000002'::uuid);
+
+    -- shrink the L0 rung under the ticket price. org_t has no clean history,
+    -- so this is the rung it resolves to.
+    PERFORM public.set_platform_money_config(
+        '81930000-0000-0000-0000-000000000093'::uuid,
+        '[
+            {"clean_events": 0, "cap_ugx": 10000,     "max_concurrent": 1},
+            {"clean_events": 1, "cap_ugx": 20000000,  "max_concurrent": 2},
+            {"clean_events": 3, "cap_ugx": 50000000,  "max_concurrent": 3},
+            {"clean_events": 5, "cap_ugx": 150000000, "max_concurrent": 3}
+        ]'::jsonb, NULL, NULL, NULL, NULL);
+    SELECT o_cap_ugx INTO v_cap FROM public._organiser_cap('84930000-0000-0000-0000-000000000093'::uuid);
+    IF v_cap <> 10000 THEN
+        RAISE EXCEPTION '[FAIL][E3] the ladder shrink did not take (live cap %) — this test would be vacuous', v_cap;
+    END IF;
+
+    -- [E3a] gross 0 + 20,000 > the live cap of 10,000 -> refused.
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8585-8585-8585-000000000093', true);
+    BEGIN
+        SELECT p.ticket_id INTO v_tid
+          FROM public.initiate_ticket_purchase(
+                '89930000-0000-0000-0000-000000000093'::uuid, v_tier,
+                '8b930000-0000-0000-0000-000000000004'::uuid) p;
+        RAISE EXCEPTION '[FAIL][E3a] an UNregistered gathering accepted a 20000 purchase against a live cap of 10000 (ticket %)', v_tid;
+    EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%organiser_cap_exceeded%' THEN
+            RAISE EXCEPTION '[FAIL][E3a] wrong error: %', SQLERRM;
+        END IF;
+        RAISE NOTICE '[PASS][E3a] an unregistered gathering gates against the LIVE-resolved ladder cap (organiser_cap_exceeded)';
+    END;
+
+    IF EXISTS (SELECT 1 FROM public.ticket t
+                WHERE t.gathering_id = '89930000-0000-0000-0000-000000000093'::uuid) THEN
+        RAISE EXCEPTION '[FAIL][E3a] the refused pre-go-live purchase persisted a ticket';
+    END IF;
+
+    -- [E3b] control: restore the rung and the SAME purchase succeeds. Without
+    -- this, [E3a] could be passing for any unrelated reason.
+    PERFORM public.set_platform_money_config(
+        '81930000-0000-0000-0000-000000000093'::uuid,
+        '[
+            {"clean_events": 0, "cap_ugx": 5000000,   "max_concurrent": 1},
+            {"clean_events": 1, "cap_ugx": 20000000,  "max_concurrent": 2},
+            {"clean_events": 3, "cap_ugx": 50000000,  "max_concurrent": 3},
+            {"clean_events": 5, "cap_ugx": 150000000, "max_concurrent": 3}
+        ]'::jsonb, NULL, NULL, NULL, NULL);
+
+    PERFORM set_config('request.jwt.claim.sub', '00930000-8585-8585-8585-000000000093', true);
+    SELECT p.ticket_id INTO v_tid
+      FROM public.initiate_ticket_purchase(
+            '89930000-0000-0000-0000-000000000093'::uuid, v_tier,
+            '8b930000-0000-0000-0000-000000000005'::uuid) p;
+    IF v_tid IS NULL THEN
+        RAISE EXCEPTION '[FAIL][E3b] the same purchase failed after the cap was restored — [E3a] proves nothing';
+    END IF;
+    RAISE NOTICE '[PASS][E3b] with the rung restored the same purchase succeeds — [E3a] refused on the cap, not on an artefact';
+
+    PERFORM set_config('request.jwt.claim.sub', NULL, true);
+END $$;
+
 ROLLBACK;

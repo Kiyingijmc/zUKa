@@ -47,8 +47,34 @@
 # =====================================================================
 set -uo pipefail
 
-export PGPASSWORD=postgres
-_PSQL_BASE=(psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -A -t)
+# ── CONNECTION TARGET (S093) ────────────────────────────────────────────────
+# Default is unchanged: the local dev DB every s018 proof was written against.
+#
+# Set ZUKA_DB_URL to any psql conninfo (URI or keyword/value) to point the suite
+# somewhere else — e.g. a hosted staging project on a machine where local Docker
+# cannot start. NO credential is ever baked into this file: supply the password
+# through PGPASSWORD, or point ZUKA_DB_PASSWORD_FILE at a file containing it
+# (read at runtime, and only if the file is actually readable). With neither
+# variable set the block below is inert and behaviour is byte-identical to
+# before.
+#
+# _H_REMOTE also switches `obs` to a PERSISTENT observer session (see
+# _obs_persistent). Over a local unix-ish loopback a fresh psql per observation
+# costs ~15ms and the one-shot form is simpler; over a TLS + pooler hop it costs
+# 2-4 SECONDS, and wait_blocked_by alone makes three observations per poll —
+# enough to blow the suite runner's timeout before any contention is detected.
+if [[ -n "${ZUKA_DB_URL:-}" ]]; then
+  if [[ -n "${ZUKA_DB_PASSWORD_FILE:-}" && -r "${ZUKA_DB_PASSWORD_FILE}" ]]; then
+    PGPASSWORD="$(tr -d '\r\n' < "${ZUKA_DB_PASSWORD_FILE}")"
+  fi
+  export PGPASSWORD
+  _PSQL_BASE=(psql -X -q -d "${ZUKA_DB_URL}" -A -t)
+  _H_REMOTE=1
+else
+  export PGPASSWORD=postgres
+  _PSQL_BASE=(psql -X -q -h 127.0.0.1 -p 54322 -U postgres -d postgres -A -t)
+  _H_REMOTE=0
+fi
 # Sessions tolerate errors (ON_ERROR_STOP=0) so a deliberately-rejected
 # statement (e.g. an expected ZK429) does not kill the backend mid-proof.
 # stdbuf -oL forces line-buffered stdout: psql block-buffers when its stdout is
@@ -60,9 +86,39 @@ _PSQL_OBS=("${_PSQL_BASE[@]}" -v ON_ERROR_STOP=1)
 
 _H_WORK=""; _S1_FIFO=""; _S2_FIFO=""; _S1_OUT=""; _S2_OUT=""
 _S1_PROC=""; _S2_PROC=""; _S1_APP="s018h_s1_$$"; _S2_APP="s018h_s2_$$"
+_OB_FIFO=""; _OB_OUT=""; _OB_PROC=""; _OB_APP="s018h_ob_$$"
 _H_FAILED=0; _MK=0
 
-obs() { "${_PSQL_OBS[@]}" -c "$1"; }
+# One-shot observer: a fresh backend per observation. Original behaviour, and
+# still the local default — it cannot leak state between observations.
+_obs_oneshot() { "${_PSQL_OBS[@]}" -c "$1"; }
+
+# Persistent observer (remote targets only): one long-lived backend fed through
+# a FIFO, exactly like S1/S2. The statement is bracketed by two marker SELECTs
+# so its rows can be sliced out of the shared output file; the closing marker
+# printing is what proves the statement finished (same reasoning as
+# _send_sync). ON_ERROR_STOP is 0 on session backends, so a rejected
+# observation prints its error and the backend survives — callers that could
+# provoke one already write `obs "..." || true`.
+#
+# Deliberately NOT wrapped in a transaction: every observation must see the
+# committed present, which is the whole point of an observer.
+_obs_persistent() {
+  # The marker must be unique WITHOUT shared state: obs is almost always called
+  # inside `$( )`, and a command substitution is a subshell — an incrementing
+  # counter would reset there, so two consecutive observations would reuse the
+  # same marker and the slice below would return BOTH their result sets
+  # concatenated (observed: two pids fused into one bogus bigint).
+  local mk="__OBSMK_${RANDOM}${RANDOM}${RANDOM}__"
+  printf "SELECT '%sS';\n%s\n;\nSELECT '%sE';\n" "$mk" "$1" "$mk" >&6
+  _wait_marker "$_OB_OUT" "${mk}E" || return 1
+  awk -v s="${mk}S" -v e="${mk}E" '$0==e{f=0} f; $0==s{f=1}' "$_OB_OUT"
+}
+
+obs() {
+  if [[ "$_H_REMOTE" == "1" && -n "$_OB_PROC" ]]; then _obs_persistent "$1"
+  else _obs_oneshot "$1"; fi
+}
 
 _backend_pid() { # $1=app_name
   obs "SELECT pid FROM pg_stat_activity WHERE application_name='$1' ORDER BY backend_start DESC LIMIT 1" | tr -d '[:space:]'
@@ -91,6 +147,18 @@ harness_init() {
   "${_PSQL_SESSION[@]}" < "$_S1_FIFO" > "$_S1_OUT" 2>&1 & _S1_PROC=$!
   "${_PSQL_SESSION[@]}" < "$_S2_FIFO" > "$_S2_OUT" 2>&1 & _S2_PROC=$!
   exec 8>"$_S1_FIFO"; exec 9>"$_S2_FIFO"   # hold write ends open (no EOF)
+  # Remote targets: bring the persistent observer up FIRST — everything below
+  # (including the pid settle loop) observes through it.
+  if [[ "$_H_REMOTE" == "1" ]]; then
+    _OB_FIFO="$_H_WORK/ob_in"; _OB_OUT="$_H_WORK/ob_out"
+    mkfifo "$_OB_FIFO"
+    "${_PSQL_SESSION[@]}" < "$_OB_FIFO" > "$_OB_OUT" 2>&1 & _OB_PROC=$!
+    exec 6>"$_OB_FIFO"
+    printf "SET application_name='%s';\n" "$_OB_APP" >&6
+    if ! _obs_persistent "SELECT 1" >/dev/null; then
+      echo "HARNESS: persistent observer failed to start" >&2; return 1
+    fi
+  fi
   # Tag both backends and settle them to a known idle state.
   printf "SET application_name='%s';\n" "$_S1_APP" >&8
   printf "SET application_name='%s';\n" "$_S2_APP" >&9
@@ -110,9 +178,18 @@ harness_teardown() {
   exec 8>&- 2>/dev/null || true; exec 9>&- 2>/dev/null || true
   # Belt-and-suspenders: never leave an orphaned backend holding row locks if a
   # session was killed/timed-out mid-transaction. Terminate our tagged backends
-  # server-side, then hard-kill the client procs.
-  "${_PSQL_OBS[@]}" -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
-     WHERE application_name IN ('$_S1_APP','$_S2_APP') AND pid <> pg_backend_pid();" >/dev/null 2>&1 || true
+  # server-side, then hard-kill the client procs. Uses a ONE-SHOT connection
+  # deliberately: the persistent observer is one of the backends being torn
+  # down, so it cannot be the one issuing the terminate.
+  _obs_oneshot "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+     WHERE application_name IN ('$_S1_APP','$_S2_APP','$_OB_APP') AND pid <> pg_backend_pid();" >/dev/null 2>&1 || true
+  if [[ -n "$_OB_PROC" ]]; then
+    { printf "\\q\n" >&6; } 2>/dev/null || true
+    exec 6>&- 2>/dev/null || true
+    kill -9 "$_OB_PROC" 2>/dev/null || true
+    wait "$_OB_PROC" 2>/dev/null || true
+    _OB_PROC=""
+  fi
   [[ -n "$_S1_PROC" ]] && kill -9 "$_S1_PROC" 2>/dev/null || true
   [[ -n "$_S2_PROC" ]] && kill -9 "$_S2_PROC" 2>/dev/null || true
   wait "$_S1_PROC" "$_S2_PROC" 2>/dev/null || true
