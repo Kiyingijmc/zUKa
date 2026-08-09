@@ -23,6 +23,12 @@ import 'vendor_feed_models.dart';
 /// booth. It is never a paid, received, or confirmed amount, there is no PAID
 /// state anywhere in the domain, and no in-app payment step exists to build one.
 
+/// The live server's own per-line quantity ceiling
+/// (`fn_place_vendor_order_input_bounds.sql:47`, `c_max_qty CONSTANT INT := 99`).
+/// [OrderDraft.withQuantity] clamps to it so the composer never offers a
+/// quantity `place_vendor_order` is guaranteed to reject (RF046-3).
+const int kVendorOrderMaxItemQuantity = 99;
+
 /// One order of the caller's own — a row from `my_vendor_orders(p_gathering_id)`
 /// (S078), mirrored 1:1. The server orders these live-first (the three active
 /// states before every terminal one, oldest `placed_at` first within each), so
@@ -217,12 +223,21 @@ class OrderDraft {
   /// than sending a zero: the server rejects `quantity < 1` outright — and
   /// `quantity > 99` with it (`fn_place_vendor_order_input_bounds.sql:108`,
   /// RS025-F1) — so a zero line would fail the whole order.
+  ///
+  /// RF046-3: clamped to [kVendorOrderMaxItemQuantity] here, not just at the
+  /// stepper — this is the one place every caller's quantity passes through, so
+  /// the guard holds even if a future entry point (bulk-add, a deep link) skips
+  /// the stepper widget. A quantity the server would refuse must never be
+  /// representable in a draft at all.
   OrderDraft withQuantity(String name, int quantity) {
     final next = Map<String, int>.from(quantities);
-    if (quantity <= 0) {
+    final clamped = quantity > kVendorOrderMaxItemQuantity
+        ? kVendorOrderMaxItemQuantity
+        : quantity;
+    if (clamped <= 0) {
       next.remove(name);
     } else {
-      next[name] = quantity;
+      next[name] = clamped;
     }
     return OrderDraft(Map<String, int>.unmodifiable(next));
   }

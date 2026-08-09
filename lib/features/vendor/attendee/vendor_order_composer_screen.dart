@@ -284,7 +284,13 @@ class _ItemStepper extends StatelessWidget {
           _StepButton(
             icon: Icons.add_rounded,
             semanticLabel: 'One more ${item.name}',
-            onTap: enabled ? () => onChanged(quantity + 1) : null,
+            // RF046-3: the model clamps at kVendorOrderMaxItemQuantity too, but
+            // disabling the control here is what stops the tap from reading as
+            // "worked" past the ceiling — parallel to the `-` button disabling
+            // at 0 above, not a new pattern.
+            onTap: enabled && quantity < kVendorOrderMaxItemQuantity
+                ? () => onChanged(quantity + 1)
+                : null,
           ),
         ],
       ),

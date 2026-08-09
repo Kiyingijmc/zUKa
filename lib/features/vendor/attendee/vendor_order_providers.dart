@@ -15,6 +15,26 @@ final vendorOrderRepositoryProvider = Provider<VendorOrderRepository>(
   (ref) => VendorOrderRepository(ref.watch(rpcClientProvider)),
 );
 
+/// Invalidate [myVendorOrdersProvider] for [gatheringId] ONLY if it is already
+/// alive.
+///
+/// RF046-3 (evidence: the "no extra read" test caught this live). `Ref.invalidate`
+/// does not merely mark a live provider dirty — if the target has never been
+/// created, `invalidate` **creates it first** (mounts the element to invalidate
+/// it), which for a `FutureProvider` means actually CALLING the async body once,
+/// with zero listeners ever reading the result, before `autoDispose` tears it
+/// down. Every call site below fires from a screen that may or may not be the
+/// one watching the list (the composer never watches it at all; cancel always
+/// does, from `MyVendorOrdersScreen`, but the guard costs nothing there and
+/// holds if that ever changes) — so a bare `ref.invalidate` after every write
+/// was a guaranteed extra `my_vendor_orders` call on the composer's confirmation
+/// path, exactly the "no extra read" contract this file's own docs promise.
+void _invalidateMyOrdersIfAlive(Ref ref, String gatheringId) {
+  if (ref.exists(myVendorOrdersProvider(gatheringId))) {
+    ref.invalidate(myVendorOrdersProvider(gatheringId));
+  }
+}
+
 /// One gathering's "My orders" list (`my_vendor_orders`), keyed by gathering id.
 /// `autoDispose` so leaving the screen frees it; `.family` so each gathering is
 /// isolated. Re-fetched on `ref.invalidate` — which is how EVERY settled write
@@ -135,8 +155,9 @@ class OrderComposerController
         draft: state.draft,
         placed: placed,
       );
-      // The list this order now belongs to is stale the moment it is written.
-      ref.invalidate(myVendorOrdersProvider(arg.gatheringId));
+      // The list this order now belongs to is stale the moment it is written —
+      // IF anyone is looking at it (the composer itself never is).
+      _invalidateMyOrdersIfAlive(ref, arg.gatheringId);
     } on ZukaRpcException catch (e) {
       state = OrderComposerState(
         phase: OrderComposerPhase.error,
@@ -147,7 +168,25 @@ class OrderComposerController
       // A network-ambiguous place may still have landed. Drop the cached list so
       // the attendee's next look at My orders is a real read, not a stale one
       // that would tell them nothing happened.
-      if (e.isNetwork) ref.invalidate(myVendorOrdersProvider(arg.gatheringId));
+      if (e.isNetwork) _invalidateMyOrdersIfAlive(ref, arg.gatheringId);
+    } catch (_) {
+      // RF046-7: `ZukaRpcClient` wraps every wire failure, but the DECODE runs
+      // outside it (`_singleRow`'s cast, `PlacedVendorOrder.fromRow`'s field
+      // reads) — a future shape drift there throws a bare `TypeError`, which
+      // would otherwise escape this catch and stick the composer on `placing`
+      // forever: commit-once (`:136`) blocks any retry, there is no timeout,
+      // and the order may well have already been written server-side with the
+      // attendee told nothing. Same settle as a network-ambiguous failure —
+      // "the order may have gone through" is honest for an unknown post-write
+      // shape, not just an unknown post-write connectivity failure.
+      state = OrderComposerState(
+        phase: OrderComposerPhase.error,
+        draft: state.draft,
+        error: "We couldn't confirm your order went through — check My orders "
+            'before ordering again.',
+        errorIsNetwork: true,
+      );
+      _invalidateMyOrdersIfAlive(ref, arg.gatheringId);
     }
   }
 
@@ -199,7 +238,7 @@ class CancelOrderController
     try {
       await ref.read(vendorOrderRepositoryProvider).cancelOrder(orderId);
       state = const CancelOrderState();
-      ref.invalidate(myVendorOrdersProvider(arg));
+      _invalidateMyOrdersIfAlive(ref, arg);
     } on ZukaRpcException catch (e) {
       state = CancelOrderState(
         orderId: orderId,
@@ -208,7 +247,19 @@ class CancelOrderController
       );
       // Whatever went wrong, the row's real status is now a question only the
       // server can answer — re-read rather than leave a stale "Cancel" offered.
-      ref.invalidate(myVendorOrdersProvider(arg));
+      _invalidateMyOrdersIfAlive(ref, arg);
+    } catch (_) {
+      // RF046-7 symmetry: `cancelOrder` has no decode step (it discards the
+      // response), so this is defence-in-depth rather than a known trigger —
+      // but ANY uncaught exception type here would strand `isWorking` forever
+      // (commit-once has no timeout), so the same settle applies.
+      state = CancelOrderState(
+        orderId: orderId,
+        error: "We couldn't confirm this went through — check My orders "
+            'before trying again.',
+        errorIsNetwork: true,
+      );
+      _invalidateMyOrdersIfAlive(ref, arg);
     }
   }
 }
@@ -220,19 +271,28 @@ class CancelOrderController
 
 /// Map a `place_vendor_order` failure to attendee-facing copy.
 ///
-/// Documented hard-fails (`20260710100001_fn_vendor_order.sql`), by ERRCODE:
-///   * `insufficient_privilege` → **42501** — no session (`:124`), or **the
-///     attendance gate**: no CHECKED_IN ticket for this gathering (`:139-142`).
+/// Documented hard-fails — anchored to the LIVE body,
+/// `20260710110000_fn_place_vendor_order_input_bounds.sql` (RS025-F1's
+/// `CREATE OR REPLACE`; the original `…100001` body is superseded, never cite
+/// it — RF046-5), by ERRCODE:
+///   * `insufficient_privilege` → **42501** — no session (`:50`), or **the
+///     attendance gate**: no CHECKED_IN ticket for this gathering (`:65`).
 ///     The two are indistinguishable by code, and the composer is only reachable
 ///     from an attendance-gated feed, so the copy names the actionable one.
-///   * `no_data_found` → **P0002 / 02000** — no Person for the account (`:129`),
-///     the vendor team is gone (`:148`), or this vendor has no menu at this
-///     gathering (`:157`). All three read the same way to a buyer: the booth
+///   * `no_data_found` → **P0002 / 02000** — no Person for the account (`:55`),
+///     the vendor team is gone (`:73`), or this vendor has no menu at this
+///     gathering (`:82`). All three read the same way to a buyer: the booth
 ///     isn't taking orders here.
-///   * `check_violation` → **23514** — an empty `p_items` (`:161`), or an
-///     unknown / unavailable / bad-quantity line (`:193-194`). At a live booth
-///     the real cause is almost always an item that sold out since the menu
-///     loaded, so the copy sends them back to a fresh menu.
+///   * `check_violation` → **23514**, THREE causes, all read identically by the
+///     copy below: an empty `p_items` (`:86`), **more than `c_max_line_items`
+///     (50) lines** (`:91-92`) — unreachable in practice only because the feed's
+///     own default caps the composer's menu at 50 too (a coincidence, not client
+///     enforcement — RF046-3), or an unknown / unavailable / **quantity outside
+///     `1..c_max_qty` (99)** line (`:132`) — the quantity half is now
+///     client-clamped (`kVendorOrderMaxItemQuantity`,
+///     `vendor_order_models.dart`) so only the sold-out-since-load race reaches
+///     this in the composer's own flow. At a live booth that IS the real cause,
+///     so the copy sends them back to a fresh menu.
 ///   * network/timeout — the order MAY have landed; check My orders, never
 ///     re-fire (ADR-021: `place_vendor_order` has no idempotency key).
 String classifyPlaceOrderError(ZukaRpcException e) {
