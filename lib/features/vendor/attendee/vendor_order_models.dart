@@ -113,7 +113,8 @@ class PlacedVendorOrder {
   final String orderQrToken;
 
   /// Server-computed from the FROZEN menu snapshot, never from what the client
-  /// sent (anti-tamper — `fn_vendor_order.sql:157-186` resolves every line
+  /// sent (anti-tamper — `fn_place_vendor_order_input_bounds.sql:100-130`, the
+  /// LIVE body, resolves every line
   /// against `vendor_event_menu`). The composer's running total is a preview of
   /// this; this is the truth, so the confirmation shows THIS number.
   final int listedValueUgx;
@@ -196,7 +197,8 @@ String? attendeeOrderNote(VendorOrderStatus s) => switch (s) {
 ///
 /// Keyed by item NAME because that is what `place_vendor_order` resolves against
 /// (`p_items` is `[{"name": …, "quantity": …}]`, matched to the frozen snapshot's
-/// own `name` — `fn_vendor_order.sql:176-186`). The menu snapshot has no item id
+/// own `name` — `fn_place_vendor_order_input_bounds.sql:117-128`, the LIVE body
+/// that superseded `fn_vendor_order.sql`'s). The menu snapshot has no item id
 /// on the wire, so a name key is the contract, not a shortcut.
 @immutable
 class OrderDraft {
@@ -212,8 +214,9 @@ class OrderDraft {
   int get lineCount => quantities.length;
 
   /// Set one item's quantity. A quantity of `0` or less REMOVES the line rather
-  /// than sending a zero: the server rejects `quantity < 1` outright
-  /// (`fn_vendor_order.sql:169`), so a zero line would fail the whole order.
+  /// than sending a zero: the server rejects `quantity < 1` outright — and
+  /// `quantity > 99` with it (`fn_place_vendor_order_input_bounds.sql:108`,
+  /// RS025-F1) — so a zero line would fail the whole order.
   OrderDraft withQuantity(String name, int quantity) {
     final next = Map<String, int>.from(quantities);
     if (quantity <= 0) {

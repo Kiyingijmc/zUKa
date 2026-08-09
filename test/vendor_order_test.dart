@@ -600,6 +600,53 @@ void main() {
       expect(find.text('OK'), findsOneWidget);
     });
 
+    testWidgets(
+        'a draft line that has left the live menu cannot leave the button live',
+        (t) async {
+      // RF046-2: the commit gate must be what a tap would ACTUALLY send
+      // (`toRpcItems` against the live orderable menu), not the raw draft key
+      // count — otherwise a draft holding a name the menu no longer carries
+      // reads as an enabled button whose tap silently no-ops in `place()`'s
+      // `items.isEmpty` guard.
+      final repo = FakeOrderRepo();
+      await _pump(t,
+          location: '/g/$_gid/booths/$_presence/order',
+          feed: FakeFeedRepo(),
+          order: repo);
+
+      // Seed the draft with a line the menu does not carry — the state a
+      // mid-composition menu refresh would leave behind.
+      const key = (gatheringId: _gid, presenceId: _presence);
+      final container = ProviderScope.containerOf(
+        t.element(find.byType(VendorOrderComposerScreen)),
+        listen: false,
+      );
+      container
+          .read(orderComposerControllerProvider(key).notifier)
+          .setQuantity('Vanished', 3);
+      await t.pumpAndSettle();
+
+      expect(find.text('Vanished'), findsNothing,
+          reason: 'the stale line is not orderable, so it is not offered');
+      expect(_placeEnabled(t), isFalse,
+          reason: 'nothing in the draft resolves against the live menu, so the '
+              'button must be dead rather than a silent no-op');
+
+      // …and even forcing the tap sends nothing.
+      await t.tap(find.byType(FilledButton).first, warnIfMissed: false);
+      await t.pumpAndSettle();
+      expect(repo.placeCalls, 0);
+
+      // A line that IS on the menu brings the button back — the gate tracks the
+      // sendable basket, it does not just stay dead.
+      await t.tap(find.widgetWithIcon(IconButton, Icons.add_rounded).first);
+      await t.pump();
+      expect(_placeEnabled(t), isTrue);
+      expect(find.text('Place order — pay UGX 5,000 at the booth'),
+          findsOneWidget,
+          reason: 'the stale line contributes nothing to the total either');
+    });
+
     testWidgets('a deep link into the composer of a PAUSED booth is refused',
         (t) async {
       await _pump(t,

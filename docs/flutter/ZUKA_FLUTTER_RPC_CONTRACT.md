@@ -685,7 +685,16 @@ authenticated`.
 
 The buyer's two writes against a booth. Both already existed (S025,
 `20260710100001_fn_vendor_order.sql`) and were **unmodified** by B2 — the client
-consumes them. Both are `SECURITY DEFINER`, `auth.uid()`-bound, `REVOKE`d from
+consumes them. **Line citations below resolve against the LIVE body of each
+function, which is not the same file for both:** `cancel_vendor_order`'s live
+body is still `20260710100001_fn_vendor_order.sql`, but `place_vendor_order` was
+superseded by a `CREATE OR REPLACE` in
+`20260710110000_fn_place_vendor_order_input_bounds.sql` (RS025-F1), so every
+`place_vendor_order` citation here points into `…110000`. Before citing any
+function body as ground truth, grep `supabase/migrations/` for a LATER
+`CREATE OR REPLACE` of the same name — this section shipped a wrong claim
+(RF046-1) by skipping that check. Both are `SECURITY DEFINER`,
+`auth.uid()`-bound, `REVOKE`d from
 `PUBLIC, anon` and `GRANT`ed to `authenticated`, and both append their
 `VendorOrder*` domain event only AFTER every possible `RAISE` (ADR-015).
 
@@ -702,13 +711,13 @@ no refund rail, and no idempotency key on either RPC. Client copy therefore says
 | Property | Contract the client MUST honour |
 |---|---|
 | **Attendance-gated** | The caller must hold a **`CHECKED_IN`** ticket for `p_gathering_id`, or the call raises `insufficient_privilege` (**`42501`**). This is the SAME gate `vendor_feed` applies, so a composer reached from the feed normally passes it — a `42501` here means the check-in was lost (or the session was), and the copy must say *"you need to be checked in"*, not the generic line. |
-| **`p_items` shape — name + quantity ONLY** | `[{"name": text, "quantity": int >= 1}, …]`. **Never send a price.** Every unit price is resolved server-side from the frozen `vendor_event_menu` snapshot (`:157-186`) and `listed_value_ugx` is computed there — that is what makes the total un-tamperable from a client. A `quantity` of 0 or less must be dropped as a LINE, not sent as a zero. |
+| **`p_items` shape — name + quantity ONLY** | `[{"name": text, "quantity": int >= 1}, …]`. **Never send a price.** Every unit price is resolved server-side from the frozen `vendor_event_menu` snapshot (`…110000:100-130`) and `listed_value_ugx` is computed there — that is what makes the total un-tamperable from a client. A `quantity` of 0 or less must be dropped as a LINE, not sent as a zero. |
 | **Only `available` items are orderable** | An item that is unknown to the snapshot, marked `available = false`, or carries a bad quantity fails the **whole order** with `check_violation` (**`23514`**) — the RPC is all-or-nothing, never a partial order. The client therefore offers a quantity control only for `menu_items[].available`, and maps `23514` to *"the menu just changed — refresh and order again"* (at a live booth the real cause is an item selling out mid-compose). |
-| **Empty basket** | `p_items` that is not a non-empty JSON array also raises `23514` (`:161`). The client's commit button is dead on an empty draft, and the controller re-checks before the call. |
-| **`no_data_found` (`P0002` / `02000`) covers three causes** | No Person for the account (`:129`), the vendor team is gone (`:148`), or **this vendor has no menu at this gathering** (`:157`). All three read identically to a buyer — *"this booth isn't taking orders here right now"*. Do not try to distinguish them from the message text. |
+| **Empty basket** | `p_items` that is not a non-empty JSON array also raises `23514` (`…110000:85-86`). The client's commit button is dead on an empty draft, and the controller re-checks before the call. |
+| **`no_data_found` (`P0002` / `02000`) covers three causes** | No Person for the account (`…110000:55`), the vendor team is gone (`…110000:73`), or **this vendor has no menu at this gathering** (`…110000:82`). All three read identically to a buyer — *"this booth isn't taking orders here right now"*. Do not try to distinguish them from the message text. |
 | **COMMIT-ONCE — there is NO idempotency key** | Unlike the paid-ticket path (§3), this RPC has no `p_client_key`/`p_idempotency_key` and no dedupe: **a second call is a second real order** the attendee would be asked to pay for twice at the booth. The client must never re-fire an in-flight call, must remove the action entirely once one has succeeded, and must **never auto-retry** (ADR-021). On a network/timeout the order MAY have landed — the copy sends the buyer to **My orders** to look, and must not offer a "Try again" button. |
 | **The return IS the confirmation** | `order_qr_token` is the pickup QR and `listed_value_ugx` is the server's own total, both on the wire already — render the confirmation from **this return**, with **no follow-up `my_vendor_orders` read**. A second round trip on 3G at a live event is a real failure mode, not a nicety. Show the server's `listed_value_ugx`, not the composer's preview. |
-| **No client-side bound on quantity or line count** | The live function enforces only `quantity >= 1`; it caps **neither** the number of lines nor the per-line quantity (the B design spec's "caps 50 line items / qty 99" is **not** in the shipped body — verified `:91-195`). The client does not invent one either. Flagged as an abuse surface for a backend session; do not paper over it with a client-only limit, which an attacker simply bypasses. |
+| **The server caps line count and quantity — the client does NOT mirror them** | The live body enforces the B design spec's bounds: **at most 50 line items** (`c_max_line_items`, `…110000:41`, raised at `:90-93` as `check_violation`/**`23514`** with *"An order may not exceed 50 line items"*) and **quantity 1..99** (`c_max_qty`, `…110000:42`, folded into the item-resolution predicate at `:108` so an out-of-range quantity fails the whole order at `:132-133` with the same **`23514`**). Shipped by `20260710110000_fn_place_vendor_order_input_bounds.sql` closing `RS025-F1`; the *original* `…100001` body had neither — do not cite it. The client does not duplicate the caps in the UI: a 50-line / qty-99 basket is not a reachable attendee flow, and both breaches already land in the `23514` copy path. **Never relax or re-implement these client-side** — the server bound is the real one, and a client-only limit would be bypassable. |
 
 ### `cancel_vendor_order(p_order_id uuid) → TABLE(order_id uuid, status text)` — S025
 

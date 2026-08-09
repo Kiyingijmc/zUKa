@@ -130,6 +130,12 @@ class _Composer extends ConsumerWidget {
         if (i.available) i,
     ];
     final total = state.draft.totalUgx(orderable);
+    // What a tap would ACTUALLY send: the draft filtered through the live
+    // orderable menu, exactly as `place()` recomputes it. Gating the button on
+    // this rather than on raw draft keys means an enabled button can never
+    // no-op — a draft line whose item has left the menu drops out of both
+    // (RF046-2).
+    final sendable = state.draft.toRpcItems(orderable);
     final key = (gatheringId: gatheringId, presenceId: presenceId);
     final controller =
         ref.read(orderComposerControllerProvider(key).notifier);
@@ -195,10 +201,11 @@ class _Composer extends ConsumerWidget {
         ),
         _PlaceBar(
           totalUgx: total,
-          // A basket with nothing in it can't be sent, and neither can one
-          // that's already on its way — the SAME commit-once condition the
-          // controller enforces, mirrored here so the button reflects it.
-          enabled: state.draft.lineCount > 0 && !state.isPlacing,
+          // A basket with nothing sendable in it can't be sent, and neither can
+          // one that's already on its way — the SAME conditions `place()`
+          // enforces (`items.isEmpty` + commit-once), mirrored here so the
+          // button can never read enabled while a tap would do nothing.
+          enabled: sendable.isNotEmpty && !state.isPlacing,
           working: state.isPlacing,
           onPlace: () => controller.place(
             vendorTeamId: booth.vendorTeamId,

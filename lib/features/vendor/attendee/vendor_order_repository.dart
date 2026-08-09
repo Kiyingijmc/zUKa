@@ -7,8 +7,11 @@ import 'vendor_order_models.dart';
 /// widget/provider:
 ///
 ///   * `place_vendor_order(p_gathering_id, p_vendor_team_id, p_items)` — S025,
-///     `20260710100001_fn_vendor_order.sql:91`
-///   * `cancel_vendor_order(p_order_id)` — S025, same file `:377`, PLACED-only
+///     LIVE body `20260710110000_fn_place_vendor_order_input_bounds.sql:20`
+///     (a `CREATE OR REPLACE` over the original `…100001:91`, RS025-F1 — cite
+///     the later file; the original body no longer runs)
+///   * `cancel_vendor_order(p_order_id)` — S025, still
+///     `20260710100001_fn_vendor_order.sql:377`, PLACED-only
 ///   * `my_vendor_orders(p_gathering_id)` — S078,
 ///     `20260723100000_fn_my_vendor_orders.sql:73`
 ///
@@ -39,7 +42,8 @@ class VendorOrderRepository {
   /// that tells the attendee to look at My orders — never one that re-fires.
   ///
   /// `p_items` is `[{"name": …, "quantity": …}]`, the exact shape the RPC's own
-  /// item resolution reads (`fn_vendor_order.sql:176-186`). Prices are NOT sent:
+  /// item resolution reads (`fn_place_vendor_order_input_bounds.sql:117-128` —
+  /// the LIVE body). Prices are NOT sent:
   /// the server takes every unit price from the frozen `vendor_event_menu`
   /// snapshot, which is what makes the total un-tamperable from a client.
   ///
