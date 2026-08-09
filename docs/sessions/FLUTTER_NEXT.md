@@ -1,16 +1,16 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
 pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F046"
+last_session:   "F047"
 last_status:    "DONE"
 date:           "2026-08-09"
 next_mode:      "awaiting-promote"
-review_owed:    "RF046"
+review_owed:    "RF047"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F046 · 2026-08-09 · "vendor-attendee-order-pay-brainstorm"
+### Session F047 · 2026-08-09 · "vendor-order-client-b2"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -66,8 +66,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F046 -b session/F046
-  cd .claude/worktrees/F046
+  git worktree add .claude/worktrees/F047 -b session/F047
+  cd .claude/worktrees/F047
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -162,103 +162,64 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**PREMISE CORRECTION (read first).** The backlog slug says "Awaiting founder
-spec review," dated 2026-07-21 — stale, same class of drift F045 found on
-sub-project C. Since then: **B1 shipped** (`F034`, `_INDEX.md:150`,
-"vendor-feed-attendee-b1" — `lib/features/vendor/attendee/vendor_feed_screen.dart`
-+ `vendor_booth_screen.dart`, read-only booth browsing). `vendor_booth_screen.dart`'s
-own docstring says: *"There is NO 'Order' action anywhere in this slice —
-ordering (`place_vendor_order`, the composer, pay-at-booth) is B2."*
-**This session is B2.** All three backend RPCs it needs already exist and are
-unmodified by any client code today (grepped `lib/` — zero hits for
-`place_vendor_order`/`cancel_vendor_order`/`my_vendor_orders`):
-`place_vendor_order(p_gathering_id, p_vendor_team_id, p_items)`
-(`20260710100001_fn_vendor_order.sql:91`), `cancel_vendor_order(p_order_id)`
-(`:377`, PLACED-only guard), `my_vendor_orders(p_gathering_id DEFAULT NULL)`
-(`20260723100000_fn_my_vendor_orders.sql:73`). The backlog's own `needs` cell
-(`vendor-my-orders-read-rpc`) is a dangling reference (flagged in
-`_BACKLOG.md:157`, item 5) — the RPC it names shipped under the name
-`my_vendor_orders`, just never got the `needs` cell repointed.
+**PREMISE IS STALE — this session is a duplicate, not a build.** This row's
+description — *"order composer (items+qty → place_vendor_order) framed
+'pay UGX X at the booth' + My-order status (PLACED→PREPARING→READY) showing
+the pickup QR + cancel-while-PLACED"* — is the SAME B2 scope the very
+previous F-track session, **F046** (`vendor-attendee-order-pay-brainstorm`),
+just built and shipped (main sha `ec92ce3`, this same run). Confirmed live,
+not from memory: `lib/features/vendor/attendee/vendor_order_composer_screen.dart`,
+`my_vendor_orders_screen.dart`, and `order_pickup_qr.dart` all exist on `main`
+right now. This is the class of duplicate-mint the project has hit before
+(two backlog rows — a "brainstorm" row and a "discovered" row — describing
+the same sub-project slice, neither retired when the other shipped).
 
-**Task title:** Slice B2 — the attendee order composer + My Orders screen
-(place, cancel, pickup QR), consuming the three already-shipped RPCs
+**What genuinely remains from this row's own description:** ONLY the
+**READY/REJECTED FCM push notifications** clause. F046's own independent
+review (`RF046-9`, ADVISORY) named exactly this gap, confirmed it was
+declared rather than hidden, and *deliberately did not mint a harvester carry
+for it* — its own words: *"to avoid duplicating rows the orchestrator's
+backlog may already hold."* This row is that backlog row. The `needs` cell
+(`vendor-my-orders-read-rpc`) is ALSO stale — that RPC shipped as
+`my_vendor_orders` (S078) and F046 already consumes it; already flagged in
+the dangling-needs sweep (`_BACKLOG.md:157`, item 5).
 
-**Why it matters / what it unblocks:** `VendorBoothScreen` (B1) shows a
-read-only menu with an explicit "ordering is B2" forward-pointer. B2 closes
-the attendee half of the fulfilment loop that F045 (C2/vendor menu) and the
-existing C3 (vendor Orders tab, F033) already serve from the vendor side —
-today a CHECKED_IN attendee can browse a booth's live menu but has no way to
-actually order from it in-app.
+**Task title:** No-op — retire the duplicate scope, re-file the one genuine
+remainder (FCM notifications) as its own narrow future item
+
+**Why it matters / what it unblocks:** Prevents this session from re-building
+what F046 already shipped, and stops this stale row from being re-promoted a
+third time.
 
 **Exact scope (what "doing this task" means):**
-- **Order composer** — reached from `VendorBoothScreen` via a new "Order"
-  entry point, shown ONLY when `booth.status == BoothStatus.live` (paused/
-  sold-out/unknown booths stay read-only, matching B1's own existing gate).
-  Per-item quantity stepper over `booth.menuItems.where((i) => i.available)`
-  only (unavailable items are not orderable — matches B1's "Sold out"
-  treatment). A running total via `PriceText`. Commit-once "Place order — pay
-  UGX X at the booth" action (money-blind framing per SOUL #4 — this is a
-  pay-AT-booth composer, never an in-app payment) → `place_vendor_order`
-  with `p_items` shaped `[{"name": ..., "quantity": ...}, ...]` (matching the
-  live RPC's own item-resolution query, `:157-186`). On success, show the
-  order confirmation with the pickup QR (`order_qr_token`, returned directly
-  by `place_vendor_order`) — no extra read needed for the confirmation beat.
-- **My Orders screen** — reads `my_vendor_orders(p_gathering_id: gatheringId)`
-  (scoped to the gathering the attendee is browsing, matching B1's own
-  per-gathering context; the RPC's `NULL` "all gatherings" mode is not used
-  here — no existing nav surface calls for a cross-gathering order list, and
-  inventing one is scope creep). Reachable from the order confirmation AND
-  from a persistent entry point on `VendorFeedScreen` (the gathering's booth
-  list). Renders every order's status (PLACED/PREPARING/READY/COLLECTED/
-  REJECTED/CANCELLED/EXPIRED — the full `vendor_order.status` domain per the
-  RPC's return, not just the four the backlog row's shorthand names), the
-  pickup QR for a READY order (the same credential the vendor's C3 Orders tab
-  scans via `collect_vendor_order`), and a **cancel** action shown ONLY while
-  `status == 'PLACED'` (the server's own guard, `:398-400` — never offer a
-  cancel the RPC would refuse).
-- Money-blind throughout (SOUL #4): `listed_value_ugx` via `PriceText`,
-  framed as "pay UGX X at the booth" / "collect UGX X at pickup" — never a
-  payment state, never "Paid".
-- Commit-once discipline on both writes (`place_vendor_order`,
-  `cancel_vendor_order`) — no auto-retry (ADR-021); a network-ambiguous call
-  MAY have landed, so the screen re-reads (`my_vendor_orders`) rather than
-  trusting a local guess, matching the pattern F045 (C2) already established
-  for `import_menu_template`/`push_menu_template_to_live`.
-- Error mapping for every documented hard-fail on both write RPCs (read the
-  live function bodies for the exact `ERRCODE`s — don't guess): the
-  attendance gate (`insufficient_privilege`, "must be checked in"), no menu
-  at this gathering (`no_data_found`), unknown/unavailable/bad-quantity items
-  (`check_violation`), and cancel's not-yours / not-PLACED guards.
-- Update `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` with the three RPCs'
-  contracts (mirroring how F045 documented `import_menu_template`/
-  `push_menu_template_to_live` — hard-fails → copy, bound/shape notes).
+- Confirm the premise above against the live tree (done, cited above) —
+  no code changes this session.
+- Mark this session `BLOCKED` / `DONE — no-op` with the evidence, per the
+  template's own premise-check protocol.
+- In the hand-off (§7)/next-session prompt (§6), name the ONE real remaining
+  gap precisely: **FCM push on order status transitions to READY/REJECTED**
+  — needs FCM token registration + a send path (likely a Postgres trigger →
+  Edge Function or similar, since `vendor_order`'s status transitions are
+  server-side RPCs) — a `notification` domain concern, not `flutter_client`
+  alone, and genuinely its own session (backend + client both).
+- Also note the OTHER RF046-9 gap for completeness (not this row's original
+  scope, but adjacent): the bounded REJECTED reason isn't returned by
+  `my_vendor_orders` yet — a small RPC column addition, `schema_change`
+  domain, separate from the FCM work.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-- **FCM push notifications on READY/REJECTED.** The backlog row names this,
-  but it is a genuinely separate notification-infrastructure concern (FCM
-  token registration + a push-sending path, likely backend/Edge Function
-  work) — not pure Flutter-RPC wiring like the rest of B2. The My Orders
-  screen must still reflect an updated status correctly on open/pull-to-
-  refresh; it just doesn't proactively nudge the attendee. **Record as
-  discovered work for a future session** — do not build it here.
-- B1 (`vendor_feed_screen.dart`/`vendor_booth_screen.dart`) — already shipped
-  (F034); touch only to add the "Order"/My-Orders entry points named above,
-  nothing else.
-- Sub-project C (vendor-side console/hub/menu/orders) — F032/F033/F045,
-  already shipped, not this session.
-- The `_BACKLOG.md:157` dangling-needs sweep itself (item 5, this row's own
-  stale `needs` cell, plus the other 7 flagged rows) — note it's stale in
-  this spec (done above), don't run the full sweep; that's its own session.
-- Any change to `place_vendor_order` / `cancel_vendor_order` /
-  `my_vendor_orders` themselves — all three are already correct and tested
-  (S025/S077); this session calls them, does not modify them.
-- Any in-app payment path — B is pay-AT-booth by design (SOUL #4); there is
-  no PAID state to build toward.
+- Any Flutter code — the composer/My-Orders/cancel/pickup-QR surface is
+  DONE (F046); do not re-touch it.
+- Building the FCM notification path itself — this session only re-files it
+  correctly scoped; the actual build is a future session's job (needs a
+  founder call on the notification-infrastructure approach first — FCM
+  token lifecycle, Edge Function vs pg_cron poll, etc. — not a decision to
+  make inline in a retirement session).
+- Fixing the dangling-needs sweep's other 7 rows (`_BACKLOG.md:157`) — this
+  session only closes item 5, which is a side effect of retiring this row.
 
-**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing (vendor domain); SOUL.md
-red line 4 (no PAID state on vendor orders); design spec
-`docs/superpowers/specs/2026-07-21-vendor-attendee-order-feed-design.md`
-(sub-project B, commit `5747a8b`).
+**Relevant Bible volume(s) / ADRs:** None — this is backlog hygiene, not a
+Bible-governed capability. `docs/session-reviews/RF046.md` (RF046-9).
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -340,33 +301,17 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] The "Order" entry point on `VendorBoothScreen` appears only when
-      `booth.status == BoothStatus.live`; a paused/sold-out/unknown booth
-      stays exactly as read-only as B1 shipped it.
-- [ ] The composer offers quantity only for `available` items; the running
-      total matches `Σ(unit_price_ugx × quantity)` exactly; the commit button
-      states the total UGX and is framed pay-at-booth, never a payment.
-- [ ] `place_vendor_order` is commit-once (no double-fire while in flight);
-      on success the pickup QR renders from the RPC's own return, no extra read.
-- [ ] Every documented hard-fail on `place_vendor_order` (attendance gate /
-      no menu at gathering / unknown-unavailable-bad-quantity item) maps to
-      vendor-facing copy, never a raw server string — proven by a test per code.
-- [ ] My Orders reads `my_vendor_orders(p_gathering_id: gatheringId)` and
-      renders every one of the 7 statuses correctly (not just PLACED/
-      PREPARING/READY/COLLECTED — REJECTED/CANCELLED/EXPIRED too).
-- [ ] The READY state's pickup QR renders from the read row directly.
-- [ ] Cancel is offered ONLY on a `PLACED` order and calls `cancel_vendor_order`
-      commit-once; after cancel the screen re-reads rather than locally
-      flipping the status.
-- [ ] FCM push for READY/REJECTED recorded as discovered work (§6) — not built.
-- [ ] `docs/flutter/ZUKA_FLUTTER_RPC_CONTRACT.md` updated for all three RPCs.
-- [ ] `flutter analyze` clean (independently run, not just the headless verdict).
-- [ ] `flutter test` run independently on the new/touched files; every
-      multi-state widget test drives state via a fake repository/`live`
-      StateProvider on one persistent tree, never repeated
-      `pumpWidget(_app(...))` calls constructing a fresh router/ProviderScope
-      per state (the confirmed-fragile pattern from
-      `test/bucket_credential_screen_test.dart`'s history — see F041/F045).
+- [ ] The premise-false finding is confirmed live (the three named files exist
+      on `main`; cite the exact paths, not this prompt's paraphrase).
+- [ ] Session concludes `BLOCKED` (or `DONE — no-op`) — no `lib/` edit made.
+- [ ] The FCM-notifications gap is named precisely in the hand-off as a future
+      session candidate (domain: notification-infrastructure, needs a founder
+      call on approach — not scoped further here).
+- [ ] The bounded-reject-reason gap is named for completeness (separate,
+      smaller, `schema_change` domain).
+- [ ] The dangling `needs` cell (`vendor-my-orders-read-rpc`) on THIS row is
+      resolved as part of retiring the row (already-shipped RPC is
+      `my_vendor_orders`).
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -519,14 +464,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F046-2026-08-09-vendor-attendee-order-pay-brainstorm.md
+   docs/sessions/archive/F047-2026-08-09-vendor-order-client-b2.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F046 | 2026-08-09 | vendor-attendee-order-pay-brainstorm | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F047 | 2026-08-09 | vendor-order-client-b2 | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -556,12 +501,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F046 — {{status}}
+SESSION F047 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF046
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF047
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```
