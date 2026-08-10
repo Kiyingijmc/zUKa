@@ -20,7 +20,9 @@
 #   REAL: S1 enters initiate() (takes the advisory xact lock, completes, holds
 #         txn open) -> S2's initiate() for the SAME Person BLOCKS (pg_blocking_pids
 #         names S1). The loser cannot evaluate its COUNT until the winner's txn
-#         ends -> serialisation. A DIFFERENT Person never blocks (per-key).
+#         ends -> serialisation. A DIFFERENT Person never blocks ON THAT KEY —
+#         proven on a separate gathering, because since S093 a shared gathering
+#         serialises everyone on its row ([1d]) and would mask the key result.
 #   TEETH: a lock-stripped twin (built from the live body) -> S2 does NOT block;
 #         both are simultaneously past the guard -> the TOCTOU the lock closes.
 # =====================================================================
@@ -39,15 +41,30 @@ VENUE='44444444-0c0d-e100-0000-0000000c0de1'
 GATH='55555555-0c0d-e100-0000-0000000c0de1'
 TIER='66666666-0c0d-e100-0000-0000000c0de1'
 TIER2='77777777-0c0d-e100-0000-0000000c0de1'   # 2nd tier: same-Person burst across tiers isolates the advisory lock from capacity-row contention
+# S093: a SECOND gathering. Since 20260809120000 the purchase backstop takes the
+# gathering row FOR UPDATE, so "different tier" no longer isolates two buyers —
+# only a different GATHERING does. [1b] (per-Person key isolation) therefore
+# needs its own gathering; [1d] below pins the same-gathering behaviour instead
+# of letting it hide as a [1b] failure.
+GATH2='55555555-0c0d-e100-0000-0000000c0de2'
+TIER3='66666666-0c0d-e100-0000-0000000c0de2'
 
 purge() {
-  obs "DELETE FROM public.ticket        WHERE gathering_id='$GATH';
-       DELETE FROM public.gathering_tier WHERE gathering_id='$GATH';
-       DELETE FROM public.gathering      WHERE id='$GATH';
+  obs "DELETE FROM public.ticket        WHERE gathering_id IN ('$GATH','$GATH2');
+       DELETE FROM public.gathering_tier WHERE gathering_id IN ('$GATH','$GATH2');
+       DELETE FROM public.gathering      WHERE id IN ('$GATH','$GATH2');
        DELETE FROM public.venue          WHERE id='$VENUE';
        DELETE FROM public.person         WHERE id IN ('$PERSON_A','$PERSON_B','$PERSON_O');
        DELETE FROM auth.users            WHERE id IN ('$AUTH_A','$AUTH_B','$AUTH_O');
-       DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(uuid,uuid);" >/dev/null 2>&1 || true
+       -- 3-arg: S074 added p_idempotency_key to the engine, and the twin is built
+       -- from the LIVE engine body, so it inherits that arity. This DROP was left
+       -- at the old (uuid,uuid) signature — a signature that never existed — so it
+       -- silently no-opped under '|| true' and the twin SURVIVED every run: a
+       -- lock-stripped ticket issuer, left in the database GRANTed to
+       -- authenticated (build_teeth must grant it to drive the proof). Caught by
+       -- the ADR-039 contract baseline check, which saw it on the client surface.
+       -- Keep this arity in lockstep with build_teeth below.
+       DROP FUNCTION IF EXISTS public._issue_pending_ticket_teeth(uuid,uuid,uuid);" >/dev/null 2>&1 || true
 }
 
 seed() {
@@ -61,9 +78,12 @@ seed() {
     INSERT INTO public.venue (id,name,slug,is_active) VALUES ('$VENUE','Conc Venue','conc-venue-c0de1',true);
     INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types)
       VALUES ('$GATH','$VENUE','$PERSON_O','Conc Velocity', now()+interval '2h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert']);
+    INSERT INTO public.gathering (id,venue_id,organiser_id,title,starts_at,ends_at,status,is_discoverable,gathering_medium,gathering_types)
+      VALUES ('$GATH2','$VENUE','$PERSON_O','Conc Velocity II', now()+interval '2h', now()+interval '6h','LIVE',true,'physical',ARRAY['concert']);
     INSERT INTO public.gathering_tier (id,gathering_id,tier_name,price_ugx,capacity,is_active)
       VALUES ('$TIER','$GATH','GA',5000,100,true),
-             ('$TIER2','$GATH','VIP',9000,100,true);
+             ('$TIER2','$GATH','VIP',9000,100,true),
+             ('$TIER3','$GATH2','GA',5000,100,true);
   " >/dev/null
 }
 
@@ -97,10 +117,13 @@ build_teeth() {
 }
 
 # Emit the auth+call preamble for a session (as authenticated Person p, calling
-# fn against tier t). Different tiers => no shared capacity-row contention, so
-# the advisory lock is the ONLY thing that can serialise two calls.
-call_line() { # $1=auth_uid $2=fn $3=tier
-  echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$1'; SELECT 'INTENT='||ticket_id::text FROM public.$2('$GATH','$3');"
+# fn against tier t of gathering g, default $GATH). Different tiers => no shared
+# capacity-row contention. Note this no longer implies "no contention at all":
+# since S093 two buyers on the SAME gathering share the gathering row lock, so a
+# proof that wants pure per-Person-key isolation must also cross gatherings.
+call_line() { # $1=auth_uid $2=fn $3=tier [$4=gathering]
+  local g="${4:-$GATH}"
+  echo "SET LOCAL ROLE authenticated; SET LOCAL \"request.jwt.claim.sub\" TO '$1'; SELECT 'INTENT='||ticket_id::text FROM public.$2('$g','$3');"
 }
 
 RC=0
@@ -123,21 +146,56 @@ s2_rollback                 # drains S2 through the unblock (marker waits past i
 
 # ---------------------------------------------------------------------
 # REAL [1b]: a DIFFERENT Person NEVER contends (per-Person key isolation).
+# S093: B must also be on a DIFFERENT GATHERING. The advisory key is still
+# per-Person and still the thing under test here — but since 20260809120000 the
+# purchase backstop takes the gathering row FOR UPDATE, so leaving B on $GATH
+# would block him on that row and report a per-Person-key failure that isn't
+# one. Crossing gatherings removes the confound; [1d] pins the row lock itself.
 # ---------------------------------------------------------------------
 s1 "BEGIN;"; s1 "$(call_line "$AUTH_A" initiate_ticket_purchase "$TIER")"
-# S2 as Buyer B on a different tier — must NOT block; sync send returns iff it did not block.
+# S2 as Buyer B on another gathering — must NOT block; sync send returns iff it did not block.
 s2 "BEGIN;"
-if s2 "$(call_line "$AUTH_B" initiate_ticket_purchase "$TIER2")"; then
+if s2 "$(call_line "$AUTH_B" initiate_ticket_purchase "$TIER3" "$GATH2")"; then
   # confirm S2 was never blocked by S1
   s2bpid=$(_backend_pid "$_S2_APP")
   blk=$(obs "SELECT coalesce(array_length(pg_blocking_pids($s2bpid),1),0)")
   if [[ "$blk" == "0" ]]; then
-    pass "[1b] different-Person concurrent initiate() did NOT contend (advisory key is per-Person) — no cross-Person serialisation"
+    pass "[1b] different-Person concurrent initiate() on a DIFFERENT gathering did NOT contend (advisory key is per-Person) — no cross-Person serialisation"
   else
     fail "[1b] different Person unexpectedly blocked (blocking_pids len=$blk)"; RC=1
   fi
 else
   fail "[1b] Buyer B call did not return (unexpected block across Persons)"; RC=1
+fi
+s1_rollback; s2_rollback
+
+# ---------------------------------------------------------------------
+# REAL [1d]: S093 — two DIFFERENT Persons on the SAME gathering DO serialise,
+# on the gathering ROW (backstop lock level 3), NOT on the per-Person advisory
+# key. This is a deliberate, founder-accepted consequence of the exposure-cap
+# purchase backstop (20260809120000): the read-then-decide over gross must be
+# atomic against every other purchase on the gathering.
+#
+# Pinned here so the behaviour is asserted rather than discovered as a [1b]
+# regression. If a future change narrows that lock, THIS proof fails and the
+# narrowing gets reviewed on purpose.
+#
+# The locktype check is what makes it specific: waiting on a row lock shows up
+# as 'transactionid' (or 'tuple'), never 'advisory'. Without it the assertion
+# could be satisfied by the per-Person key regressing into a shared key.
+# ---------------------------------------------------------------------
+s1 "BEGIN;"; s1 "$(call_line "$AUTH_A" initiate_ticket_purchase "$TIER")"
+s2 "BEGIN;"; s2_async "$(call_line "$AUTH_B" initiate_ticket_purchase "$TIER2")"
+if wait_blocked_by 2 1; then
+  s2bpid=$(_backend_pid "$_S2_APP")
+  ltypes=$(obs "SELECT coalesce(string_agg(DISTINCT l.locktype,','),'(none)') FROM pg_locks l WHERE l.pid=$s2bpid AND NOT l.granted")
+  if [[ "$ltypes" != *advisory* && "$ltypes" != "(none)" ]]; then
+    pass "[1d] S093: different Persons on the SAME gathering SERIALISE on the gathering row (waiting locktype=$ltypes, not advisory) — the backstop's level-3 FOR UPDATE, accepted for cap atomicity"
+  else
+    fail "[1d] same-gathering block is not a row lock (waiting locktype=$ltypes) — expected transactionid/tuple, never advisory"; RC=1
+  fi
+else
+  fail "[1d] different Persons on the SAME gathering did NOT serialise — the backstop's gathering-row FOR UPDATE is gone; the cap read-then-decide is no longer atomic"; RC=1
 fi
 s1_rollback; s2_rollback
 
