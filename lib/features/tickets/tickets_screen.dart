@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/motion.dart';
 import '../../core/theme/zuka_colors.dart';
 import '../../core/theme/zuka_spacing.dart';
 import '../../core/theme/zuka_typography.dart';
@@ -21,24 +22,126 @@ class TicketsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(myTicketsListProvider);
+    void retry() => ref.invalidate(myTicketsListProvider);
+
+    // A-03 (living doc §10, ratified 2026-07-18): "error keeps showing the last
+    // list ('your saved tickets are safe') — the list never blanks over a fetch
+    // failure."
+    //
+    // A refresh driven by `ref.invalidate` RETAINS the previous value through
+    // Riverpod's `copyWithPrevious`, so a FAILED refresh arrives as
+    // `hasValue && hasError`. `when()` defaults to `skipError: false` and hands
+    // that state to the error branch, tearing the held rows down and replacing
+    // them with a full-screen wifi-off state — at a venue door on 3G that reads
+    // as "my tickets are gone" while the rows are still sitting in the provider.
+    // Branch on the retained value instead: the same `valueOrNull` posture the
+    // City Pulse feed and the vendor Orders/Menu tabs already hold.
+    final tickets = async.valueOrNull;
+    final failed = async.hasError;
+
+    final Widget body;
+    if (tickets != null && tickets.isNotEmpty) {
+      body = Column(
+        children: [
+          // Universal scaffold law (§S1): the ribbon slot sits at content top.
+          // Animated like the City Pulse offline ribbon — connectivity flaps on
+          // 3G, and a hard cut would jolt the rows by the ribbon's full height
+          // on every flap; reduce-motion collapses it via `ZukaMotion.d`. The
+          // rows themselves are neither rebuilt nor re-ordered.
+          AnimatedSize(
+            duration: ZukaMotion.d(ZukaMotion.quick),
+            curve: ZukaMotion.enter,
+            alignment: Alignment.topCenter,
+            child: AnimatedSwitcher(
+              duration: ZukaMotion.d(ZukaMotion.quick),
+              switchInCurve: ZukaMotion.enter,
+              switchOutCurve: ZukaMotion.exit,
+              child: failed
+                  ? _RefreshFailedRibbon(
+                      key: const ValueKey('refresh-failed-ribbon'),
+                      onRetry: retry,
+                    )
+                  : const SizedBox.shrink(key: ValueKey('no-refresh-ribbon')),
+            ),
+          ),
+          Expanded(
+            child: _TicketsList(
+              tickets: tickets,
+              onRefresh: () async {
+                ref.invalidate(myTicketsListProvider);
+                try {
+                  await ref.read(myTicketsListProvider.future);
+                } on Object {
+                  // The ribbon above renders the failure from the provider's
+                  // own state; the pull-to-refresh spinner just ends. Letting
+                  // this escape would surface an unhandled zone error instead.
+                  // No auto-retry (ADR-021) — the vendor queue's posture.
+                }
+              },
+            ),
+          ),
+        ],
+      );
+    } else if (failed) {
+      // A COLD failure (first load, nothing retained) — and a failed refresh
+      // over an EMPTY retained list, where there is no list to keep and the
+      // honest render is the error, never "No tickets yet" on the strength of a
+      // refresh that never landed.
+      body = _TicketsError(onRetry: retry);
+    } else if (tickets == null) {
+      body = const _TicketsSkeleton();
+    } else {
+      body = const _TicketsEmpty();
+    }
+
     return Scaffold(
       backgroundColor: ZukaColors.midnight,
-      body: SafeArea(
-        child: async.when(
-          loading: () => const _TicketsSkeleton(),
-          error: (_, _) => _TicketsError(
-            onRetry: () => ref.invalidate(myTicketsListProvider),
+      body: SafeArea(child: body),
+    );
+  }
+}
+
+/// The A-03 refresh-failure ribbon: shown OVER a retained list when a refresh
+/// fails, in place of the full-screen [_TicketsError]. Quiet by design — the
+/// held tickets are the message, this is a footnote — and it carries the same
+/// Retry the full-screen state offers.
+class _RefreshFailedRibbon extends StatelessWidget {
+  const _RefreshFailedRibbon({super.key, required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: ZukaColors.ink1,
+      padding: const EdgeInsets.only(
+        left: ZukaSpacing.md,
+        top: ZukaSpacing.xs,
+        bottom: ZukaSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded, size: 14, color: ZukaColors.ink4),
+          const SizedBox(width: ZukaSpacing.sm),
+          Expanded(
+            child: Text(
+              "Couldn't refresh — your saved tickets are safe.",
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+            ),
           ),
-          data: (tickets) => tickets.isEmpty
-              ? const _TicketsEmpty()
-              : _TicketsList(
-                  tickets: tickets,
-                  onRefresh: () async {
-                    ref.invalidate(myTicketsListProvider);
-                    await ref.read(myTicketsListProvider.future);
-                  },
-                ),
-        ),
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              foregroundColor: ZukaColors.emberGold,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ZukaSpacing.md,
+                vertical: ZukaSpacing.sm,
+              ),
+              minimumSize: Size.zero,
+            ),
+            child: const Text('Retry'),
+          ),
+        ],
       ),
     );
   }
@@ -85,6 +188,10 @@ class _TicketsEmpty extends StatelessWidget {
 /// Offline / read-failure state — mirrors discovery's offline empty (a read
 /// failure is honest, never a fake "no tickets"). A held ticket that failed to
 /// load is not the same as no ticket, so the copy invites a retry.
+///
+/// This is the COLD failure render: first load, nothing retained. A failure
+/// with a good list behind it takes [_RefreshFailedRibbon] instead — blanking a
+/// list we still hold is the thing A-03 forbids.
 class _TicketsError extends StatelessWidget {
   const _TicketsError({required this.onRetry});
   final VoidCallback onRetry;

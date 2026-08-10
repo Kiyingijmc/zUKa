@@ -36,13 +36,18 @@ class _FakeRepo extends MyTicketsRepository {
   final List<HeldTicket>? _rows;
   int listCalls = 0;
 
+  /// 1-based call index from which `list()` starts throwing — the flaky-3G
+  /// refresh: the first load lands, the pull-to-refresh does not. Set it AFTER
+  /// the first load to reproduce a failed refresh over a good list.
+  int? failFromCall;
+
   @override
   Future<List<HeldTicket>> list() async {
     listCalls++;
-    if (_rows == null) {
+    if (_rows == null || (failFromCall != null && listCalls >= failFromCall!)) {
       throw const ZukaRpcException(userMessage: 'offline');
     }
-    return _rows;
+    return _rows!;
   }
 }
 
@@ -267,6 +272,67 @@ void main() {
       expect(find.text('Retry'), findsOneWidget);
       expect(find.text('No tickets yet — find something for tonight.'),
           findsNothing);
+    });
+
+    // TEETH (RF031 MED-3 · A-03). A refresh driven by `ref.invalidate` retains
+    // the previous value (`copyWithPrevious`), so a FAILED refresh is
+    // `hasValue && hasError`. The pre-fix `when()` (`skipError: false`) handed
+    // that to the error branch and tore the held rows down — a Person standing
+    // at a venue door on 3G reads a full-screen wifi-off state as "my tickets
+    // are gone", while the rows are still sitting in the provider. A-03:
+    // "error keeps showing the last list ('your saved tickets are safe') — the
+    // list never blanks over a fetch failure."
+    testWidgets('a FAILED refresh keeps the good list, with a retry ribbon',
+        (tester) async {
+      final repo = _FakeRepo([HeldTicket.fromRow(_row())]);
+      final c = _container(personId: 'p-1', repo: repo, hasAuthSession: true);
+      await tester.pumpWidget(_app(c));
+      await tester.pumpAndSettle();
+      expect(find.text('Kampala Comedy Night'), findsOneWidget);
+
+      // Exactly what `onRefresh` does — and the refresh now fails.
+      repo.failFromCall = 2;
+      c.invalidate(myTicketsListProvider);
+      await tester.pumpAndSettle();
+
+      // The refresh really re-ran and really failed...
+      expect(repo.listCalls, 2);
+      expect(c.read(myTicketsListProvider).hasError, isTrue);
+      // ...and the held ticket is STILL on screen.
+      expect(find.text('Kampala Comedy Night'), findsOneWidget);
+      expect(find.text('TKT-ABC123'), findsOneWidget);
+      // The failure is admitted, quietly and non-destructively, with the same
+      // Retry the full-screen state offers.
+      expect(find.text("Couldn't refresh — your saved tickets are safe."),
+          findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      // The full-screen error state did NOT win.
+      expect(find.textContaining("Can't load your tickets right now"),
+          findsNothing);
+    });
+
+    // The same defect through the real gesture — and the reason `onRefresh`
+    // swallows: an escaping error there is an unhandled zone error, which the
+    // test framework fails on.
+    testWidgets('a failed pull-to-refresh GESTURE keeps the rows on screen',
+        (tester) async {
+      // Enough rows to make the list overscrollable so the indicator arms.
+      final repo = _FakeRepo(
+        [for (var i = 0; i < 12; i++) HeldTicket.fromRow(_row())],
+      );
+      final c = _container(personId: 'p-1', repo: repo, hasAuthSession: true);
+      await tester.pumpWidget(_app(c));
+      await tester.pumpAndSettle();
+      expect(find.text('Kampala Comedy Night'), findsWidgets);
+
+      repo.failFromCall = 2;
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pumpAndSettle();
+
+      expect(repo.listCalls, 2);
+      expect(find.text('Kampala Comedy Night'), findsWidgets);
+      expect(find.text("Couldn't refresh — your saved tickets are safe."),
+          findsOneWidget);
     });
 
     testWidgets('a PENDING ticket reads as processing, not ready',
