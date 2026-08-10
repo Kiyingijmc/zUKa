@@ -47,7 +47,7 @@ class _FakeRepo extends MyTicketsRepository {
     if (_rows == null || (failFromCall != null && listCalls >= failFromCall!)) {
       throw const ZukaRpcException(userMessage: 'offline');
     }
-    return _rows!;
+    return _rows;
   }
 }
 
