@@ -88,10 +88,14 @@ build_teeth() {
          src := pg_get_functiondef('public.amend_tier(uuid,text,bigint,integer,integer)'::regprocedure);
          src := replace(src,'FUNCTION public.amend_tier(','FUNCTION public.amend_tier_teeth(');
          src := replace(src,'FOR UPDATE','/* [teeth] FOR UPDATE removed */');
-         -- strip the event emit. No flag: Postgres default lets '.' match
-         -- newlines (the INSERT spans lines); non-greedy '.*?;' stops at the
-         -- statement's own terminator (no inner semicolons).
-         src := regexp_replace(src,'INSERT INTO public\\.domain_events.*?;','/* [teeth] event stripped */');
+         -- strip the event emits. Postgres default lets '.' match newlines
+         -- (the INSERT spans lines); non-greedy '.*?;' stops at the statement's
+         -- own terminator (no inner semicolons). The 'g' flag is load-bearing:
+         -- amend_tier has emitted TWO domain events since 20260721110000
+         -- (seats_per_unit), and regexp_replace without 'g' strips only the
+         -- first — leaving a twin that can write an UNDELETABLE row to the
+         -- append-only store (ADR-015) on any path that reaches the second.
+         src := regexp_replace(src,'INSERT INTO public\\.domain_events.*?;','/* [teeth] event stripped */','g');
          EXECUTE src;
        END \$build\$;
        REVOKE EXECUTE ON FUNCTION public.amend_tier_teeth(uuid,text,bigint,integer,integer) FROM anon, authenticated, PUBLIC;" >/dev/null
