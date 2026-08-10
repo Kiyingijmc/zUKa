@@ -1,15 +1,25 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-pointer_for:    "F-track (Flutter session chain)"
-last_session:   "F050"
-last_status:    "DONE"
-date:           "2026-08-10"
-next_mode:      "awaiting-promote"
+session_id:    "F051"
+date:          "2026-08-10"
+slug:          "tickets-list-keep-last-on-refresh-failure"
+parent_session: "none"
+status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
+task_domain:   "flutter_client"
+spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
+touches_money: false                # true → extra plan-gate required
+touches_trust_or_identity: false    # true → extra plan-gate required
+drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
+touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
+# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
+#                                    #   session waits on. ADVISORY only (ADR-031), never a
+#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
+# unblocks:    ""                    # optional — what this session frees up (slug|id).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
 # ZUKA — Claude Code Session Initiation Prompt
-### Session F050 · 2026-08-10 · "rf048-2-vendor-menu-per-item"
+### Session F051 · 2026-08-10 · "tickets-list-keep-last-on-refresh-failure"
 
 > Paste this whole file as the first message of a fresh Claude Code session.
 > One session = one task, start to finish. Do not start a second task.
@@ -65,8 +75,8 @@ ls SOUL.md CLAUDE.md docs/ .claude/agents/ >/dev/null 2>&1 && echo "structure OK
   appearing, or the founder saying another track is running. If ANY sign →
   create/enter a worktree before touching a file:
   ```bash
-  git worktree add .claude/worktrees/F050 -b session/F050
-  cd .claude/worktrees/F050
+  git worktree add .claude/worktrees/F051 -b session/F051
+  cd .claude/worktrees/F051
   ```
   Merge back fast-forward at the conclusion gate (`git merge --ff-only` from
   the root, or rebase the branch first — never a merge commit on main).
@@ -161,17 +171,57 @@ Report the preflight table. Only on all-pass (or my explicit waiver) continue.
 
 ## 2 · THE ONE TASK (scope is sacred)
 
-**Task title:** {{ONE-LINE TASK TITLE}}
+**Task title:** The tickets list must not blank a good list over a failed refresh.
 
-**Why it matters / what it unblocks:** {{1–2 lines}}
+**Why it matters / what it unblocks:** A-03 is explicit that the tickets list never
+blanks over a fetch failure — "your saved tickets are safe". Today a failed
+pull-to-refresh on a flaky 3G connection replaces a perfectly good list of the
+Person's tickets with a full-screen wifi-off error, which reads as *"my tickets are
+gone"* at exactly the moment someone is standing at a venue door. This is the
+Africa-first reality floor (2GB Android on 3G) meeting the ticket surface.
+
+**PREMISE — already verified 2026-08-10 at promote time; re-confirm, don't re-derive:**
+`lib/features/tickets/tickets_screen.dart:27` builds via `async.when(...)` with
+`error: (_, _) => _TicketsError(onRetry: …)` and **no `hasValue` guard**. Riverpod's
+`when()` defaults `skipError: false`, and an invalidate-driven refresh retains the
+prior data via `copyWithPrevious` — so `AsyncError` still carries `hasValue == true`,
+yet the error branch wins and `_TicketsList` is torn down. The `onRefresh` callback at
+`:38–41` (`ref.invalidate` then `await ref.read(...future)`) is exactly the path that
+produces this state.
 
 **Exact scope (what "doing this task" means):**
-{{bullet the concrete deliverable(s). Be specific enough that "done" is testable.}}
+- In `lib/features/tickets/tickets_screen.dart`, stop the error branch from winning
+  when a previous value still exists. Branch on `hasValue && hasError` so the list
+  keeps rendering, with a non-destructive failure affordance (a ribbon/inline notice
+  over the retained list) rather than the full-screen `_TicketsError`.
+- `_TicketsError` remains the correct render for a **cold** failure — first load, no
+  previous value. Do not delete it.
+- The retained-list failure notice must offer the same retry the full-screen state
+  does, and must not shift or re-order the list under the Person's thumb.
+- Widget tests: (a) cold failure → `_TicketsError`; (b) loaded list, then a failed
+  refresh → the ticket rows are STILL present and the notice is shown. Test (b) is
+  the teeth — it must fail against the current `when()` and pass after the fix.
+- Copy for the notice comes from the living doc / A-03 register; if A-03 does not
+  specify it, propose exact wording at the §5 gate rather than inventing house style.
 
 **Explicitly OUT of scope (do NOT touch this session):**
-{{list adjacent things you must resist. Scope creep ends the chain's value.}}
+- The A-03 **status-grammar** deviation (emberGold + "Waiting for payment" / "You're
+  going" / "You were in" vs the shipped warning + "Payment processing" / "Ticket
+  ready" / "Checked in") — that is the separate `tickets-a03-status-grammar-alignment`
+  row (RF031 MED-1/2/4) and needs zuka-designer. Do not fold it in.
+- Extracting `StatusPill` into `lib/core/widgets/` — separate row
+  (`extract-statuspill-core-widget`, RF031 MED-5).
+- The Ember Edge spine and TONIGHT/UPCOMING/EARLIER grouping — the interim-render
+  gap, also carried by the status-grammar row.
+- Any change to `my_tickets_providers.dart` / `my_tickets_repository.dart` or the
+  `my_tickets()` RPC. This is a render-branch defect; the data layer is correct.
+- Applying the same fix to other screens' `when()` calls. If you spot siblings with
+  the identical defect, record them at §5 as a candidate row — do not sweep.
 
-**Relevant Bible volume(s) / ADRs:** {{e.g. Vol 14 Ticketing; ADR-015}}
+**Relevant Bible volume(s) / ADRs:** Vol 14 Ticketing; Vol 16 (empty/failure copy —
+direction not mood); ADR-028 (Riverpod + feature-first client architecture);
+ADR-027 (Rule of Three — do NOT extract a shared widget on this session's evidence);
+living doc §9.4 + the A-03 tickets-list register entry. Carry origin: RF031 MED-3.
 
 > Scope discipline: if you discover the task needs work you didn't expect,
 > do NOT silently expand. Finish the defined scope, and record the discovered
@@ -253,8 +303,21 @@ entry, `touches_dormant_capability` (front-matter) must be non-`none` and
 
 The task is done only when every box is genuinely checkable:
 
-- [ ] {{concrete outcome 1 — e.g. "migration applies cleanly on a fresh supabase db reset"}}
-- [ ] {{concrete outcome 2 — e.g. "the 3 MVP-proof flows touched still pass"}}
+- [ ] Premise re-confirmed against the live file with a `file:line` citation before
+      any edit (expected: `tickets_screen.dart:27` `async.when(error:)`, no `hasValue`
+      guard). If already fixed → STOP and mark the session `DONE — no-op` per §2.
+- [ ] A loaded tickets list survives a FAILED refresh: the ticket rows are still
+      rendered, plus a non-destructive failure notice carrying a retry.
+- [ ] A COLD failure (first load, no previous value) still renders `_TicketsError`.
+- [ ] Both branches have widget tests, and the retained-list test **provably fails**
+      against the pre-fix `when()` — state the observed red output, don't assert it.
+- [ ] `flutter analyze` is clean on the changed files.
+- [ ] `flutter test` run and its result reported **honestly**, including which files
+      ran: the full suite has never completed on this host (listener race). A
+      single-file run of the touched test is the reliable gate — report exactly what
+      was executed and what it returned. Never report a gate you did not run.
+- [ ] No out-of-scope RF031 sibling (status grammar, StatusPill extraction, Ember
+      Edge spine) was touched.
 - [ ] Code/docs changed are committed with a clear message (forward-only).
 - [ ] No out-of-scope files were modified.
 - [ ] No locked-stack drift introduced; no secrets committed.
@@ -407,14 +470,14 @@ Once I confirm conclusion, do all of the following:
    checklist (including §4a) and the §7 hand-off block into this file**, and
    move/save it to:
    ```
-   docs/sessions/archive/F050-2026-08-10-rf048-2-vendor-menu-per-item.md
+   docs/sessions/archive/F051-2026-08-10-tickets-list-keep-last-on-refresh-failure.md
    ```
    The **archive file** — not this chat — is the durable record a future review
    reads; an empty-checklist archive is an un-auditable one (R001-F2).
 
 2. **Append to the audit index** `docs/sessions/_INDEX.md` — one row:
    ```
-   | F050 | 2026-08-10 | rf048-2-vendor-menu-per-item | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
+   | F051 | 2026-08-10 | tickets-list-keep-last-on-refresh-failure | {{status}} | {{task_domain}} | {{one-line outcome}} | parent: none |
    ```
 
 3. **Write the next-session prompt** by copying `docs/sessions/_TEMPLATE.md` and
@@ -444,12 +507,12 @@ Once I confirm conclusion, do all of the following:
 
 End the session with:
 ```
-SESSION F050 — {{status}}
+SESSION F051 — {{status}}
 Did:        <one line>
 Changed:    <files/areas>
 Next:       SESSION {{next_id}} — "{{next_slug}}"  → open the track pointer
             (NEXT.md for S · FLUTTER_NEXT.md for F · NEXT_DIRECTED.md for NDS)
-Audit:      docs/sessions/_INDEX.md updated · review owed: RF050
+Audit:      docs/sessions/_INDEX.md updated · review owed: RF051
             (RS/RF/RNDS by track — e.g. S023→RS023, F003→RF003, NDS001→RNDS001)
 Watch-outs: <anything the next session must know>
 ```

@@ -2904,7 +2904,12 @@ mid-event and its PIN then admits nothing on any path (`check_in_ticket` /
 §10.3 drops the un-revocable-key honesty line; §10.10 [Close this gate] now
 revokes server-side (was device-local); §10.11 marks the dependency resolved.
 PIN rotation is deactivate-then-recreate (no rotate RPC). Client wiring of
-[Close this gate] to the RPC is owed as RF070. Suite:
+[Close this gate] to the RPC was owed as RF070 and **is now CLOSED — delivered by
+F027 (`aed3ff3`, 2026-07-21)**: `gate_handoff_screen.dart` renders the button →
+`_closeGate()` confirm dialog → `gateSetupController.closeGate()` →
+`ScannerRepository.deactivateSession()` → the RPC. Organiser-only by construction
+(the RPC is `auth.uid()`-bound to the session's creator); the operator's
+device-local close stays a separate Phase-3 concern. Suite:
 `supabase/tests/s070_scanner_session_deactivate_rpc.sql` (16 assertions).
 
 ---
