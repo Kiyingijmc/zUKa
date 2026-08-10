@@ -1,20 +1,11 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "F051"
-date:          "2026-08-10"
-slug:          "tickets-list-keep-last-on-refresh-failure"
-parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "flutter_client"
-spec_state:    "draft"          # spec-gate: zuka approve <ID> flips to approved (ADR-031 amendment)
-touches_money: false                # true → extra plan-gate required
-touches_trust_or_identity: false    # true → extra plan-gate required
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "F-track (Flutter session chain)"
+last_session:   "F051"
+last_status:    "DONE"
+date:           "2026-08-10"
+next_mode:      "awaiting-promote"
+review_owed:    "RF051"
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
