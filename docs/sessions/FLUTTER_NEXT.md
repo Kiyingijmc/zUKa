@@ -180,7 +180,28 @@ Person's tickets with a full-screen wifi-off error, which reads as *"my tickets 
 gone"* at exactly the moment someone is standing at a venue door. This is the
 Africa-first reality floor (2GB Android on 3G) meeting the ticket surface.
 
-**PREMISE — already verified 2026-08-10 at promote time; re-confirm, don't re-derive:**
+**PREMISE — verified, and PROVEN RED by a live reproduction 2026-08-10. Re-confirm
+the `file:line` cheaply; do NOT re-derive the analysis.**
+
+Scratch repro (since deleted — reconstruct it as the real test) drove the exact A-03
+scenario: good list on screen → repo flipped to throwing → `invalidate` (the same call
+`onRefresh` makes) → assert the row survives. Observed:
+
+```
+AFTER FAILED REFRESH: hasValue=true hasError=true isLoading=false calls=2
+Expected: exactly one matching candidate
+Actual: Found 0 widgets with text "Kampala Comedy Night": []
+00:02 +0 -1: a FAILED refresh must not blank a good tickets list [E]
+```
+
+That is the whole defect in one line: **`hasValue == true` AND `hasError == true`** —
+the previous list IS still in the provider (retained via `copyWithPrevious`; `calls=2`
+confirms the refresh really re-ran and really failed), and the screen throws it away
+anyway. So the §2 fix direction is sound: the data to keep rendering is already there,
+`when()` just refuses to reach for it. `isLoading=false` also means this is a settled
+error state, not a transient — `skipLoadingOnRefresh` is irrelevant here.
+
+Original static reading, still accurate:
 `lib/features/tickets/tickets_screen.dart:27` builds via `async.when(...)` with
 `error: (_, _) => _TicketsError(onRetry: …)` and **no `hasValue` guard**. Riverpod's
 `when()` defaults `skipError: false`, and an invalidate-driven refresh retains the
@@ -309,8 +330,11 @@ The task is done only when every box is genuinely checkable:
 - [ ] A loaded tickets list survives a FAILED refresh: the ticket rows are still
       rendered, plus a non-destructive failure notice carrying a retry.
 - [ ] A COLD failure (first load, no previous value) still renders `_TicketsError`.
-- [ ] Both branches have widget tests, and the retained-list test **provably fails**
-      against the pre-fix `when()` — state the observed red output, don't assert it.
+- [ ] Both branches have widget tests, living in `test/my_tickets_list_test.dart`
+      alongside the existing `TicketsScreen render states` group (reuse its `_FakeRepo`
+      /`_FakeSession`/`_FakeAuth`/`_row` harness — add a fail-on-second-call mode
+      rather than a parallel file). The retained-list test **provably fails** against
+      the pre-fix `when()`; the red above is the expected shape.
 - [ ] `flutter analyze` is clean on the changed files.
 - [ ] `flutter test` run and its result reported **honestly**, including which files
       ran: the full suite has never completed on this host (listener race). A
