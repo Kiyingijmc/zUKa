@@ -74,10 +74,18 @@ S025 order RPCs, `20260710120000_vendor_order_offline.sql` (S027):
 - Simple, money-blind counts (orders today, collected, remaining) — DRL-safe glance, no analytics.
 
 **Menu tab**
-- The event's live menu (`vendor_event_menu`) with per-item availability toggles.
+- The event's live menu (`vendor_event_menu`), items grouped by category, each showing its
+  frozen `available` flag **read-only** (a sold-out item shows "Sold out," no toggle).
 - Edit the durable template (deep-link into A's editor) and a **"Push updates to this event"** action
-  (ADR-035 O1) that refreshes the snapshot. Availability toggles may flow live; structural/price
-  edits require the push.
+  (ADR-035 O1) that refreshes the snapshot. **One writable surface, no divergent truth:**
+  availability, structural, and price edits ALL happen on the booth template and land on the
+  live event only via a push — there is no separate live-only availability write path.
+  > **Corrected 2026-08-10** (founder ruling, `ZUKA_DESIGN_LIVING_DOC.md` §24 register,
+  > row logged 2026-08-09): this spec originally promised "availability toggles may flow
+  > live," but the shipped backend (S022/S075) REVOKEs INSERT/UPDATE/DELETE on
+  > `vendor_event_menu` from `anon, authenticated` and ships no per-item availability RPC —
+  > F045 correctly built `available` as display-only. Ruled: amend the spec to match the
+  > build (this edit) rather than add a second writable surface for one field.
 
 **Orders tab** (the heartbeat when live)
 - The live queue read from the team's orders (via the new read RPC, §7): PLACED → accept
