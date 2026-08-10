@@ -74,22 +74,77 @@ the verification status per finding is recorded in each task.
 
 ---
 
-## Founder decisions required BEFORE Task 4
+## Founder rulings — RESOLVED 2026-08-10
 
-Task 4 cannot start until these are answered. Tasks 1–3 and 5 are unblocked.
+All three were answered under founder delegation on 2026-08-10 and are recorded
+here as rulings. **Task 4 is no longer blocked.** Any of these may be overridden
+by the founder; if one is, re-scope the affected sub-task rather than patching
+around the ruling.
 
-- [ ] **D1 — Distinct-buyer threshold.** How many distinct non-organiser buyers
-      make a gathering "delivered" for the purposes of a ladder rung? (Proposal:
-      **5**. One is trivially self-dealt; a real Kampala gathering clears 5.)
-- [ ] **D2 — `ISSUED` or `CHECKED_IN`?** Should a rung require proven attendance
-      (`CHECKED_IN`), or is a paid, non-refunded ticket (`ISSUED`) enough?
-      (Proposal: **`ISSUED` + distinct buyers**. Requiring `CHECKED_IN` couples
-      the ladder to scanner adoption, which is not universal at MVP.)
-- [ ] **D3 — Forbid backdated gatherings outright?** A `CHECK (starts_at >
-      created_at)` is the cleanest fix but bans a legitimate "log an event that
-      already happened" flow ZUKA does not have today and may want later.
-      (Proposal: **forbid it now**, revisit if the retro-logging use case ever
-      becomes real.)
+### D1 — RULED: **5 distinct non-organiser buyers** per gathering
+
+A rung requires ≥5 distinct `ticket.owner_id`s, none equal to `g.organiser_id`.
+
+One buyer is trivially self-dealt; five is a threshold a genuine Kampala
+gathering clears easily and a synthetic one does not. The attacker cost becomes
+**25 distinct funded MoMo payers** to reach L3 (5 gatherings × 5 buyers), and
+Ugandan MoMo accounts are SIM-registered, so those are not free to mint. That is
+the whole security value of Task 4A — it does the heavy lifting, and it does it
+without depending on anything ZUKA has not shipped.
+
+**Rejected: requiring buyers to be distinct ACROSS the counted gatherings.**
+It reads as stronger anti-collusion but is actively wrong here — a venue's
+regular crowd IS the same people, so it would penalise precisely the most
+legitimate repeat organiser while a fraudster just rotates SIMs. Per-gathering
+distinctness only.
+
+**Observation, NOT in scope:** with N=5, one gathering clears L1 (20,000,000).
+If that jump feels generous, the lever is the **ladder rungs in
+`platform_money_config`**, not N — and it is a config change, not code. Flagged
+for the founder; do not adjust the ladder in this plan.
+
+### D2 — RULED: keep **`ISSUED` and `CHECKED_IN`** both counting (status list unchanged)
+
+Do not narrow the rung predicate to `CHECKED_IN`.
+
+Requiring proven attendance would couple the cap ladder to scanner rollout, and
+the scanner client slices 3–5 are unbuilt. An honest organiser who never deploys
+a scanner would never ratchet — a false negative that punishes users for a ZUKA
+feature that has not shipped. Offline check-in is also deliberately lossy
+(capacity overruns tolerated over false denials, gossip advisory until S081), so
+`CHECKED_IN` is not a clean signal even where scanning does happen.
+
+The anti-fraud weight moves to D1's distinct-buyer test instead, which is
+independent of scanner adoption. `REFUNDED`/`REVOKED` remain excluded, and
+`clean_window_days` still gives chargebacks time to surface.
+
+### D3 — RULED: **forbid backdating, in `create_gathering` only — no table CHECK**
+
+Reject a past `starts_at` in the `create_gathering` RPC. Do **not** add
+`CHECK (starts_at > created_at)` to `public.gathering`.
+
+Verified live, 2026-08-10 — this is what makes the RPC guard sufficient rather
+than a half-measure:
+
+| Fact | Result |
+|---|---|
+| `anon` / `authenticated` / `service_role` on `public.gathering` | **INSERT, UPDATE and SELECT all false** — every write goes through a SECURITY DEFINER RPC |
+| Functions writing `gathering.starts_at` or `ends_at` | **none** — dates are immutable after creation across the whole client surface |
+| Client-callable functions that UPDATE `gathering` at all | `attach_gathering_poster`, `clear_gathering_poster`, `go_live`, `publish_gathering` — none touches dates |
+| Existing rows violating `starts_at > created_at` | **0** |
+| Test files that backdate a gathering | **43** |
+
+So `create_gathering` is the *only* door, and guarding it closes the attack
+completely. A table `CHECK` would enforce on fixture INSERTs too — breaking 43
+test files to defend a path no client role can reach. It buys nothing against
+the threat model and costs a large, risky rewrite.
+
+**Consequence: Task 4B is now small.** The fixture blast radius that justified
+splitting Task 4 has been measured away.
+
+ZUKA has no retro-logging flow today, and the 60-second Go Live exists for
+upcoming gatherings. If retro-logging ever becomes real, it arrives as its own
+ADR with its own ladder treatment.
 
 ---
 
@@ -224,7 +279,9 @@ December.
 
 ## Task 4: Ladder minting — require real, independent delivery
 
-**BLOCKED on D1/D2/D3 above.**
+**UNBLOCKED** — D1/D2/D3 ruled above. Split into **4A / 4B / 4C**, ordered by
+security value per unit of risk. 4A carries almost all the security value; 4C may
+be dropped entirely on its own go/no-go without weakening 4A or 4B.
 
 **Finding:** CRITICAL. **Verification: enablers PROVED LIVE; attack not executed.**
 - Only date constraint on `gathering` is `ends_after_starts` — nothing pins
@@ -244,26 +301,93 @@ is the PSP fee. Five iterations → a 150,000,000 UGX fronted-refund cap. Backda
 gatherings also consume neither a slot nor ceiling headroom, so the five can be
 built in parallel.
 
-- [ ] Failing test FIRST: a synthetic organiser with N self-purchased, backdated
-      gatherings reaches a high rung. Must fail before the fix.
-- [ ] **Distinct non-organiser buyers** (D1): the rung predicate requires ≥N
-      distinct `owner_id`s, none equal to `g.organiser_id`.
-- [ ] **Temporal integrity** (D3): `CHECK (starts_at > created_at)` on `gathering`,
-      plus a guard in `create_gathering` rejecting a past `starts_at`.
-      - **Check existing rows first.** Test fixtures across the suite backdate
-        gatherings freely (`s093` §F and several s018 harnesses do). A plain `CHECK`
-        will fail to validate, and repairing every fixture is a large blast radius.
-        Prefer the RPC guard + `CHECK … NOT VALID`, or scope the constraint to rows
-        created after this migration. Decide with evidence, and say which and why.
-- [ ] **Delivery from the event store, not from organiser timestamps** (preferred,
-      if it can be done without a fixture rewrite): require a `GatheringWentLive`
-      domain event and `ends_at > that event's recorded_at`.
-- [ ] Re-verify `_organiser_receivable_outstanding_ugx` still truthfully returns 0
-      and that this task does not accidentally activate gate 2.
-- [ ] **Teeth:** revert each sub-guard independently and prove the assertion fails
-      for that specific guard. A single combined teeth run is not sufficient here —
-      three guards, three proofs.
+---
+
+### Task 4A: Distinct non-organiser buyers (the core fix)
+
+**This is the task that closes the Critical.** Even with backdating left wide
+open, a synthetic organiser now needs 25 distinct funded MoMo payers to reach L3.
+Do this one first and do not let 4B or 4C delay it.
+
+- [ ] Failing test FIRST in `s093` §H: a synthetic organiser with N
+      self-purchased gatherings reaches a high rung. Must fail before the fix;
+      capture the failing output.
+- [ ] Amend `_organiser_clean_paid_event_count`'s rung predicate: the existing
+      `EXISTS(paid non-vendor ticket …)` becomes a count of **≥5 distinct
+      `t.owner_id`**, with `t.owner_id <> g.organiser_id` (D1).
+      - Keep the status list as-is: `ISSUED`/`CHECKED_IN` (D2).
+      - Keep the vendor exclusion (`ticket_type <> 'vendor'`) and `price_ugx > 0`.
+      - Body-only `CREATE OR REPLACE`; derive from live `pg_proc`.
+- [ ] **Size the fixture work before writing it.** `s093` §B builds clean events
+      for ladder tests and will need 5 distinct buyers per gathering instead of
+      one. That is contained to `s093`, but confirm no other suite depends on
+      `_organiser_clean_paid_event_count` returning a nonzero count
+      (`grep -rl clean_paid_event supabase/tests/`).
+- [ ] Assert the organiser's own purchase does NOT count toward the five — the
+      self-dealing case must be explicitly pinned, not implied.
+- [ ] Assert a gathering with 4 distinct buyers does NOT clear the rung
+      (boundary), and 5 does.
+- [ ] **Teeth:** drop the `<> g.organiser_id` term and prove the self-dealing
+      assertion fails; separately drop the distinct-count threshold and prove the
+      boundary assertion fails. **Two teeth runs, not one.**
 - [ ] Full `s093` + `s018` array.
+
+---
+
+### Task 4B: Reject backdated gatherings at `create_gathering`
+
+Small, because D3 measured the blast radius away. **No table CHECK** — see the
+ruling. One RPC, one guard, no fixture changes expected.
+
+- [ ] Failing test FIRST: `create_gathering` with a past `starts_at` succeeds
+      today. Must fail before the fix.
+- [ ] Add the guard to `create_gathering`: reject `p_starts_at <= now()`.
+      Body-only `CREATE OR REPLACE` from live `pg_proc`.
+      - Pick the error string deliberately and document it; it is client-facing
+        contract the Flutter create form will surface.
+      - Allow a small grace (proposal: reject only `p_starts_at < now() -
+        interval '1 hour'`) so a slow form submission or client clock skew on a
+        2GB Android does not reject a legitimate "starting now" gathering. **The
+        60-second Go Live proof must not regress** — verify it does not.
+- [ ] Confirm the claim this ruling rests on still holds at implementation time,
+      because it is the entire justification for skipping the CHECK:
+      `has_table_privilege` INSERT/UPDATE false for anon/authenticated/service_role
+      on `public.gathering`, and no function writes `starts_at`/`ends_at`. If a
+      sibling session has added either, **STOP and re-open D3.**
+- [ ] **Teeth:** revert the guard and prove the assertion fails.
+- [ ] Full `s093` + `s018` array (the 60-second Go Live path is in blast radius).
+
+---
+
+### Task 4C: Event-store-derived delivery — CONDITIONAL, go/no-go first
+
+Strictly optional hardening. 4A already makes minting expensive; this makes the
+"delivered" signal independent of organiser-supplied timestamps entirely.
+
+- [ ] **Go/no-go survey FIRST, before any code.** Does a `GatheringWentLive`
+      domain event exist for every gathering that has ever sold a paid ticket?
+      Check live, and check what the test fixtures create — most seed `status`
+      directly rather than calling `go_live`, so the event may simply not exist
+      for them.
+- [ ] **If the survey shows the event is not reliably present: STOP and drop 4C.**
+      Record the finding and move to Task 5. Do not backfill the event store to
+      make a hardening task possible — it is append-only, and manufacturing
+      history to satisfy a test is worse than the risk 4C closes.
+- [ ] If it IS reliably present: require a `GatheringWentLive` event and
+      `ends_at > that event's recorded_at`, so the completion proxy is anchored to
+      a fact ZUKA recorded rather than a date the organiser chose.
+- [ ] **Teeth:** revert and prove failure.
+- [ ] Full `s093` + `s018` array.
+
+---
+
+### Task 4 — shared closing checks
+
+- [ ] Re-verify `_organiser_receivable_outstanding_ugx` still truthfully returns 0
+      and that none of 4A/4B/4C accidentally activates gate 2.
+- [ ] Confirm the ladder is still pure arithmetic over delivered events — no
+      score, no prediction, nothing client-readable that ranks an organiser
+      (DRL-1, trust-state non-exposure).
 
 ---
 
