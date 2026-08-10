@@ -72,6 +72,26 @@ else
   echo "----- $cb FAILED -----"; tail -25 <<<"$out"; echo "----------------------"
 fi
 
+# --- 3. client-contract baseline check (ADR-039 §4) ------------------
+# Registered EXPLICITLY: section 1 globs *.sql only, so a .sh suite is invisible
+# to it. Exit 2 ("cannot check" — no baseline, or an incomplete apply the
+# generator refused) is NOT a pass; it is reported distinctly from exit 1
+# (real drift) so a red row is never misread as a broken contract.
+ccb="contract_baseline_check.sh"
+ccb_out=$(timeout 120 bash "$HERE/contract_baseline_check.sh" 2>&1); ccb_rc=$?
+case $ccb_rc in
+  0) n=$(wc -l < "$HERE/contract_baseline.txt")
+     rows+=$(printf '  %-46s %-9s %3s surfaces\n' "$ccb" "PASS" "$n")$'\n' ;;
+  2) fails=$((fails+1))
+     rows+=$(printf '  %-46s %-9s\n' "$ccb" "NOCHECK")$'\n'
+     echo "----- $ccb COULD NOT RUN -----"; printf '%s\n' "$ccb_out" | head -12
+     echo "------------------------------" ;;
+  *) fails=$((fails+1))
+     rows+=$(printf '  %-46s %-9s\n' "$ccb" "DRIFT")$'\n'
+     echo "----- $ccb DRIFT -----"; printf '%s\n' "$ccb_out" | head -40
+     echo "----------------------" ;;
+esac
+
 echo
 echo "===================== ZUKA test sweep ====================="
 printf '%s' "$rows"

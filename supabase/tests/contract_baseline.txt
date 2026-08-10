@@ -1,0 +1,68 @@
+_tier_is_open|p_is_active boolean, p_capacity integer, p_tickets_sold integer, p_gathering_status text|boolean|anon=false|authenticated=true
+_vendor_company_ids_for_caller||SETOF uuid|anon=false|authenticated=true
+_vendor_company_ids_owned_by_caller||SETOF uuid|anon=false|authenticated=true
+_vendor_team_ids_for_caller||SETOF uuid|anon=false|authenticated=true
+accept_vendor_order|p_order_id uuid|TABLE(order_id uuid, status text)|anon=false|authenticated=true
+accept_vendor_terms|p_vendor_company_id uuid, p_gathering_id uuid, p_terms_template_id uuid|uuid|anon=false|authenticated=true
+amend_tier|p_tier_id uuid, p_tier_name text, p_price_ugx bigint, p_capacity integer, p_seats_per_unit integer|TABLE(tier_id uuid, tier_name text, price_ugx bigint, capacity integer, seats_per_unit integer, tickets_sold integer)|anon=false|authenticated=true
+attach_gathering_poster|p_gathering_id uuid, p_object_path text|TABLE(gathering_id uuid, poster_object_path text, poster_updated_at timestamp with time zone)|anon=false|authenticated=true
+can_use_template|p_person uuid, p_template uuid|boolean|anon=false|authenticated=true
+cancel_vendor_order|p_order_id uuid|TABLE(order_id uuid, status text)|anon=false|authenticated=true
+check_in_ticket|p_qr_token uuid, p_operator_pin text|TABLE(ticket_id uuid, person_id uuid, gathering_id uuid, checked_in_at timestamp with time zone, vendor_lock_message text)|anon=true|authenticated=true
+claim_free_ticket|p_gathering_id uuid, p_tier_id uuid|TABLE(ticket_id uuid, ticket_ref text)|anon=false|authenticated=true
+clear_gathering_poster|p_gathering_id uuid|void|anon=false|authenticated=true
+collect_vendor_order|p_order_qr_token uuid, p_scanned_at timestamp with time zone|TABLE(order_id uuid, buyer_person_id uuid, status text, fee_accrued_ugx bigint)|anon=false|authenticated=true
+commission_debt_ledger_append_only||trigger|anon=true|authenticated=true
+create_gathering|p_organiser_id uuid, p_venue_id uuid, p_title text, p_starts_at timestamp with time zone, p_ends_at timestamp with time zone, p_gathering_types text[], p_gathering_medium text, p_client_key uuid|uuid|anon=false|authenticated=true
+create_scanner_session|p_gathering_id uuid, p_pin text, p_authorized_kinds text[]|uuid|anon=false|authenticated=true
+create_tier|p_gathering_id uuid, p_tier_name text, p_price_ugx bigint, p_capacity integer, p_client_key uuid, p_seats_per_unit integer|uuid|anon=false|authenticated=true
+create_vendor_company|p_name text, p_logo_url text, p_momo_number text|uuid|anon=false|authenticated=true
+create_vendor_team|p_vendor_company_id uuid, p_label text|uuid|anon=false|authenticated=true
+create_vendor_tier|p_gathering_id uuid, p_vendor_category_id uuid, p_tier_name text, p_capacity integer|uuid|anon=false|authenticated=true
+create_venue|p_name text, p_address_text text, p_lat double precision, p_lng double precision|TABLE(venue_id uuid, slug text)|anon=false|authenticated=true
+deactivate_menu_template|p_template_id uuid|void|anon=false|authenticated=true
+deactivate_scanner_session|p_session_id uuid|boolean|anon=false|authenticated=true
+deactivate_venue|p_venue_id uuid|boolean|anon=false|authenticated=true
+discovery_feed|p_limit_n integer, p_offset_n integer|TABLE(id uuid, title text, gathering_types text[], gathering_medium text, starts_at timestamp with time zone, ends_at timestamp with time zone, status text, venue_id uuid, max_capacity integer, min_price_ugx bigint, venue_lat double precision, venue_lng double precision)|anon=true|authenticated=true
+discovery_feed_nearby|p_lat double precision, p_lng double precision, p_limit_n integer|TABLE(id uuid, title text, gathering_types text[], gathering_medium text, starts_at timestamp with time zone, ends_at timestamp with time zone, status text, venue_id uuid, max_capacity integer, min_price_ugx bigint, is_live boolean, distance_km double precision, score double precision, section text, venue_lat double precision, venue_lng double precision)|anon=true|authenticated=true
+domain_events_append_only||trigger|anon=true|authenticated=true
+download_scanner_manifest|p_session_id uuid, p_operator_pin text|TABLE(manifest_id uuid, gathering_id uuid, bloom_filter bytea, bloom_m integer, bloom_k integer, ticket_hashes text[], admit_keys text[], seats integer[], kdf_salt text, kdf_iterations integer, capacity_snapshot integer, admitted_count integer, generated_at timestamp with time zone, valid_until timestamp with time zone, session_expires_at timestamp with time zone)|anon=true|authenticated=true
+download_vendor_fulfilment_manifest|p_gathering_id uuid, p_vendor_team_id uuid, p_expected_n integer, p_false_positive numeric, p_valid_hours integer|TABLE(manifest_id uuid, gathering_id uuid, vendor_team_id uuid, bloom_filter bytea, bloom_m integer, bloom_k integer, order_hashes text[], actual_n integer, generated_at timestamp with time zone, valid_until timestamp with time zone)|anon=false|authenticated=true
+ensure_person_bucket||uuid|anon=false|authenticated=true
+gathering_detail|p_gathering_id uuid|TABLE(gathering_id uuid, title text, description text, gathering_types text[], gathering_medium text, starts_at timestamp with time zone, ends_at timestamp with time zone, status text, is_live boolean, venue_id uuid, venue_name text, venue_address text, venue_lat double precision, venue_lng double precision, tiers jsonb, poster_object_path text, poster_template_name text, poster_template_spec jsonb, poster_fill jsonb)|anon=true|authenticated=true
+generate_scanner_manifest|p_gathering_id uuid, p_scanner_session_id uuid, p_expected_n integer, p_false_positive numeric, p_valid_hours integer|uuid|anon=false|authenticated=true
+get_vendor_company|p_company_id uuid|TABLE(id uuid, name text, logo_url text, momo_number text, owner_person_id uuid, fee_cleared boolean, reputation numeric, attributes jsonb, version integer, created_at timestamp with time zone, updated_at timestamp with time zone, vendor_status boolean, plan text, max_active_templates integer, active_template_count integer)|anon=false|authenticated=true
+go_live|p_gathering_id uuid|uuid|anon=false|authenticated=true
+import_menu_template|p_menu_template_id uuid, p_gathering_id uuid, p_vendor_team_id uuid|uuid|anon=false|authenticated=true
+initiate_ticket_purchase|p_gathering_id uuid, p_tier_id uuid, p_idempotency_key uuid|TABLE(ticket_id uuid, ticket_ref text, amount_ugx bigint, tx_ref text)|anon=false|authenticated=true
+list_my_gatherings||TABLE(id uuid, title text, status text, starts_at timestamp with time zone, ends_at timestamp with time zone, venue_name text, tier_count integer)|anon=false|authenticated=true
+list_open_vendor_tiers|p_gathering_id uuid|TABLE(tier_id uuid, tier_name text, vendor_category_id uuid, price_ugx bigint, capacity integer, tickets_sold integer, slots_remaining integer)|anon=false|authenticated=true
+my_team_vendor_orders|p_gathering_id uuid, p_status text|TABLE(id uuid, buyer_display text, status text, items jsonb, listed_value_ugx bigint, order_qr_token uuid, placed_at timestamp with time zone, ready_at timestamp with time zone, collected_at timestamp with time zone, terminal_at timestamp with time zone)|anon=false|authenticated=true
+my_tickets||TABLE(ticket_id uuid, ticket_ref text, status text, qr_token uuid, gathering_id uuid, gathering_title text, venue_name text, starts_at timestamp with time zone, ends_at timestamp with time zone, gathering_status text, is_live boolean)|anon=false|authenticated=true
+my_tier_name_suggestions||TABLE(tier_name text)|anon=false|authenticated=true
+my_vendor_booths||TABLE(template_id uuid, vendor_company_id uuid, name text, vendor_category_id uuid, category_name text, version integer, used_at_count integer, category_locked boolean, live_gathering_refs uuid[])|anon=false|authenticated=true
+my_vendor_events||TABLE(gathering_id uuid, title text, starts_at timestamp with time zone, ends_at timestamp with time zone, gathering_status text, presence_status text)|anon=false|authenticated=true
+my_vendor_orders|p_gathering_id uuid|TABLE(id uuid, vendor_company_name text, status text, items jsonb, listed_value_ugx bigint, order_qr_token uuid, placed_at timestamp with time zone, ready_at timestamp with time zone, collected_at timestamp with time zone, terminal_at timestamp with time zone)|anon=false|authenticated=true
+place_vendor_order|p_gathering_id uuid, p_vendor_team_id uuid, p_items jsonb|TABLE(order_id uuid, order_qr_token uuid, listed_value_ugx bigint, status text)|anon=false|authenticated=true
+publish_gathering|p_gathering_id uuid|uuid|anon=false|authenticated=true
+push_menu_template_to_live|p_vendor_team_id uuid, p_gathering_id uuid|uuid|anon=false|authenticated=true
+reactivate_vendor_presence|p_vendor_team_id uuid, p_gathering_id uuid|uuid|anon=false|authenticated=true
+ready_vendor_order|p_order_id uuid|TABLE(order_id uuid, status text)|anon=false|authenticated=true
+register_device_key|p_device_public_key text, p_platform text|uuid|anon=false|authenticated=true
+register_device_token|p_token text, p_platform text|uuid|anon=false|authenticated=true
+register_person|p_display_name text, p_consent_data_processing boolean, p_consent_marketing boolean|uuid|anon=false|authenticated=true
+register_vendor_credential|p_gathering_id uuid, p_tier_id uuid, p_vendor_team_id uuid, p_terms_template_id uuid, p_menu_template_id uuid|TABLE(ticket_id uuid, ticket_ref text, amount_ugx bigint, tx_ref text, vendor_team_id uuid)|anon=false|authenticated=true
+reject_vendor_order|p_order_id uuid, p_reason text|TABLE(order_id uuid, status text)|anon=false|authenticated=true
+remove_vendor|p_credential_ticket_id uuid|boolean|anon=false|authenticated=true
+resource_template_sync_credential_flag||trigger|anon=true|authenticated=true
+revoke_device_key|p_id uuid|boolean|anon=false|authenticated=true
+save_menu_template|p_vendor_company_id uuid, p_name text, p_items jsonb, p_vendor_category_id uuid|TABLE(template_id uuid, version integer)|anon=false|authenticated=true
+save_vendor_terms_template|p_body text|TABLE(template_id uuid, version integer)|anon=false|authenticated=true
+set_gathering_resource|p_gathering_id uuid, p_resource_type text, p_template_id uuid, p_fill jsonb|uuid|anon=false|authenticated=true
+set_updated_at||trigger|anon=true|authenticated=true
+sync_offline_scans|p_session_id uuid, p_operator_pin text, p_scans jsonb|TABLE(qr_token text, result sync_result, details jsonb)|anon=true|authenticated=true
+sync_vendor_order_collections|p_manifest_id uuid, p_scans jsonb|TABLE(order_qr_token text, result sync_result, details jsonb)|anon=false|authenticated=true
+unregister_device_token|p_token text|boolean|anon=false|authenticated=true
+vendor_console_context|p_gathering_id uuid|TABLE(vendor_team_id uuid, terms_template_id uuid, vendor_presence_id uuid, current_status text)|anon=false|authenticated=true
+vendor_feed|p_gathering_id uuid, p_limit integer, p_menu_item_limit integer|TABLE(vendor_company_id uuid, company_name text, logo_url text, vendor_team_id uuid, team_label text, category_name text, display_status text, location_text text, vendor_presence_id uuid, menu_items jsonb, menu_item_total integer, menu_truncated boolean)|anon=false|authenticated=true
+vendor_status_toggle|p_vendor_presence_id uuid, p_command text|TABLE(vendor_presence_id uuid, old_status text, new_status text)|anon=false|authenticated=true
