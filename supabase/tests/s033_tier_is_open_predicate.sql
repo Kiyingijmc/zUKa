@@ -273,21 +273,36 @@ BEGIN
 END $$;
 
 -- =========================================================================
--- [10] EFFECTIVE ACL (teeth) — Postgres grants EXECUTE to PUBLIC by default. The
---      migration REVOKEs from PUBLIC and grants authenticated. Assert the EFFECTIVE
---      ACL via has_function_privilege (a one-time "all locked" sweep rots; the DDL
---      is not the oracle). _tier_is_open leaks no data (it reads no table) but must
---      still match the repo's explicit-ACL posture.
+-- [10] EFFECTIVE ACL (teeth) — Postgres grants EXECUTE to PUBLIC by default, so
+--      assert the EFFECTIVE ACL via has_function_privilege (a one-time "all
+--      locked" sweep rots; the DDL is not the oracle).
+--
+--      POSTURE CHANGED 2026-08-10 (migration 20260810110000). This previously
+--      required `authenticated = true`, matching what the original migration
+--      chose: REVOKE FROM PUBLIC, GRANT authenticated. That grant served no
+--      caller. Every caller of _tier_is_open is SECURITY DEFINER
+--      (_issue_pending_ticket, claim_free_ticket, list_open_vendor_tiers), so
+--      the EXECUTE check lands on the OWNER, not the client, and no RLS policy
+--      references it. Measured before changing: with the grant revoked,
+--      list_open_vendor_tiers still returns normally as authenticated.
+--
+--      So the expectation is now "no client role at all". As this comment
+--      already noted, _tier_is_open leaks no data — it reads no table and only
+--      sees four scalars the caller itself supplied — so this is client-surface
+--      reduction, not an incident fix. See s095_internal_helper_grants.sql,
+--      which also pins the OPPOSITE requirement for the three vendor id helpers
+--      (they MUST keep authenticated EXECUTE or their RLS policies break).
 -- =========================================================================
 DO $$
-DECLARE v_anon BOOLEAN; v_auth BOOLEAN;
+DECLARE v_anon BOOLEAN; v_auth BOOLEAN; v_svc BOOLEAN;
 BEGIN
     v_anon := has_function_privilege('anon','public._tier_is_open(boolean,int,int,text)','EXECUTE');
     v_auth := has_function_privilege('authenticated','public._tier_is_open(boolean,int,int,text)','EXECUTE');
-    IF v_anon = false AND v_auth = true THEN
-        RAISE NOTICE '[PASS][10] effective ACL: anon NO EXECUTE, authenticated EXECUTE (REVOKE … FROM PUBLIC held)';
+    v_svc  := has_function_privilege('service_role','public._tier_is_open(boolean,int,int,text)','EXECUTE');
+    IF v_anon = false AND v_auth = false AND v_svc = false THEN
+        RAISE NOTICE '[PASS][10] effective ACL: no client role holds EXECUTE (four-grantee REVOKE held; DEFINER callers reach it as owner)';
     ELSE
-        RAISE EXCEPTION '[FAIL][10] anon_exec=% auth_exec=% (want false,true — the auto-EXECUTE-to-PUBLIC grant trap)', v_anon, v_auth;
+        RAISE EXCEPTION '[FAIL][10] anon_exec=% auth_exec=% service_role_exec=% (want false,false,false — see 20260810110000)', v_anon, v_auth, v_svc;
     END IF;
 END $$;
 

@@ -1,4 +1,3 @@
-_tier_is_open|p_is_active boolean, p_capacity integer, p_tickets_sold integer, p_gathering_status text|boolean|anon=false|authenticated=true
 _vendor_company_ids_for_caller||SETOF uuid|anon=false|authenticated=true
 _vendor_company_ids_owned_by_caller||SETOF uuid|anon=false|authenticated=true
 _vendor_team_ids_for_caller||SETOF uuid|anon=false|authenticated=true
