@@ -437,12 +437,24 @@ END $$;
 DO $$
 DECLARE v_md5 TEXT; v_src TEXT; v_upd BOOLEAN; v_del BOOLEAN;
 BEGIN
-    -- Sentinel re-pinned post-S091 (RS091-F1 repair, 20260801100001): S091 is the
-    -- last DELIBERATE, reviewed touch to this function (adds a REVOKED branch).
+    -- Sentinel re-pinned post-ADR-039 (20260807100002 guard_money_entry_rpcs):
+    -- the N-1 client-contract guard inserts ONE line into this function,
+    --     PERFORM public._assert_client_contract();   -- N-1 guard (ORR §2.1)
+    -- which is the only change since the previous S091 pin
+    -- (d691b99d271936f141212f5be04d3565, RS091-F1 repair, 20260801100001).
+    --
+    -- That claim was PROVEN, not assumed: deleting exactly that line from the
+    -- live prosrc reproduces the old hash bit-for-bit. A re-pin is only ever
+    -- legitimate with that kind of evidence — re-pinning to whatever the
+    -- database happens to contain turns this sentinel into a rubber stamp and
+    -- silently blesses an undeclared touch to a money function.
+    --
     -- A future session changing this hash again must update this sentinel
-    -- deliberately, not silently — that's the whole point of pinning it.
+    -- deliberately, and say what changed — that's the whole point of pinning it.
+    -- NOTE: the same function is pinned a SECOND time in
+    -- s028_refund_queued_buyer_sms.sql. Both pins must move together.
     SELECT md5(prosrc) INTO v_md5 FROM pg_proc WHERE oid='public.confirm_ticket_payment'::regproc;
-    IF v_md5 <> 'd691b99d271936f141212f5be04d3565' THEN
+    IF v_md5 <> '4ad047bede9670d95e815c4dcacb7342' THEN
         RAISE EXCEPTION '[FAIL][8] confirm_ticket_payment prosrc md5=% (pinned post-S091 — an undeclared touch to the money fn)', v_md5;
     END IF;
 
