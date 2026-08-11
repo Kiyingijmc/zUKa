@@ -1,21 +1,18 @@
 ---
 # ── MACHINE-READABLE PROVENANCE (do not delete; the audit index reads this) ──
-session_id:    "S084"
-date:          "2026-07-25"
-slug:          "organiser-subaccount-split-fail-closed"
-parent_session: "none"
-status:        "PLANNED"            # PLANNED → IN_PROGRESS → DONE | BLOCKED
-task_domain:   "payment_rails"
-spec_state:    "approved"
-unblocks:      "lds-organiser-tranche-drafts-draft-lds"            # advisory cross-track dep (ADR-031)
-touches_money: true                 # true → extra plan-gate required (corrected 2026-07-25: Flutterwave subaccount split routes buyer money — auto-drafter mis-stamped false; see orchestrator-gate-honor-money-identity-flags)
-touches_trust_or_identity: false    # true → extra plan-gate required
-drl_impact:    "none"               # none | DRL-1 | DRL-2 … (Bible Vol 05)
-touches_dormant_capability: "none"  # none | <Appendix J capability name> — see ADR-027 §2
-# needs:       ""                    # optional — advisory cross-track dep (slug|id) this
-#                                    #   session waits on. ADVISORY only (ADR-031), never a
-#                                    #   hard block. `zuka session new … --needs <slug>` fills it.
-# unblocks:    ""                    # optional — what this session frees up (slug|id).
+pointer_for:    "S-track (backend session chain)"
+last_session:   "S084"
+last_status:    "PARKED"
+date:           "2026-08-11"
+next_mode:      "awaiting-promote"
+review_owed:    "RS084"
+# PARKED 2026-08-11 — S084 was rejected at its gate (verdict CHANGES after one
+# remediation round). NOT abandoned: 7 commits live on session/S084, worktree kept
+# at .claude/worktrees/S084, review at docs/session-reviews/RS084.md (in-worktree).
+# Blocked on a FOUNDER action no session can perform: one Flutterwave sandbox
+# transaction capturing /v3/transactions/{id}/verify settlement-leg fields, which
+# closes RS084-F1(a)+F1(b) and unblocks F10. session_id is deliberately ABSENT so
+# `zuka run S` refuses rather than silently rebuilding S084 (zuka:1192).
 # ─────────────────────────────────────────────────────────────────────────────
 ---
 
