@@ -61,16 +61,37 @@ done
 
 # --- 2. two-session bash concurrency suite ---------------------------
 cb="s018_concurrency/run_all.sh"
-if out=$(timeout 320 bash "$HERE/s018_concurrency/run_all.sh" 2>&1); then
-  # Count proof rows by shape ("PASS  <n> assertions"), not by a label prefix —
-  # the F003 register_person race row starts with F0, not S0, and was miscounted.
-  n=$(grep -cE 'PASS[[:space:]]+[0-9]+ assertions' <<<"$out" || true)
-  rows+=$(printf '  %-46s %-9s %3s proofs\n' "$cb" "PASS" "$n")$'\n'
-else
-  fails=$((fails+1))
-  rows+=$(printf '  %-46s %-9s\n' "$cb" "FAIL")$'\n'
-  echo "----- $cb FAILED -----"; tail -25 <<<"$out"; echo "----------------------"
-fi
+# WALL-CLOCK BUDGET. This was 320s, which could not cover the suite it wraps:
+# run_all.sh runs 20 proofs at up to ZUKA_S018_TIMEOUT (default 150s) EACH. A
+# healthy run takes ~300s, so 320s left essentially zero headroom and any
+# slowdown turned a green suite red. Budget for real variance instead; the cap
+# exists to stop a wedged run hanging CI forever, not to police performance.
+s018_budget="${ZUKA_S018_SUITE_TIMEOUT:-1800}"
+out=$(timeout "$s018_budget" bash "$HERE/s018_concurrency/run_all.sh" 2>&1); s018_rc=$?
+# Count proof rows by shape ("PASS  <n> assertions"), not by a label prefix —
+# the F003 register_person race row starts with F0, not S0, and was miscounted.
+n=$(grep -cE 'PASS[[:space:]]+[0-9]+ assertions' <<<"$out" || true)
+case $s018_rc in
+  0) rows+=$(printf '  %-46s %-9s %3s proofs\n' "$cb" "PASS" "$n")$'\n' ;;
+  124)
+     # Distinguished from FAIL deliberately. A timeout previously rendered
+     # identically to an assertion failure AND printed an empty tail (run_all.sh
+     # buffers its table to the end), so a hung run looked like a broken proof.
+     fails=$((fails+1))
+     rows+=$(printf '  %-46s %-9s %3s proofs before cutoff\n' "$cb" "TIMEOUT" "$n")$'\n'
+     echo "----- $cb TIMED OUT after ${s018_budget}s -----"
+     echo "This is a wall-clock cutoff, NOT a failed assertion. Before suspecting"
+     echo "the code under test, check whether the database is wedged — a Realtime"
+     echo "NOTIFY-queue pile-up blocks every COMMIT and stalls this suite:"
+     echo "    SELECT count(*) FROM pg_locks WHERE NOT granted;"
+     echo "    SELECT pid, state, left(query,60), pg_blocking_pids(pid)"
+     echo "      FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0;"
+     echo "Raise the budget with ZUKA_S018_SUITE_TIMEOUT if the host is just slow."
+     tail -25 <<<"$out"; echo "----------------------" ;;
+  *) fails=$((fails+1))
+     rows+=$(printf '  %-46s %-9s %3s proofs\n' "$cb" "FAIL" "$n")$'\n'
+     echo "----- $cb FAILED (rc=$s018_rc) -----"; tail -25 <<<"$out"; echo "----------------------" ;;
+esac
 
 # --- 3. client-contract baseline check (ADR-039 §4) ------------------
 # Registered EXPLICITLY: section 1 globs *.sql only, so a .sh suite is invisible
