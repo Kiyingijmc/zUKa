@@ -438,6 +438,43 @@ void main() {
 
       expect(find.byType(MapPin), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
+
+      // Structural guard (Mapbox ToS): the map body must actually MOUNT the
+      // attribution inside its own Stack, not merely render correctly next
+      // to a standalone one elsewhere. Delete the `Positioned(... child:
+      // const MapAttribution())` from `_MapBody`'s Stack and this must fail.
+      expect(find.byType(MapAttribution), findsOneWidget);
+    });
+
+    testWidgets(
+        'tapping a multi-gathering pin fires onPinTap with that cluster',
+        (t) async {
+      // The seam between clustering and the venue sheet: MapBodyHarness used
+      // to hardcode onPinTap as a no-op, so the wiring from a tapped MapPin
+      // to the sheet trigger was untestable. This drives the real onTap
+      // path through MapPin → _MapBody → the harness's callback.
+      final clusters = clusterByVenue([
+        for (var i = 0; i < 5; i++)
+          _item(id: 'g$i', kind: FeedItemKind.gathering, state: GatheringState.scheduled),
+      ]);
+      expect(clusters, hasLength(1));
+
+      MapCluster? tapped;
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: MapBodyHarness(
+            clusters: clusters,
+            onPinTap: (c) => tapped = c,
+          ),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+
+      await t.tap(find.byType(MapPin));
+      await t.pump();
+
+      expect(tapped, isNotNull);
+      expect(tapped!.count, 5);
     });
   });
 

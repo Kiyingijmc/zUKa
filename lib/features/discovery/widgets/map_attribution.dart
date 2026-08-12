@@ -66,23 +66,39 @@ class _MapAttributionState extends State<MapAttribution> {
         horizontal: ZukaSpacing.sm,
         vertical: 3,
       ),
-      // No maxLines/ellipsis: on a narrow Africa-first screen the three links
-      // must WRAP onto a second line rather than truncate — a silently
-      // dropped "Improve this map" link defeats the compliance purpose of
-      // this widget. A slightly taller bar is the correct trade.
-      child: Text.rich(
-        TextSpan(
-          children: [
-            for (final entry in MapAttribution._links.entries) ...[
-              TextSpan(
-                text: entry.key,
-                style: style,
-                recognizer: _recognizers[entry.key],
-              ),
-              if (entry.key != MapAttribution._links.keys.last)
-                TextSpan(text: '  ', style: style),
+      // Center, not a bare child: RenderParagraph claims its ENTIRE bounding
+      // box for hit-testing once any span carries a TapGestureRecognizer —
+      // not just the glyph pixels of the linked text (a Flutter framework
+      // quirk, not a bug in this widget). Left as a direct child, the
+      // Container's `width: double.infinity` would stretch that box across
+      // the full strip and swallow every map-pan touch that starts here,
+      // even inches from a link. Center lets the Text.rich size to its own
+      // content, so only the text's own footprint intercepts touches; the
+      // margins either side (and above/below, from `padding`) pass through
+      // to the map beneath in the Stack. On narrow screens / large text
+      // scale the text still wraps to two lines and fills more of the width
+      // there — an accepted trade (compliance text over reachable margin),
+      // never a reason to truncate the links (see the wrap note below).
+      child: Center(
+        // No maxLines/ellipsis: on a narrow Africa-first screen the three
+        // links must WRAP onto a second line rather than truncate — a
+        // silently dropped "Improve this map" link defeats the compliance
+        // purpose of this widget. A slightly taller bar is the correct
+        // trade.
+        child: Text.rich(
+          TextSpan(
+            children: [
+              for (final entry in MapAttribution._links.entries) ...[
+                TextSpan(
+                  text: entry.key,
+                  style: style,
+                  recognizer: _recognizers[entry.key],
+                ),
+                if (entry.key != MapAttribution._links.keys.last)
+                  TextSpan(text: '  ', style: style),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

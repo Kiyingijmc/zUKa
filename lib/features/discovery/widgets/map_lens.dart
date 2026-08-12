@@ -285,7 +285,12 @@ class _MapBody extends StatelessWidget {
           Positioned(
             left: ZukaSpacing.md,
             right: ZukaSpacing.md,
-            bottom: ZukaSpacing.lg,
+            // ZukaSpacing.xxl (48), not .lg (24): the attribution bar (below)
+            // WRAPS to two lines on narrow screens / large text scale
+            // (baccbac) — a two-line bar is ~35px tall, so .lg left only
+            // ~4px clearance and the two would overlap. 48 clears it with
+            // margin without restructuring the Stack.
+            bottom: ZukaSpacing.xxl,
             child: _EmptyHintBanner(hint: emptyHint!),
           ),
         Positioned(
@@ -300,11 +305,14 @@ class _MapBody extends StatelessWidget {
 }
 
 /// Test-only entry point onto the private map body. Kept minimal so the
-/// production widget stays private.
+/// production widget stays private. [onPinTap] defaults to a no-op so
+/// existing callers (pin-rendering tests) are unaffected; pass it to test
+/// the pin-tap → callback seam itself.
 @visibleForTesting
 class MapBodyHarness extends StatelessWidget {
-  const MapBodyHarness({super.key, required this.clusters});
+  const MapBodyHarness({super.key, required this.clusters, this.onPinTap});
   final List<MapCluster> clusters;
+  final void Function(MapCluster)? onPinTap;
 
   @override
   Widget build(BuildContext context) => _MapBody(
@@ -313,7 +321,7 @@ class MapBodyHarness extends StatelessWidget {
         myLocation: null,
         locating: false,
         onUseMyLocation: () {},
-        onPinTap: (_) {},
+        onPinTap: onPinTap ?? (_) {},
         emptyHint: null,
       );
 }
