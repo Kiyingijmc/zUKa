@@ -9,6 +9,7 @@ import 'package:zuka/core/theme/zuka_colors.dart';
 import 'package:zuka/features/discovery/city_pulse_screen.dart';
 import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/discovery/discovery_repository.dart';
+import 'package:zuka/features/discovery/map/map_cluster.dart';
 import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/discovery/widgets/map_lens.dart';
 
@@ -339,5 +340,49 @@ void main() {
     expect(find.text('Map is off to save data'), findsOneWidget);
     expect(find.byType(FlutterMap), findsNothing); // no tile canvas
     expect(find.text('Item 1'), findsWidgets); // the list still shows the item
+  });
+
+  group('MapPin cluster badge', () {
+    testWidgets('a multi-gathering cluster shows its count', (t) async {
+      final cluster = clusterByVenue([
+        _item(id: '1', kind: FeedItemKind.gathering, state: GatheringState.live),
+        _item(id: '2', kind: FeedItemKind.gathering, state: GatheringState.scheduled),
+        _item(id: '3', kind: FeedItemKind.gathering, state: GatheringState.scheduled),
+      ]).single;
+
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: MapPin(cluster: cluster, onTap: () {})),
+      ));
+
+      expect(find.text('3'), findsOneWidget);
+    });
+
+    testWidgets('a single-gathering cluster shows no badge', (t) async {
+      final cluster = clusterByVenue([
+        _item(id: '1', kind: FeedItemKind.gathering, state: GatheringState.live),
+      ]).single;
+
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: MapPin(cluster: cluster, onTap: () {})),
+      ));
+
+      expect(find.text('1'), findsNothing);
+    });
+
+    testWidgets('the tap target is at least 48px', (t) async {
+      final cluster = clusterByVenue([
+        _item(id: '1', kind: FeedItemKind.gathering, state: GatheringState.live),
+      ]).single;
+
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: Center(child: MapPin(cluster: cluster, onTap: () {}))),
+      ));
+
+      // Assert the EXPLICIT pin, not an ambient Material tap target — a bare
+      // size check reads GREEN vacuously on stock widgets.
+      final box = t.getSize(find.byKey(const ValueKey('map-pin-hit')));
+      expect(box.width, greaterThanOrEqualTo(48));
+      expect(box.height, greaterThanOrEqualTo(48));
+    });
   });
 }

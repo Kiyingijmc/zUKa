@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zuka/core/motion.dart';
 import 'package:zuka/core/theme/zuka_colors.dart';
+import 'package:zuka/features/discovery/map/map_cluster.dart';
 import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/discovery/widgets/feed_item.dart';
 import 'package:zuka/features/discovery/widgets/map_lens.dart';
@@ -56,9 +57,12 @@ void main() {
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: MapPin(item: p, onTap: () {}),
+                      width: 48,
+                      height: 48,
+                      child: MapPin(
+                        cluster: clusterByVenue([p]).single,
+                        onTap: () {},
+                      ),
                     ),
                   ),
               ],

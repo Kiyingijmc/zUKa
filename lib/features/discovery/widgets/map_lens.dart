@@ -10,6 +10,7 @@ import '../../../core/theme/zuka_spacing.dart';
 import '../../../core/theme/zuka_typography.dart';
 import '../discovery_providers.dart';
 import '../map/location_service.dart';
+import '../map/map_cluster.dart';
 import '../map/tile_cache.dart';
 import '../models.dart';
 import 'feed_item.dart';
@@ -231,14 +232,17 @@ class _MapBody extends StatelessWidget {
             ),
             MarkerLayer(
               markers: [
+                // TEMPORARY SCAFFOLDING (Task 3): one item -> one cluster, so the
+                // file stays analyzable ahead of Task 5's real _MapBody rewire to
+                // clusterByVenue(pins). Do not extend this pattern.
                 for (final item in pins)
                   Marker(
                     point: LatLng(item.venueLat!, item.venueLng!),
-                    width: 34,
-                    height: 34,
+                    width: 48,
+                    height: 48,
                     child: MapPin(
                       key: ValueKey('pin-${item.id}'),
-                      item: item,
+                      cluster: clusterByVenue([item]).first,
                       onTap: () => onPinTap(item),
                     ),
                   ),
@@ -270,40 +274,78 @@ class _MapBody extends StatelessWidget {
   }
 }
 
-/// A single feed pin. Colour is the [mapPinColour] law (coral live / gold soon /
-/// forest tonight / neutral free-scheduled / ghosted Signal). Static — the LIVE
-/// pulse is deliberately not animated here (deterministic goldens; reduce-motion
-/// would strip it anyway). Live gets a thin ring instead, to read at a glance.
+/// One marker = one PLACE. Colour is [clusterColour] on the cluster's primary
+/// item, so a venue holding anything live is coral regardless of feed order.
+/// Static — the LIVE pulse is deliberately not animated here (deterministic
+/// goldens; reduce-motion would strip it anyway).
 class MapPin extends StatelessWidget {
-  const MapPin({super.key, required this.item, required this.onTap});
+  const MapPin({super.key, required this.cluster, required this.onTap});
 
-  final FeedItem item;
+  final MapCluster cluster;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colour = mapPinColour(item.kind, item.state);
-    final ghosted = item.kind == FeedItemKind.signal;
+    final primary = cluster.primary;
+    final colour = clusterColour(cluster);
+    final ghosted = primary.kind == FeedItemKind.signal;
+    final label = cluster.count > 1
+        ? '${cluster.label}, ${cluster.count} gatherings'
+        : primary.title;
+
     return Semantics(
       button: true,
-      label: item.title,
+      label: label,
       child: GestureDetector(
         onTap: onTap,
-        child: Opacity(
-          opacity: ghosted ? 0.55 : 1,
-          child: Container(
-            decoration: BoxDecoration(
-              color: colour,
-              shape: BoxShape.circle,
-              // Live gets a bright ink5 ring so it dominates; every other pin
-              // gets a subtle ink3 hairline so a dark "tonight" (forest) dot
-              // still reads against Midnight (designer note, F013).
-              border: Border.all(
-                color: item.isLive ? ZukaColors.ink5 : ZukaColors.ink3,
-                width: item.isLive ? 2 : 1.5,
-              ),
-              boxShadow: const [
-                BoxShadow(color: Colors.black54, blurRadius: 4, spreadRadius: 0),
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          key: const ValueKey('map-pin-hit'),
+          width: 48,
+          height: 48,
+          child: Center(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Opacity(
+                  opacity: ghosted ? 0.55 : 1,
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: colour,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: primary.isLive ? ZukaColors.ink5 : ZukaColors.ink3,
+                        width: primary.isLive ? 2 : 1.5,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(color: Colors.black54, blurRadius: 4),
+                      ],
+                    ),
+                  ),
+                ),
+                if (cluster.count > 1)
+                  Positioned(
+                    top: -4,
+                    right: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: ZukaColors.ink1,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: ZukaColors.ink3, width: 1),
+                      ),
+                      child: Text(
+                        '${cluster.count}',
+                        style: ZukaTypography.caption.copyWith(
+                          color: ZukaColors.ink5,
+                          fontSize: 10,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
