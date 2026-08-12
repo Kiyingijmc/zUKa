@@ -98,24 +98,38 @@ class _MapLensCanvasState extends ConsumerState<MapLensCanvas> {
     }
   }
 
-  void _openPinSheet(FeedItem item) {
+  void _openPinSheet(MapCluster cluster) {
     // Reuses the showModalBottomSheet idiom (overflow_sheet.dart) — the existing
-    // FeedItemCard in a sheet, not a new card codepath (DoD).
+    // FeedItemCard in a sheet, not a new card codepath (DoD). A single-gathering
+    // pin opens the existing _PinSheet; a multi-gathering venue opens VenueSheet
+    // — a container of the SAME FeedItemCards (lens law, A-10).
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: ZukaColors.ink1,
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.75,
+      ),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (sheetContext) => _PinSheet(
-        item: item,
-        // Close the sheet with ITS context, then navigate with the still-mounted
-        // canvas context (design §4: card → Detail).
-        onOpenDetail: () {
-          Navigator.of(sheetContext).pop();
-          _openDetail(context, item);
-        },
-      ),
+      builder: (sheetContext) => cluster.count == 1
+          ? _PinSheet(
+              item: cluster.primary,
+              // Close the sheet with ITS context, then navigate with the
+              // still-mounted canvas context (design §4: card → Detail).
+              onOpenDetail: () {
+                Navigator.of(sheetContext).pop();
+                _openDetail(context, cluster.primary);
+              },
+            )
+          : VenueSheet(
+              cluster: cluster,
+              onOpenDetail: (item) {
+                Navigator.of(sheetContext).pop();
+                _openDetail(context, item);
+              },
+            ),
     );
   }
 
@@ -202,7 +216,7 @@ class _MapBody extends StatelessWidget {
   final LatLng? myLocation;
   final bool locating;
   final VoidCallback onUseMyLocation;
-  final void Function(FeedItem) onPinTap;
+  final void Function(MapCluster) onPinTap;
   final String? emptyHint;
 
   @override
@@ -243,7 +257,7 @@ class _MapBody extends StatelessWidget {
                     child: MapPin(
                       key: ValueKey('pin-${item.id}'),
                       cluster: clusterByVenue([item]).first,
-                      onTap: () => onPinTap(item),
+                      onTap: () => onPinTap(clusterByVenue([item]).first),
                     ),
                   ),
                 if (myLocation != null)
@@ -547,6 +561,77 @@ class _MapListFallback extends StatelessWidget {
                 ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A place with several gatherings on. Composes the SAME [FeedItemCard]s the
+/// feed uses — a container, not a new card codepath (lens law, A-10).
+class VenueSheet extends StatelessWidget {
+  const VenueSheet({
+    super.key,
+    required this.cluster,
+    required this.onOpenDetail,
+  });
+
+  final MapCluster cluster;
+  final void Function(FeedItem) onOpenDetail;
+
+  @override
+  Widget build(BuildContext context) {
+    final distance = cluster.primary.distanceKm;
+    final subtitle = distance == null
+        ? '${cluster.count} gatherings'
+        : '${cluster.count} gatherings · ${distance.toStringAsFixed(1)} km';
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          ZukaSpacing.md,
+          ZukaSpacing.sm,
+          ZukaSpacing.md,
+          ZukaSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: ZukaColors.ink2,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: ZukaSpacing.md),
+            Text(
+              cluster.label,
+              style: ZukaTypography.body.copyWith(color: ZukaColors.ink5),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: ZukaTypography.caption.copyWith(color: ZukaColors.ink4),
+            ),
+            const SizedBox(height: ZukaSpacing.md),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: cluster.items.length,
+                separatorBuilder: (_, __) => const SizedBox(height: ZukaSpacing.md),
+                itemBuilder: (_, i) => FeedItemCard(
+                  item: cluster.items[i],
+                  onTap: () => onOpenDetail(cluster.items[i]),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

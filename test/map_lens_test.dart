@@ -11,6 +11,7 @@ import 'package:zuka/features/discovery/discovery_providers.dart';
 import 'package:zuka/features/discovery/discovery_repository.dart';
 import 'package:zuka/features/discovery/map/map_cluster.dart';
 import 'package:zuka/features/discovery/models.dart';
+import 'package:zuka/features/discovery/widgets/feed_item.dart';
 import 'package:zuka/features/discovery/widgets/map_lens.dart';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -23,6 +24,7 @@ FeedItem _item({
   double? lng = 32.5822,
   String medium = 'physical',
   int? minPriceUgx,
+  String? venueName,
 }) =>
     FeedItem(
       id: id,
@@ -32,7 +34,7 @@ FeedItem _item({
           : FeedProvenance.organiserVerified,
       state: state,
       title: 'Item $id',
-      venueName: 'Venue $id',
+      venueName: venueName ?? 'Venue $id',
       venueLat: lat,
       venueLng: lng,
       medium: medium,
@@ -383,6 +385,29 @@ void main() {
       final box = t.getSize(find.byKey(const ValueKey('map-pin-hit')));
       expect(box.width, greaterThanOrEqualTo(48));
       expect(box.height, greaterThanOrEqualTo(48));
+    });
+  });
+
+  group('venue sheet', () {
+    testWidgets('a 5-gathering venue lists all five cards', (t) async {
+      final cluster = clusterByVenue([
+        for (var i = 0; i < 5; i++)
+          _item(
+              id: 'g$i',
+              kind: FeedItemKind.gathering,
+              state: GatheringState.scheduled,
+              venueName: 'Cayenne Kampala'),
+      ]).single;
+
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: VenueSheet(cluster: cluster, onOpenDetail: (_) {}),
+        ),
+      ));
+      await t.pumpAndSettle();
+
+      expect(find.byType(FeedItemCard), findsNWidgets(5));
+      expect(find.textContaining('Cayenne Kampala'), findsWidgets);
     });
   });
 }
