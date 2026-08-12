@@ -2,5 +2,6 @@
   "SUPABASE_URL": "http://127.0.0.1:54321",
   "SUPABASE_ANON_KEY": "<run against local supabase; anon key is public-by-design but still kept out of git>",
   "ZUKA_ENV": "dev",
-  "SENTRY_DSN": ""
+  "SENTRY_DSN": "",
+  "MAPBOX_TOKEN": "<publishable pk.* token from account.mapbox.com — NEVER a secret sk.* key (ADR-033 #5). Empty = tiles 404, pins still work>"
 }
