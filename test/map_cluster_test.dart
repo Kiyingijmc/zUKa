@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zuka/core/theme/zuka_colors.dart';
 import 'package:zuka/features/discovery/map/map_cluster.dart';
 import 'package:zuka/features/discovery/models.dart';
 
@@ -62,6 +63,46 @@ void main() {
       final second = clusterByVenue(items).single.items.map((i) => i.id).toList();
       expect(first, second);
       expect(first, ['a', 'b']); // tie broken by id
+    });
+  });
+
+  group('cluster colour', () {
+    test('a venue holding a LIVE gathering is CORAL even when a scheduled item comes first', () {
+      // Feed order deliberately hostile: scheduled first, live last.
+      final cluster = clusterByVenue([
+        _item(id: 'reggae', state: GatheringState.scheduled),
+        _item(id: 'nyege', state: GatheringState.live),
+      ]).single;
+
+      expect(cluster.primary.id, 'nyege');
+      expect(clusterColour(cluster), ZukaColors.liveCoral);
+    });
+
+    test('a Signal never colours a pin that holds a real gathering', () {
+      final cluster = clusterByVenue([
+        _item(id: 'sig', state: GatheringState.scheduled, kind: FeedItemKind.signal),
+        _item(id: 'real', state: GatheringState.scheduled),
+      ]).single;
+
+      expect(cluster.primary.id, 'real');
+      expect(clusterColour(cluster), isNot(ZukaColors.ink3));
+    });
+
+    test('an all-Signal cluster still resolves without throwing', () {
+      final cluster = clusterByVenue([
+        _item(id: 's1', state: GatheringState.scheduled, kind: FeedItemKind.signal),
+      ]).single;
+      expect(clusterColour(cluster), ZukaColors.ink3);
+    });
+
+    test('precedence runs live > startingSoon > tonight > scheduled', () {
+      final cluster = clusterByVenue([
+        _item(id: 'd', state: GatheringState.scheduled),
+        _item(id: 'c', state: GatheringState.tonight),
+        _item(id: 'b', state: GatheringState.startingSoon),
+        _item(id: 'a', state: GatheringState.live),
+      ]).single;
+      expect(cluster.items.map((i) => i.id).toList(), ['a', 'b', 'c', 'd']);
     });
   });
 }

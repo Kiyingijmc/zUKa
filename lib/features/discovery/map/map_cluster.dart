@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show Color;
 import 'package:latlong2/latlong.dart';
 
 import '../models.dart';
@@ -95,3 +96,15 @@ int statePrecedence(FeedItem item) {
       return 3;
   }
 }
+
+/// The item a cluster speaks for. Pure, so the precedence is testable without
+/// building a cluster.
+FeedItem clusterPrimary(List<FeedItem> items) =>
+    ([...items]..sort(compareForCluster)).first;
+
+/// Reuses [mapPinColour] on the primary — the map still cannot invent a colour
+/// the feed would not use. Deterministic: identical items always yield the same
+/// colour, which is the fix for the observed "LIVE venue renders as a grey
+/// scheduled pin" defect.
+Color clusterColour(MapCluster cluster) =>
+    mapPinColour(cluster.primary.kind, cluster.primary.state);
