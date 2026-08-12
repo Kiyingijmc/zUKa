@@ -69,6 +69,44 @@ a deliberate one.
 **D. F013 carry-forward #2 confirmed.** `_MapSkeleton` is an icon + "Loading the
 map…" placard, not the content-shaped skeleton §1 uses.
 
+### 1.1a ON-DEVICE observations (founder, Infinix X6853, 2026-08-12 ~17:00 EAT)
+
+Three findings from the real device — the first two are stronger evidence than
+anything measured, the third corrects an analytical error in this spec.
+
+1. **Stacking confirmed by touch.** Tapping the Cayenne pin opened exactly ONE
+   gathering (Nyege Nyege Warm-Up) though five are there. The other four are
+   unreachable, as predicted.
+
+2. **The colour-integrity bug is REAL, not theoretical.** Later the same Cayenne
+   pin rendered **white/`ink4` and tapped through to "Reggae Sunsplash"
+   (`scheduled`)** — while that venue hosts **two LIVE gatherings**. The pin's
+   colour and identity changed between refreshes purely by feed-iteration order.
+   **Consequence: the map currently misreports which venues are live.** This
+   raises item 1 from "untappable items" to "the map states falsehoods about
+   state", and is the strongest argument for `clusterPrimary`'s deterministic
+   precedence.
+
+3. **The forest pin IS legible on-device — this spec's §1.1C over-predicted
+   failure.** An isolated `tonight` pin (Kololo Airstrip) reads as a **green
+   dot**, not the "dark hole with a grey ring" the 1.16:1 composite predicted.
+   OLED rendering on this handset beats the sRGB contrast calculation.
+   **Caveat before treating this as a pass:** the observation was made on an
+   ISOLATED pin whose location the founder had been told, and against a field in
+   which nearly every other pin was white *for the wrong reason* (finding 2). A
+   fair legibility test needs a mixed coral/green/white field, which is only
+   possible **after** clustering ships. **Verdict: keep `#57A882`, but re-verify
+   in a mixed field post-clustering; if green holds its rank at `#1A3A2A` there,
+   the colour change may be reduced or dropped.**
+
+**Bonus artifact — stacked pins wear a compounded shadow.** `MapPin` draws
+`BoxShadow(black54, blur 4)`; N co-located markers draw it N times, so a stack
+has a visibly heavier halo (founder spotted this unprompted on Cayenne's 5-stack).
+Invisible on dark fills, obvious on light ones. Worth keeping in mind when
+building the cluster pin: a single marker per venue removes the artifact, so the
+badge must carry the "there are several here" signal that the shadow accidentally
+carried.
+
 **E. Four A-10 elements were specified but never built:** the radius chip, the
 `[Directions]` action, the "N digital gatherings — list" chip, and the offline
 "as-of" time.
@@ -367,8 +405,15 @@ logo asset, that is an asset, not a dependency.
 
 ### Still open — only the founder can close this
 
-**On-device confirmation of `#57A882`** (and that a `tonight` pin now reads and
-is no longer out-shouted by `ink4`). Every number in this spec comes from a
-composite over real Mapbox tile bytes: faithful to colour and geometry, blind to
-device gamma, OLED rendering and Impeller. `adb screencap` returns black on the
-Infinix X6853, so the founder's eye is the only instrument available.
+**Re-verify the `tonight` pin in a MIXED field once clustering ships.** The first
+on-device pass (§1.1a finding 3) showed `#1A3A2A` reading as a green dot, which
+contradicts the 1.16:1 composite — but it was an isolated pin against a field
+corrupted by the colour-integrity bug, so it is not yet a fair test. Sequence:
+ship slice 1 → pins show true states (coral/green/white together) → judge whether
+`#1A3A2A` holds its rank → keep, reduce, or drop `#57A882` on that evidence.
+
+This ordering matters generally: **the stacking defect masks the colour defect.**
+It hid every `tonight` pin on the map (each was stacked under a LIVE gathering at
+the same venue), which is the most likely reason the F013 note went unverified
+from July until now. Do not judge pin colour on a map that cannot render pin
+state correctly.
