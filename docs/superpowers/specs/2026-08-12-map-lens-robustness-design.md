@@ -188,10 +188,20 @@ dependency at `^6.3.2`).
 compliant; a collapsed attribution requires reading Mapbox's current terms to
 judge, and that judgment is not worth the risk for the ~16px it saves.
 
-**GATE — must be answered before this ships:** whether the current Mapbox terms
-also require the **Mapbox wordmark/logo** (not just text) for Raster Tiles API
-use. Do not guess. If required, the logo ships as a bundled asset — never
-hot-linked, since a network-dependent logo would vanish exactly when tiles fail.
+**GATE RESOLVED (2026-08-12, docs.mapbox.com/help/getting-started/attribution):**
+Mapbox requires **both a logo and text attribution**. The text must carry three
+links — "© Mapbox" → mapbox.com/about/maps, "© OpenStreetMap" →
+openstreetmap.org/copyright, "Improve this map" → apps.mapbox.com/feedback.
+
+The info-button exception (attribution hidden behind a tap) exists **only for
+Mapbox's own iOS/Android SDKs' built-in buttons**. ZUKA uses `flutter_map` against
+the Raster Tiles API and therefore has no built-in button and **no exception** —
+Mapbox's own wording is that without it you "must include attribution on the map
+in a text format." So: persistent text + bundled logo, both always visible.
+
+The logo ships as a **bundled asset**, never hot-linked — a network-dependent
+logo would vanish exactly when tiles fail, i.e. precisely when the map is already
+degraded. This adds an asset, not a dependency; no ADR required.
 
 ---
 
@@ -337,12 +347,28 @@ logo asset, that is an asset, not a dependency.
 
 ---
 
-## 10. Open questions
+## 10. Decisions (founder delegated these to recommendation, 2026-08-12)
 
-1. **Mapbox wordmark** — text attribution alone, or logo too? (§4 gate.)
-2. **Count badge or ring?** A numeral is unambiguous; a thicker ring is quieter
-   but conveys "several" without saying how many. Recommend the numeral —
-   "5 things on at Cayenne" is genuinely useful information.
-3. **Venue sheet header** — venue name alone, or name + distance when known?
-   Distance is already on `FeedItem` for nearby items.
-4. **Radius chip** — accept the deferral in §7, or schedule the backend change?
+1. **Mapbox wordmark — RESOLVED: logo *and* text, both persistent.** Researched,
+   not guessed; the SDK info-button exception does not reach `flutter_map`. See §4.
+2. **Count badge: a numeral, not a thicker ring.** "5 things on at Cayenne" is
+   information a person can act on; "somewhat thicker ring" is not. A ring also
+   competes with the `ink5` live ring, which already means something specific.
+   Badge sits top-right of the disc, `ink5` on `ink1`, marker box 34 → 40px so
+   the badge never shrinks the tap target.
+3. **Venue sheet header: venue name + distance when known.** `FeedItem` already
+   carries `distanceKm` for nearby items, so this costs nothing and answers the
+   question a person actually has on a map ("how far is that?"). Header degrades
+   to name alone when distance is null — never a fabricated or zero distance.
+4. **Radius chip: deferred**, per §7. The honest version needs a backend column;
+   the client-side inference is a guess dressed as a fact, and the map already
+   states its widen behaviour through `nearestActivityHint`. Revisit as its own
+   backend session, not as a rider on this work.
+
+### Still open — only the founder can close this
+
+**On-device confirmation of `#57A882`** (and that a `tonight` pin now reads and
+is no longer out-shouted by `ink4`). Every number in this spec comes from a
+composite over real Mapbox tile bytes: faithful to colour and geometry, blind to
+device gamma, OLED rendering and Impeller. `adb screencap` returns black on the
+Infinix X6853, so the founder's eye is the only instrument available.
