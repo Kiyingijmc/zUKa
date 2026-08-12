@@ -14,6 +14,7 @@ import '../map/map_cluster.dart';
 import '../map/tile_cache.dart';
 import '../models.dart';
 import 'feed_item.dart';
+import 'map_attribution.dart';
 
 /// Kampala metro centre + a city-overview zoom — the zero-permission default
 /// (ADR-033 Decision #4). Reuses the same fixed centre the feed already uses.
@@ -287,6 +288,12 @@ class _MapBody extends StatelessWidget {
             bottom: ZukaSpacing.lg,
             child: _EmptyHintBanner(hint: emptyHint!),
           ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: const MapAttribution(),
+        ),
       ],
     );
   }

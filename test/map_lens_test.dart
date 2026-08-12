@@ -12,6 +12,7 @@ import 'package:zuka/features/discovery/discovery_repository.dart';
 import 'package:zuka/features/discovery/map/map_cluster.dart';
 import 'package:zuka/features/discovery/models.dart';
 import 'package:zuka/features/discovery/widgets/feed_item.dart';
+import 'package:zuka/features/discovery/widgets/map_attribution.dart';
 import 'package:zuka/features/discovery/widgets/map_lens.dart';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
@@ -437,6 +438,18 @@ void main() {
 
       expect(find.byType(MapPin), findsOneWidget);
       expect(find.text('5'), findsOneWidget);
+    });
+  });
+
+  group('attribution', () {
+    testWidgets('the required Mapbox and OSM attribution is present', (t) async {
+      await t.pumpWidget(const MaterialApp(
+        home: Scaffold(body: MapAttribution()),
+      ));
+
+      expect(find.textContaining('Mapbox'), findsOneWidget);
+      expect(find.textContaining('OpenStreetMap'), findsOneWidget);
+      expect(find.textContaining('Improve this map'), findsOneWidget);
     });
   });
 }
