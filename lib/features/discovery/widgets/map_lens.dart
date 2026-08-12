@@ -103,31 +103,37 @@ class _MapLensCanvasState extends ConsumerState<MapLensCanvas> {
     // FeedItemCard in a sheet, not a new card codepath (DoD). A single-gathering
     // pin opens the existing _PinSheet; a multi-gathering venue opens VenueSheet
     // — a container of the SAME FeedItemCards (lens law, A-10).
+    // Only the venue sheet (count > 1) needs the scrollable/height-capped
+    // sheet — the single-gathering path must open exactly as it did before
+    // this task (isScrollControlled: false / constraints: null are the
+    // showModalBottomSheet defaults, so this is byte-equivalent to omitting
+    // both params for that path).
+    final isVenue = cluster.count > 1;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: ZukaColors.ink1,
-      isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.75,
-      ),
+      isScrollControlled: isVenue,
+      constraints: isVenue
+          ? BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75)
+          : null,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (sheetContext) => cluster.count == 1
-          ? _PinSheet(
+      builder: (sheetContext) => isVenue
+          ? VenueSheet(
+              cluster: cluster,
+              onOpenDetail: (item) {
+                Navigator.of(sheetContext).pop();
+                _openDetail(context, item);
+              },
+            )
+          : _PinSheet(
               item: cluster.primary,
               // Close the sheet with ITS context, then navigate with the
               // still-mounted canvas context (design §4: card → Detail).
               onOpenDetail: () {
                 Navigator.of(sheetContext).pop();
                 _openDetail(context, cluster.primary);
-              },
-            )
-          : VenueSheet(
-              cluster: cluster,
-              onOpenDetail: (item) {
-                Navigator.of(sheetContext).pop();
-                _openDetail(context, item);
               },
             ),
     );
@@ -219,6 +225,23 @@ class _MapBody extends StatelessWidget {
   final void Function(MapCluster) onPinTap;
   final String? emptyHint;
 
+  // TEMPORARY SCAFFOLDING (Task 3): one item -> one cluster, computed once and
+  // reused for both the pin's colour/badge and its tap target. Task 5 rewires
+  // the whole marker list to clusterByVenue(pins); do not extend this pattern.
+  Marker _pinMarker(FeedItem item) {
+    final cluster = clusterByVenue([item]).first;
+    return Marker(
+      point: LatLng(item.venueLat!, item.venueLng!),
+      width: 48,
+      height: 48,
+      child: MapPin(
+        key: ValueKey('pin-${item.id}'),
+        cluster: cluster,
+        onTap: () => onPinTap(cluster),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -249,17 +272,7 @@ class _MapBody extends StatelessWidget {
                 // TEMPORARY SCAFFOLDING (Task 3): one item -> one cluster, so the
                 // file stays analyzable ahead of Task 5's real _MapBody rewire to
                 // clusterByVenue(pins). Do not extend this pattern.
-                for (final item in pins)
-                  Marker(
-                    point: LatLng(item.venueLat!, item.venueLng!),
-                    width: 48,
-                    height: 48,
-                    child: MapPin(
-                      key: ValueKey('pin-${item.id}'),
-                      cluster: clusterByVenue([item]).first,
-                      onTap: () => onPinTap(clusterByVenue([item]).first),
-                    ),
-                  ),
+                for (final item in pins) _pinMarker(item),
                 if (myLocation != null)
                   Marker(
                     point: myLocation!,
