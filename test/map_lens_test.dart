@@ -419,4 +419,24 @@ void main() {
       expect(find.textContaining('Cayenne Kampala'), findsWidgets);
     });
   });
+
+  group('map body plots one marker per place', () {
+    testWidgets('five co-located gatherings render exactly one MapPin', (t) async {
+      final clusters = clusterByVenue([
+        for (var i = 0; i < 5; i++)
+          _item(id: 'g$i', kind: FeedItemKind.gathering, state: GatheringState.scheduled),
+      ]);
+      expect(clusters, hasLength(1));
+
+      await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: MapBodyHarness(clusters: clusters),
+        ),
+      ));
+      await t.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(MapPin), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+    });
+  });
 }

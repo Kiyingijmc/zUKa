@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -172,16 +173,17 @@ class _MapLensCanvasState extends ConsumerState<MapLensCanvas> {
       case MapLensView.offlineMap:
       case MapLensView.liveMap:
         final visible = applyLens(snap!, lens);
-        final pins = plottablePins(visible, offline: snap.fromCache);
+        final clusters =
+            clusterByVenue(plottablePins(visible, offline: snap.fromCache));
         return _MapBody(
           key: const ValueKey('map-body'),
           controller: _controller,
-          pins: pins,
+          clusters: clusters,
           myLocation: _myLocation,
           locating: _locating,
           onUseMyLocation: _useMyLocation,
           onPinTap: _openPinSheet,
-          emptyHint: pins.isEmpty
+          emptyHint: clusters.isEmpty
               ? (visible.nearestActivityHint ??
                   'Nothing to map nearby — showing all of Kampala.')
               : null,
@@ -209,7 +211,7 @@ class _MapBody extends StatelessWidget {
   const _MapBody({
     super.key,
     required this.controller,
-    required this.pins,
+    required this.clusters,
     required this.myLocation,
     required this.locating,
     required this.onUseMyLocation,
@@ -218,29 +220,12 @@ class _MapBody extends StatelessWidget {
   });
 
   final MapController controller;
-  final List<FeedItem> pins;
+  final List<MapCluster> clusters;
   final LatLng? myLocation;
   final bool locating;
   final VoidCallback onUseMyLocation;
   final void Function(MapCluster) onPinTap;
   final String? emptyHint;
-
-  // TEMPORARY SCAFFOLDING (Task 3): one item -> one cluster, computed once and
-  // reused for both the pin's colour/badge and its tap target. Task 5 rewires
-  // the whole marker list to clusterByVenue(pins); do not extend this pattern.
-  Marker _pinMarker(FeedItem item) {
-    final cluster = clusterByVenue([item]).first;
-    return Marker(
-      point: LatLng(item.venueLat!, item.venueLng!),
-      width: 48,
-      height: 48,
-      child: MapPin(
-        key: ValueKey('pin-${item.id}'),
-        cluster: cluster,
-        onTap: () => onPinTap(cluster),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -269,10 +254,17 @@ class _MapBody extends StatelessWidget {
             ),
             MarkerLayer(
               markers: [
-                // TEMPORARY SCAFFOLDING (Task 3): one item -> one cluster, so the
-                // file stays analyzable ahead of Task 5's real _MapBody rewire to
-                // clusterByVenue(pins). Do not extend this pattern.
-                for (final item in pins) _pinMarker(item),
+                for (final cluster in clusters)
+                  Marker(
+                    point: cluster.point,
+                    width: 48,
+                    height: 48,
+                    child: MapPin(
+                      key: ValueKey('pin-${cluster.primary.id}'),
+                      cluster: cluster,
+                      onTap: () => onPinTap(cluster),
+                    ),
+                  ),
                 if (myLocation != null)
                   Marker(
                     point: myLocation!,
@@ -299,6 +291,25 @@ class _MapBody extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Test-only entry point onto the private map body. Kept minimal so the
+/// production widget stays private.
+@visibleForTesting
+class MapBodyHarness extends StatelessWidget {
+  const MapBodyHarness({super.key, required this.clusters});
+  final List<MapCluster> clusters;
+
+  @override
+  Widget build(BuildContext context) => _MapBody(
+        controller: MapController(),
+        clusters: clusters,
+        myLocation: null,
+        locating: false,
+        onUseMyLocation: () {},
+        onPinTap: (_) {},
+        emptyHint: null,
+      );
 }
 
 /// One marker = one PLACE. Colour is [clusterColour] on the cluster's primary
