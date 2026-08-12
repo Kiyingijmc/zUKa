@@ -623,7 +623,7 @@ class VenueSheet extends StatelessWidget {
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: cluster.items.length,
-                separatorBuilder: (_, __) => const SizedBox(height: ZukaSpacing.md),
+                separatorBuilder: (_, _) => const SizedBox(height: ZukaSpacing.md),
                 itemBuilder: (_, i) => FeedItemCard(
                   item: cluster.items[i],
                   onTap: () => onOpenDetail(cluster.items[i]),

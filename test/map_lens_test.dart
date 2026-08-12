@@ -390,6 +390,15 @@ void main() {
 
   group('venue sheet', () {
     testWidgets('a 5-gathering venue lists all five cards', (t) async {
+      // The default 800x600 test surface only lays out enough of the lazy
+      // ListView to build 4 of the 5 cards — a test-harness ceiling, not the
+      // widget under-serving. Give it room so all 5 are actually built and
+      // findable, or this test can't tell "sheet built 4/5" apart from
+      // "surface too short to show the 5th" — and the latter is exactly the
+      // on-device defect (1-of-5 reachable) this task exists to catch.
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.binding.setSurfaceSize(const Size(400, 2000));
+
       final cluster = clusterByVenue([
         for (var i = 0; i < 5; i++)
           _item(
